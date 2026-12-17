@@ -24,7 +24,7 @@
 (import toy)
 (def (f n) (repeat n n))
 
-# expect error: def (f n): n goes where repeat takes n:num and where repeat takes p:[sym]->[sym]
+# expect error: def (f n): repeat takes p:[sym]->[sym]; n is num
 
 # ---
 (import toy)

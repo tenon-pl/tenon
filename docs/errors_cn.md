@@ -151,6 +151,7 @@ o = (list.index 5 l)                            # num?，none
   - 重新定义的函数体以数结束而原来的给出文本：`the body gives num, where its definition before gives text`
 - 一个值交给两个要不同类型的地方：
   - 写出类型能解决时：`g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`
+  - 要写的类型里有类型变量时，提示把它们写成 `_`（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）：`... write t:TYPE, as in t:(tree _), with _ for a part the check infers`；参数调用时写的参数个数不同的提示也这样
   - 没有一个类型两处都行时，不说要写类型：`(def (f r) (lbl r (inc r)))`，`lbl` 的第一个参数是文本，报 `r goes where lbl takes n:text and where inc takes n:num`
 - 拆开绑定的值不是元组，或名字个数和位置个数不同（《[元组](tuples_cn.md#reading)》 第 2、3 节）。
 

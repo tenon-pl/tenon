@@ -73,6 +73,15 @@ pub(super) fn listed(ts: Vec<String>, by: &str) -> String {
     out.join(by)
 }
 
+/// `write x:TYPE` for the name `x`, which the check finds of type `t`: a program writes no type
+/// variable, so where `t` has some in its parts, how to write it with `_`.
+pub(super) fn write_found(x: &str, t: &Ty) -> String {
+    match t.has_vars() && !matches!(t, Ty::Var(_)) {
+        true => format!("write {x}:TYPE, as in {x}:{}, with _ for a part the check infers", t.writable()),
+        false => format!("write {x}:TYPE"),
+    }
+}
+
 pub(super) fn arguments(n: usize) -> String {
     format!("{n} argument{}", if n == 1 { "" } else { "s" })
 }

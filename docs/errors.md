@@ -151,6 +151,7 @@ Types are checked against signatures, and the signature is attached to the error
   - a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`
 - One value given to two places that need different types:
   - when writing the type solves it: `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`
+  - where the type to write has type variables, the hint writes them `_` ([Evaluation](evaluation.md#pending-types) section 3.5): `... write t:TYPE, as in t:(tree _), with _ for a part the check infers`; so do the hints for a parameter called with another number of arguments
   - when no type fits both, it asks for none: `(def (f r) (lbl r (inc r)))`, where the first parameter of `lbl` is text, reports `r goes where lbl takes n:text and where inc takes n:num`
 - The value bound by taking apart is not a tuple, or the number of names differs from the number of positions ([Tuples](tuples.md#reading) sections 2 and 3).
 

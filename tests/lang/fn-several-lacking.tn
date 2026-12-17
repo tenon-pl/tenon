@@ -366,7 +366,8 @@ g:num->num->num = add
 # expect stderr: 3 11 3
 
 # ---
-# A parameter without a type that its uses give another number of parameters.
+# A parameter without a type that goes where a function of two parameters is taken and where one of
+# one is: the first tells its type.
 (import imports.flow)
 (def (add k:num n:num) n + k)
 (def (ap f x) (f x))
@@ -375,7 +376,7 @@ g:num->num->num = add
 (def (c2 f x) (if (id > 5) (c1 f 0) (ap f x) 1))
 (print (c1 add 1))
 
-# expect error: def (c2 f x): c1 takes f:num->num->num; f is a->b: write f:TYPE
+# expect stderr: 3
 
 # ---
 # Bound again where a value is given before it.

@@ -223,7 +223,7 @@ impl Solver {
         if self.types.untold(from) {
             let rank = match alone {
                 _ if self.types.any_among() && let Some(rank) = self.rank_held(from) => rank,
-                true => Rank::Wanted,
+                true => Rank::Function,
                 false => Rank::Constant,
             };
             return Look::Wait { rank, on: vec![from], gives: vec![r] };
@@ -539,7 +539,7 @@ impl Solver {
         }
         match (functions, values) {
             (true, true) => Some(Rank::Untold),
-            (true, false) => Some(Rank::Wanted),
+            (true, false) => Some(Rank::Function),
             (false, true) => Some(Rank::Constant),
             (false, false) => None,
         }

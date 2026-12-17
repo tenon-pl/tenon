@@ -515,6 +515,17 @@ l |> (double + 1)          # [11, 15]：map
 - 只剩下等着的选择时，没有东西说出类型的值取它去的地方的类型，照原样：`(def (f n) (inc n))` 是 `(f n:num) num`，`(def (f g) (list.one g) |> inc)` 是 `(f g:num) [num]`。然后，没有东西说出类型的地方取给它的值的类型。
 - 类型未知的值可以是那个地方要的任何类型，所以空列表能去要任何列表的地方：有 `(def (len l:[num]) 1)` 时，`(len empty)` 和 `empty |> len` 都是 1，`(def (first_of l) l |> (index 0) |> (else 0))` 是 `(first_of l:[num]) num`。
 - 一个值去两个这样的地方时，两处要是同一个类型，否则是错误（见下）。
+- **单独写在要函数的地方的名字**（没写类型的参数或变量，写在要一个参数的函数的地方）是那个函数，或者是值，这时是总给出它的函数（第 5 节）。它要等上面那些值都取了它们去的地方的类型之后，才取这个地方的类型。所以它还去一个要的不是函数的类型的地方时（最外层是类型定义、数、文本、列表、元组或外部类型），它就是那个类型，在要函数的地方是总给出它的函数，和写了 `x:_` 一样（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）。下面 `case` 拆开 `t`，里层的 `if` 把它传下去：
+
+  ```
+  (def (insert x t)
+    (case leaf (node (leaf, x, leaf))
+          (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))
+  # (insert x:a t:(tree a)) (tree a) where a: ord，类型是 (type (tree a) <leaf | node: ((tree a), a, (tree a))>)
+  ```
+
+  - 那个地方的类型是类型变量时，函数也能去那里，名字取函数的类型：`(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))` 里 `f` 去 `list.one` 的 `x:a`，它是 `num->num`。
+  - 只去要函数的地方时，它是函数：`(def (pick c n m) (if c n m 0))` 是 `(pick c:num->num n:num->a m:num->a) a`。
 - 几个类型都有的字段，等取它或换它的那个值的类型。别的都说不出时，上面这些做完以后，才由字段里的值的用法定（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。
 
 **选择对最后的类型成立**
@@ -534,6 +545,7 @@ l |> (double + 1)          # [11, 15]：map
 
 - `union gets [[num]] by @junction apply and @junction each alike: write (union id id X), X the whole [[num]]`：`ll = (list.one (list.one 1))` 之后 `ll |> (union id id)`。
 - `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`：`(def (twice g:[num]) g |> (list.concat g))` 之后 `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`。
+- 要写的类型里有类型变量时（程序不写类型变量），提示把它们写成 `_`：`t goes where sz takes t:(tree a) and where concat takes x:[(tree a)] here, for x:[a] and ...: write t:TYPE, as in t:(tree _), with _ for a part the check infers`，对 `(def (sz t:(tree _)) ...)` 和 `(def (both t) (sz t) + (else leaf (list.index 0 (list.concat t t)) |> sz))`。
 - `def (f p g): with g:[num] written, the type found for it, id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`：上面的 `f`。
 - `def (f p l): p gives [num], which only what follows tells: write p:TYPE`：`(def (f p:num->_ l:[num]) l |> p |> rows)`，`rows` 要 `[[num]]`。
 - `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`：`(def (h p) 5 |> (p inc))`。

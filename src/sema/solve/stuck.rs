@@ -14,6 +14,9 @@ use std::cmp::Reverse;
 pub(super) enum Rank {
     /// A value of unknown type is of the type its place takes.
     Wanted,
+    /// A value of unknown type that may be a function, where one of one parameter is taken: of the
+    /// type of that place, after `Wanted`, so that a place that takes no function tells it first.
+    Function,
     /// A place of unknown type takes what it is given.
     Given,
     /// An argument that is the same function whether it is read as a value or where one is taken.
@@ -38,7 +41,7 @@ pub(super) enum Rank {
 impl Solver {
     /// The stuck constraints to decide next, all of one rank.
     pub(super) fn next_stuck(&mut self) -> Vec<Id> {
-        for rank in [Rank::Wanted, Rank::Given, Rank::Value, Rank::Same, Rank::Free, Rank::Constant, Rank::Written] {
+        for rank in [Rank::Wanted, Rank::Function, Rank::Given, Rank::Value, Rank::Same, Rank::Free, Rank::Constant, Rank::Written] {
             let ids = self.of_rank(rank);
             let (blocked, free): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| self.waits_for_others(*id));
             self.hold_up(blocked);
@@ -192,7 +195,7 @@ impl Solver {
 
     pub(super) fn decide(&mut self, batch: Vec<Id>, reads: &mut dyn Reads) {
         match self.all[batch[0].0 as usize].rank {
-            Rank::Wanted | Rank::Given | Rank::Same => self.assume(&batch),
+            Rank::Wanted | Rank::Given | Rank::Same | Rank::Function => self.assume(&batch),
             Rank::Free => {
                 let found: Vec<(Id, Result<usize, Fault>)> = batch.into_iter().map(|id| (id, self.free(id))).collect();
                 found.into_iter().for_each(|(id, f)| self.take(id, f, reads));

@@ -281,7 +281,11 @@
 (def (h p) 7 |> (f:num->num = p |> 3 |> u = (inc p)))
 1
 
-# expect error: def (h p): p goes where f holds num->num and where inc takes n:num
+# expect warning: (def (h p) ...) is never used: it runs only where a later item calls it
+# expect warning: h: function variable f is bound and never read
+# expect warning: h: variable u is bound and never read
+# expect warning: h: f:num->num = p |> 3 |> u = (inc p) does not read the previous step's output, which is dropped
+# expect value: 1
 
 # ---
 (import imports.flow)
@@ -289,7 +293,11 @@
 (def (h p) 7 |> (u = (inc p) |> 3 |> f:num->num = p))
 1
 
-# expect error: def (h p): p goes where inc takes n:num and where f holds num->num
+# expect warning: (def (h p) ...) is never used: it runs only where a later item calls it
+# expect warning: h: variable u is bound and never read
+# expect warning: h: function variable f is bound and never read
+# expect warning: h: u = (inc p) |> 3 |> f:num->num = p does not read the previous step's output, which is dropped
+# expect value: 1
 
 # ---
 (import imports.flow)

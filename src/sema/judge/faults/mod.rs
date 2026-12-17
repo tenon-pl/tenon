@@ -481,8 +481,8 @@ impl<'t, 'a> Faults<'t, 'a> {
             let n = n.written();
             return format!("the type of {n} is told in two ways: {}: write {n}:TYPE", listed(places, " and "));
         }
-        let write = match &name {
-            Some(n) if ts.iter().any(|t| ts.iter().all(|u| fits(t, u))) => format!(": write {n}:TYPE"),
+        let write = match (&name, ts.iter().find(|t| ts.iter().all(|u| fits(t, u)))) {
+            (Some(n), Some(t)) => format!(": {}", words::write_found(n, t)),
             _ => String::new(),
         };
         format!("{} goes where {}{write}", name.unwrap_or_else(|| "a value".into()), listed(places, " and where "))

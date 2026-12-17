@@ -300,7 +300,8 @@ impl Solver {
     /// taken as it is, its parameters in a tuple or one by one where it has several; and a value
     /// where a function of one parameter is taken as the function that always gives it, the result
     /// of that function type declared a type variable where `equal`. A type nothing tells is that of
-    /// the function taken for a name written `alone`, and of no function for anything else.
+    /// the function taken for a name written `alone`, where no place of a value tells it first, and of
+    /// no function for anything else.
     pub(crate) fn give(&mut self, at: At, from: T, to: T, equal: bool, alone: bool) -> Id {
         self.add(at, Kind::Give { from, to, equal, alone })
     }
