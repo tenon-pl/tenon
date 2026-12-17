@@ -143,7 +143,7 @@ impl Repl {
             Asks::Time(_) => Some(":set time"),
         };
         if let Some(c) = refused {
-            err.put(&format!("error: {c} is not available in the browser; tenon repl has it\n"));
+            err.put(&format!("error: {c} is not available here; tenon repl has it\n"));
         }
         Reply { printed: self.printed.take(), notes: err.take(), value: out.take() }
     }

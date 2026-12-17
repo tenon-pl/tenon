@@ -104,7 +104,7 @@ w.terminate();
 ## 3. 和命令 `tenon` 的不同
 
 - 只装了 std；程序读不了文件：`(import NAME)` 只找得到 std 的模块，错误会说没有文件 `NAME.tn`。
-- 会话拒绝用文件、给项计时和结束会话的命令（`:load`、`:reload`、`:save`、`:replay`、`:set time`、`:q`）：这一行写出 `error: :save is not available in the browser; tenon repl has it`。别的命令和在 `tenon repl` 里一样回答（《[交互式会话](repl_cn.md#commands)》）。
+- 会话拒绝用文件、给项计时和结束会话的命令（`:load`、`:reload`、`:save`、`:replay`、`:set time`、`:q`）：这一行写出 `error: :save is not available here; tenon repl has it`。别的命令和在 `tenon repl` 里一样回答（《[交互式会话](repl_cn.md#commands)》）。
 - 调用最深嵌套 500 层，不是默认的 2000（《[函数定义](functions_cn.md#redefinition-recursion)》）：超过时，运行以语言的错误 `recursion deeper than 500 calls in NAME, the run's limit` 结束。浏览器和 Node 给 WebAssembly 大约 1 MB 的栈，大约 1000 层嵌套的调用就会用满；自尾调用不加层数。
 - 层数限制不计的递归，比如读一个嵌套几千层的表达式，仍可能用满栈：这时调用抛出 `TenonError`（`Maximum call stack size exceeded` 之类）。
 - `load` 在调用它的线程里运行：在页面里，长的运行会卡住页面直到结束，而且停不下来。`loadWorker` 在另一个线程里运行，可以停下；值在两个线程之间以文字传递。

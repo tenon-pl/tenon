@@ -104,7 +104,7 @@ w.terminate();
 ## 3. What differs from the command `tenon`
 
 - Only std is installed; a program cannot read files: `(import NAME)` finds only std's modules, and the error says there is no file `NAME.tn`.
-- A session refuses the commands that use files, time items or end the session (`:load`, `:reload`, `:save`, `:replay`, `:set time`, `:q`): the line writes `error: :save is not available in the browser; tenon repl has it`. The other commands answer as in `tenon repl` ([Interactive sessions](repl.md#commands)).
+- A session refuses the commands that use files, time items or end the session (`:load`, `:reload`, `:save`, `:replay`, `:set time`, `:q`): the line writes `error: :save is not available here; tenon repl has it`. The other commands answer as in `tenon repl` ([Interactive sessions](repl.md#commands)).
 - The deepest nesting of calls is 500, not the default 2000 ([Function definitions](functions.md#redefinition-recursion)): past it, the run ends with the language's error `recursion deeper than 500 calls in NAME, the run's limit`. A browser or Node gives WebAssembly a stack of about a megabyte, which about 1000 nested calls fill; a self tail call adds no level.
 - Recursion the depth limit does not count, such as reading an expression nested thousands of levels deep, can still fill the stack: the call then throws `TenonError` (`Maximum call stack size exceeded` or the like).
 - `load` runs in the calling thread: in a page, a long run holds up the page until it ends, and it cannot be stopped. `loadWorker` runs in another thread and can be stopped; values cross between the threads as text.

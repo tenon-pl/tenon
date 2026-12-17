@@ -50,7 +50,7 @@ test("a session replies as tenon repl does, with the continuation prompt", async
   assert.equal(s.line('"日本"'), '"日本"\n');
   assert.equal(s.line(":t dbl"), "num->num\n");
   assert.equal(s.line("nosuch"), "error: unknown name nosuch\n");
-  assert.equal(s.line(":save f.txt"), "error: :save is not available in the browser; tenon repl has it\n");
+  assert.equal(s.line(":save f.txt"), "error: :save is not available here; tenon repl has it\n");
   s.close();
   s.close();
   assert.throws(() => s.line("1"), /closed/);
