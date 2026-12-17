@@ -1,7 +1,5 @@
 # Traits and impls
 
-How traits declare methods, how impls give them for types, the constraints they put on signatures, and the language's own traits `eq`, `ord`, `arith` and `show`.
-
 See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes its value; [Sum types, case and type definitions](sums.md); [How a host registers](host.md#dictionaries) section 3 for the Rust side.
 
 - A **trait** declares a set of functions (**methods**), writing their signatures over one type parameter.

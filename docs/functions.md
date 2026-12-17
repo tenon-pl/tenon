@@ -1,7 +1,5 @@
 # Function definitions
 
-How `def` defines functions: parameters and their kinds, calls and closures, `@inline`, return types, redefinition and recursion, function values, and `@junction` and `@convert` definitions.
-
 See also: [Evaluation](evaluation.md) for how calls get values from the previous step; [Variables and scope](variables.md); [Traits and impls](traits.md); [Tuples](tuples.md).
 
 `def` defines a function with parameters, called just like a builtin function. Its signature is inferred from the body and is not written, and it can be polymorphic (section 2).

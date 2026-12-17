@@ -1,7 +1,5 @@
 # Tuples
 
-What tuples are, how they and their types are written, and how they are taken apart, passed between steps and printed.
-
 See also: [Values, types and pipelines](pipeline.md#values); [Evaluation](evaluation.md#tuples) section 7 for tuples between steps; [Sum types, case and type definitions](sums.md).
 
 A **tuple** is a fixed number (at least two, with no upper limit) of values put together, each position with its own type, like Haskell's tuples.

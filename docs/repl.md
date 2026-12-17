@@ -1,7 +1,5 @@
 # Interactive sessions
 
-How `tenon repl` reads, checks and runs a program one item at a time, its commands, and its input and output.
-
 See also: [Programs](program.md); [How a host registers](host.md) section 6 for the Rust side, `Session`.
 
 `tenon repl` shows the value of each item you enter. A host's command works the same (`NAME repl`, `shell::main`); the command line only reads lines and writes output.

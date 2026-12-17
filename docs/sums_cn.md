@@ -1,7 +1,5 @@
 # 和类型、case 和类型定义
 
-和类型怎样定义、怎样比较，`case` 怎样拆开它们的值。
-
 另见：`X?` 见《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节；`@derive` 见《[trait 和实现](traits_cn.md#derive)》 第 8 节；接点见《[求值](evaluation_cn.md#junctions)》 第 3 节。
 
 - **和类型**的值是几个选项之一：每个选项有一个**标签**，可以带一个值。

@@ -1,7 +1,5 @@
 # Lexical structure and syntax
 
-How source text splits into tokens and items, the grammar, how types are written, how operators bind, and how literals get their types.
-
 See also: [Names and modules](modules.md) for how names are looked up; [Values, types and pipelines](pipeline.md#foreign) section 4 for foreign types and the types of literals.
 
 <a id="lexical"></a>

@@ -1,7 +1,5 @@
 # trait 和实现
 
-trait 怎样声明方法，实现怎样给类型写出方法，它们给签名带上的约束，以及语言自己的 trait `eq`、`ord`、`arith` 和 `show`。
-
 另见：调用怎样拿到它的值，见《[求值](evaluation_cn.md#choosing)》 第 3.2 节；《[和类型、case 和类型定义](sums_cn.md)》；Rust 一侧见《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节。
 
 - **trait** 声明一组函数（**方法**），对一个类型参数写出它们的签名。

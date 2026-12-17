@@ -1,7 +1,5 @@
 # 程序
 
-一个程序怎样组成、读入和运行。
-
 另见：顶层的语句怎样连成一条序列、程序的值是什么见《[求值](evaluation_cn.md#top-level)》 第 6 节；`import` 和模块见《[名字和模块](modules_cn.md#import)》 第 3 节；顶层定义全局变量见《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节；`tenon repl` 见《[交互式会话](repl_cn.md)》。
 
 <a id="program"></a>

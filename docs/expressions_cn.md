@@ -1,7 +1,5 @@
 # 表达式
 
-运算符表达式怎样读、各运算给出什么、数值函数和括号里的管线。
-
 另见：表达式里没写最后一个参数的调用读什么值见《[求值](evaluation_cn.md#reading-expressions)》 第 3.4、5 节；`eq`、`ord`、`arith` 这些 trait 见《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节；std 的函数见《[语言的模块](std_cn.md)》。
 
 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行：

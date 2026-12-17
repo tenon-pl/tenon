@@ -1,7 +1,5 @@
 # 名字和模块
 
-名字的种类、模块和全名、`import` 和打开、名字解析、在别的模块里定义名字，以及名字怎样打印。
-
 另见：名字的词法见《[词法和语法](syntax_cn.md#lexical)》 第 1 节；《[变量与作用域](variables_cn.md)》；《[函数定义](functions_cn.md)》。
 
 <a id="names"></a>

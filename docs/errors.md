@@ -1,6 +1,6 @@
 # Checks and warnings
 
-A catalog of all check errors, runtime failures and warnings: how each is reported, and a link to the document that holds the rule behind it.
+The catalog of every error and warning; each entry links to the document that holds the rule behind it.
 
 See also: [Evaluation](evaluation.md); [Variables and scope](variables.md); [Function definitions](functions.md); [Traits and impls](traits.md); [Sum types, case and type definitions](sums.md).
 

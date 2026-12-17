@@ -1,7 +1,5 @@
 # Variables and scope
 
-The one description of variables: the scope and values of global variables, switches, local variables and their definite binding, the right side of an assignment, and top-level definitions.
-
 See also: [Values, types and pipelines](pipeline.md#pipeline) section 6 for what an assignment means in a pipeline; [Function definitions](functions.md) for parameters and function values; [Evaluation](evaluation.md).
 
 - Variables are global variables or local variables.

@@ -1,7 +1,5 @@
 # How a host registers
 
-How a Rust host registers its libraries with the language, runs programs, and compiles them to Rust.
-
 See also: [The language's modules (std)](std.md#declarations) section 1 for the `extern` side (declarations, types, `@pure`, operators); [Using Rust libraries: tenonc](tenonc.md); [Python bindings](python.md).
 
 - The language (crate `tenon-lang`, the repository root) depends on no host: its builtin functions, foreign types and the modules every program opens are all registered by a **host**.

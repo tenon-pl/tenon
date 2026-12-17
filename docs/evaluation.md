@@ -1,7 +1,5 @@
 # Evaluation
 
-How Tenon evaluates: the evaluation model, how missing parameters are filled, how values pass between steps and through junctions, bare function names, operator expressions, the top level, tuples and partial application. This is the one description of these rules; other docs link here when they use them.
-
 See also: [Values, types and pipelines](pipeline.md); [Function definitions](functions.md); [Checks and warnings](errors.md).
 
 **About the examples**

@@ -1,7 +1,5 @@
 # Values, types and pipelines
 
-The kinds of values, how types are written and compared, and what a pipeline and an assignment mean.
-
 See also: [Evaluation](evaluation.md) for how values pass between steps; [Tuples](tuples.md); [Sum types, case and type definitions](sums.md).
 
 <a id="values"></a>
