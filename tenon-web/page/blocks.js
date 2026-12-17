@@ -10,7 +10,6 @@
   var words = m[2] === "cn"
     ? { run: "运行", stop: "停止", reset: "撤销修改", running: "运行中……", stopped: "已停止。", failed: "运行失败：", none: "没有输出。" }
     : { run: "Run this code", stop: "Stop", reset: "Undo changes", running: "Running...", stopped: "Stopped.", failed: "The run failed: ", none: "No output." };
-  var runner = null;
 
   var groups = [[]];
   document.querySelectorAll("main h1, main h2, main pre > code.language-tenon").forEach(function (el) {
@@ -83,20 +82,18 @@
 
     code.addEventListener("input", function () { reset.hidden = code.textContent === original; });
     run.onclick = function () {
-      runner = runner || new TenonRunner(m[1] + "tenon-worker.js");
       run.hidden = true;
       stop.hidden = false;
       pre.classList.add("tenon-running");
       show([{ text: words.running }], true);
       var text = code.innerText;
-      var asked = b.setup === null ? runner.ask("run", text) : runner.ask("session", b.setup + "\0" + text);
-      asked.then(function (r) {
+      Tenon.ask(m[1], function (w) { return b.setup === null ? w.run(text) : w.session(b.setup, text); }).then(function (r) {
         run.hidden = false;
         stop.hidden = true;
         pre.classList.remove("tenon-running");
         if (r.stopped) return show([{ text: words.stopped }], true);
         if (r.trap !== undefined) return show([{ text: words.failed + r.trap }], false);
-        var parts = b.setup === null ? [{ text: r.text }] : TenonSession.parts(text, r.text);
+        var parts = b.setup === null ? [{ text: r.value }] : TenonSession.parts(text, r.value);
         parts = parts.filter(function (p) { return p.text; });
         if (!parts.length) return show([{ text: words.none }], true);
         var last = parts[parts.length - 1];
@@ -104,7 +101,7 @@
         show(parts, false);
       });
     };
-    stop.onclick = function () { runner.stop(); };
+    stop.onclick = function () { Tenon.stop(); };
     reset.onclick = function () {
       code.textContent = original;
       reset.hidden = true;

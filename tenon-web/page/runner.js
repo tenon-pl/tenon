@@ -1,47 +1,20 @@
-// A worker that runs Tenon (tenon-worker.js at `url`). ask(kind, text) gives a promise of the
-// worker's reply; stop() ends the worker, the replies awaited being {stopped: true}, and starts
-// another, as a failed WebAssembly does with the replies {trap}.
-function TenonRunner(url) {
-  this.url = url;
-  this.waiting = {};
-  this.next = 0;
-  this.start();
-}
-
-TenonRunner.prototype.start = function () {
-  var runner = this;
-  this.worker = new Worker(this.url);
-  this.worker.onmessage = function (e) {
-    var m = e.data;
-    if (m.trap !== undefined) return runner.end(m);
-    var reply = runner.waiting[m.id];
-    delete runner.waiting[m.id];
-    if (reply) reply(m);
-  };
-  this.worker.onerror = function (e) {
-    e.preventDefault();
-    runner.end({ trap: e.message || "the worker failed" });
-  };
-};
-
-TenonRunner.prototype.ask = function (kind, text) {
-  var runner = this, id = this.next++;
-  return new Promise(function (reply) {
-    runner.waiting[id] = reply;
-    runner.worker.postMessage({ id: id, kind: kind, text: text });
-  });
-};
-
-TenonRunner.prototype.end = function (m) {
-  this.worker.terminate();
-  var waiting = this.waiting;
-  this.waiting = {};
-  this.start();
-  for (var id in waiting) waiting[id](m);
-};
-
-TenonRunner.prototype.stop = function () {
-  this.end({ stopped: true });
+// The worker of the npm package tenon-lang (the site's tenon/index.js, from tenon-web/npm), loaded
+// once a page needs it. ask(base, f) calls f with the worker and gives a promise of {value},
+// {stopped: true} where stop() ended the call, or {trap} where it failed.
+var Tenon = {
+  worker: null,
+  load: function (base) {
+    if (!this.worker) this.worker = import(base + "tenon/index.js").then(function (m) { return m.loadWorker(); });
+    return this.worker;
+  },
+  ask: function (base, f) {
+    return this.load(base).then(f).then(
+      function (value) { return { value: value }; },
+      function (e) { return e && e.name === "TenonStopped" ? { stopped: true } : { trap: String((e && e.message) || e) }; });
+  },
+  stop: function () {
+    if (this.worker) this.worker.then(function (w) { w.stop(); }, function () {});
+  }
 };
 
 // Icons of Font Awesome Free 6 (CC BY 4.0), as mdBook draws its own buttons.
@@ -66,9 +39,7 @@ var TenonIcons = {
   }
 };
 
-// The reply of the worker to a "session" (setup, NUL, block): records split by NULs, what the
-// setup wrote, then for each item `FIRST END\n` and what it wrote; one record is an error that
-// started no session.
+// What a block wrote as `session` of the package gives it ({setup, items}).
 var TenonSession = {
   // The code of a line without its comment.
   code: function (line) {
@@ -84,18 +55,14 @@ var TenonSession = {
   },
   // What the session wrote for the block `text`, as parts {text, echo}: what the setup wrote,
   // then each item that wrote something, as typed after the prompt (echo), and what it wrote.
-  parts: function (text, reply) {
-    var records = reply.split("\0");
+  parts: function (text, run) {
     var lines = text.split("\n");
-    var parts = [{ text: records[0] }];
-    records.slice(1).forEach(function (r) {
-      var nl = r.indexOf("\n");
-      var range = r.slice(0, nl).split(" ");
-      var wrote = r.slice(nl + 1);
-      if (!wrote) return;
-      var item = lines.slice(+range[0], +range[1]).map(TenonSession.code).filter(function (l) { return l.trim(); });
-      parts.push({ text: item.map(function (l, i) { return (i ? "  .. " : "> ") + l; }).join("\n") + "\n", echo: true });
-      parts.push({ text: wrote });
+    var parts = [{ text: run.setup }];
+    run.items.forEach(function (i) {
+      if (!i.text) return;
+      var item = lines.slice(i.lines[0], i.lines[1]).map(TenonSession.code).filter(function (l) { return l.trim(); });
+      parts.push({ text: item.map(function (l, n) { return (n ? "  .. " : "> ") + l; }).join("\n") + "\n", echo: true });
+      parts.push({ text: i.text });
     });
     return parts;
   }

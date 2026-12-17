@@ -47,8 +47,7 @@
     if (!window.getSelection().toString() && !e.target.closest("button")) line.focus();
   });
 
-  var runner = new TenonRunner(m[1] + "tenon-worker.js");
-  var queue = [], busy = false, typed = [], back = 0;
+  var session = null, queue = [], busy = false, typed = [], back = 0;
 
   function write(text, kind) {
     if (!text) return;
@@ -72,15 +71,15 @@
 
   function start() {
     working(true);
-    runner.ask("start").then(function (r) {
+    Tenon.ask(m[1], function (w) { return w.repl(); }).then(function (r) {
       working(false);
       if (r.stopped || r.trap !== undefined) {
         write(words.failed + (r.trap || "") + "\n", "note");
         line.disabled = true;
         return;
       }
-      write(r.text);
-      prompt.textContent = r.prompt;
+      session = r.value;
+      prompt.textContent = session.prompt;
       next();
     });
   }
@@ -90,7 +89,7 @@
     var text = queue.shift();
     write(prompt.textContent + text + "\n", "typed");
     working(true);
-    runner.ask("line", text).then(function (r) {
+    Tenon.ask(m[1], function () { return session.line(text); }).then(function (r) {
       working(false);
       if (r.stopped || r.trap !== undefined) {
         write((r.stopped ? words.stopped : words.failed + r.trap + "\n" + words.restarted) + "\n", "note");
@@ -98,8 +97,8 @@
         prompt.textContent = "> ";
         return start();
       }
-      write(r.text);
-      prompt.textContent = r.prompt;
+      write(r.value);
+      prompt.textContent = session.prompt;
       next();
     });
   }
@@ -122,7 +121,7 @@
       e.preventDefault();
     }
   });
-  stop.onclick = function () { runner.stop(); };
+  stop.onclick = function () { Tenon.stop(); };
   clear.onclick = function () {
     log.textContent = "";
     line.focus();

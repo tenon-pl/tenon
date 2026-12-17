@@ -2,7 +2,7 @@
 
 Tenon 这门语言的参考：程序、名字和模块、数据模型、语法、求值、变量与作用域、函数定义、元组、和类型、trait、表达式、静态检查、语言的模块（std）的函数。
 
-另见：宿主一侧（Rust 的登记和运行接口）见《[宿主怎样登记](host_cn.md)》；只写 Tenon 调用 Rust 库见《[用 Rust 库：tenonc](tenonc_cn.md)》；Python 一侧见《[Python 绑定](python_cn.md)》。
+另见：宿主一侧（Rust 的登记和运行接口）见《[宿主怎样登记](host_cn.md)》；只写 Tenon 调用 Rust 库见《[用 Rust 库：tenonc](tenonc_cn.md)》；Python 一侧见《[Python 绑定](python_cn.md)》；npm 包见《[在 JavaScript 里用 Tenon](web_cn.md)》。
 
 **语言一览**
 
@@ -19,7 +19,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 - 每条规则只写在一处：主题索引（第 3 节）给出每个主题所在的文件和节，别处用到它时写一行并链过去。
 - 每份文档有英文版 `NAME.md`（如 [README.md](README.md)）。
 - 例子是一块块的项，每项的结果写在注释里：`# 值`、`# 写出 输出，给出 值`、`# 错误：消息`（`...` 代表任意文字），需要说明时后面接 `：` 和说明。每块在页面的准备块（标为 setup，在页首附近）之后作为一个新的 `tenon repl` 会话运行（《[交互式会话](repl_cn.md)》），所以一项出错不妨碍后面的项；《[例子](examples_cn.md)》里的完整程序和 `tenon FILE.tn` 一样运行。不是要运行的 Tenon 的块（语法、命令、片段）标为 `text`。测试 `tenon-web/tests/doc_runs.rs` 运行每个例子，检查它的注释。
-- 在文档的网站上，每个 Tenon 代码块都可以在浏览器里修改、运行，每项写出的和 `tenon repl` 写的一样，完整的程序和 `tenon` 写的一样，导入自己的文件的程序除外；网站的 REPL 页是一个 `tenon repl` 会话，没有用文件、给项计时和结束会话的命令（《[交互式会话](repl_cn.md)》）。运行它们的是 crate `tenon-web`。
+- 在文档的网站上，每个 Tenon 代码块都可以在浏览器里修改、运行，每项写出的和 `tenon repl` 写的一样，完整的程序和 `tenon` 写的一样，导入自己的文件的程序除外；网站的 REPL 页是一个 `tenon repl` 会话，没有用文件、给项计时和结束会话的命令（《[交互式会话](repl_cn.md)》）。运行它们的是 crate `tenon-web`，即 npm 包 `tenon-lang`（《[在 JavaScript 里用 Tenon](web_cn.md)》）。
 
 <a id="files"></a>
 ## 1. 文件
@@ -46,6 +46,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [用 Rust 库：tenonc](tenonc_cn.md) | 只写 `.tn` 调用不认识 Tenon 的 Rust 库：库的源、`(crate ...)`、`@rust`、方法和泛型函数的路径；Tenon 类型和 Rust 参数、结果的形状；库的类型（存在 `Rc` 里，最后一次用到时取出）；标 `@closure`、`@mut` 或 `@rust TYPE` 的参数；嵌套的值和 trait 对象（`&dyn Display`、`&dyn Debug`、`Box<dyn Trait>`）；接不上的声明；借 `PartialEq`、`Display`、`Debug`；`tenonc build`、`tenonc tenon`、`tenonc python`；不支持的签名 |
 | [宿主怎样登记](host_cn.md) | Rust 一侧：`Library` 的登记、`install`、有类型的宿主函数（`typed!`、`Cx`、`Step`、`Fun`）、外部值、运行入口、命令 `tenon` 的 `shell::main`；编译成 Rust（`tenon-rust`、`tenonc`、`build.rs` 的写法、生成的代码） |
 | [Python 绑定](python_cn.md) | crate `tenon-py`：模块 `tenon`、宿主的模块；`run`、`check`、`Program`、`Session`；值和 Python 的值的转换；警告、输出口 |
+| [在 JavaScript 里用 Tenon](web_cn.md) | npm 包 `tenon-lang`（crate `tenon-web`）：安装和构建；`load`、`run`、`repl`、`session`；`loadWorker`、`stop`、`terminate`；`TenonError`、`TenonStopped`；和命令 `tenon` 的不同 |
 
 <a id="overview"></a>
 ## 2. 名字、值和函数
@@ -95,6 +96,11 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 值和 Python 的值的转换、`Tagged`、`Foreign`、`Function` | [python_cn.md #values](python_cn.md#values) |
 | Python 里的 `Session` | [python_cn.md #session](python_cn.md#session) |
 | 宿主自己的 Python 模块 | [python_cn.md #host-module](python_cn.md#host-module) |
+| npm 包 `tenon-lang`：安装、用 `scripts/npm-package.py` 构建 | [web_cn.md #install](web_cn.md#install) |
+| JavaScript：`load`、`run`、`repl`、`session`、`Repl` | [web_cn.md #api](web_cn.md#api) |
+| 在 worker 里的 JavaScript：`loadWorker`、`stop`、`terminate` | [web_cn.md #worker](web_cn.md#worker) |
+| JavaScript 的错误：`TenonError`、`TenonStopped`、trap 之后的新实例 | [web_cn.md #errors](web_cn.md#errors) |
+| 包和网站与命令 `tenon` 的不同：没有文件、拒绝的命令、500 层 | [web_cn.md #differences](web_cn.md#differences) |
 | 程序的值、顶层的序列、开头没有上一步的输出 | [evaluation_cn.md #top-level](evaluation_cn.md#top-level) |
 | 词法：名字、全名的写法、符号串和运算符名、数、字符串、注释、记号 | [syntax_cn.md #lexical](syntax_cn.md#lexical) |
 | 一行一项、跨行、`;` | [syntax_cn.md #lines](syntax_cn.md#lines) |

@@ -7,9 +7,9 @@ use std::rc::Rc;
 use tenon_lang::shell::{Asks, Typed};
 use tenon_lang::{Library, Options, Program, Session, execute, install};
 
-/// The deepest nesting of calls a run allows. A browser gives WebAssembly a stack of about a
-/// megabyte, which a nesting of about 1000 calls fills; past it the page's script stops with no
-/// error of the language.
+/// The deepest nesting of calls a run allows. A browser or Node gives WebAssembly a stack of about
+/// a megabyte, which a nesting of about 1000 calls fills; past it the call traps with no error of
+/// the language.
 pub const MAX_DEPTH: u32 = 500;
 
 fn libraries() -> Vec<Library> {
@@ -194,18 +194,21 @@ pub fn session(setup: &str, text: &str) -> Result<Run, String> {
     Ok(Run { setup, items: r.items(text) })
 }
 
-/// The exports of the WebAssembly build. The page writes an input of `len` bytes at the address
-/// `input(len)` gives, calls `run`, `session`, `repl_start`, `repl_line` or `repl_prompt`, and reads the
-/// text they leave at `output_ptr()`, `output_len()` bytes of UTF-8. Where a call traps, the
-/// instance is done with; `panic_message` leaves the message of the panic that trapped, if any.
+/// The exports of the WebAssembly build, which the npm package `tenon-lang` wraps
+/// (`tenon-web/npm/index.js`). The caller writes an input of `len` bytes at the address
+/// `input(len)` gives, calls `run`, `session`, `repl_new`, `repl_line`, `repl_prompt` or
+/// `repl_free`, and reads the text they leave at `output_ptr()`, `output_len()` bytes of UTF-8.
+/// Where a call traps, the instance is done with; `panic_message` leaves the message of the panic
+/// that trapped, if any.
 #[cfg(target_arch = "wasm32")]
 pub mod wasm {
     use std::cell::RefCell;
+    use std::collections::BTreeMap;
 
     thread_local! {
         static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
         static OUTPUT: RefCell<String> = const { RefCell::new(String::new()) };
-        static REPL: RefCell<Option<super::Repl>> = const { RefCell::new(None) };
+        static SESSIONS: RefCell<(u32, BTreeMap<u32, super::Repl>)> = const { RefCell::new((0, BTreeMap::new())) };
         static PANIC: RefCell<String> = const { RefCell::new(String::new()) };
     }
 
@@ -271,32 +274,44 @@ pub mod wasm {
         OUTPUT.set(out);
     }
 
-    /// Starts a new session; the output is the error that started none, else empty.
+    /// Starts a new session and gives its number, from 1; 0 where none started, the output then
+    /// being that error.
     #[unsafe(no_mangle)]
-    pub extern "C" fn repl_start() {
+    pub extern "C" fn repl_new() -> u32 {
         keep_panics();
-        let (repl, out) = match super::Repl::new() {
-            Ok(r) => (Some(r), String::new()),
-            Err(e) => (None, e),
-        };
-        REPL.set(repl);
-        OUTPUT.set(out);
+        match super::Repl::new() {
+            Ok(r) => SESSIONS.with_borrow_mut(|(last, all)| {
+                *last += 1;
+                all.insert(*last, r);
+                *last
+            }),
+            Err(e) => {
+                OUTPUT.set(e);
+                0
+            }
+        }
     }
 
-    /// `Repl::line` of the input, a line without its line end.
+    /// `Repl::line` of the input, a line without its line end, in the session `id`.
     #[unsafe(no_mangle)]
-    pub extern "C" fn repl_line() {
+    pub extern "C" fn repl_line(id: u32) {
         keep_panics();
         let line = input_text();
-        let out = REPL.with_borrow_mut(|r| r.as_mut().map_or_else(|| "error: no session\n".to_string(), |r| r.line(&line)));
+        let out = SESSIONS.with_borrow_mut(|(_, all)| all.get_mut(&id).map_or_else(|| "error: no session\n".to_string(), |r| r.line(&line)));
         OUTPUT.set(out);
     }
 
-    /// The prompt of the session's next line.
+    /// The prompt of the next line of the session `id`.
     #[unsafe(no_mangle)]
-    pub extern "C" fn repl_prompt() {
-        let prompt = REPL.with_borrow(|r| r.as_ref().map_or("> ", |r| r.prompt()));
+    pub extern "C" fn repl_prompt(id: u32) {
+        let prompt = SESSIONS.with_borrow(|(_, all)| all.get(&id).map_or(super::PROMPT, |r| r.prompt()));
         OUTPUT.set(prompt.to_string());
+    }
+
+    /// Ends the session `id`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn repl_free(id: u32) {
+        SESSIONS.with_borrow_mut(|(_, all)| all.remove(&id));
     }
 
     #[unsafe(no_mangle)]

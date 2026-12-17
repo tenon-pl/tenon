@@ -5,7 +5,8 @@ The chapters and their order come from the file table of docs/README.md and docs
 With --wasm, the WebAssembly of tenon-web
 (cargo build --profile web --target wasm32-unknown-unknown -p tenon-web, which writes
 target/wasm32-unknown-unknown/web/tenon_web.wasm), the ```tenon blocks but setup blocks get Run buttons and each
-book a REPL chapter (try.md), from the scripts in tenon-web/page/.
+book a REPL chapter (try.md), from the scripts in tenon-web/page/; they run Tenon with the npm package's
+index.js and worker.js (tenon-web/npm/), which go with the WebAssembly into SITE/tenon/.
 """
 
 import argparse
@@ -18,6 +19,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 PAGE = ROOT / "tenon-web" / "page"
+NPM = ROOT / "tenon-web" / "npm"
 REPO = "https://github.com/tenon-pl/tenon"
 
 LANGS = {
@@ -141,9 +143,11 @@ additional-js = [{", ".join(f'"{s}"' for s in scripts)}]
 
 
 def web(site: pathlib.Path, wasm: pathlib.Path) -> None:
-    """The WebAssembly and the worker the two books share."""
-    shutil.copy(wasm, site / "tenon.wasm")
-    shutil.copy(PAGE / "tenon-worker.js", site / "tenon-worker.js")
+    """The package's scripts and the WebAssembly, which the two books share."""
+    (site / "tenon").mkdir()
+    shutil.copy(wasm, site / "tenon" / "tenon.wasm")
+    for name in ["index.js", "worker.js"]:
+        shutil.copy(NPM / name, site / "tenon" / name)
 
 
 def main() -> None:
