@@ -19,6 +19,7 @@ defaults:
 
 jobs:
   # One wheel a platform serves Python 3.8 and later (abi3). Ubuntu 24.04 is the last with a Python 3.8 to test on.
+  # That of arm64 Macs is made on an Intel one, since an arm64 one is often not to be had; `arm64` tests it.
   wheel:
     strategy:
       fail-fast: false
@@ -26,7 +27,7 @@ jobs:
         include:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: linux-aarch64, os: ubuntu-24.04-arm }
-          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-arm64, os: macos-15-intel, target: aarch64-apple-darwin }
           - { name: macos-x86_64, os: macos-15-intel }
           - { name: windows-x86_64, os: windows-latest }
     runs-on: ${{ matrix.os }}
@@ -41,15 +42,24 @@ jobs:
           maturin-version: v1.16.0
           rust-toolchain: "1.100.0"
           manylinux: "2014"
+          target: ${{ matrix.target }}
           args: --release -m tenon-py/Cargo.toml -o dist
+      - name: The wheel is of arm64
+        if: matrix.target
+        run: |
+          python -m zipfile -e dist/*_arm64.whl unpacked
+          test "$(lipo -archs unpacked/tenon/*.so)" = arm64
       - name: Test on Python 3.15
+        if: ${{ !matrix.target }}
         run: |
           python -m pip install -q pytest dist/*.whl
           python -m pytest -q tenon-py/tests/test_tenon.py
       - uses: actions/setup-python@v7
+        if: ${{ !matrix.target }}
         with:
           python-version: "3.8"
       - name: Test on Python 3.8
+        if: ${{ !matrix.target }}
         run: |
           python -m pip install -q pytest dist/*.whl
           python -m pytest -q tenon-py/tests/test_tenon.py
@@ -58,6 +68,30 @@ jobs:
           name: wheel-${{ matrix.name }}
           path: dist
           if-no-files-found: error
+
+  # Nothing waits for this one, so that a release does not hang on an arm64 Mac.
+  arm64:
+    needs: wheel
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-macos-arm64
+          path: dist
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: |
+          python -m pip install -q pytest dist/*.whl
+          python -m pytest -q tenon-py/tests/test_tenon.py
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.8"
+      - run: |
+          python -m pip install -q pytest dist/*.whl
+          python -m pytest -q tenon-py/tests/test_tenon.py
 
   # For the platforms without a wheel: pip builds it there with Rust.
   sdist:
