@@ -52,7 +52,8 @@ tenonc build examples/regex/words.tn   # a Rust program calling the regex crate
 
 ## Examples
 
-The programs in [`examples/`](examples) run with `cargo run -- examples/NAME.tn`.
+The programs in [`examples/`](examples) run with `cargo run -- examples/NAME.tn`. More programs, one
+per task and each with what it writes, are in [`docs/examples.md`](docs/examples.md).
 
 **The program decides how values flow.** `|>` hands a value to the next step through the
 `@junction` definitions the program (or a library) writes: below, a number goes to a step as it
