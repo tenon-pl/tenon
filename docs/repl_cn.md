@@ -114,6 +114,8 @@ error: no
 
 - 开头没有上一步的输出，单独写的函数名是它的函数值：`:t inc` 写 `num->num`。
 - 写的是检查记在节点上的类型；类型变量照签名的写法（`a` 到 `z`，再 `a1`……）：`:t pair` 写 `a->b->(a, b)`。
+- 这个类型的类型变量要的实现，照签名写约束的写法写在它后面（《[trait 和实现](traits_cn.md#constraints)》 第 3 节）：`:t show` 写 `a->text where a: show`，`:t list.distinct` 写 `[a]->[a] where a: eq`。`EXPR` 定下的照样定下：`:t (show 1)` 写 `text`，`:t (list.distinct (list.one 1))` 写 `[num]`。要的实现落在写出的类型里没有的类型上，仍是错误，检查的别的错误也一样（`:t (show (list.empty))`）。
+- 同一个 `EXPR` 在前面没有值时作为语句输入是错误（`show needs show for a type nothing tells: ...`）：语句要执行，执行用的每个实现都在执行前选定（《[trait 和实现](traits_cn.md#when)》 第 4 节）；`:t` 什么都不执行。
 - `EXPR` 是一条语句，不是定义、导入、`NAME = VALUE` 或 `NAME:TYPE = VALUE`（`x = 3 is an item, not an expression`）；没有值时报错（`(print 1) gives no value`）。
 
 **`:i NAME`**

@@ -230,6 +230,26 @@ fn types_of_expressions_without_a_run() {
 }
 
 #[test]
+fn types_of_expressions_keep_the_constraints_of_their_variables() {
+    let mut s = session();
+    s.feed("(def (lt m n) m < n)\n(def (both x y) ((show x), (y == y)))").unwrap();
+    assert!(s.info("lt").unwrap().contains("(lt m:a n:a) num where a: ord"), "{}", s.info("lt").unwrap());
+    assert_eq!(s.type_of("show").unwrap(), "a->text where a: show");
+    assert_eq!(s.type_of("list.distinct").unwrap(), "[a]->[a] where a: eq");
+    assert_eq!(s.type_of("lt").unwrap(), "a->a->num where a: ord");
+    assert_eq!(s.type_of("both").unwrap(), "a->b->(text, num) where a: show, b: eq");
+    assert_eq!(s.type_of("(both 1)").unwrap(), "a->(text, num) where a: eq");
+    assert_eq!(s.type_of("(show 1)").unwrap(), "text");
+    assert_eq!(s.type_of("(list.distinct (list.one 1))").unwrap(), "[num]");
+    assert_eq!(s.type_of("(lt 1 2)").unwrap(), "num");
+    let e = s.type_of("(show (list.empty))").unwrap_err().to_string();
+    assert!(e.contains("for a type nothing tells"), "a type the value's does not hold: {e}");
+    assert!(s.type_of("(lt 1 \"a\")").is_err(), "a type mismatch");
+    assert!(shown(&mut s, "show").contains("show needs show for a type nothing tells"), "a statement runs, so its impls are chosen");
+    assert!(shown(&mut s, "lt").contains("needs ord for a type nothing tells"));
+}
+
+#[test]
 fn warnings_that_make_no_sense_in_a_session_are_off() {
     let mut s = session();
     assert!(s.feed("1").unwrap().warnings.is_empty());

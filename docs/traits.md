@@ -291,6 +291,7 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 <summary>Details</summary>
 
 - A program's top-level statements are not generalized: the types of each item are fixed by the item itself ([Evaluation](evaluation.md#top-level) section 6), and the constraints when the whole program is checked.
+- `:t EXPR` of `tenon repl` runs nothing: an impl needed for a type variable of the type it writes is written as a constraint of that type, `:t show` writes `a->text where a: show` ([Interactive sessions](repl.md#commands) section 2).
 
 **Errors**
 

@@ -21,6 +21,10 @@ id
 :t (pair 1)
 :t (pair 1 "a")
 :t "a"
+:t show
+:t (show 1)
+:t list.distinct
+show
 "a"
 (pair "a" 2)
 (list.concat

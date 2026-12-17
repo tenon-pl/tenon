@@ -114,6 +114,8 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 
 - There is no previous step's output at its start, and a function name written alone is its function value: `:t inc` writes `num->num`.
 - It writes the type the check recorded on the node; type variables are written as signatures print them (`a` to `z`, then `a1`, ...): `:t pair` writes `a->b->(a, b)`.
+- An impl needed for a type variable of that type is written after it as a signature writes its constraints ([Traits](traits.md#constraints) section 3): `:t show` writes `a->text where a: show`, `:t list.distinct` writes `[a]->[a] where a: eq`. What `EXPR` decides is decided: `:t (show 1)` writes `text`, `:t (list.distinct (list.one 1))` writes `[num]`. An impl needed for a type that is not in the type written is still an error, as are all other errors of the check (`:t (show (list.empty))`).
+- Entered as a statement with no value before it, the same `EXPR` is an error (`show needs show for a type nothing tells: ...`): a statement runs, and every impl of a run is chosen before it ([Traits](traits.md#when) section 4); `:t` runs nothing.
 - `EXPR` is a statement, not a definition, import, `NAME = VALUE` or `NAME:TYPE = VALUE` (`x = 3 is an item, not an expression`); one with no value is an error (`(print 1) gives no value`).
 
 **`:i NAME`**

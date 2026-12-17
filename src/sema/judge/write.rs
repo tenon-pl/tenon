@@ -102,7 +102,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
     /// For the function `body` of the group, or the top level, whose calls need `needs`.
     pub(super) fn new(j: &'j mut Judge<'a>, s: &'s Solver, roles: &'s Roles, body: usize, needs: Vec<Ob>) -> Fill<'s, 'j, 'a> {
         let asked = std::mem::take(&mut j.codes[body].asked);
-        let order = if j.own.is_empty() { Vec::new() } else { j.order(s, body) };
+        let order = j.order(s, body);
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
         if j.written.0.len() < s.types.len() {
