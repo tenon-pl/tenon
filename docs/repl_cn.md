@@ -59,7 +59,7 @@ error: no
 <summary>细节</summary>
 
 - 只检查新的项：新读的 `def`（和同一段里一起读的组）、新的语句和它们用到的东西。类型照之前的语句检查出的类型接着推。
-- 一项绑定的变量的类型由这一项定下，因为它在读后面的项之前就运行：`1 |> t = empty` 和 `g:_->_ = id` 报 `t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE`；`1 |> t:[num] = empty` 就写了它。
+- 一项绑定的变量的类型由这一项定下，因为它在读后面的项之前就运行：`1 |> t = empty` 和 `g:_->_ = id` 报 `t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE`；`1 |> t:[num] = empty` 就写了它。
 - 只在分支或实参里绑定的变量不留给后面的项。
   - `case` 分支里绑定的名字，不管怎样写的，在那里仍是变量的名字（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）：`(y 1)` 是值变量不接受参数的错误，读 `y` 是它可能没绑定的错误。
 - 每一项是一次运行：执行前调用各个库的 `on_start`，嵌套调用的层数照默认的 2000（《[程序](program_cn.md#run-api)》 第 3 节）。

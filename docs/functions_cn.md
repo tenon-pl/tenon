@@ -207,7 +207,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 
 - **缺几个参数的函数写给 `A->R`**：单独的函数，或写了一部分实参的调用（`add`、`(add3 1)`），函数可以是写出的名字，也可以由函数变量或函数参数带着（`g`、`(g 1)`）；什么都不缺的写法给出的几个参数的函数也一样，如 `(def (two a:num) (add3 a))` 之后的 `(two 1)`。怎么读由类型 `A` 决定：
   1. `A` 的值能作为元组填满它缺的全部参数：就这样填。有 `(def (add k:num n:num) n + k)` 和 `(def (ap f x) (f x))` 时，`(ap add (1, 2))` 是 3。写了实参的调用和别的步骤一样经接点收这个值：`(ap (add3 1) (list.one (2, 3)))` 对每个元素运行。
-  2. 否则，`A` 是它缺的第一个参数的类型、`R` 又可以是函数时，它就是这个函数本身，先取第一个参数，给出其余参数的函数，这就是 `R`：`(ap add 1)` 是加 1 的 `num->num`，`(ap add3 1)` 是 `num->num->num`。写出的实参不读值，和任何函数值一样：`(ap (add3 inc) 2)` 在 `inc` 处报错。
+  2. 否则，`A` 是它缺的第一个参数的类型、`R` 又可以是函数时，它就是这个函数本身，先取第一个参数，给出其余参数的函数，这就是 `R`：`(ap add 1)` 是加 1 的 `num->num`，`(ap add3 1)` 是 `num->num->num`。写出的实参不读值，和任何函数值一样：`(ap (add3 (inc 4)) 2)` 是 `(add3 5 2)` 的 `num->num`。写出的实参里有缺最后一个参数的调用时，整个是[上面三种情形的第一种](#three-cases)的函数体，不是这个函数：`(ap (add3 inc) 2)` 里 `inc` 读 2，`add3` 的 `b` 和 `c` 也得到它，是错误：`add3 takes (b:num, c:num); here it gets a num: (add3 a:num b:num c:num) num`。
   3. 否则是错误：对 `[num]` 的 `(filter under)`（`R` 是 `num`），以及 `(ap add "a")`。
   - 它等别的用处定出 `A`，所以和实参的顺序、先检查哪个都无关：有 `(def (pa x f) (f x))` 时，`(pa 1 add)` 是同一个函数。别处收这个值的也说出它：`(def (f x) (tk (ap add x)) + (inc x))` 里 `x` 是 `num`。这个 `def` 里没有东西说出 `A` 时是错误，要求写出它，因为两种读法不同：写 `(def (f x:(num, num)) (ap add x))` 或 `(def (f x:num) (ap add x))`。
   - 有 `g:num->num->num = add` 时，`(ap g (1, 2))` 是 3，`(ap g 1)` 是加 1 的函数；`(def (by f:num->num->num x) (ap f x))` 是错误，要求写出 `x` 的类型，和写 `add` 一样。

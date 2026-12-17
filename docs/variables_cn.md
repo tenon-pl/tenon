@@ -175,6 +175,8 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - 有 `(def @convert (some x) (opt.some x))` 时，`y = (some 1) |> y = 2` 转换 2，和 `y:num? = none |> y = 2` 一样；`y = 2 |> y = (some 1)` 是错误，因为第一次绑定把 `y` 定成 `num`。
 - 变量的类型是它在文本里**第一次绑定**的类型；写在另一个绑定右边里面的绑定算在那个之前。后面的值像实参给那个类型的参数一样给它：原样，或经一个 `@convert`。
 - 第一次绑定说不出类型时（没写类型的参数、`empty`），由用法说出，在后面的绑定之后的用法也算：`takes_opt` 接一个 `num?` 时，`(def (f r) t = r |> t = 3 |> (takes_opt t))` 是 `(f r:num?)`，3 被转换。用法也没说出时，后面绑定的值要是同一种类型，变量就是那个类型：`(def (f r) t = r |> t = 3 |> t)` 是 `(f r:num) num`，在 `t = 3` 后面再加 `t = (some 4)` 就是错误。
+  - 第一次绑定的右边给出的类型等检查做的选择时也是这样，比如由哪个接点传值（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。变量原样去的用法，即声明为类型变量的位置（`+`、`>` 的操作数），在选择做出之前说出类型，右边要给出这个类型；给出别的类型时，错误报在绑定处。`l:[num]` 时，`def` 里的 `ns = (l |> inc) |> ns + 1` 是错误：`ns` 存 `num`，`(l |> inc)` 给出 `[num]`。可以转换的用法，比如 `(inc ns)` 的实参，和选择一样等着，所以这时由右边说出类型，错误报在用法处。
+  - 全局变量的类型是它自己那一项里右边的类型（第 1 节）；后面各项里的用法不参与。
 - 值自己的类型要由用法说出时（没写类型的参数），它取变量的类型；它的用法要两种类型时，要写出它的类型，同两个实参时一样。
 - 在变量收元组的地方写出的元组，各位置分别转换，同给参数一样：`y` 存 `num?` 时 `(y, k) = (2, 1)` 转换 2，`t` 存 `(num?, num)` 时 `t = (2, 1)` 也是。别的元组是一个值，它的位置不转换（《[元组](tuples_cn.md#syntax)》 第 1 节）。
 - `@inline` 函数体里的转换在定义处选一次。
@@ -221,7 +223,8 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `t is bound to num and to num?: write t:TYPE where it is bound first`（`(def (f r) t = r |> t = 3 |> t = (some 4) |> t)`）
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num`（`h:num->num = inc |> h:text->num = 3`）
-- `ns + 1 has operands of two types: [num] and num`（`ns + 1`）
+- `ns holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]`（`(def (f l:[num]) ns = (l |> inc) |> ns + 1)`）；`inc takes n:num; ns is [num], not a num`（`(def (f l:[num]) ns = (l |> inc) |> (inc ns))`）
+- `ns + 1 has operands of two types: [num] and num`（顶层先 `ns = (l |> inc)` 再 `n = (ns + 1)`，`ns` 是全局变量）
 - `w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)`（`3 |> w = id |> (w 3)`）
 - `keep is a global variable, which holds a value and takes no arguments: write keep alone`（`(keep 3)`）
 - `R where it may be unbound: bind it (R = ...) before the read, not in an argument of a call`（《[检查与警告](errors_cn.md)》）；如 `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`，顶层前面写 `the program`

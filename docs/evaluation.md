@@ -801,7 +801,7 @@ inc                   # gets 7, gives 8
   t:[num] = empty        # an empty list of numbers
   ```
 
-- So is a local variable of the top level that a later item reads, such as the `t` of `1 |> t = empty`. Within one item the uses do tell: `empty |> t = (filter 1) |> (else 0 (index 0 t))`.
+- So is a local variable of the top level whose type its item leaves open, such as the `t` of `1 |> t = empty`, whether a later item reads it or not: later items can read it, and each item is checked alone. Within one item the uses do tell: `empty |> t = (filter 1) |> (else 0 (index 0 t))`.
 - A value of such a type is passed on, but an item that reads it is an error, and so is one that is the program's value (below). An item that does not read it drops it.
 
 **The program's value**

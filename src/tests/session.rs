@@ -143,7 +143,7 @@ fn a_function_variable_holds_the_type_inferred_for_its_parts() {
 #[test]
 fn an_item_decides_the_types_of_the_variables_it_binds() {
     let mut s = session();
-    let open = |n: &str, t: &str| format!("error: {n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE");
+    let open = |n: &str, t: &str| format!("error: {n} holds {t}: a variable later items can read holds a value of one type, which the item that binds it decides: write {n}:TYPE");
     assert_eq!(shown(&mut s, "g:_->_ = id"), open("g", "a->a"));
     assert_eq!(shown(&mut s, "1 |> t = empty"), open("t", "[a]"));
     assert_eq!(shown(&mut s, "1 |> t = empty |> t |> (list.concat (list.one 1))"), "[1]");

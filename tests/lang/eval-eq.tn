@@ -171,6 +171,13 @@ empty == empty
 # expect error: unknown attribute @derived of a type; known: @derive @written @default @rust
 
 # ---
+# An impl that @derive makes is not written again.
+(type @derive show t <a>)
+(impl (show t) (def (show x) "t"))
+
+# expect error: show t is made by @derive and written again: one impl for a type
+
+# ---
 # Two modules' type definitions of one structure are two types: their values do not compare.
 (import @qualified imports.optderived)
 (type @derive eq @derive show (maybe a) <nothing | just: a>)

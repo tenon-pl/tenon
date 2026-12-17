@@ -98,7 +98,7 @@ A trait name is a type name, and each method is a function of the trait's module
 
 - `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
 - In one module a trait and a type definition do not share a name, and a trait defined again in its module is written alike ([Names and modules](modules.md#define-in-module) section 5).
-- A trait cannot have the name of a foreign type, `num` or `text`.
+- A trait cannot have the name of a foreign type of its own module: in one module a foreign type, a type definition and a trait do not share a name ([Values, types and pipelines](pipeline.md#foreign) section 4). A trait of another module may have it, as a program's `num`.
 
 **Method names**
 
@@ -111,7 +111,7 @@ A trait name is a type name, and each method is a function of the trait's module
 
 - `pretty is defined in module program as a type and as a trait`
 - `trait pretty is defined again in module program, and differently: it adds the method pretty2`
-- `trait num has the name of a type`
+- `trait t has the name of a type of module w` (a registered source `w` that declares `(foreign t obj)` and then `(trait (t a) ...)`)
 - `m is defined in module program as a method of other and as a method of eg` (`(trait (other a) (m x:a) text)` after `(trait (eg a) (m x:a) text)`); `m is defined in module program as a tag of maybe and as a method of eg` (`(type maybe <m | n>)` after it), and with the type first, `m is defined in module program as a method of eg and as a tag`
 - `def (m x): m is a method of eg; impls give it, not a definition` (a `def` with a method's name)
 - `pretty is a method of pretty; impls give it, not a definition` (redefining a method)
@@ -204,6 +204,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 - `extern declarations are only read from the sources the language and the host register` (an `extern` method outside registered sources)
 - `(impl (ord num)): @structural marks an implementation of a trait @equality or @display, ...`; `@structural marks an implementation whose method is an extern`; `unknown attribute @fast; known: @structural`
 - `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)`
+- `tr t is implemented in imports.tr_of_program and in program: one impl for a type`: the program defines `(type t <a>)` and then imports `imports.tr_of_program`, which defines the trait `tr` and writes `(impl (tr program.t) ...)`, naming the program's type in full; the program then writes `(impl (tr t) ...)`
 
 </details>
 
@@ -327,12 +328,12 @@ All errors about traits and impls are reported at check time; evaluation does no
 | trait head | `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)` |
 | types in a method signature, missing result | `unknown type b in (trait (eg a) (m x:b) num)`, `m: a method gives a value: write its type after (m ...)` |
 | method attributes, repeats, no methods | `a method takes the attributes @prefix and @pure; found @inline`, `eg has two methods named m`, `trait eg has no methods: ...` |
-| trait name clash, repeat | `maybe is defined in module program as a type and as a trait`, `trait eg is defined again in module program, and differently: it adds the method n`, `trait num has the name of a type` |
+| trait name clash, repeat | `maybe is defined in module program as a type and as a trait`, `trait eg is defined again in module program, and differently: it adds the method n`, `trait t has the name of a type of module w` |
 | method name clash, redefinition | `m is defined in module program as a method of other and as a method of eg`, `def (m x): m is a method of eg; impls give it, not a definition` |
 | unknown trait | `unknown trait egg; did you mean eg?` |
 | type of an `impl` | `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)` |
 | module an `impl` is written in | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
-| two impls for one type | `sized (maybe a) is implemented in optsized and in program: one impl for a type`, `(impl (show t)) is defined again in module program, and differently: it is @structural` |
+| two impls for one type | `tr t is implemented in imports.tr_of_program and in program: one impl for a type`, `show t is made by @derive and written again: one impl for a type`, `(impl (show t)) is defined again in module program, and differently: it is @structural` |
 | methods missing, extra, repeated | `(impl (eg num)) has no n: write (def (n x) ...)`, `k is no method of eg; its methods: m`, `(impl (eg num)) writes m twice` |
 | a method's `def` | `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`, `... parameter x:text is num in (impl (eg num))`, `... the def of a method has no attributes`, `def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?` |
 | impure `@pure` method | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |
@@ -559,6 +560,7 @@ The sources also write `@rust` for each (section 1):
 - When the impls of the types of the values held are all structural, the derived `eq` and `show` are too (section 7), except the `show` of a type with a tag that has field names.
 - `show` writes `(just 3)`, `(cons (1, nil))`, `(acc (.name = ann, .balance = 0))`.
 - A recursive type definition (`list`) uses this impl for itself in the values it holds.
+- An impl that `@derive` makes is not written again: after `(type @derive show t <a>)`, `(impl (show t) ...)` is an error.
 
 **Context**
 
@@ -578,6 +580,7 @@ The sources also write `@rust` for each (section 1):
 - `(maybe a) derives eq twice`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)` (after `(type plain <p>)`, `(type @derive eq budget <b: plain>)`)
+- `show t is made by @derive and written again: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`; `print writes (a 1): t has no show: write (impl (show t) ...)`
 
 </details>

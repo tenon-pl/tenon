@@ -1633,6 +1633,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
             }
             Some(o)
         }
+        Some(o) if o.derived => return Err(format!("{} {} is made by @derive and written again: one impl for a type", tr.shown(), pattern(&head))),
         Some(o) => return Err(format!("{} {} is implemented in {} and in {own}: one impl for a type", tr.shown(), pattern(&head), o.module)),
         None => None,
     };
@@ -1894,9 +1895,8 @@ pub(crate) fn method_sig(full: Full) -> Option<&'static Sig> {
 
 /// The implementation of the trait the alias item `alias` names `w` after `@derive`, for its
 /// type `head` (its letters `letters`) of the tags `tags` (carrying the alias itself where it refers
-/// to itself): by the tag, then by the implementations for the types they carry. An alias of
-/// the same type with an implementation `@derive` made has that one; none is made again.
-pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[DerivedTag]) -> Result<Option<Arc<ImplDef>>, String> {
+/// to itself): by the tag, then by the implementations for the types they carry.
+pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[DerivedTag]) -> Result<Arc<ImplDef>, String> {
     let tr = match lookup(w)? {
         Some(t) => t,
         None => {
@@ -1914,12 +1914,6 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[De
             Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
         };
         return Err(format!("@derive takes {takes}; found {w}: write (impl ({w} {alias}) ...)"));
-    }
-    if let Some(o) = crate::parse::names::with(|s| s.impls.of(&tr, head).find(|i| overlaps(&i.head, head)).cloned()) {
-        return match o.derived {
-            true => Ok(None),
-            false => Err(format!("{} {} is implemented in {} and by @derive in {}: one impl for a type", tr.shown(), pattern(head), o.module, crate::parse::names::own())),
-        };
     }
     let written = |t: &DerivedTag| if tr.core == Some(Core::Show) { t.clone() } else { DerivedTag { fields: Arc::default(), ..t.clone() } };
     let tags: Arc<[DerivedTag]> = tags.iter().map(written).collect();
@@ -1939,5 +1933,5 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[De
         _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef),
     });
     crate::parse::names::parsed_mut(|p| p.space.add_impl(imp.clone()));
-    Ok(Some(imp))
+    Ok(imp)
 }

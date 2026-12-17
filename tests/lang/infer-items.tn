@@ -56,7 +56,15 @@ empty
 1 |> t = empty
 (list.concat t (list.one 1))
 
-# expect error: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
+# expect error: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
+
+# ---
+# Whether a later item reads it or not.
+(import imports.flow)
+1 |> t = empty
+5
+
+# expect error: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 
 # ---
 (import imports.flow)
@@ -73,7 +81,7 @@ t
 f:_->_ = id
 (f 1)
 
-# expect error: f holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides: write f:TYPE
+# expect error: f holds a->a: a variable later items can read holds a value of one type, which the item that binds it decides: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -97,7 +105,7 @@ inc
 (import imports.open_item)
 1
 
-# expect error: imports/open_item.tn: t holds [a]: a variable the later items read holds a value of one type, which the item that binds it decides: write t:TYPE
+# expect error: imports/open_item.tn: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 
 # ---
 # What the program writes as its value has a type told.

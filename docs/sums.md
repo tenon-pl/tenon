@@ -118,8 +118,8 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 
 - `(type cons ...)` does not clash with the tag `cons`.
 - It is looked up like a function name: `list` without a module is looked up in this module and in opened modules; when several modules have it, it is ambiguous: write `m.list`.
-- A program may define its own `opt`; after that, `opt` without a module is ambiguous.
-- A type definition may not have the name of a foreign type (`num`, `text`, ...), and is not redefined: defined again in its module it is written alike ([Names and modules](modules.md#define-in-module) section 5).
+- A program may define its own `opt`, or its own `num`, named like std's foreign type; after that, the name without a module is ambiguous.
+- A type definition may not have the name of a foreign type of its own module (only registered sources declare foreign types), and is not redefined: defined again in its module it is written alike ([Names and modules](modules.md#define-in-module) section 5).
 
 **Use after definition**
 
@@ -147,8 +147,8 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 - In a registered source: `@rust Option is declared on opt and on maybe: one type has it`; `maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`; `maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)` (`found opt` when only `opt` is written); `result has no type parameters; found (result num)`
-- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`
-- `type num is a foreign type`; `type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
+- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`; `num is ambiguous: num.num and program.num are both visible; write one of them` (`x:num` after `(type num <a>)`)
+- In a registered source `w` that declares `(foreign t obj)`: `type t is a foreign type of module w` (`(type t <z>)`); `type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
 - `unknown type u in (type t <x: u>)` (`(type t <x: u>)` before `(type u ...)`)
 - `tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)`
 - `t refers to itself outside a sum: (type t t)`
