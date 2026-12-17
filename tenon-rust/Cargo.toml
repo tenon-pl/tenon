@@ -1,7 +1,8 @@
 [package]
 name = "tenon-rust"
 description = "Compiles checked Tenon programs to Rust source, for build scripts and the tenonc command"
-readme = "../README.md"
+readme = "README.md"
+include = ["/src", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 keywords = ["language", "compiler", "codegen", "build-script"]
 categories = ["compilers", "development-tools::build-utils"]
 version.workspace = true
