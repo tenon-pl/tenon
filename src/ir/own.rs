@@ -636,6 +636,7 @@ fn moves(f: &mut FnDef, borrowed: &BTreeSet<LocalId>, takes: &[Vec<bool>], hande
 fn take_fields(f: &mut FnDef) {
     let mut found: crate::hash::FastMap<usize, bool> = Default::default();
     let closures = std::cell::OnceCell::new();
+    let parts = std::cell::OnceCell::new();
     each_block(&f.body, &mut |b| {
         if !b.stmts.iter().any(|s| matches!(s.kind, StmtKind::Let(_, Rhs::Change(_)))) {
             return;
@@ -651,6 +652,22 @@ fn take_fields(f: &mut FnDef) {
         for fields in fields_out(&stmts, &f.locals, closures, &BTreeMap::new(), |i, x| stmts[i].moves.contains(&x)) {
             // No field read before one is moved out refers into the value.
             let last = fields.iter().filter(|(i, out)| *out && stmts[*i].lends.is_empty()).map(|(i, _)| *i).max();
+            // Nor does what a block around reads of it, which is read after.
+            let first = fields.iter().map(|(i, _)| *i).min();
+            let last = last.filter(|_| {
+                let first = first.expect("a field read");
+                let StmtKind::Let(_, Rhs::Field(Field { on: Atom::Local(x), .. })) = &stmts[first].kind else { return true };
+                let parts = parts.get_or_init(|| parts_lent(&f.body));
+                let here = |l: &LocalId| stmts.iter().any(|s| matches!(&s.kind, StmtKind::Let(m, Rhs::Field(_)) if m == l));
+                let mut all: Vec<LocalId> = vec![*x];
+                let mut k = 0;
+                while k < all.len() {
+                    let of = parts.get(&all[k]).into_iter().flatten().copied().filter(|l| !all.contains(l) && !here(l)).collect::<Vec<_>>();
+                    all.extend(of);
+                    k += 1;
+                }
+                all[1..].iter().all(|l| b.ret != Atom::Local(*l) && !stmts[first..].iter().any(|s| touches(s, *l, closures(), &mut Vec::new())))
+            });
             let before = fields.into_iter().filter(|(i, _)| last.is_some_and(|last| *i <= last));
             found.extend(before.map(|(i, out)| (std::ptr::from_ref(stmts[i]) as usize, out)));
         }
@@ -667,6 +684,19 @@ fn take_fields(f: &mut FnDef) {
             s.lends.clear();
         }
     });
+}
+
+/// For each local, those that a case or a tuple taken apart in `b` lends as parts of it.
+fn parts_lent(b: &Block) -> crate::hash::FastMap<LocalId, Vec<LocalId>> {
+    let mut out: crate::hash::FastMap<LocalId, Vec<LocalId>> = Default::default();
+    walk_stmts(b, &mut |s| match &s.kind {
+        StmtKind::Let(_, Rhs::Case(Case { on: Atom::Local(x), arms })) | StmtKind::Do(Rhs::Case(Case { on: Atom::Local(x), arms })) => {
+            out.entry(*x).or_default().extend(arms.iter().filter(|a| a.own == Own::Borrow).filter_map(|a| a.bind));
+        }
+        StmtKind::Unpack(_, Atom::Local(x)) | StmtKind::Let(_, Rhs::Field(Field { on: Atom::Local(x), .. })) => out.entry(*x).or_default().extend(&s.lends),
+        _ => {}
+    });
+    out
 }
 
 /// For each change in `stmts`, the statements of a block, of a local that it moves (`moved`, of a place and

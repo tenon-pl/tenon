@@ -651,3 +651,17 @@ os = (opt.some 4)
 (print (ins 1 (ins 5 lf)))
 
 # expect stderr: (nd ((nd (lf, 1, v, lf)), 5, v, lf))
+
+# ---
+# A field is not taken out of a value while a block around still reads a part of it.
+(import imports.flow)
+(type @derive show yb <yb: ([num], num)>)
+(type (yl a) <yn | yc: (a, (yl a))>)
+(def (mk) (yc ([1], (yc ([2], yn)))))
+(def (two t) (a, b) = t |> (else 0 (list.index 0 a)))
+(def (f n:num) (case (yc (r1, t)) (case (yc r2) (w = r1 |> (yb (w, (two r2)))) yn (yb ([], 4)) t) yn (yb ([], 4)) (mk)))
+(print (f 1))
+
+# expect stderr: (yb ([1], 2))
+# expect warning: def (f n): parameter n is never used in the body
+# expect warning: two: variable b is bound and never read
