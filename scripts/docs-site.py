@@ -4,8 +4,8 @@ python -I scripts/docs-site.py [OUT] [--wasm WASM]      OUT defaults to target/d
 The chapters and their order come from the file table of docs/README.md and docs/README_cn.md.
 With --wasm, the WebAssembly of tenon-web
 (cargo build --profile web --target wasm32-unknown-unknown -p tenon-web, which writes
-target/wasm32-unknown-unknown/web/tenon_web.wasm), the ```tenon blocks get Run buttons and the
-site a REPL page (OUT/site/repl/), from the scripts in tenon-web/page/.
+target/wasm32-unknown-unknown/web/tenon_web.wasm), the ```tenon blocks get Run buttons and each
+book a REPL chapter (try.md), from the scripts in tenon-web/page/.
 """
 
 import argparse
@@ -21,11 +21,17 @@ PAGE = ROOT / "tenon-web" / "page"
 REPO = "https://github.com/tenon-pl/tenon"
 
 LANGS = {
-    "en": {"index": "README.md", "title": "Tenon", "language": "en", "other": "cn", "switch": "中文"},
-    "cn": {"index": "README_cn.md", "title": "Tenon", "language": "zh-CN", "other": "en", "switch": "English"},
+    "en": {"index": "README.md", "title": "Tenon", "language": "en", "other": "cn", "switch": "中文", "try": "try.md",
+           "try_title": "Try Tenon",
+           "try_text": "Each line is read as in `tenon repl` ([Interactive sessions](repl.md)): enter a definition, then use it. "
+                       "`:help` lists the commands; those that use files, time items or end the session need `tenon repl` on a computer."},
+    "cn": {"index": "README_cn.md", "title": "Tenon", "language": "zh-CN", "other": "en", "switch": "English", "try": "try_cn.md",
+           "try_title": "试用 Tenon",
+           "try_text": "每行和在 `tenon repl` 里一样读入（《[交互式会话](repl_cn.md)》）：先输入定义，再用它。"
+                       "`:help` 列出命令；用文件、给项计时和结束会话的命令要用电脑上的 `tenon repl`。"},
 }
 
-# Adds a link to the same page in the other language to the menu bar, and one to the REPL page
+# Adds a link to the same page in the other language to the menu bar, and one to the REPL chapter
 # where the site has one.
 SWITCH_JS = """
 (function () {
@@ -45,15 +51,17 @@ SWITCH_JS = """
   a.textContent = "%s";
   a.className = "lang-switch";
   a.style.marginInlineEnd = "1em";
+  a.style.color = "var(--icons)";
   var bar = document.querySelector(".right-buttons");
   if (!bar) return;
   bar.prepend(a);
   if (%s) {
     var r = document.createElement("a");
-    r.href = base + "repl/" + lang + ".html";
+    r.href = base + lang + (lang === "en" ? "/try.html" : "/try_cn.html");
     r.textContent = "REPL";
     r.className = "lang-switch";
     r.style.marginInlineEnd = "1em";
+    r.style.color = "var(--icons)";
     bar.prepend(r);
   }
 })();
@@ -107,12 +115,16 @@ def book(out: pathlib.Path, lang: str, web: bool) -> None:
         text = (DOCS / name).read_text(encoding="utf-8")
         (src / name).write_text(relink(text, lang), encoding="utf-8")
     summary = ["# Summary", "", f"[{spec['title']}]({spec['index']})", ""]
+    if web:
+        (src / spec["try"]).write_text(f"# {spec['try_title']}\n\n{spec['try_text']}\n\n<div id=\"tenon-repl\"></div>\n", encoding="utf-8")
+        summary.append(f"[{spec['try_title']}]({spec['try']})")
+        summary.append("")
     summary += [f"- [{title}]({f})" for title, f in rows]
     (src / "SUMMARY.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
     (out / lang / "switch.js").write_text(SWITCH_JS % (LANGS[spec["other"]]["switch"], "true" if web else "false"), encoding="utf-8")
     scripts = ["switch.js"]
     if web:
-        for name in ["runner.js", "blocks.js"]:
+        for name in ["runner.js", "blocks.js", "repl.js"]:
             shutil.copy(PAGE / name, out / lang / name)
             scripts.append(name)
     (out / lang / "book.toml").write_text(f"""[book]
@@ -129,16 +141,9 @@ additional-js = [{", ".join(f'"{s}"' for s in scripts)}]
 
 
 def web(site: pathlib.Path, wasm: pathlib.Path) -> None:
-    """The runner shared by the two books, and the REPL page in each language."""
+    """The WebAssembly and the worker the two books share."""
     shutil.copy(wasm, site / "tenon.wasm")
-    for name in ["tenon-worker.js", "runner.js"]:
-        shutil.copy(PAGE / name, site / name)
-    repl = site / "repl"
-    repl.mkdir()
-    shutil.copy(PAGE / "repl.js", repl / "repl.js")
-    page = (PAGE / "repl.html").read_text(encoding="utf-8")
-    (repl / "en.html").write_text(page, encoding="utf-8")
-    (repl / "cn.html").write_text(page.replace('<html lang="en">', '<html lang="zh-CN">'), encoding="utf-8")
+    shutil.copy(PAGE / "tenon-worker.js", site / "tenon-worker.js")
 
 
 def main() -> None:
