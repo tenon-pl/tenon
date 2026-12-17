@@ -242,6 +242,15 @@ impl TopNames {
         self.values.has(&n)
     }
 
+    /// The error of `item`, lexed as `toks`, where it is a `def` whose name a local variable of
+    /// the statements so far has. A `@junction` or `@convert` def is under no name a program writes.
+    pub(crate) fn takes_name(&self, item: &str, toks: &[Token<'_>]) -> Option<String> {
+        let (h, _) = crate::parse::reader::head_at(toks, item).filter(|(h, _)| h.role.is_none())?;
+        let f = crate::parse::names::written_full(h.name);
+        let has = self.has_value(f.name) || self.fns.latest(f.name, usize::MAX).is_some();
+        (f.module == crate::parse::names::own() && has).then(|| super::defs::variable_name(&h))
+    }
+
     /// The local variables of the statements so far, each with whether it is a function variable.
     pub(crate) fn names(&self) -> Vec<(Sym, bool)> {
         let values = self.values.seen().into_iter().map(|n| (n, false));

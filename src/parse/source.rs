@@ -364,13 +364,15 @@ impl Compiled {
                     self.push_def(std::sync::Arc::new(Def::placeholder(f.name, f.module)));
                 }
             }
-            let r = match together {
-                false => {
+            let local = group.iter().find_map(|&k| lets.top.takes_name(items[k].1, lexed[k].as_deref().ok()?).map(|e| (k, e)));
+            let r = match local {
+                Some(e) => Err(e),
+                None if together => self.forms(group, items, &lexed, text_at, defs, lets),
+                None => {
                     let k = group[0];
                     super::names::read_at((text_at, k));
                     self.item(items[k].1, lexed[k].as_deref().ok(), defs, lets).map_err(|e| (super::names::with(|s| s.at.1), e))
                 }
-                true => self.forms(group, items, &lexed, text_at, defs, lets),
             };
             group.iter().for_each(|k| lexed[*k] = Ok(Default::default()));
             if let Err(e) = r {

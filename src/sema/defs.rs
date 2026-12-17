@@ -717,18 +717,28 @@ pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: 
     read_as(item, toks, s, defs, redefines, None)
 }
 
+/// The definition of the head `h`, as errors name it.
+fn shown_def(h: &Head) -> String {
+    let head = crate::parse::lexer::shown_head(&h.name, &h.params);
+    match (h.role, h.kind) {
+        (Some(r), _) => format!("def {} {head}", r.attr()),
+        (None, DefKind::Inline) => format!("def @inline {head}"),
+        (None, DefKind::Run) => format!("def {head}"),
+    }
+}
+
+/// The error of a `def` of the head `h` whose name a variable has.
+pub(crate) fn variable_name(h: &Head) -> String {
+    format!("{}: the name of a variable", shown_def(h))
+}
+
 /// `read`; for the `def` of the method `method` of an implementation, which is no name of its
 /// module, without the checks of its name.
 fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: Option<&Sig>) -> Result<Read<'a>, String> {
     let Head { kind, name, params, types, .. } = &item.head;
     let (kind, name) = (*kind, *name);
-    let head = crate::parse::lexer::shown_head(&name, params);
     let role = item.head.role;
-    let what = match (role, kind) {
-        (Some(r), _) => format!("def {} {head}", r.attr()),
-        (None, DefKind::Inline) => format!("def @inline {head}"),
-        (None, DefKind::Run) => format!("def {head}"),
-    };
+    let what = shown_def(&item.head);
     let full = match method {
         Some(_) => Full::new(crate::parse::names::own(), name),
         None => role_defined(name, role.is_some(), defs).map_err(|e| format!("{what}: {e}"))?,
@@ -756,7 +766,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         return Err(format!("{what}: {full} is a built-in function"));
     }
     if crate::interp::vars::position(full).is_some_and(crate::interp::vars::is_defined) {
-        return Err(format!("{what}: the name of a variable"));
+        return Err(variable_name(&item.head));
     }
     let had = match role {
         Some(_) => defs.get_role(full),

@@ -624,7 +624,7 @@ The return type is the type of the body, written at the end of the inferred sign
 
 Function names belong to modules; one source text defines a name once, and a `def` of the name in a later source text replaces the earlier one everywhere. `def`s may be called before they are defined, and they may call themselves.
 
-- A function name cannot repeat the name of a variable or function (builtin, or a defined `def`) in the same module. Different modules can have functions with the same name. `(def (f) ...)` without a module defines this module's `f`; `(def (m.f g) ...)` redefines module `m`'s `f` ([Names and modules](modules.md#define-in-module) section 5).
+- A function name cannot repeat the name of a variable (a global one, or a local one the statements of the top level bind, function variables included) or function (builtin, or a defined `def`) in the same module. Different modules can have functions with the same name. `(def (f) ...)` without a module defines this module's `f`; `(def (m.f g) ...)` redefines module `m`'s `f` ([Names and modules](modules.md#define-in-module) section 5).
 - The program is first read and checked in full, then executed. A call of a `def` without `@inline` takes the **last** definition of this full name at run time: a `def` of the same name in a later source text replaces all its calls, including calls read before it. A second one in the same source text is an error ([Programs](program.md#define-once) section 1.1). The new definition must keep the original signature.
 - The order of definitions does not affect types, and no types need to be written for it: in one source text, earlier items and bodies can call `def`s defined later, and `def`s can call each other.
 - Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively. When nested calls go deeper than the depth set for this run (2000 by default), the run ends with an error.
@@ -708,7 +708,7 @@ Function names belong to modules; one source text defines a name once, and a `de
 **Errors**
 
 - `f is already defined at line 1: a source text defines a name once`: a second `def` of `f`, or a `def` and a variable `f`, in one source text.
-- `list.empty is a built-in function`, `the name of a variable`: a function name repeats a built-in function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` where an earlier source text has `x = 1`).
+- `list.empty is a built-in function`, `the name of a variable`: a function name repeats a built-in function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` where an earlier source text has `x = 1` or `x:num->num = inc`).
 - `def (case x): case is a word of the language`: the name is a word of the language ([Lexical structure and syntax](syntax.md#call-or-group) section 6); so is `def (_ x)`, and a parameter `_` is `def (f _): parameter _ is a word of the language`.
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`, and the other way round `... as a function @inline; ...`.
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`

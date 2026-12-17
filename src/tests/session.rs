@@ -80,6 +80,18 @@ fn a_definition_replaces_the_earlier_one_in_place() {
 }
 
 #[test]
+fn a_def_takes_no_name_of_a_variable_of_the_items_before() {
+    let mut s = session();
+    s.feed("(def (sq n:num) n * n)").unwrap();
+    s.feed("f:num->num = sq").unwrap();
+    s.feed("1 |> k = 2").unwrap();
+    for (item, head) in [("(def (f n:num) 3)", "def (f n)"), ("(def @inline (f n:num) 3)", "def @inline (f n)"), ("(def (k) 3)", "def (k)")] {
+        assert_eq!(shown(&mut s, item), format!("error: {head}: the name of a variable"));
+    }
+    assert_eq!(shown(&mut s, "(f 5) + k"), "27");
+}
+
+#[test]
 fn a_function_value_made_before_calls_the_definition_in_place() {
     let mut s = session();
     s.feed("f:num->num = inc").unwrap();

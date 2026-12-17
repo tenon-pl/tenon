@@ -625,7 +625,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 函数名属于模块；一个源文本里一个名字只定义一次，之后的源文本里同一个名字的 `def` 处处替换前面的。`def` 可以在定义之前调用，也可以调用自己。
 
-- 函数名和同一个模块里的变量、函数（内置的和已定义的 `def`）不能重复。不同模块可以有同名的函数。不带模块的 `(def (f) ...)` 定义本模块的 `f`；`(def (m.f g) ...)` 重新定义模块 `m` 的 `f`（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
+- 函数名和同一个模块里的变量（全局的，和顶层语句绑定的局部的，包括函数变量）、函数（内置的和已定义的 `def`）不能重复。不同模块可以有同名的函数。不带模块的 `(def (f) ...)` 定义本模块的 `f`；`(def (m.f g) ...)` 重新定义模块 `m` 的 `f`（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - 程序先整个读完、检查，再执行。不带 `@inline` 的 `def` 的调用在运行时取这个全名**最后的**定义：之后的源文本里同一个名字的 `def` 替换它的所有调用，也包括在它之前读好的调用。同一个源文本里的第二个是错误（《[程序](program_cn.md#define-once)》 第 1.1 节）。新的定义要守住原来的签名。
 - 定义的先后不影响类型，不用为此写类型：同一个源文本里，前面的项和函数体可以调用后面才定义的 `def`，`def` 可以互相调用。
 - 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。嵌套的调用多于这次运行设定的层数（默认 2000）时，运行以错误结束。
@@ -709,7 +709,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 **报错**
 
 - `f is already defined at line 1: a source text defines a name once`：一个源文本里有 `f` 的两个 `def`，或有 `f` 的 `def` 和变量 `f`。
-- `list.empty is a built-in function`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，先前的源文本里有 `x = 1` 时的 `(def @inline (x) 1)`）。
+- `list.empty is a built-in function`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，先前的源文本里有 `x = 1` 或 `x:num->num = inc` 时的 `(def @inline (x) 1)`）。
 - `def (case x): case is a word of the language`：名字是语言的词（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）；`def (_ x)` 也这样，参数写 `_` 是 `def (f _): parameter _ is a word of the language`。
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`，反过来是 `... as a function @inline; ...`。
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`

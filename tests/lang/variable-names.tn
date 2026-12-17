@@ -1,0 +1,116 @@
+# program.md section 1.1 and functions.md section 6: a function has the name of no variable of its
+# module, also one a statement of an earlier text binds: a function variable of the top level.
+(def (sq n:num) n * n)
+f:num->num = sq
+# --- later text
+(def (f n:num) 3)
+(print (f 5))
+
+# expect error: def (f n): the name of a variable
+
+# ---
+(def (sq n:num) n * n)
+f:num->num = sq
+# --- later text
+(def (f) 3)
+
+# expect error: def (f): the name of a variable
+
+# ---
+(def (sq n:num) n * n)
+f:num->num = sq
+# --- later text
+(def @inline (f n:num) 3)
+
+# expect error: def @inline (f n): the name of a variable
+
+# ---
+# The other way round.
+(def (f n:num) n)
+# --- later text
+(def (sq n:num) n * n)
+f:num->num = sq
+
+# expect error: f is a function defined by def and cannot be assigned
+
+# ---
+(def @inline (f n:num) n)
+# --- later text
+(def (sq n:num) n * n)
+f:num->num = sq
+
+# expect error: f is a function defined by def and cannot be assigned
+
+# ---
+# A local variable a statement binds.
+1 |> k = 2
+# --- later text
+(def (k) 3)
+
+# expect error: def (k): the name of a variable
+
+# ---
+1 |> k = 2
+# --- later text
+(def @inline (k) 3)
+
+# expect error: def @inline (k): the name of a variable
+
+# ---
+1 |> (a, b) = (1, 2)
+# --- later text
+(def (b n:num) n)
+
+# expect error: def (b n): the name of a variable
+
+# ---
+(def (k) 3)
+# --- later text
+1 |> k = 2
+
+# expect error: k is a function and cannot be assigned: (k) num
+
+# ---
+# In one text.
+1 |> k = 2
+(def (k) 3)
+
+# expect error: k is a function and cannot be assigned: (k) num
+
+# ---
+1 |> k = 2
+(def @inline (k) 3)
+
+# expect error: def @inline (k): the name of a variable
+
+# ---
+# One of a group.
+(def (sq n:num) n * n)
+f:num->num = sq
+# --- later text
+(def (g n:num) (if (n == 0) 0 (f (n - 1)) 0))
+(def (f n:num) (g n))
+
+# expect error: def (f n): the name of a variable
+
+# ---
+# A @junction function is under no name a program writes, and a function of another module under
+# its own.
+(import @qualified imports.later_names)
+(def (sq n:num) n * n)
+step:num->num = sq
+j:num->num = sq
+# --- later text
+(def @junction (j step x) (step x))
+(def (imports.later_names.step n:num) n + 100)
+(print (step 5) (j 5) (imports.later_names.step 5) (imports.later_names.twice 5))
+
+# expect stderr: 25 25 105 205
+
+# ---
+# So is a variable of a module: the program that imports it may have a function of the name.
+(import @qualified imports.later_names)
+(def (held) 3)
+(print (held) imports.later_names.kept)
+
+# expect stderr: 3 4

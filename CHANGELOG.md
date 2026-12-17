@@ -12,6 +12,8 @@
   `:{` ... `:}` block of a session is an error that gives the line of the first, as are a second type, trait,
   `impl`, operator declaration and `(literal ...)` item. A later source text (a program that imports the
   module, the next item of a session) may define it again as before.
+- A `def` of the name of a function variable or another local variable that the top level of its module bound
+  in an earlier source text is an error; it was read, and calls went on using the variable.
 
 ## 0.1.0
 
