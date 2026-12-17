@@ -106,7 +106,7 @@ o = (list.index 5 l)                            # num?，none
 
 | 值 | 写成 |
 |---|---|
-| 不带参数的外部类型的值 | `a NAME`，名字以 a、e、i、o 开头时写 `an NAME`：`a num`、`a text`、`an i64`（`inc takes n:num; here it gets a text`） |
+| 不带参数的外部类型的值 | `a NAME`，名字以 a、e、i、o 开头时写 `an NAME`：`a num`、`a text`、`an i32`（`inc takes n:num; here it gets a text`） |
 | 函数 | `a function` |
 | 别的 | 它的类型：`[num]`、`num?`、`(list num)` |
 
@@ -215,6 +215,7 @@ o = (list.index 5 l)                            # num?，none
   - 一边是 `X?`、另一边是 `X` 时提示写出 `X`：`o == 3 compares num? and num: write (else D o)`
 - 别的运算符的两个操作数类型不同：`1 + "x" has operands of two types: num and text`
 - 给的是没有后缀的数、有后缀给出要的类型时，这些报错都说出它：`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`、`f takes v:u8; 3 gives num, not a u8; write 3u8`、`1i32 + 1 has operands of two types: i32 and num; write 1i32`
+- 参数不收字面量 0（`@nonzero`，《[标准库](std_cn.md#declarations)》 第 1 节），如整数的 `/`、`%` 的除数：`x / 0: / takes no literal 0 as its divisor`、`(every 0 g): every takes no literal 0 as its n`
 
 **外部类型的类型参数**（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）
 

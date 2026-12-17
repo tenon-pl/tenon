@@ -1,6 +1,6 @@
-//! The Rust of std's integer types other than `num`, a module each (`int::i32`): the operators of
-//! their implementations in `num.tn`, `show` of `io.tn`'s, their literals, `number` and the
-//! conversion to the type.
+//! The Rust of std's integer types, a module each (`int::i32`; `num`'s is `int::i64`): the operators
+//! of their implementations in `num.tn`, `show` of `io.tn`'s, the literals with their suffix,
+//! `number` and the conversion to the type.
 
 macro_rules! int_module {
     ($t:ident, $signed:expr) => {
@@ -39,11 +39,11 @@ macro_rules! int_module {
                 x.wrapping_mul(y)
             }
 
-            /// Toward 0; all ones for a 0 divisor, and the least value divided by -1 is itself.
+            /// Toward 0; 0 for a 0 divisor, and the least value divided by -1 is itself.
             #[inline]
             pub fn div(x: $t, y: $t) -> $t {
                 match y {
-                    0 => !0,
+                    0 => 0,
                     _ => x.wrapping_div(y),
                 }
             }
@@ -66,24 +66,16 @@ macro_rules! int_module {
                 x.to_string().into()
             }
 
-            /// The digits of a literal, decimal or hex after `0x`, as their bit pattern in the
-            /// width; an error from `2^width` on.
+            /// The digits of a literal, decimal, with a `-` before them where the type has a sign, or
+            /// hex after `0x`, the bits of the width.
             pub fn literal(digits: &str) -> Result<$t, Error> {
-                let v = match digits.strip_prefix("0x") {
-                    Some(h) => u64::from_str_radix(h, 16),
-                    None => digits.parse(),
-                };
-                let max = u64::MAX >> (64 - <$t>::BITS);
-                match v {
-                    Ok(v) if v <= max => Ok(v as $t),
-                    _ => Err(Error::new(format!("number too large; {} literals are at most {max}", stringify!($t)))),
-                }
+                tenon_lang::rt::int_literal(digits, <$t>::BITS, $signed, stringify!($t)).map(|v| v as $t)
             }
 
             /// Sign-extended where the type has a sign.
             #[inline]
-            pub fn bits(x: $t) -> u64 {
-                x as u64
+            pub fn bits(x: $t) -> i64 {
+                x as i64
             }
 
             #[inline]
@@ -92,7 +84,7 @@ macro_rules! int_module {
             }
 
             #[inline]
-            pub fn kind(_: $t) -> u64 {
+            pub fn kind(_: $t) -> i64 {
                 match $signed {
                     true => super::super::num::SIGNED,
                     false => super::super::num::UNSIGNED,
@@ -115,6 +107,7 @@ macro_rules! int_module {
 int_module!(u8, false);
 int_module!(u16, false);
 int_module!(u32, false);
+int_module!(u64, false);
 int_module!(i8, true);
 int_module!(i16, true);
 int_module!(i32, true);

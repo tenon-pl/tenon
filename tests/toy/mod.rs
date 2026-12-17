@@ -12,7 +12,7 @@ use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCon
 use tenon_std::List;
 
 /// The value of the toy's `unlimited`: no limit.
-const UNLIMITED: u64 = u64::MAX;
+const UNLIMITED: i64 = i64::MAX;
 
 /// A symbol: text that is a value of its own type.
 #[derive(Clone)]
@@ -31,7 +31,7 @@ impl Foreign for Sym {
 }
 
 struct Node {
-    left: Cell<u64>,
+    left: Cell<i64>,
     from: Option<Rc<Node>>,
 }
 
@@ -47,7 +47,7 @@ impl Clone for Tally {
 }
 
 impl Tally {
-    fn left(&self) -> u64 {
+    fn left(&self) -> i64 {
         self.0.left.get()
     }
 
@@ -58,7 +58,7 @@ impl Tally {
         }
         let mut at = Some(&self.0);
         while let Some(n) = at {
-            n.left.set(n.left.get().saturating_sub(1));
+            n.left.set((n.left.get() - 1).max(0));
             at = n.from.as_ref();
         }
         true
@@ -188,34 +188,39 @@ pub fn upper(s: &Sym) -> Sym {
     Sym(s.0.to_uppercase().into())
 }
 
+/// The count `n`, 0 where it is negative.
+fn count(n: i64) -> usize {
+    usize::try_from(n.max(0)).unwrap_or(usize::MAX)
+}
+
 fn capitals(n: usize, s: &Sym) -> Sym {
     let (head, tail): (String, String) = (s.0.chars().take(n).collect(), s.0.chars().skip(n).collect());
     Sym(format!("{}{tail}", head.to_uppercase()).into())
 }
 
-pub fn caps(n: usize, s: &Sym) -> Sym {
+pub fn caps(n: i64, s: &Sym) -> Sym {
     if past() {
         return s.clone();
     }
-    capitals(n, s)
+    capitals(count(n), s)
 }
 
 fn cut(n: usize, s: &Sym) -> Sym {
     Sym(s.0.chars().take(n).collect::<String>().into())
 }
 
-pub fn trim(n: usize, s: &Sym) -> Sym {
+pub fn trim(n: i64, s: &Sym) -> Sym {
     if past() {
         return s.clone();
     }
-    cut(n, s)
+    cut(count(n), s)
 }
 
 pub fn clip(t: &Tally, s: &Sym) -> Sym {
     if past() {
         return s.clone();
     }
-    cut(usize::try_from(t.left()).unwrap_or(usize::MAX), s)
+    cut(count(t.left()), s)
 }
 
 pub fn drop_first(s: &Sym) -> Option<Sym> {
@@ -237,26 +242,26 @@ pub fn chars(s: &Sym) -> List<Sym> {
     each_char(s)
 }
 
-pub fn every(n: usize, g: List<Sym>) -> List<Sym> {
-    match n {
+pub fn every(n: i64, g: List<Sym>) -> List<Sym> {
+    match count(n) {
         0 => List::default(),
         n => g.into_iter().step_by(n).collect(),
     }
 }
 
-pub fn new_tally(n: u64) -> Tally {
-    Tally(Rc::new(Node { left: Cell::new(n), from: None }))
+pub fn new_tally(n: i64) -> Tally {
+    Tally(Rc::new(Node { left: Cell::new(n.max(0)), from: None }))
 }
 
-pub fn tally(n: u64, from: &Tally) -> Tally {
-    Tally(Rc::new(Node { left: Cell::new(n.min(from.left())), from: Some(from.0.clone()) }))
+pub fn tally(n: i64, from: &Tally) -> Tally {
+    Tally(Rc::new(Node { left: Cell::new(n.max(0).min(from.left())), from: Some(from.0.clone()) }))
 }
 
 pub fn copies() -> u64 {
     COPIES.with(Cell::get)
 }
 
-pub fn left(t: &Tally) -> u64 {
+pub fn left(t: &Tally) -> i64 {
     t.left()
 }
 
@@ -271,7 +276,7 @@ pub fn mode_seen() -> String {
     }
 }
 
-pub fn budget_seen() -> u64 {
+pub fn budget_seen() -> i64 {
     BUDGET.with(Cell::get).map_or(0, |g| Tally::from_ref(&g.value()).left())
 }
 
@@ -279,7 +284,7 @@ fn joined(g: &[Sym]) -> Sym {
     Sym(g.iter().map(|s| s.0.to_string()).collect::<String>().into())
 }
 
-pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
+pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -292,7 +297,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
         }
     }
     out.sort_by_key(size);
-    out.truncate(k.max(1));
+    out.truncate(count(k).max(1));
     Ok(out)
 }
 
@@ -319,12 +324,12 @@ pub fn retry<C: Cond<List<Sym>>, P: Step<List<Sym>, List<Sym>>, Q: Step<List<Sym
     Ok(if take { again } else { out })
 }
 
-pub fn relate<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, t: &Tally, k: (usize, usize), sub: &S, s: &Sym) -> Result<Sym, Error> {
+pub fn relate<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, t: &Tally, k: (i64, i64), sub: &S, s: &Sym) -> Result<Sym, Error> {
     if past() {
         return Ok(s.clone());
     }
     let (a, b) = k;
-    let s = cut(a.saturating_add(b), &cut(usize::try_from(t.left()).unwrap_or(usize::MAX), s));
+    let s = cut(count(a).saturating_add(count(b)), &cut(count(t.left()), s));
     Ok(joined(&sub.call(cx, each_char(&s))?))
 }
 
@@ -462,8 +467,8 @@ fn clock_ns() -> u64 {
 
 fn past() -> bool {
     let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
-    let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };
-    clock_ns() >= at.saturating_mul(1_000_000)
+    let Some(at) = g.word().map(|at| at as i64).filter(|at| *at != UNLIMITED) else { return false };
+    clock_ns() as i64 >= at.saturating_mul(1_000_000)
 }
 
 fn start(s: &Start) {

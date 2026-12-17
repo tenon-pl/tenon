@@ -1,13 +1,13 @@
 # < and <= are the methods of ord: numbers in their order; texts byte by byte, a text before
 # the longer ones that start with it. > and >= are the @inline defs of num written by < and <=,
 # which evaluate their operands in the order written.
-(print (1 < 2) (2 < 1) (3 > 2) (2 <= 2) (3 >= 4) (5 < 18446744073709551615) (18446744073709551615 > 18446744073709551615))
+(print (1 < 2) (2 < 1) (3 > 2) (2 <= 2) (3 >= 4) (5 < 9223372036854775807) (9223372036854775807 > 9223372036854775807) (-1 < 0) (-9223372036854775808 < 9223372036854775807))
 (print ("a" < "b") ("b" < "a") ("ab" < "b") ("a" < "ab") ("ab" > "a") ("Z" < "a") ("x" <= "x"))
-(print (1 + 2 * 3) (10 - 20) (7 / 2) (5 / 0) (0 - 1) (2 != 3) (3 <= 2) ("b" <= "ab") ("" <= "") (4 >= 4))
+(print (1 + 2 * 3) (10 - 20) (7 / 2) (5 / (num 0)) (0 - 1) (2 != 3) (3 <= 2) ("b" <= "ab") ("" <= "") (4 >= 4))
 
-# expect stderr: 1 0 1 1 0 1 0
+# expect stderr: 1 0 1 1 0 1 0 1 1
 # expect stderr: 1 0 1 1 1 1 1
-# expect stderr: 7 18446744073709551606 3 18446744073709551615 18446744073709551615 1 0 0 1 1
+# expect stderr: 7 -10 3 0 -1 1 0 0 1 1
 
 # ---
 # A tuple has ord where each position's type has it: by its first position, then by the next
@@ -41,7 +41,7 @@
 (print ((cents 3) + (cents 4)) ((cents 3) * (cents 4) - (cents 2)) ((cents 9) / (cents 2)) ((cents 9) % (cents 2)) (-(cents 5)))
 (print ((cents 3) > (cents 2)) ((cents 3) <= (cents 2)) ((cents 3) >= (cents 3)) ((cents 2) <= (cents 3)))
 
-# expect stderr: (cents 7) (cents 10) (cents 4) (cents 1) (cents 18446744073709551611)
+# expect stderr: (cents 7) (cents 10) (cents 4) (cents 1) (cents -5)
 # expect stderr: 1 0 1 1
 
 # ---
@@ -120,13 +120,13 @@ x = (sym "x")
 
 # ---
 # x % y is what x / y leaves: x equals (x / y) * y + x % y, also for a 0 divisor, where x / 0
-# gives all ones and x % 0 is x; % groups with * and / from the left.
-(print (7 % 3) (7 % 0) (0 % 0) (17 % 5 * 2) (2 * 17 % 5) (7 - 7 % 3))
-(print (-7i8 % 2i8) (7i8 % -2i8) (-128i8 % -1i8) (-128i8 % 0i8) (200u8 % 7u8) (-9i64 % 4i64) (9u32 % 0u32))
+# is 0 and x % 0 is x; it has the sign of x; % groups with * and / from the left.
+(print (7 % 3) (-7 % 3) (7 % -3) (7 % (num 0)) (-7 % (num 0)) (0 % (num 0)) (-9223372036854775808 % -1) (17 % 5 * 2) (2 * 17 % 5) (7 - 7 % 3))
+(print (-7i8 % 2i8) (7i8 % -2i8) (-128i8 % -1i8) (-128i8 % (i8 0)) (-32768i16 % -1i16) (-2147483648i32 % -1i32) (200u8 % 7u8) (-9i32 % 4i32) (9u32 % (u32 0)) (9u64 % (u64 0)) (18446744073709551615u64 % 10u64))
 (print (7.5 % 2.0) (-7.5 % 2.0) (1.0 % 0.0) (7.5_f32 % 2.0_f32))
 
-# expect stderr: 1 7 0 4 4 6
-# expect stderr: -1 1 0 -128 4 -1 9
+# expect stderr: 1 -1 1 7 -7 0 0 4 4 6
+# expect stderr: -1 1 0 -128 0 0 4 -1 9 9 5
 # expect stderr: 1.5 -1.5 nan 1.5
 
 # ---

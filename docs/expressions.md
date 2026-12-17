@@ -114,21 +114,22 @@ What each operation gives on `num`; the rules for std's other number types follo
 
 | Operation | Rule |
 |---|---|
-| `a + b`, `a - b`, `a * b` | wrap modulo 2^64: `0 - 1` is `18446744073709551615`, `18446744073709551615 + 1` is 0 |
-| `-a` | 0 minus `a`, wrapping: `-1` is `18446744073709551615`, `-0` is 0 |
-| `a / b` | rounds down; when `b` is 0, gives the largest number `18446744073709551615` (all bits 1, as in RISC-V) |
-| `a % b` | what `a / b` leaves: `a` equals `(a / b) * b + a % b`, so `7 % 3` is 1 and `a % 0` is `a` |
+| `a + b`, `a - b`, `a * b` | `3 - 5` is -2; wrap modulo 2^64 past either end of the type: `9223372036854775807 + 1` is `-9223372036854775808` |
+| `-a` | 0 minus `a`, wrapping: the least number is its own negation. `-1` and `-9223372036854775808` are literals ([Lexical structure and syntax](syntax.md#literals) section 8) |
+| `a / b` | truncates toward 0: `-7 / 2` is -3; 0 where `b` is 0; `-9223372036854775808 / -1` is `-9223372036854775808` |
+| `a % b` | what `a / b` leaves, with the sign of `a`: `a` always equals `(a / b) * b + a % b`, so `-7 % 3` is -1, and it is `a` where `b` is 0 |
 | `a < b`, `a > b`, `a <= b`, `a >= b` | by the impl of `ord` for the type (below) |
 | `a == b`, `a != b` | by the impl of `eq` for the type (below) |
 | `!a` | 1 when `a` is 0, otherwise 0 |
 | `a && b`, `a \|\| b` | gives 1 or 0; left to right, and later operands are not evaluated once the result is known |
 
+- **Dividing by 0** is no error of a run. A divisor written as the literal 0 is an error of the check, for `/` and `%` on every integer type (`x / 0`, `x % 0`, `x / 0u8`, `x / 0x0`); a variable, a call or another expression that gives 0 is not, nor are floats. `(div a b)` gives a `num?`, none where `b` is 0 ([The standard library (std)](std.md#num) section 5).
 - **Comparison** and **equality**: both sides are values of the same type, compared by the impl of `ord` or `eq` for that type ([Traits and impls](traits.md#builtin-traits) section 7); a type without it is an error.
-- Numbers compare from small to large; text byte by byte, with a prefix first. Numbers and text are equal by value; lists and tuples element by element.
+- Numbers compare from the most negative to the largest (`-1 < 0` is 1); text byte by byte, with a prefix first. Numbers and text are equal by value; lists and tuples element by element.
 - `X?` on one side and `X` on the other are different types: write out the `X`.
 - **Text and lists**: `+` joins them, the left one first: `"ab" + "c"` is `"abc"`, and `(list.one 1) + (list.one 2)` is `[1, 2]`. They have no `- * / %`.
 - **Operands are values**: they are value parameters and do not go through junctions. `[num]` has no `ord` or `arith`, so giving one to `<` or `-` is an error ([Evaluation](evaluation.md#convert) section 3.3).
-- **Other number types**: std's other integer types `u8 u16 u32 i8 i16 i32 i64` wrap the same way, only modulo 2^n; `f64` and `f32` follow IEEE 754 ([The standard library (std)](std.md#num) section 5).
+- **Other number types**: std's other integer types `u8 u16 u32 u64 i8 i16 i32` do the same in their width, `/` and `%` included, and wrap modulo 2^n; `f64` and `f32` follow IEEE 754 ([The standard library (std)](std.md#num) section 5).
 
 <details>
 <summary>Details</summary>
@@ -150,10 +151,8 @@ What each operation gives on `num`; the rules for std's other number types follo
 
 - The rules for `+` in the table are the impl of `plus` for `num`, those for `- * / %` and prefix `-` the impl of `arith`.
 - The other integer types:
-  - `/` truncates toward 0;
-  - dividing by 0 gives all bits 1 (-1 for signed types);
-  - the minimum value divided by -1 gives the minimum value;
-  - `%` keeps `a` equal to `(a / b) * b + a % b`: it has the sign of `a`, `a % 0` is `a`, and the minimum value `% -1` is 0;
+  - the minimum value of a signed type divided by -1 gives the minimum value, and the minimum value `% -1` is 0;
+  - prefix `-` of an unsigned value wraps: `-1u8` is 255;
   - signed types compare as signed.
 - `f64` and `f32`:
   - dividing by 0 gives `inf`, `-inf` or `nan`, not an error;
@@ -171,6 +170,7 @@ What each operation gives on `num`; the rules for std's other number types follo
 - `(a 1) == (a 1): t has no eq: ...`
 - `l < l` reports `l < l: [num] has no ord, though num has`
 - `1 + "x" has operands of two types: num and text`
+- `x / 0: / takes no literal 0 as its divisor`
 - `1.0 && 1` reports `&& needs a num; 1.0 gives f64`, as `!1.0` does: the other side of the `==` in the body of `&&` is not an operand ([Function definitions](functions.md#inline) section 4)
 
 </details>
@@ -220,7 +220,7 @@ For the functions of std's modules, see [The standard library (std)](std.md); fo
 **Empty lists**
 
 - A numeric function whose last parameter is a list (`any`, `all`) evaluates as usual on an empty list and gives 0.
-- Where an empty list needs handling, write it out: `((else 0xffffffffffffffff (index 0)) < (else 0xffffffffffffffff (index 0 old)))` (false when the list is empty), `(if (any 1) ...)`.
+- Where an empty list needs handling, write it out: `((else 9223372036854775807 (index 0)) < (else 9223372036854775807 (index 0 old)))` (false when the list is empty), `(if (any 1) ...)`.
 - The start of the program's top level has no previous step's output, which is not an empty list ([Evaluation](evaluation.md#top-level) section 6).
 - To evaluate on an empty list, start from an empty list: after `e = (l |> (filter 0))`, `(print (any 1 e))` writes 0. (The type of a global variable must be fixed by its definition, and the `[a]` that `empty` gives cannot fix it.)
 

@@ -30,7 +30,7 @@
 (literal integer s toy.sym_of)
 
 # The largest number: no limit, as a budget or a time limit.
-(def @inline (unlimited) 0xffffffffffffffff)
+(def @inline (unlimited) 9223372036854775807)
 
 keep = 2
 limit = 16
@@ -100,10 +100,10 @@ time_limit:num = unlimited
 (extern @pure (low32 n:num) num)
 
 # The byte of s at i, counted from the end where i is negative; 0 past either end.
-(extern (byte_at i:i64 s:sym) u8)
+(extern (byte_at i:num s:sym) u8)
 
 # The sum of xs, each widened to 64 bits.
-(extern (total xs:[i16]) i64)
+(extern (total xs:[i16]) num)
 
 # x times n, rounded to f32.
 (extern (scaled n:i8 x:f32) f32)
@@ -114,7 +114,7 @@ time_limit:num = unlimited
 # The symbol written twice; a Rust keyword names it, so its path is crate::toy::r#yield.
 (extern @pure (yield s:sym) sym)
 
-# The first n characters in capitals.
+# The first n characters in capitals, none for a negative n, as in all counts below.
 (extern (caps n:num s:sym) sym)
 
 # The first n characters.
@@ -238,7 +238,7 @@ time_limit:num = unlimited
 # What t has left.
 (extern (left t:tally) num)
 
-# An hour on a clock, held as a num is: 1 and 13 are equal, and it is written 13h.
+# An hour on a clock, held as a u64 is: 1 and 13 are equal, and it is written 13h.
 (foreign @rust u64 hour word)
 (impl (eq hour) (extern @rust crate::toy::eq_hour @pure (== x:hour y:hour) num))
 (impl (show hour) (extern @rust crate::toy::show_hour @pure (show h:hour) text))
@@ -246,7 +246,7 @@ time_limit:num = unlimited
 # The hour n.
 (extern (hour n:num) hour)
 
-# A round, held as a num is, its show a def.
+# A round, held as a u64 is, its show a def.
 (foreign @rust u64 lap word)
 (impl (show lap) (def (show l) "a lap"))
 

@@ -14,10 +14,6 @@ pub fn of_literal(s: &str) -> Arc<str> {
     s.into()
 }
 
-pub fn show_num(x: u64) -> Arc<str> {
-    x.to_string().into()
-}
-
 pub fn show_text(x: Arc<str>) -> Arc<str> {
     x
 }

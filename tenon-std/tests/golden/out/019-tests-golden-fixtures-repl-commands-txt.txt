@@ -39,17 +39,17 @@ num is a built-in function of module num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
 num is a type of module num
-# Integers from 0 to 2^64 - 1.
+# Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
 num is a module
-# The module num: the number types num, u8 u16 u32 i8 i16 i32 i64, f64 and f32, the floats inf
+# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf
 # and nan, the traits eq, ord and arith, whose methods are the operators == < <= + - * / and the
 # prefix -, the operators != > >= written by them, the condition !, the conditions && and ||
 # written by if, the trait number, and the conversions between the number types, each named by
 # the type it gives. An operator is a function written infix as in a + b (! and the prefix -
-# before their operand), never by name. Integer arithmetic wraps in the type's width, and / rounds
-# toward 0 and gives all ones for a 0 divisor: the largest number, or -1 for a type with a sign.
-# A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
+# before their operand), never by name. Integer arithmetic wraps in the type's width; / rounds
+# toward 0 and gives 0 for a 0 divisor, which is never written as the literal 0, and div gives none
+# there. A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
 # their precision: a comparison with NaN is 0 (so != is 1), 0.0 == -0.0, and a 0 divisor gives an
 # infinity or NaN. Every program opens it; the module f64 has the rounding of floats.
 # read from the registered source num: the language

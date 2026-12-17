@@ -3,9 +3,9 @@
 (import toy)
 xs = (list.map sym ["a", "b", "c", "d", "e"])
 two = 2
-(print (every 2 xs) (every two xs) (every (two - 2) xs) (xs |> (every 3)))
+(print (every 2 xs) (every two xs) (every (two - 2) xs) (every (-1) xs) (xs |> (every 3)))
 
-# expect stderr: [a, c, e] [a, c, e] [] [a, d]
+# expect stderr: [a, c, e] [a, c, e] [] [] [a, d]
 
 # ---
 (import toy)

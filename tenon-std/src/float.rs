@@ -95,8 +95,8 @@ pub fn ceil(x: f64) -> f64 {
 
 /// The bits of `x` as IEEE 754 stores them.
 #[inline]
-pub fn bits(x: f64) -> u64 {
-    x.to_bits()
+pub fn bits(x: f64) -> i64 {
+    x.to_bits() as i64
 }
 
 #[inline]
@@ -105,7 +105,7 @@ pub fn value(x: f64) -> f64 {
 }
 
 #[inline]
-pub fn kind(_: f64) -> u64 {
+pub fn kind(_: f64) -> i64 {
     super::num::FLOAT
 }
 
@@ -185,8 +185,8 @@ pub mod f32 {
 
     /// The bits of `x` widened to `f64`, as IEEE 754 stores them.
     #[inline]
-    pub fn bits(x: f32) -> u64 {
-        (x as f64).to_bits()
+    pub fn bits(x: f32) -> i64 {
+        (x as f64).to_bits() as i64
     }
 
     #[inline]
@@ -195,7 +195,7 @@ pub mod f32 {
     }
 
     #[inline]
-    pub fn kind(_: f32) -> u64 {
+    pub fn kind(_: f32) -> i64 {
         super::super::num::FLOAT
     }
 

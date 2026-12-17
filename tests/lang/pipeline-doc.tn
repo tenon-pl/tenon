@@ -57,7 +57,7 @@
 # Without the import, toy's tally is no type here.
 (def (f x:tally) 1)
 
-# expect error: unknown type tally of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: unknown type tally of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f x:toy.tally) 1)

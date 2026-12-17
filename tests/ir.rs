@@ -108,6 +108,16 @@ fn snapshots_of_the_benchmark_programs() {
     assert!(differ.is_empty(), "IR snapshots differ (UPDATE_GOLDEN=1 rewrites them): {differ:?}");
 }
 
+#[test]
+fn a_number_is_dumped_with_the_sign_of_its_type() {
+    install();
+    let mut prog = Program::new();
+    let (c, _) = prog.read("(def (f x:num) x + -9223372036854775808)\n(print (f (-2)))".to_string()).and_then(|_| prog.finish()).unwrap();
+    let dump = ir::dump(&ir::compile(&c).unwrap());
+    let code: String = dump.lines().map(|l| l.split("  # ").next().unwrap().to_string() + "\n").collect();
+    assert!(code.contains("-9223372036854775808") && code.contains("-2"), "{code}");
+}
+
 /// The one statement of `b`, a block without blocks, that `is` holds for.
 fn the(b: &mut ir::Block, is: impl Fn(&ir::Rhs) -> bool) -> &mut ir::Stmt {
     b.stmts.iter_mut().find(|s| matches!(&s.kind, ir::StmtKind::Let(_, r) if is(r))).unwrap()

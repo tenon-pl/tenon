@@ -4,11 +4,11 @@ use crate::interp::eval::Value;
 use crate::rt::{Conv, Long, Out, Owned, Part, Same};
 use std::sync::Arc;
 
-type Numbers = (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64);
+type Numbers = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64);
 type Texts = (Arc<str>, f64);
 type Held = Long<Long<Numbers, Numbers>, Texts>;
 
-const FIRST: Numbers = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+const FIRST: Numbers = (1, -2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
 fn long(last: f64) -> Held {
     Long(Long(FIRST, FIRST), ("a".into(), last))
@@ -16,7 +16,7 @@ fn long(last: f64) -> Held {
 
 #[test]
 fn it_is_one_tuple_to_debug_the_orders_and_values_in_process() {
-    let n = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12";
+    let n = "1, -2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12";
     assert_eq!(format!("{:?}", long(0.5)), format!("({n}, {n}, \"a\", 0.5)"));
     assert!(long(0.5) < long(1.5) && long(0.5) == long(0.5));
     assert!(long(0.5).same(&long(0.5)) && !long(0.5).same(&long(1.5)) && !long(f64::NAN).same(&long(f64::NAN)));
@@ -28,10 +28,10 @@ fn it_is_one_tuple_to_debug_the_orders_and_values_in_process() {
 
 #[test]
 fn its_positions_are_made_those_of_a_rust_library() {
-    type Wanted<T> = Long<Long<(usize, isize, u32, isize, u64, u64, u64, u64, u64, u64, u64, u64), Numbers>, (T, f64)>;
+    type Wanted<T> = Long<Long<(usize, isize, u32, u64, i64, i64, i64, i64, i64, i64, i64, i64), Numbers>, (T, f64)>;
     let x = long(0.5);
     let part: Wanted<&str> = Part::part(&x);
-    assert_eq!((part.0.0.0, part.0.0.1, part.1.0), (1, 2, "a"));
+    assert_eq!((part.0.0.0, part.0.0.1, part.1.0), (1, -2, "a"));
     let owned: Wanted<String> = Owned::owned(x.clone(), "f").unwrap();
     assert_eq!(owned.1.0, "a");
     assert_eq!(<Held as Out<&Wanted<String>>>::out(&owned), x.clone());

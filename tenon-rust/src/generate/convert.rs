@@ -28,12 +28,12 @@ fn holds(t: &Ty, id: TypeId) -> bool {
 }
 
 /// Whether a part `rt::Pass` and `rt::Back` convert, alone or in an option, has the Rust type of
-/// `s`: the type itself, a `u64` as `usize`, `isize`, `u32` or `bool`, a text, a foreign value
+/// `s`: the type itself, an `i64` as `u64`, `usize`, `isize`, `u32` or `bool`, a text, a foreign value
 /// into or out of its `Rc`.
 fn converts(s: &Shape, t: &Ty) -> bool {
-    let cut = [TypeId::of::<usize>(), TypeId::of::<isize>(), TypeId::of::<u32>(), TypeId::of::<bool>()];
+    let cut = [TypeId::of::<u64>(), TypeId::of::<usize>(), TypeId::of::<isize>(), TypeId::of::<u32>(), TypeId::of::<bool>()];
     match s {
-        Shape::Word(id, _) => holds(t, *id) || holds(t, TypeId::of::<u64>()) && cut.contains(id),
+        Shape::Word(id, _) => holds(t, *id) || holds(t, TypeId::of::<i64>()) && cut.contains(id),
         Shape::Str(..) => true,
         s => same(s, t),
     }

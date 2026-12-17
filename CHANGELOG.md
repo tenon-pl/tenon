@@ -16,6 +16,18 @@
   in an earlier source text is an error; it was read, and calls went on using the variable.
 - A library's `extern` may refuse a literal 0 (`@nonzero`) and take the `-` right before a decimal literal as part of
   it (`@signed`). Integer literals without a suffix of a type held by a signed Rust integer are in its range.
+- `num`, the type of integers without a suffix, is signed: 64-bit two's complement, Rust's `i64`. `3 - 5` is -2 and
+  `-1 < 0` holds. `0xffffffffffffffff` is -1.
+- The integer type `u64`, with literals `5u64`, takes the place of `i64`, which `num` is.
+- Dividing an integer by 0 gives 0, and `a % 0` is `a`. A divisor written as the literal 0 (`x / 0`, `x % 0u8`) is an
+  error of the check, and `(div a b)` gives a `num?`, none where `b` is 0.
+- A decimal literal of a signed type is a number of the type: `128i8` and `255i8` are errors, and `-128i8` is one
+  literal. A hexadecimal one is the bits of the type's width: `0xff_i8` is -1.
+- A negative index gives none, and a text's positions below 0 are before its start.
+- For Rust: a `num` is an `i64`; `u64`, `usize`, `isize`, `u32` and `bool` are still taken and given, converted by `as`,
+  but where the Rust type must be the exact one (`&i64`, a `Step<i64, i64>` that `tenonc` passes, the argument of a
+  generic library type) it is `i64`. The methods of std's Rust traits of `eq`, `ord` and `number` give `i64`.
+- Python gets `num` values from -2^63 to 2^63 - 1.
 
 ## 0.1.0
 

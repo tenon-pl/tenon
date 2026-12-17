@@ -24,7 +24,7 @@
 # The first element of xs past k, none where none is.
 (extern (first_over k:num xs:[num]) num?)
 # a - b.
-(extern (diff a:i64 b:i64) i64)
+(extern (diff a:num b:num) num)
 # x / 2.
 (extern (half x:f64) f64)
 # The mean of a and b, rounded down.
@@ -38,11 +38,11 @@
 # 1000 x.
 (extern @rust plain_lib::nums::widen (widen x:i16) i32)
 # The sum of xs.
-(extern @rust plain_lib::nums::total (total xs:[i32]) i64)
+(extern @rust plain_lib::nums::total (total xs:[i32]) num)
 # The smallest of xs, none where xs is empty.
-(extern @rust plain_lib::nums::smallest (smallest xs:[i64]) i64?)
+(extern @rust plain_lib::nums::smallest (smallest xs:[num]) num?)
 # 2k - n for k below n.
-(extern @rust plain_lib::nums::evens (evens n:i64) [i64])
+(extern @rust plain_lib::nums::evens (evens n:num) [num])
 # 3 r r.
 (extern @rust plain_lib::nums::area (area r:f32) f32)
 # i - 10.
@@ -72,9 +72,9 @@
 # show by Rust's Display.
 (impl (show point) (extern @rust tenon_lang::rt::display @pure (show p:point) text))
 # The point (x, y).
-(extern (point x:i64 y:i64) point)
+(extern (point x:num y:num) point)
 # The points (k, k) for k below n.
-(extern (diagonal n:i64) [point])
+(extern (diagonal n:num) [point])
 # The point left of p, none at x = 0.
 (extern (left p:point) point?)
 
@@ -89,15 +89,15 @@
 (def (twice n) (add n n))
 
 # The point (x, y), by an associated function; @pure, yet a run in process keeps no such value for a parameter taking it.
-(extern @rust plain_lib::Point::new @pure (at_xy x:i64 y:i64) point)
+(extern @rust plain_lib::Point::new @pure (at_xy x:num y:num) point)
 # |x| + |y|, by a method on &self.
-(extern @rust plain_lib::Point::norm (norm p:point) i64)
+(extern @rust plain_lib::Point::norm (norm p:point) num)
 # p moved dx right, by a method taking self.
-(extern @rust plain_lib::Point::moved (moved p:point dx:i64) point)
+(extern @rust plain_lib::Point::moved (moved p:point dx:num) point)
 # The sum of the x of ps, which it takes.
-(extern (sum_x ps:[point]) i64)
+(extern (sum_x ps:[point]) num)
 # The y of ps, borrowed.
-(extern (ys ps:[point]) [i64])
+(extern (ys ps:[point]) [num])
 # The sum of the counts of ts, which it takes.
 (extern (sum_counts ts:[tally]) num)
 # The count of t, 0 for none.
@@ -149,7 +149,7 @@
 # The sum of each row.
 (extern @rust plain_lib::nested::row_sums (row_sums rs:[[num]]) [num])
 # The number of each element, none for none.
-(extern @rust plain_lib::nested::firsts (firsts xs:[(i64, text)?]) [i64?])
+(extern @rust plain_lib::nested::firsts (firsts xs:[(num, text)?]) [num?])
 # Each point written after its tag.
 (extern @rust plain_lib::nested::tagged (tagged ps:[(point, text)]) [text])
 
@@ -184,7 +184,7 @@
 # f of s, f a Rust closure called once.
 (extern @rust plain_lib::callbacks::once (once @closure f:text->text s:text) text)
 # |x| + |y| of the point f gives for x, f a Rust closure giving a library type held in an Rc.
-(extern @rust plain_lib::callbacks::norm_with (norm_with @closure f:i64->point x:i64) i64)
+(extern @rust plain_lib::callbacks::norm_with (norm_with @closure f:num->point x:num) num)
 
 # x written by Display between < and >, x a &dyn Display.
 (extern @rust plain_lib::dyns::shown (shown n:num) text)
@@ -241,7 +241,7 @@
 # 2 n, an impl Into<u64>, passed as u64.
 (extern @rust plain_lib::impls::doubled (doubled @rust u64 n:num) num)
 # |x| + |y| of p, an impl Borrow<Point>, passed as &Point.
-(extern @rust plain_lib::impls::norm_of (norm_of @rust &plain_lib::Point p:point) i64)
+(extern @rust plain_lib::impls::norm_of (norm_of @rust &plain_lib::Point p:point) num)
 # x between [ and ], an impl Display, passed as &dyn Display.
 (extern @rust plain_lib::impls::framed (framed @rust &dyn std::fmt::Display x:num) text)
 # The characters of s, a generic function whose type argument the parameter's Rust type gives.

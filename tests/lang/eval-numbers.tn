@@ -47,13 +47,13 @@ x |> (repeat (vowels < 1) rewrite) |> (filter (size == 5)) |> r = all_of |> (pri
 
 # ---
 (import toy)
-(print (unlimited + 1) (1 + unlimited) (unlimited * 0) (unlimited - 1) (0 - unlimited) (unlimited - unlimited) (3 - 5) (7 / 2) (5 / 0) (5 / unlimited) (unlimited / 2))
-(print (18446744073709551614 + 1) (4294967296 * 4294967296) (unlimited > 18446744073709551614) (unlimited == unlimited) (!unlimited))
+(print (unlimited + 1) (1 + unlimited) (unlimited * 0) (unlimited - 1) (0 - unlimited) (unlimited - unlimited) (3 - 5) (7 / 2) (5 / (keep - keep)) (5 / unlimited) (unlimited / 2))
+(print (9223372036854775806 + 1) (4294967296 * 4294967296) (unlimited > 9223372036854775806) (unlimited == unlimited) (!unlimited))
 (print (unlimited != limit) ((left budget) + 0) ((left budget) == unlimited))
 
-# expect stderr: 0 0 0 18446744073709551614 1 0 18446744073709551614 3 18446744073709551615 0 9223372036854775807
-# expect stderr: 18446744073709551615 0 1 1 0
-# expect stderr: 1 18446744073709551615 1
+# expect stderr: -9223372036854775808 -9223372036854775808 0 9223372036854775806 -9223372036854775807 0 -2 3 0 0 4611686018427387903
+# expect stderr: 9223372036854775807 0 1 1 0
+# expect stderr: 1 9223372036854775807 1
 
 # ---
 # else gives the value of an X?, or d where it is none; d is evaluated at every call.

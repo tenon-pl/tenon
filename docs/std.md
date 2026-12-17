@@ -60,7 +60,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 
 ```text
 (extern @rust tenon_std::pipe::if_then (if ...) b)
-(impl (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
+(impl (eq num) (extern @rust tenon_std::int::i64::eq @pure (== x:num y:num) num))
 (foreign @clone @rust crate::toy::Sym sym obj)
 ```
 
@@ -298,7 +298,7 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 **`@nonzero`, `@signed`**
 
-- On the method of an impl they hold for calls of the method with that impl. The trait must write its type variable as the parameter's type (`y:a`): the type of the literal written there tells the impl.
+- On the method of an impl they hold for calls of the method with that impl: std writes `(/ x:num @nonzero divisor:num)` in `(impl (arith num) ...)` and not in `(impl (arith f64) ...)`, so `x / 0` is an error and `x / 0.0` is not. The trait must write its type variable as the parameter's type (`y:a`): the type of the literal written there tells the impl.
 - A parameter has one of `@literal`, `@nonzero` and `@signed`.
 
 **Errors**
@@ -412,7 +412,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 Foreign types are declared by `(foreign ...)` items in registered sources; the comment line just before the item is its description.
 
 ```text
-(foreign [@ATTR] [@rust PATH] NAME CARRIER)       # without parameters: (foreign @rust u64 num word)
+(foreign [@ATTR] [@rust PATH] NAME CARRIER)       # without parameters: (foreign @rust i64 num word)
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 ```
 
@@ -458,7 +458,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 **std's foreign types**
 
-- `num`'s `(foreign @rust u64 num word)`, `(foreign @rust f64 f64 float)`, `(foreign @rust u8 u8 word)` and the other seven integer types, and `(foreign @rust f32 f32 float)`.
+- `num`'s `(foreign @rust i64 num word)`, `(foreign @rust f64 f64 float)`, `(foreign @rust u8 u8 word)` and the other six integer types, and `(foreign @rust f32 f32 float)`.
 - `io`'s `(foreign @rust std::sync::Arc<str> text str)`.
 - `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`.
 - The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
@@ -481,7 +481,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 The Rust functions and Rust traits declared by std's sources are in the crate `tenon_std`, one module per std module.
 
-- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `text`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of `u8` ... `i64` are in `tenon_std::int`.
+- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `text`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of the integer types are in `tenon_std::int`, `num`'s in `int::i64`.
 - The crate root also holds the Rust type of lists `tenon_std::List` and std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
 - They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
@@ -505,7 +505,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 
 **Operators**
 
-- The impls of `num`'s `== < <= + - * / %` and prefix `-` are `tenon_std::num::eq_num`, `less_num`, `le_num`, `add`, `sub`, `mul`, `div`, `rem` and `neg`: ordinary functions on `u64`, with wrapping arithmetic.
+- The impls of `num`'s `== < <= + - * / %` and prefix `-` are `eq`, `lt`, `le`, `add`, `sub`, `mul`, `div`, `rem` and `neg` of `tenon_std::int::i64`: ordinary functions on `i64`, with wrapping arithmetic.
 - `+` of texts is `tenon_std::num::concat_text`, and `+` of lists is `tenon_std::list::concat`, the same function as `list.concat`.
 - `!` is `tenon_std::num::not`.
 - `&&` and `||` are `@inline` definitions on `if` (`tenon_std::pipe::if_then`) and have no Rust function of their own.
@@ -570,7 +570,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `(any C)`, `(all C)` | Some element alone satisfies `C`; the list is not empty and every element alone satisfies it ([Expressions](expressions.md#numeric-functions) section 3) | Both give 0 on an empty list; `(any 1)` means "the list is not empty" |
 | `empty` | The empty list, a value, also written `[]`; its type `[a]` is settled by where it is used | — |
 | `length` | The number of elements | 0 for an empty list |
-| `(index I R)` | The `I`th (from 0) element of `R`, giving `a?` ([Expressions](expressions.md#numeric-functions) section 3) | none when `I` is out of range |
+| `(index I R)` | The `I`th (from 0) element of `R`, giving `a?` ([Expressions](expressions.md#numeric-functions) section 3) | none when `I` is out of range, as a negative one is |
 | `distinct` | Removes repeated elements, keeping the first occurrence of each (equality by the `eq` of the element type, [Values, types and pipelines](pipeline.md#equality-printing) section 5). No other function in the language dedups | Keeps the order of first occurrence |
 | `(map f)` | Calls `f` on each element, results in the original order; when `f` gives a list, that list is one element of the result, not joined. An ordinary function: `map` itself calls `f` on each element, not through a junction | An empty list gives an empty list |
 | `(flat_map f)` | Calls `f` on each element and joins the lists it gives in the original order | An empty list gives an empty list |
@@ -634,14 +634,14 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (foreign u8 word)
 (foreign u16 word)
 (foreign u32 word)
+(foreign u64 word)
 (foreign i8 word)
 (foreign i16 word)
 (foreign i32 word)
-(foreign i64 word)
 (foreign f32 float)
 (literal integer u8 num.u8_literal)
 ...
-(literal integer i64 num.i64_literal)
+(literal integer i32 num.i32_literal)
 (literal float f32 num.f32_literal)
 (extern @pure (num.u8_literal @literal digits) u8)
 ...
@@ -672,19 +672,20 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (impl (arith num)
   (extern @pure (- x:num y:num) num)
   (extern @pure (* x:num y:num) num)
-  (extern @pure (/ x:num y:num) num)
-  (extern @pure (% x:num y:num) num)
-  (extern @prefix @pure (- x:num) num))
+  (extern @pure (/ x:num @nonzero divisor:num) num)
+  (extern @pure (% x:num @nonzero divisor:num) num)
+  (extern @prefix @pure (- @signed x:num) num))
 (impl (arith f64)
   (extern @pure (- x:f64 y:f64) f64)
   (extern @pure (* x:f64 y:f64) f64)
   (extern @pure (/ x:f64 y:f64) f64)
   (extern @pure (% x:f64 y:f64) f64)
   (extern @prefix @pure (- x:f64) f64))
-(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T is u8 u16 u32 i8 i16 i32 i64 f32
+(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T is u8 u16 u32 u64 i8 i16 i32 f32
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T is each of the ten number types
+(extern @pure (num.div a:num b:num) num?)
 (extern @pure (num.num x:a) num where a: number)
-(extern @pure (num.T x:a) T where a: number)   # T is u8 u16 u32 i8 i16 i32 i64 f64 f32
+(extern @pure (num.T x:a) T where a: number)   # T is u8 u16 u32 u64 i8 i16 i32 f64 f32
 (extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 @inline (num.!= x:a y:a) num where a: eq
 @inline (num.&& a:num b:num->num) num
@@ -697,15 +698,15 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 
 | Type | Values | Carrier | Literals |
 |---|---|---|---|
-| `num` | integers from 0 to 2^64 - 1 | `word` | integers without a suffix |
-| `u8 u16 u32` | unsigned 8, 16 and 32-bit integers | `word` | suffix: `200u8` |
-| `i8 i16 i32 i64` | signed (two's complement) 8, 16, 32 and 64-bit integers | `word` | suffix: `5i32`, `0xff_i8` |
+| `num` | signed (two's complement) 64-bit integers, from -2^63 to 2^63 - 1 | `word` | integers without a suffix |
+| `u8 u16 u32 u64` | unsigned 8, 16, 32 and 64-bit integers | `word` | suffix: `200u8` |
+| `i8 i16 i32` | signed (two's complement) 8, 16 and 32-bit integers | `word` | suffix: `5i32`, `0xff_i8` |
 | `f64` | IEEE 754 double-precision floats | `float` | floats without a suffix: `1.5`, `2.0e-3` |
 | `f32` | IEEE 754 single-precision floats | `float` | suffix: `1.5_f32` |
 
-- `u64` is `num`; there is no other type.
+- `num` is Rust's `i64`; there is no type `i64`.
 - Different number types do not mix in arithmetic or comparison; they convert to each other only explicitly, through the conversion functions (below).
-- `num` wraps around modulo 2^64; `u8 u16 u32 i8 i16 i32 i64` wrap around modulo 2^n, and `/` truncates toward 0.
+- Integers wrap around modulo 2^n, n the type's width (64 for `num`); `/` truncates toward 0, `%` has the sign of its left side, and for a 0 divisor `a / 0` is 0 and `a % 0` is `a`. A divisor written as the literal 0 is an error of the check ([Expressions](expressions.md#arithmetic) section 2).
 - `f64` and `f32` follow IEEE 754: dividing by 0 gives `inf`, `-inf` or `nan`, not an error; `f32` rounds to single precision at each operation.
 
 **The trait `number`** describes numbers; the conversion functions read it.
@@ -719,29 +720,33 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 **Conversion**: each number type `T` has a function of the same name, `(T x:a) T where a: number`, which takes any number type and gives, bit for bit, Rust's `x as T`.
 
 - Between integers it keeps the bits, truncates to the width, and sign-extends from signed types.
-- Float to integer rounds toward 0 and saturates; NaN gives 0.
+- `num` and `u64` convert by their bits: `(num x)` of a `u64` from 2^63 on is negative.
+- Float to integer rounds toward 0 and saturates at the ends of the type; NaN gives 0.
 - To float gives the nearest one.
 
 ```tenon
 (u8 300)          # 44
 (u8 (-1i32))      # 255
-(num (-1i8))      # 18446744073709551615
+(num (-1i8))      # -1
+(u64 (-1))        # 18446744073709551615
 (u8 (-1.5))       # 0
 (i32 inf)         # 2147483647
 (f32 16777217)    # 16777216.0
 (f32 1.0e300)     # inf
 ```
 
+**Division that tells**: `(div a b)` is `a / b` as a `num?`, none where `b` is 0: `(else 0 (div 7 n))`.
+
 **Operators**
 
 - Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* / %` 6, all left-associative, `-` 7 (prefix). `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - `inf` and `nan` are `extern`s with no parameters: `inf` is the +∞ of `f64`, greater than every other `f64`; `-inf` is −∞; `nan` is NaN, equal to nothing, not even itself.
-- `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
+- A condition is true where the number is not 0, a negative one too. `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
 - `(if C a b)` evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position. It is num's, as the conditions `&&` and `||` written by it are.
 - For what each operation gives (wrapping, dividing by 0) see [Expressions](expressions.md#arithmetic) section 2; for how operator expressions are read, see section 1 of the same file.
 
 ```tenon
-(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # writes 18446744073709551614 18446744073709551615 18446744073709551615 1
+(print (5 - 7) (div 7 2) (div 7 0) (-1) (1 < 2 && 2 < 3))   # writes -2 3 none -1 1
 l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 l |> (id != 1)                                   # [0, 1]
 ```
@@ -750,7 +755,7 @@ l |> (id != 1)                                   # [0, 1]
 <summary>Examples</summary>
 
 ```tenon
-(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # writes -1 -128 -1 255 -3
+(print 0xff_i8 (-(-128i8)) (-7 / 2) (-7 % 2) (7u8 / (u8 0)) (-1u64))   # writes -1 -128 -3 -1 0 18446744073709551615
 (print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # writes inf 1 0.1 0.10000000149011612
 ```
 
@@ -766,7 +771,7 @@ l |> (id != 1)                                   # [0, 1]
 **`num`**
 
 - There is no infinity (a library defines what "no limit" means, [Variables and scope](variables.md#global-values) section 2).
-- `(literal integer num)` makes it the type of integer literals without a suffix ([Lexical structure and syntax](syntax.md#literals) section 8); the value is the `u64` the core reads, used directly.
+- `(literal integer num)` makes it the type of integer literals without a suffix ([Lexical structure and syntax](syntax.md#literals) section 8); the value is the number the core reads from the digits, by the width and sign of the Rust type `i64`.
 
 **`f64`**
 
@@ -780,15 +785,16 @@ l |> (id != 1)                                   # [0, 1]
 - `(eq f64)` is marked `@structural`, so `distinct`, `same`, `first` and memo comparisons use this same equality; there is no bitwise equality. `distinct` keeps every `nan` and treats `0.0` and `-0.0` as one.
 - The code is typed host functions in `tenon_std::float`.
 
-**`u8 u16 u32 i8 i16 i32 i64`**
+**`u8 u16 u32 u64 i8 i16 i32`**
 
 - The machine word stores Rust's `x as u64`: zero-extended for unsigned and sign-extended for signed, to 64 bits. Compiled, they are the Rust types of the same name.
 - Literals take the type name as a suffix; a suffix starting with a–f needs `_` (`0xff_i8`, [Lexical structure and syntax](syntax.md#literals) section 8).
-  - A number is accepted as long as it is less than 2^n (n is the type's bit width), and the value is its bit pattern in n bits: `255i8` and `0xff_i8` are -1, `128i8` is -128, and `-128i8` is the negation of `128i8`, also -128.
-  - One not less than 2^n is a read error, reported on the literal.
+  - A decimal literal is a number of the type, for a signed type with the `-` right before its digits too: `-128i8` is the least `i8`, and `128i8` is an error.
+  - A hexadecimal literal is the bits of the type's width: `0xff_i8` is -1.
+  - One that is neither is a read error, reported on the literal. The same holds for `num`.
 - All operations wrap around (modulo 2^n):
   - `+ - *` are like Rust's `wrapping_*`;
-  - dividing by 0 gives all ones (the maximum for unsigned, -1 for signed, like `num`, the RISC-V convention), and the minimum divided by -1 wraps to the minimum;
+  - dividing by 0 gives 0, and the minimum divided by -1 wraps to the minimum;
   - prefix `-` is wrapping negation: `-(-128i8)` is -128;
   - signed types compare as signed.
 - `show` writes decimal, without a suffix, with `-` for negatives.
@@ -807,7 +813,7 @@ l |> (id != 1)                                   # [0, 1]
 **Literal conversion functions** (`num.u8_literal` and so on)
 
 - They are `@pure` `extern`s with one `@literal` parameter, and a program cannot call them.
-- The check calls one once when it reads a literal (when its code is installed); a number it does not accept is a read error at that time.
+- The check calls one once when it reads a literal (when its code is installed); a number it does not accept is a read error at that time. The functions of the signed types are given the `-` with the digits.
 - It converts again when the program starts.
 
 **The trait `number`**
@@ -816,7 +822,7 @@ l |> (id != 1)                                   # [0, 1]
 
 **Conversion**
 
-- The code takes one `as` from `u64`, `i64` or `f64` by `kind`. Integers do not go through `f64`, so there is no double rounding: `(f32 x)` for an `i64` `x` is Rust's `x as f32`.
+- The code takes one `as` from `u64`, `i64` or `f64` by `kind`. Integers do not go through `f64`, so there is no double rounding: `(f32 x)` for a `num` `x` is Rust's `x as f32`.
 - Types and functions are separate namespaces, so the function `num` and the type `num`, and the function `f64`, the type `f64` and the module `f64`, exist side by side: `(f64 3)` is the function, `f64.round` is the `round` of module `f64`.
 - The signature of `(def (twice x) (f64 x) * 2.0)` is `(twice x:a) f64 where a: number`.
 
@@ -824,7 +830,7 @@ l |> (id != 1)                                   # [0, 1]
 
 - A program sees these precedence declarations from its start, a registered source that imports `num` from the import on; another visible declaration for the same symbol (both infix or both prefix) is an error.
 - `inf` and `nan` are `tenon_std::float::inf` and `nan`; `0.0 / 0.0` is also `nan`.
-- The code of `!` and of the `num` and `text` impls of `eq`, `ord`, `plus` and `arith` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of `u8` ... `i64` in `tenon_std::int::u8` ... `int::i64`.
+- The code of `!`, `div` and of the `text` impls of `eq`, `ord` and `plus` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of the integer types in `tenon_std::int::u8` ... `int::i32`, `num`'s in `int::i64`.
 - `&&` and `||` are `@inline` definitions on `if`: `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`, `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`. `b` reads the value of the step it is in, not the `a` that `if` gives it ([Evaluation](evaluation.md#operator-reading) section 5).
 - `!= > >=` are `@inline` definitions: `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)`, `(def @inline (>= x y) y <= x)`.
 - The traits `eq`, `ord`, `plus` and `arith` and their impls are written here; the `eq` and `ord` of tuples are a rule of the core: [Traits and impls](traits.md#builtin-traits) section 7.
@@ -835,7 +841,9 @@ l |> (id != 1)                                   # [0, 1]
 - `1 + 1.5 has operands of two types: num and f64` (a check error)
 - `1.5 == 1 compares f64 and num`
 - `1i32 + 1 has operands of two types: i32 and num; write 1i32`
-- `256u8: number too large; u8 literals are at most 255`
+- `x / 0: / takes no literal 0 as its divisor`
+- `256u8: number too large; u8 literals are at most 255`, `255i8: number too large; i8 literals are at most 127`, `-129i8: number too small; i8 literals are at least -128`, `0x100_i8: number too large; i8 literals are at most 0xff in hexadecimal`
+- `9223372036854775808: number too large; num literals are at most 9223372036854775807`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
 
@@ -855,7 +863,7 @@ Text, and what a program writes out and checks.
 (trait @display (show a) @pure (show x:a) text)
 (impl @structural (show num) (extern @pure (show x:num) text))
 (impl (show f64) (extern @pure (show x:f64) text))
-(impl (show T) (extern @pure (show x:T) text))   # T is u8 u16 u32 i8 i16 i32 i64 f32
+(impl (show T) (extern @pure (show x:T) text))   # T is u8 u16 u32 u64 i8 i16 i32 f32
 (impl @structural (eq text) (extern @pure (== x:text y:text) num))
 (impl (plus text) (extern @pure (+ x:text y:text) text))
 (impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
@@ -880,7 +888,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 - The second item writes `x`, then its run ends with the error `stop`.
 - `print` first evaluates the values in written order, then writes each by the `show` of its type ([Traits and impls](traits.md#builtin-traits) section 7): text as is, a list as `[a, b, ...]`, none as `none`.
 - It writes to the run's output sink (`Cx::output`, [How a host registers](host.md) sections 4 and 6); stderr when the host gives none.
-- `show` of `num` and of `u8` ... `i64` writes decimal; `f64` and `f32` write the shortest text that reads back as the same value, always with a decimal point.
+- `show` of the integer types writes decimal, with `-` for negatives; `f64` and `f32` write the shortest text that reads back as the same value, always with a decimal point.
 
 <details>
 <summary>Details</summary>
@@ -899,7 +907,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 **`show`**
 
 - The `num` impl writes decimal (the largest number writes `18446744073709551615`).
-- Those of `u8` ... `i64` write decimal without a suffix, with `-` for negatives.
+- Those of the other integer types write decimal without a suffix.
 - A tuple's is given by the language's rules and written `(a, b, ...)`.
 - `f64` reads back as a float literal:
   - it takes Rust's `{:?}`: the shortest decimal digits that read back, with an exponent when the absolute value is less than `1.0e-4` or not less than `1.0e16`;
@@ -947,11 +955,11 @@ Rounding floats to integer values.
 | `(floor X)`, `(ceil X)` | The largest integer value not greater than `X`, and the smallest not less than `X`, still an `f64` (`floor (-1.5)` is `-2.0`); infinities and NaN unchanged |
 
 - They only take `f64`; an `f32` is first converted to `f64` (losslessly). To get an `f32` after rounding, convert it back: `(f32 (round (f64 x)))`.
-- To get an integer type, use the conversion functions, which saturate (section 5): `(num (round x))`, `(i64 (floor x))`.
+- To get an integer type, use the conversion functions, which saturate (section 5): `(num (round x))`, `(i32 (floor x))`.
 
 ```tenon
 (import f64)
-(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # writes 3.0 3 -2.0 -1 2 0
+(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # writes 3.0 3 -2.0 -1 2 0
 ```
 
 <details>
@@ -992,7 +1000,7 @@ Taking texts apart and joining them.
 | `(split SEP)` | The parts between the places where `SEP` stands, empty ones too: `"a,,b"` split by `","` is `[a, , b]`, and a text without `SEP` is its only part. `(split "")` gives the characters |
 | `(join SEP)` | The texts of a list in order, `SEP` between each two; `""` for an empty list. `(join SEP (split SEP S))` is `S` |
 | `(find PART)` | The position where `PART` first stands, giving `num?`: none where it does not; 0 for `""` |
-| `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. Positions past the end stop at the end, and where `TO` is not after `FROM` the result is `""` |
+| `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. Positions past the end stop at the end, negative ones at the start, and where `TO` is not after `FROM` the result is `""` |
 
 ```tenon
 (import @qualified text)

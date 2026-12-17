@@ -596,7 +596,7 @@ The return type is the type of the body, written at the end of the inferred sign
 - A call is read the same wherever it is written: a name when there are no parameters, `(NAME ARG ...)` when there are; in step position, in an expression, where text is wanted, on the right side of an assignment, or in `print`'s arguments, it is the same call.
 - Whether the type it gives fits its position is up to the check; it is not read by what it returns.
 - A function that returns a number is written where `num` is wanted: `(if (big 3) p id)`, `(filter (big 3))`, `n = (big 3)`, an operator's operand. It can also be a step of a pipeline ([Evaluation](evaluation.md#passing) section 2). When the last parameter is not written it is filled by the previous step's output; when written it is that value: `(big 3 t)`, `(big 3 (grow |> grow))`.
-- Giving `X?` where a number is wanted is a check error ([Evaluation](evaluation.md#convert) section 3.3), so a function that returns a number writes the number to use for an empty list: `(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)`.
+- Giving `X?` where a number is wanted is a check error ([Evaluation](evaluation.md#convert) section 3.3), so a function that returns a number writes the number to use for an empty list: `(def (small k g:[num]) (else 9223372036854775807 (index 0 g)) < k)`.
 
 <details>
 <summary>Details</summary>

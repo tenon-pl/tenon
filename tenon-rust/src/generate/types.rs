@@ -205,6 +205,14 @@ impl<'p> Gen<'p> {
 
     // Types.
 
+    /// The value of type `t`, carried by `word`, of the Rust condition `b`: 1 or 0.
+    pub(super) fn truth(&mut self, t: &Ty, b: &str) -> R<String> {
+        Ok(match self.rty(t)?.as_str() {
+            r @ ("i64" | "u64") => format!("({b} as {r})"),
+            r => format!("<{r} as rt::Word>::from_word({b} as u64)"),
+        })
+    }
+
     /// The Rust type of `t`: a sum is the `enum` of its shape, the same for every way the type
     /// is written (a recursive sum unfolded or not).
     pub(super) fn rty(&mut self, t: &Ty) -> R<String> {

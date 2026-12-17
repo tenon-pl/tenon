@@ -111,8 +111,8 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 | Tenon | Python |
 |---|---|
-| `num`（载体 `word` 的值） | `int`，0 到 2^64 - 1（`0 - 1` 是 `18446744073709551615`） |
-| `u8 u16 u32 i8 i16 i32 i64` | `int`，它的值：有符号的带符号（`-1i8` 是 `-1`，`255u8` 是 `255`） |
+| `num`（载体 `word` 的值） | `int`，-2^63 到 2^63 - 1（`0 - 1` 是 `-1`） |
+| `u8 u16 u32 u64 i8 i16 i32` | `int`，它的值：有符号的带符号（`-1i8` 是 `-1`，`255u8` 是 `255`，`-1u64` 是 `18446744073709551615`） |
 | `f64`、`f32`（载体 `float` 的值） | `float`，同一个值；`inf`、`-inf`、`nan`、`-0.0` 也照原样 |
 | `text` | `str` |
 | `[X]` | `list` |
@@ -133,7 +133,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 **数**
 
-- 有符号的整数类型，核心存的是符号扩展的字。绑定按外部类型的 Rust 类型（`Registry::rust_type` 的 `TypeId` 是 `i8 i16 i32 i64 isize` 之一）把它读成有符号的数，不按名字。
+- 有符号的整数类型（`num` 也是），核心存的是符号扩展的字。绑定按外部类型的 Rust 类型（`Registry::rust_type` 的 `TypeId` 是 `i8 i16 i32 i64 isize` 之一）把它读成有符号的数，不按名字。
 - 浮点数：`inf` 是 `math.inf`，`math.isnan(tenon.run("nan"))` 成立。
 
 **`Foreign`**

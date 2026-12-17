@@ -612,12 +612,16 @@ pub mod forms {
     }
 
     takes! {
-        num_ref(&u64);
+        num_ref(&i64);
+        num_i64(i64);
+        num_u64(u64);
         num_usize(usize);
         num_isize(isize);
         num_u32(u32);
         num_bool(bool);
         i64_ref(&i64);
+        u64_own(u64);
+        u64_ref(&u64);
         f32_ref(&f32);
         text_box(Box<str>);
         text_bytes(Vec<u8>);
@@ -635,6 +639,9 @@ pub mod forms {
         arcs(Vec<Arc<str>>);
         arc_slice(&[Arc<str>]);
         nums(Vec<u64>);
+        u64_slice(&[u64]);
+        u64_own_slice(&[u64]);
+        opt_u64_own(Option<u64>);
         usizes(Vec<usize>);
         isizes(Vec<isize>);
         u32s(Vec<u32>);
@@ -643,7 +650,7 @@ pub mod forms {
         u32_slice(&[u32]);
         bool_slice(&[bool]);
         opt_num(Option<u64>);
-        opt_num_ref(Option<&u64>);
+        opt_num_ref(Option<&i64>);
         opt_usize(Option<usize>);
         opt_isize(Option<isize>);
         opt_u32(Option<u32>);
@@ -669,6 +676,9 @@ pub mod forms {
     }
 
     changes! {
+        mut_i64(i64);
+        mut_u64(u64);
+        mut_u64_own(u64);
         mut_usize(usize);
         mut_isize(isize);
         mut_u32(u32);
@@ -676,6 +686,31 @@ pub mod forms {
         mut_i16(i16);
         mut_path(PathBuf);
         mut_tuple((u64, String, Option<bool>, Vec<PathBuf>, u64, u64, u64));
+    }
+
+    macro_rules! gives {
+        ($($name:ident($t:ty);)*) => {$(
+            pub fn $name(x: $t) -> $t {
+                x
+            }
+        )*};
+    }
+
+    gives! {
+        back_i64(i64);
+        back_u64(u64);
+        back_usize(usize);
+        back_isize(isize);
+        back_u32(u32);
+        back_bool(bool);
+        back_opt(Option<u64>);
+        back_list(Vec<u64>);
+        back_usizes(Vec<usize>);
+    }
+
+    /// `f` of `x`, a closure on `u64`.
+    pub fn back_by(f: impl Fn(u64) -> u64, x: u64) -> u64 {
+        f(x)
     }
 
     pub fn displayed(x: &dyn Display) -> String {
@@ -740,7 +775,7 @@ pub mod long {
 
     /// Each position passed as another Rust type.
     #[allow(clippy::type_complexity)]
-    pub fn told(t: (&u64, &str, String, usize, bool, u32, Option<&str>, Vec<String>, u64, u64, u64, u64, (u64, isize))) -> String {
+    pub fn told(t: (&i64, &str, String, usize, bool, u32, Option<&str>, Vec<String>, u64, u64, u64, u64, (u64, isize))) -> String {
         let mut s = format!("{} {} {} {} {} {}", t.0, t.1, t.2, t.3, t.4, t.5);
         write!(s, " {:?} {:?} {} {} {} {} {:?}", t.6, t.7, t.8, t.9, t.10, t.11, t.12).unwrap();
         s

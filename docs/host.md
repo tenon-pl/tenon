@@ -141,15 +141,15 @@ pub fn library() -> Library {
   - An integer literal without a suffix (`(literal integer name)`) has the width and sign of `T`: where `T` is a signed integer type of Rust, a decimal one is a number of `T`, with the `-` of a `@signed` operand, and a hexadecimal one its bits, else a read error; where `T` is unsigned or a type of the host's own, its bits are truncated to `T` (`as`: when `T` is `u32`, `0x100000005` is 5).
   - This is the same in process and compiled.
 - `TypeId` is checked only for `obj` types (section 5).
-- The core holds no sequence of values of its own: a type with parameters, lists too, is an `obj` type whose library holds its elements as it chooses. std's `List<T>` (`tenon_std::List`) holds a list's elements; a run in process holds a `List<Value>` in an object, and a host function takes the `List` of its own element type (`List<Sym>`, `List<u64>`), which std converts once per list and call.
+- The core holds no sequence of values of its own: a type with parameters, lists too, is an `obj` type whose library holds its elements as it chooses. std's `List<T>` (`tenon_std::List`) holds a list's elements; a run in process holds a `List<Value>` in an object, and a host function takes the `List` of its own element type (`List<Sym>`, `List<i64>`), which std converts once per list and call.
 
 std registers through the same route (`word`, `carried`, `foreign`):
 
 | Foreign type | Rust type | Carrier |
 |---|---|---|
-| `num` | `u64` | `word` |
+| `num` | `i64` | `word` |
 | `f64` | `f64` | `float` |
-| `u8 u16 u32 i8 i16 i32 i64` | the Rust types of the same name | `word` |
+| `u8 u16 u32 u64 i8 i16 i32` | the Rust types of the same name | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
 | `array` | `tenon_std::List<$a>` (`$a` stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
@@ -293,7 +293,7 @@ The kinds of declared parameters and their Rust parameters:
 
 | Declared parameter | Rust parameter | What the derived code gives |
 |---|---|---|
-| value `x:num`, `text`, `[X]`, `X?`, tuple, foreign type | `Arg`: `u64`, `&str`, `&Sym`, `List<Sym>`, `Option<A>`, `(A, B)`, ... | reads the evaluated value in `Call::values` |
+| value `x:num`, `text`, `[X]`, `X?`, tuple, foreign type | `Arg`: `i64`, `&str`, `&Sym`, `List<Sym>`, `Option<A>`, `(A, B)`, ... | reads the evaluated value in `Call::values` |
 | function `p:[sym]->[sym]` | `&S`, `S: Step<List<Sym>, List<Sym>>` (a generic type parameter, one per function parameter) | `&RunStep<List<Sym>, List<Sym>>`: `call(cx, x)` converts `x` to a value, runs this parameter through `cx`'s call, and converts the result back to `B` |
 | condition `c:[sym]->num` | `&C`, `C: Cond<List<Sym>>` | `&RunCond<List<Sym>>`: `holds(cx, &x)` evaluates through the condition's code and gives `Err` on failure (unlike `Call::holds`, which gives 0 and records the failure) |
 | `p:X->Y...` | `&[S]`, `S: Step<X, Y>` | one `RunStep` for each written argument from its position to the last |
@@ -313,10 +313,10 @@ Some of the toy host's:
 
 ```rust
 l.typed("sym.size", typed!(size));     // (extern @pure (size s:sym) num), fn size(s: &Sym) -> usize
-l.typed("toy.tally", typed!(tally));   // (extern (tally n:num from:tally) tally), fn tally(n: u64, from: &Tally) -> Tally
+l.typed("toy.tally", typed!(tally));   // (extern (tally n:num from:tally) tally), fn tally(n: i64, from: &Tally) -> Tally
 l.typed("toy.scopes", typed!(scopes)); // (extern (scopes) num), fn scopes(cx: &Cx) -> u64
 l.typed("toy.best", typed!(best::<Syms>)); // (extern (best k:num p:[sym]->[sym]... g:[sym]) [sym])
-                                       // fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error>
+                                       // fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error>
 l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));
                                        // fn retry<C: Cond<List<Sym>>, P: Step<List<Sym>, List<Sym>>, Q: Step<List<Sym>, List<Sym>>>
                                        //     (cx: &Cx, c: &C, a: &P, b: &Q, g: List<Sym>) -> Result<List<Sym>, Error>
@@ -327,10 +327,10 @@ l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @ta
 <details>
 <summary>Examples</summary>
 
-The toy host's `best` (`tests/toy/mod.rs`): it calls each function parameter with the `cx` it receives, after checking its own time limit (`past`, section 8).
+The toy host's `best` (`tests/toy/mod.rs`, whose `count` makes a negative count 0): it calls each function parameter with the `cx` it receives, after checking its own time limit (`past`, section 8).
 
 ```rust
-pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
+pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -343,7 +343,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
         }
     }
     out.sort_by_key(size);
-    out.truncate(k.max(1));
+    out.truncate(count(k).max(1));
     Ok(out)
 }
 ```
@@ -376,7 +376,7 @@ In process only, `NativeFn::of` also makes code on words for some typed host fun
 <details>
 <summary>Details</summary>
 
-- It applies to functions whose parameter and result shapes are all words (`u64`, `usize`, `u32`, `bool` with carrier `word`) and that do not take `cx` (the implementations of std's `num` operators).
+- It applies to functions whose parameter and result shapes are all words (`i64`, `u64`, `usize`, `u32`, `bool` with carrier `word`) and that do not take `cx` (the implementations of std's `num` operators).
 - When every argument of a call is a value, the executor combines the arguments' word code and the host function into one closure, with the host function inlined in it. It makes no `Value`, `Call` or `Cx`.
 - For a function of two words, an operand that is a number literal or a number in the frame is read by that closure itself, not by code of its own.
 - For method calls, the dictionary must be known and the implementation must be an `extern` that takes no dictionary.
@@ -402,7 +402,7 @@ std's:
 
 ```rust
 // (trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)
-pub trait Eq<A> { fn eq(&self, cx: &Cx, x: &A, y: &A) -> Result<u64, Error>; }
+pub trait Eq<A> { fn eq(&self, cx: &Cx, x: &A, y: &A) -> Result<i64, Error>; }
 // (trait @display @rust tenon_std::io::Show (show a) @pure (show x:a) text)
 pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 ```
@@ -414,8 +414,8 @@ pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 
 ```rust
 pub fn distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>) -> Result<List<A>, Error> { ... }   // tenon_std::list
-pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &List<A>, y: &List<A>) -> Result<u64, Error> { ... } // (impl (eq [a]) ... where a: eq)
-fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<u64, Error> // where k: eq, v: eq
+pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &List<A>, y: &List<A>) -> Result<i64, Error> { ... } // (impl (eq [a]) ... where a: eq)
+fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<i64, Error> // where k: eq, v: eq
 ```
 
 - Methods are called as in Rust: `eq.eq(cx, a, b)?`.
@@ -427,7 +427,7 @@ fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &
 
 ```rust
 tenon_lang::run_dict! {
-    impl<A> Eq<A> { fn eq(x: &A, y: &A) -> u64; }
+    impl<A> Eq<A> { fn eq(x: &A, y: &A) -> i64; }
     impl<A> Show<A> { fn show(x: &A) -> Arc<str>; }
 }
 ```
@@ -509,7 +509,7 @@ Code made by `NativeFn::of` keeps a description of its Rust function, given by `
 - Whether an implementation of `eq` or `show` is structural is marked by the `impl` item in the source (`(impl @structural (eq sym) (extern ...))`, [Traits and impls](traits.md) section 2), independent of how the code is registered.
 - Unmarked ones always run their code.
 - The code of the toy host's `(eq sym)`, `(show sym)` and `(show tally)` is just `Foreign::same` and `Foreign::show`, so they are marked.
-- std marks `(eq num)`, `(eq T)` for each other number type `T` (`u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64`, `f32`, `f64`), `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`.
+- std marks `(eq num)`, `(eq T)` for each other number type `T` (`u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `f32`, `f64`), `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`.
 
 **Errors**
 
@@ -666,7 +666,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 | `TailParam<A>` | a `@tail` function parameter `X->Y` (`A` against `X`) |
 | `&[&dyn Apply<R>]` | `x:a...` where each argument has its own type |
 | the result `()` | a declaration with no result |
-| `u64`, `i32`, `u8` and the like | types with carrier `word` |
+| `i64`, `i32`, `u8` and the like | types with carrier `word` |
 | `f64`, `f32` | types with carrier `float` |
 | `&str`, `String` | types with carrier `str` |
 | `&T`, and `T` as a result or inside another shape (`T: Foreign`) | a foreign type whose Rust type's `TypeId` is `T` |
@@ -676,7 +676,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 - For `&RunCond<A>` only the carrier counts; `num` is not recognized by name. A function giving a `word` can take either, depending on whether the host wants the value or only true or false.
 - For `word`, `float` and `str` only the carrier counts, not the `TypeId`.
-- A host function's integers and floats are values of the declared type: where it gives one (its result, and what it gives a function parameter or a `@tail` one), the declared type holds every value of the Rust type. `num`, `i64` and any other type of 64 bits take every integer type; `u16` takes `bool`, `u8` and `u16`, `i16` takes `bool`, `u8`, `i8` and `i16`, and so on; `f64` takes `f32`, and `f32` only `f32`. What the host function takes is cut to its Rust type, whatever the declared one.
+- A host function's integers and floats are values of the declared type: where it gives one (its result, and what it gives a function parameter or a `@tail` one), the declared type holds every value of the Rust type. `num`, `u64` and any other type of 64 bits take every integer type, kept by its bits (the `u64` 18446744073709551615 given for a `num` is -1); `u16` takes `bool`, `u8` and `u16`, `i16` takes `bool`, `u8`, `i8` and `i16`, and so on; `f64` takes `f32`, and `f32` only `f32`. What the host function takes is cut to its Rust type, whatever the declared one.
 - A Rust type of the host's own with carrier `word`, `float` or `str` (its `Shape` names a type `Rep` is not implemented for in `tenon-lang`) holds only the foreign type registered with it. A foreign type with carrier `str` held as another Rust type than `Arc<str>` is taken and given only as that type.
 - Shapes are written in error reports as: `a word`, `a float`, `a text`, `a tally` (the foreign type's name), `an array of ...` (a foreign type and the shapes of its type arguments; `an` before a name that starts with a, e, i or o, `a` before any other), `none or ...`, `any value`, `a function from ... to ...`, `a condition on ...`, `several of ...`, `the context`, `a @tail parameter on ...`, `a @tail parameter's call on ...`, `a dictionary`, `a value with its dictionary giving ...`, `no value`.
 
@@ -1022,7 +1022,7 @@ pub fn show_sym(s: &Sym) -> String {
 
 | Variant | Carrier | Holds |
 |---|---|---|
-| `Word(u64)` | `word` | `num` and `bool` (conditions); std's other integer types store Rust's `x as u64`, zero-extended for unsigned, sign-extended for signed |
+| `Word(u64)` | `word` | std's integer types, as Rust's `x as u64`: zero-extended for unsigned, sign-extended for signed, so the `num` -1 is `Word(u64::MAX)`; a condition, true where it is not 0 |
 | `Float(f64)` | `float` | `f64`; `f32` widened without loss |
 | `Str(Rc<Arc<str>>)` | `str` | `text` |
 | `Obj(Obj)` | `obj` | a library's foreign values, std's lists too |
@@ -1048,7 +1048,7 @@ pub fn show_sym(s: &Sym) -> String {
 
 **Rust types of parameters and results** (`NativeFn::of`)
 
-- Values of std's integer types of the same names store exactly these, so the value itself is given, signed for signed types. When declared as `num` the low bits are taken: `0x100000005` given to a `u32` parameter is 5. A result's Rust type is one whose every value the declared type holds (section 5).
+- Values of std's integer types store exactly these, so the value itself is given, signed for signed types: a `num` is an `i64`. At another Rust type it is converted by `as`: a `num` -1 given to a `u64` or `usize` parameter is its largest value, so a function that takes a count or an index takes an `i64` and checks it; and the low bits are taken: `0x100000005` given to a `u32` parameter is 5. A result's Rust type is one whose every value the declared type holds (section 5).
 - `HostArg` is a parameter of a typed host function: each `Arg`, plus `&RunStep`, `&RunCond`, `&[RunStep]`, `TailParam`, `&Cx` and the dictionary `&RunDict` (section 3).
 - `EachArg` is the last parameter `&[&dyn Apply<R>]`.
 - Parameters of `word`, `float`, `str` and `obj` do not allocate.
@@ -1079,7 +1079,7 @@ Native code reads the language's global variables through a `Global`, looked up 
 
 Reading a `Global`:
 
-- `word()`: the number bound in the current scope, `Option<u64>`. `None` when the variable has no value yet (not in a run, before its definition). Global variables have no default value.
+- `word()`: the word bound in the current scope, `Option<u64>`; `as i64` gives a `num`. `None` when the variable has no value yet (not in a run, before its definition). Global variables have no default value.
 - `value()`: the currently bound value; `Value::Nothing` when it has no value yet.
 - `with(v, f)`: the variable is `v` during `f`, like a sequence with only an assignment, and is restored after (for tests). A host function does not call it on a variable whose value the program gives it: compiled code lends the value in place (section 10.5), and the call panics.
 - A `Global` handed out (`Start::global`, `Compiled::global`, the generated `global` and `GLOBALS.get`) marks its variable as read by a host: runs then copy it where they would take its value out (section 10.5), since a host function may read it during any call, `@pure` or not.
@@ -1098,8 +1098,8 @@ fn start(s: &Start) {
 }
 fn past() -> bool {
     let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
-    let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };   // unlimited in toy.tn, u64::MAX
-    clock_ns() >= at.saturating_mul(1_000_000)
+    let Some(at) = g.word().map(|at| at as i64).filter(|at| *at != UNLIMITED) else { return false };   // unlimited in toy.tn, i64::MAX
+    clock_ns() as i64 >= at.saturating_mul(1_000_000)
 }
 ```
 
@@ -1299,7 +1299,7 @@ toy.and_then(|toy| {
 ```
 
 - `tenon_rust::declared(name, sources, opens)` is the host's library with only sources registered: `Library::declared_host(name)` registers `sources` (modules and file paths, relative to the package root) and `opens` (section 2.3).
-  - The build script sees only the declarations, so the program's host functions take and give the Rust types of [Using Rust libraries: tenonc](tenonc.md#types) section 3, as rustc finds them, not each type of section 7: a declared `num` is `u64`, `usize`, `isize`, `u32` or `bool`, another integer type the Rust type of its own name, also in lists and options, and a function parameter takes and gives the Rust types of section 10.3 (`Step<u64, u64>`, `Step<Arc<str>, B>`). Another type of section 7 (`u8` for `num`, `List<u16>` for `[num]`, `Step<u32, u32>`) is an error of rustc in the host's crate, where the same function registered (`install`) is converted: declare such a parameter or result at the type of that name (`u8`), or write the host function at one of those.
+  - The build script sees only the declarations, so the program's host functions take and give the Rust types of [Using Rust libraries: tenonc](tenonc.md#types) section 3, as rustc finds them, not each type of section 7: a declared `num` is `i64`, `u64`, `usize`, `isize`, `u32` or `bool`, another integer type the Rust type of its own name, also in lists and options, and a function parameter takes and gives the Rust types of section 10.3 (`Step<i64, i64>`, `Step<Arc<str>, B>`). Another type of section 7 (`u8` for `num`, `List<u16>` for `[num]`, `Step<u32, u32>`) is an error of rustc in the host's crate, where the same function registered (`install`) is converted: declare such a parameter or result at the type of that name (`u8`), or write the host function at one of those.
   - A function generic over types whose declaration writes a type where the type variable is (`fn turned<A>(l: List<A>)` for `l:[num]`) has its type arguments inferred by rustc; where it finds none (`type annotations needed`) write them on the path (`@rust PATH::<u64>`) or a type variable in the declaration.
   - Only a function of any type takes a tuple of more than 12 positions, so a value that holds one is given and taken as compiled code holds it (section 10.3).
   - No host code runs in `build.rs`, and the host's crate is not a build-dependency.
@@ -1331,15 +1331,17 @@ toy.and_then(|toy| {
 <details>
 <summary>Examples</summary>
 
-Setting global variables of a compiled program, from `tenon-rust/toy-build/tests/compiled.rs`; `words` is the module `build.rs` generates from `programs/words.tn`, which defines `half = 7u32`, `byte = 7u8` and `small = 7i16` and prints them:
+Setting global variables of a compiled program, from `tenon-rust/toy-build/tests/compiled.rs`; `words` is the module `build.rs` generates from `programs/words.tn`, which defines `half = 7u32`, `byte = 7u8`, `small = 7i16`, `whole = 7` and `wide = 7u64` and prints them:
 
 ```rust
 let mut s = words::Settings::default();
 assert!(s.set_word("program.half", 0x1_0000_0005));
 assert!(s.set_word("program.byte", 0x105));
 assert!(s.set_word("program.small", 0xffff));
+assert!(s.set_word("program.whole", -5i64 as u64));
+assert!(s.set_word("program.wide", u64::MAX));
 let got = run(|o| tenon_lang::rt::run(o, |cx| words::run_with(cx, &s)));
-assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
+assert_eq!(got, "print: 5 5 -1 -5 18446744073709551615\nmemo hits: 0\n");
 ```
 
 </details>
@@ -1376,7 +1378,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   6. gives the text the program's value is written as by its type's `show` (`None` when there is no value).
 - `Settings`:
   - `Settings::default()` gives none.
-  - `set_word(full, v)` (`v: u64`): when the variable's Rust type is not `u64`, through `rt::Word::from_word`, truncated by `as` to the variable's width, sign-extended for signed types (`0x100000005` given to a `u32` variable is 5).
+  - `set_word(full, v)` (`v: u64`): when the variable's Rust type is not `u64`, through `rt::Word::from_word`, truncated by `as` to the variable's width, sign-extended for signed types (`0x100000005` given to a `u32` variable is 5). A signed number is given as `-1i64 as u64`.
   - `set_float(full, v)` (`v: f64`): an `f32` variable rounds through `rt::Float::from_float`.
   - `set_str(full, v)` (`v: &str`).
   - Each gives the variable with full name `full` a value, and gives `false` when the program has no variable with this name and carrier.
@@ -1397,7 +1399,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 |---|---|
 | foreign type | the Rust path its `foreign` item declares (`@rust`), with type parameters replaced by the Rust types of the arguments; a host's likewise (`crate::` is the crate that registers it) |
 | foreign type with carrier `obj` and without `@clone` | `Rc<PATH>` (`ir::in_rc`) |
-| integer literal without a suffix | `3u64`; other `word` types through `rt::Word::from_word` |
+| integer literal without a suffix | `3i64`, `(-3i64)`; `3u64` for a type held as `u64`; other `word` types through `rt::Word::from_word` |
 | float literal without a suffix | the shortest Rust literal of its value (`1.5f64`, `1e20f64`); other `float` types through `rt::Float::from_float` |
 | literal with a suffix (`200u8`, `1.5_f32`), string literal | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
@@ -1406,7 +1408,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is the type of a tuple of them) |
 
 - So an `rt::Long` nests as deep as the logarithm of its number of groups, and rustc's checks of its types stay within the default `recursion_limit` at any length (a chain of 12 positions per level reached it at about 1500 positions).
-- std's foreign types: `num` is `u64`, `f64` is `f64`, `u8` ... `i64` and `f32` are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
+- std's foreign types: `num` is `i64`, the other number types are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
 
 <details>
 <summary>Details</summary>
@@ -1572,7 +1574,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
   - a library's type with type parameters (`List<u32>` for `[num]`) through `rt::Each<K, B>`, which the library implements for its type and for a reference to it: `each(f)` makes a `B` of each part of the `K`th type parameter;
   - where `rt::Pass` (next) makes that type, it is written `rt::Pass::pass(..)`.
 - Where only the declaration is known, they are converted to the Rust types the function wants through `rt::Pass::pass(&x, &mut Default::default())`.
-- `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; numbers from `u64` through `rt::Word::from_word`, truncated by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position; `&dyn Display` and `&dyn Debug` of the compiled value where its type implements them (std: `&dyn Debug` of a list is its `Vec`). The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
+- `Pass` implements, for each compiled type, the shapes a function might take: a reference to `T`, a copied `T`; an `i64` as `u64`, `usize`, `isize`, `u32` or `bool` through `rt::Word`, by `as`; text from `Arc<str>`; lists, `X?` and theirs; tuples by position; `&dyn Display` and `&dyn Debug` of the compiled value where its type implements them (std: `&dyn Debug` of a list is its `Vec`). The full table is in [Using Rust libraries: tenonc](tenonc.md#params) section 3.1.
 - The second argument is a temporary in the call's statement (`Pass::Store`, mostly `()`), where values that need a copied value to borrow (`&String`, `&[String]`, `&[&str]`, slices of numbers) are put.
 - Values of type variables are passed as is (taken), also at a position of a tuple (`t:(a, num)`) and where the host function registered takes any value (`Value`) for a parameter of a written type.
 - A tuple of more than 12 positions is passed as `rt::Long` where its type is a type variable or a function's (`Step<rt::Long<..>, B>`). Where the declaration of a declaration-only library writes it for a parameter or the result, also inside another tuple, the Rust function takes and gives the Rust tuple of as many positions: each is converted on its own. Inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, of a library declared by its source alone, it is an error of `tenonc`, and of a host's own (`Library::declared_host`) the value is given as `rt::Long` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
@@ -1597,19 +1599,19 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 
 - For each constraint of the signature (except that of `x:a...` where each argument has its own type), a `&D3` is passed after `cx`.
 - `D3` is a generated zero-size type, one per (trait, type) used, implementing that trait's Rust trait (the `@rust` of the `trait` item, section 3).
-- Each method calls this type's dictionary function, and the result is converted to the method's result type through `rt::Back::back`.
+- Each method calls this type's dictionary function, and the result is converted to the method's result type: the truth of `eq` and `ord` to 1 or 0 of it, the text of `show` through `rt::Back::back`.
   - For a trait without a role, such as `number`, it calls the `extern` method of this type's implementation directly and converts its result through `rt::Out::out`; such methods must take no dictionary.
 - rustc infers `E` from `&D3`, monomorphizes and inlines:
 
 ```rust
 pub struct D3;
-impl tenon_std::num::Eq<u64> for D3 {
+impl tenon_std::num::Eq<i64> for D3 {
     #[inline]
-    fn eq(&self, cx: &Cx, x0: &u64, x1: &u64) -> Result<u64, Error> {
-        Ok(rt::Back::back(eq_2(cx, x0, x1)?))
+    fn eq(&self, cx: &Cx, x0: &i64, x1: &i64) -> Result<i64, Error> {
+        Ok((eq_2(cx, x0, x1)? as i64))
     }
 }
-let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
+let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
 ```
 
 - Nested constraints (`eq [a]` needs `a: eq`) pass the inner type in the dictionary function: `tenon_std::num::eq_list(cx, &D4, a, b)`.

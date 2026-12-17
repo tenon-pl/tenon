@@ -102,7 +102,7 @@ impl Foreign for Values {
 /// `v` as the structural `show` writes it.
 fn written(v: &Value) -> String {
     match v {
-        Value::Word(n) => n.to_string(),
+        Value::Word(n) => (*n as i64).to_string(),
         Value::Float(x) => format!("{x:?}"),
         Value::Str(t) => t.to_string(),
         Value::Obj(o) => o.show(),
@@ -257,20 +257,20 @@ macro_rules! pass {
 macro_rules! words {
     ($($t:ty),*) => {$(
         pass! {
-            List<u64> => Vec<$t>, |x| x.iter().map(|n| <$t as Word>::from_word(*n)).collect();
+            List<i64> => Vec<$t>, |x| x.iter().map(|n| <$t as Word>::from_word(n.word())).collect();
         }
-        impl<'a> Pass<'a, List<u64>> for &'a [$t] {
+        impl<'a> Pass<'a, List<i64>> for &'a [$t] {
             type Store = Vec<$t>;
             #[inline(always)]
-            fn pass(x: &'a List<u64>, s: &'a mut Vec<$t>) -> &'a [$t] {
-                *s = x.iter().map(|n| <$t as Word>::from_word(*n)).collect();
+            fn pass(x: &'a List<i64>, s: &'a mut Vec<$t>) -> &'a [$t] {
+                *s = x.iter().map(|n| <$t as Word>::from_word(n.word())).collect();
                 s
             }
         }
     )*};
 }
 
-words!(usize, isize, u32, bool);
+words!(u64, usize, isize, u32, bool);
 
 pass! {
     List<Arc<str>> => Vec<&'a str>, |x| x.iter().map(|t| &**t).collect();
@@ -411,11 +411,12 @@ pub fn empty<T>() -> List<T> {
     List::default()
 }
 
-pub fn length<T>(l: &List<T>) -> u64 {
-    l.0.len() as u64
+pub fn length<T>(l: &List<T>) -> i64 {
+    l.0.len() as i64
 }
 
-pub fn index<T: Clone>(i: u64, l: &List<T>) -> Option<T> {
+/// None for a negative `i`.
+pub fn index<T: Clone>(i: i64, l: &List<T>) -> Option<T> {
     usize::try_from(i).ok().and_then(|i| l.get(i).cloned())
 }
 

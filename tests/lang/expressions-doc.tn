@@ -58,11 +58,11 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect error: "x" < 3 has operands of two types: text and num
 
 # ---
-# Arithmetic on num wraps modulo 2^64; / rounds down and gives all bits 1 for 0; ! is 1 on 0.
+# Arithmetic on num wraps modulo 2^64; / rounds toward 0 and gives 0 for a 0 divisor; ! is 1 on 0.
 (import imports.flow)
-(print (0 - 1) (18446744073709551615 + 1) (-1) (-0) (7 / 2) (7 / 0) (!0) (!5) (2 || 0) (0 || 0))
+(print (0 - 1) (9223372036854775807 + 1) (-1) (-0) (7 / 2) (-7 / 2) (7 / (num 0)) (!0) (!5) (!(-1)) (2 || 0) (-1 && -2) (0 || 0))
 
-# expect stderr: 18446744073709551615 0 18446744073709551615 0 3 18446744073709551615 1 0 1 0
+# expect stderr: -1 -9223372036854775808 -1 0 3 -3 0 1 0 0 1 1 0
 
 # ---
 # Text compares byte by byte, a prefix first; tuples by position; lists and tuples are equal

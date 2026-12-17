@@ -73,7 +73,13 @@ impl<'p> Gen<'p> {
                 xs.push(format!("x{j}"));
             }
             let call = match role {
-                Some(m) => format!("rt::Back::back({}(cx, {})?)", self.dict_fn(Dm::of(m, k), t)?, xs.join(", ")),
+                Some(m) => {
+                    let e = format!("{}(cx, {})?", self.dict_fn(Dm::of(m, k), t)?, xs.join(", "));
+                    match m {
+                        Role::Eq | Role::Ord => self.truth(&at_type(&rm.result, t), &e)?,
+                        Role::Show => format!("rt::Back::back({e})"),
+                    }
+                }
                 None => {
                     let full = extern_methods(tr, k).into_iter().find(|(_, h)| head_matches(h, t)).map(|(f, _)| f);
                     let full = full.ok_or_else(|| format!("no dictionary of {tr} for {} for the Rust backend", ty_text(t)))?;
@@ -199,7 +205,7 @@ impl<'p> Gen<'p> {
             let call = format!("rt::wrap(rt::host(cx, {path}, ({},))).ok({:?})?", args.join(", "), full.to_string());
             return Ok(match m {
                 Dm::Show => format!("    let r: Arc<str> = {};\n    Ok(r.to_string())", self.method_result(sig.as_ref(), &decl.result, &call)?),
-                _ => format!("    let r: u64 = {};\n    Ok(r != 0)", self.method_result(sig.as_ref(), &decl.result, &call)?),
+                _ => format!("    let r: {} = {};\n    Ok(rt::Word::word(r) != 0)", self.rty(&decl.result)?, self.method_result(sig.as_ref(), &decl.result, &call)?),
             });
         }
         match first {

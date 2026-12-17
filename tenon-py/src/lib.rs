@@ -91,11 +91,11 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
     })
 }
 
-/// Whether `t` is a foreign type whose Rust type is an integer with a sign, whose word holds the
-/// value sign-extended.
+/// Whether a word of the type `t` is read as a signed number: one of a foreign type whose Rust type
+/// is an integer with a sign, whose word holds the value sign-extended, or of a type not known.
 fn signed(t: Option<&Ty>) -> bool {
     use std::any::TypeId;
-    let Some(Ty::Foreign(e, _)) = t else { return false };
+    let Some(Ty::Foreign(e, _)) = t else { return true };
     let ids = [TypeId::of::<i8>(), TypeId::of::<i16>(), TypeId::of::<i32>(), TypeId::of::<i64>(), TypeId::of::<isize>()];
     tenon_lang::installed().rust_type(*e).is_some_and(|r| ids.contains(&r.id))
 }

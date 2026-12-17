@@ -71,7 +71,7 @@ A library source declares a Rust package and the types and functions Tenon calls
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The standard library (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
 - `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The standard library (std)](std.md#rust-paths) section 1).
 - Methods and associated functions are written with their full Rust path, with `self` as the first parameter.
-- `(foreign @rust PATH NAME obj)` declares a library type (section 4). A library may also use std's types directly: `num`, `u8`...`i64`, `f64`, `f32`, `text`, `[X]`, `X?`, tuples.
+- `(foreign @rust PATH NAME obj)` declares a library type (section 4). A library may also use std's types directly: `num`, the other integer types, `f64`, `f32`, `text`, `[X]`, `X?`, tuples.
 
 <details>
 <summary>Examples</summary>
@@ -86,8 +86,8 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
 (extern (add a:num b:num) num)                                            # plain_lib::add(a: u64, b: u64) -> u64
 (extern @rust plain_lib::nums::mid (mid a:u8 b:u8) u8)                    # plain_lib::nums::mid(a: u8, b: u8) -> u8
 (foreign @rust plain_lib::Point point obj)                                # the struct plain_lib::Point
-(extern @rust plain_lib::Point::norm (norm p:point) i64)                  # Point::norm(&self) -> i64
-(extern @rust plain_lib::Point::moved (moved p:point dx:i64) point)       # Point::moved(self, dx: i64) -> Point
+(extern @rust plain_lib::Point::norm (norm p:point) num)                  # Point::norm(&self) -> i64
+(extern @rust plain_lib::Point::moved (moved p:point dx:num) point)       # Point::moved(self, dx: i64) -> Point
 (extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)  # shapes::chars_of<S: AsRef<str>>(s: S) -> usize
 (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)      # impls::chars(s: impl AsRef<str>) -> usize
 ```
@@ -130,22 +130,22 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 | Declared type | Rust types the library function may take |
 |---|---|
-| `num` | `u64`, `&u64`; `usize`, `isize`, `u32`, `bool` (converted as below) |
-| `u8`...`i64`, `f64`, `f32` | the Rust type of the same name, a reference to it |
+| `num` | `i64`, `&i64`; `u64`, `usize`, `isize`, `u32`, `bool` (converted as below) |
+| `u8 u16 u32 u64 i8 i16 i32`, `f64`, `f32` | the Rust type of the same name, a reference to it |
 | `text` | `&str`, `String`, `&String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `&[u8]`, `Vec<u8>`, `Arc<str>`, `&Arc<str>` |
 | `text?` | `Option<&str>`, `Option<String>`, `Option<&Path>`, `Option<PathBuf>`, `Option<Arc<str>>`, `Option<&Arc<str>>` |
 | `[text]` | `Vec<&str>`, `Vec<String>`, `Vec<PathBuf>`, `&[&str]`, `&[String]`, `Vec<Arc<str>>`, `&[Arc<str>]` |
-| `[num]` | `Vec<u64>`, `&[u64]`, and the `Vec` and slice of `usize`, `isize`, `u32`, `bool` |
-| `num?` | `Option<u64>`, `Option<&u64>`, and the `Option` of `usize`, `isize`, `u32`, `bool` |
+| `[num]` | `Vec<i64>`, `&[i64]`, and the `Vec` and slice of `u64`, `usize`, `isize`, `u32`, `bool` |
+| `num?` | `Option<i64>`, `Option<&i64>`, and the `Option` of `u64`, `usize`, `isize`, `u32`, `bool` |
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>`; `T` declared `Box<dyn Trait>` also `&dyn Trait` |
-| `num`, `u8`...`i64`, `f64`, `f32`, `text`, a library type with `@clone` | also `&dyn Display` (std's `std::fmt::Display`), where the Rust type of the value implements it |
+| numbers, `text`, a library type with `@clone` | also `&dyn Display` (std's `std::fmt::Display`), where the Rust type of the value implements it |
 | those, `X?` and `[X]` | also `&dyn Debug`, where the Rust type of the value implements it: a text is written in quotes (`"a"`), `X?` as `Some(..)` and `None`, `[X]` as `[..]` |
 | tuple | a tuple, each position as in this table |
-| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
+| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a `num` as `i64`, `u64`, `usize`, `isize`, `u32` or `bool`, another number as the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
 | function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
-| `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as `u64`, `usize`, `isize`, `u32`, `bool` or the Rust type of its own name, a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
+| `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a `num` as `i64`, `u64`, `usize`, `isize`, `u32` or `bool`, another number as the Rust type of its own name, a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
 | function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md) section 3) |
 | a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
@@ -153,7 +153,8 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 <details>
 <summary>Details</summary>
 
-- A `num` given as `usize`, `isize`, `u32` or `bool` is cut by `as`: `bool` is true when not 0, and a negative `isize` is its bit pattern.
+- A `num` given as `u64`, `usize`, `isize`, `u32` or `bool` is converted by `as`, both ways: -1 is the `u64` 18446744073709551615, and that `u64` given back is -1; a `u32` is the low 32 bits; `bool` is true when not 0. So a function that takes a count as `usize` gets a huge one for a negative number: check it before the call, or write the function on `i64`.
+- The type `u64` is Rust's `u64` alone, as each other number type is the Rust type of its name.
 - A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
 
   ```text
@@ -195,7 +196,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - The argument is taken: a variable moves in at its last use, and is copied before. A library type held in an `Rc` is taken only at its last use, else the call is the runtime error of section 4; one with `@clone` is copied by `Clone`.
 - The same variable may be given to several `@mut` parameters: each gets a copy of its own (`(halve xs xs)`).
 - A `@mut` parameter is not written `...` and is not a function. `&mut [T]` and `&mut str` are taken only where the parameter is also written `@rust Vec<T>` or `@rust String`: the copy is of that type, and Rust borrows it as the slice or `str` (`(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])` for `fn zero(xs: &mut [u64])`).
-- `&dyn Display` and `&dyn Debug` borrow the value as compiled code holds it: a `num` as `u64`, a text as `Arc<str>`, so `Debug` writes them as Rust does for those types.
+- `&dyn Display` and `&dyn Debug` borrow the value as compiled code holds it: a `num` as `i64`, a text as `Arc<str>`, so `Debug` writes them as Rust does for those types.
 - A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
 </details>
@@ -205,8 +206,8 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 | Declared type | Rust types the library function may give |
 |---|---|
-| `num` | `u64`, `usize`, `isize`, `u32`, `bool` |
-| `u8`...`i64`, `f64`, `f32` | the Rust type of the same name |
+| `num` | `i64`, `u64`, `usize`, `isize`, `u32`, `bool` |
+| `u8 u16 u32 u64 i8 i16 i32`, `f64`, `f32` | the Rust type of the same name |
 | `text` | `String`, `&str`, `Box<str>`, `Cow<str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
 | library type `T` | `T`; `T` declared `Box<dyn Trait>`: `Box<dyn Trait>` |
 | `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
@@ -237,7 +238,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signatur
 (extern (shout s:text) text)                                     # fn shout(s: String) -> String
 (extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
 (extern (first_over k:num xs:[num]) num?)                        # fn first_over(k: u64, xs: &[u64]) -> Option<u64>
-(extern (ys ps:[point]) [i64])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
+(extern (ys ps:[point]) [num])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
 (extern (parse s:text) num)                                      # fn parse(s: &str) -> Result<u64, ParseIntError>
 (extern (check_even n:num))                                      # fn check_even(n: u64) -> Result<(), Odd>
 ```

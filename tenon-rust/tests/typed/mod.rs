@@ -359,7 +359,7 @@ macro_rules! steps {
 }
 
 /// The integer types std declares, and the host's.
-pub const INTS: [&str; 10] = ["num", "u8", "u16", "u32", "i8", "i16", "i32", "i64", "hour", "millis"];
+pub const INTS: [&str; 10] = ["num", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "hour", "millis"];
 const FLOATS: [&str; 3] = ["f64", "f32", "meters"];
 
 /// The declared types `form` writes of each of `ds`, `_` standing for it.
@@ -371,8 +371,8 @@ fn of(form: &str, ds: &[&str]) -> Vec<String> {
 fn width(t: &str) -> (u32, bool) {
     match t {
         "bool" => (1, false),
-        "num" | "u64" | "usize" | "hour" => (64, false),
-        "isize" => (64, true),
+        "u64" | "usize" | "hour" => (64, false),
+        "num" | "isize" => (64, true),
         "millis" => (16, false),
         t => (t[1..].parse().unwrap(), t.starts_with('i')),
     }
@@ -491,7 +491,7 @@ takes! {
     p3: (usize, Option<usize>, List<usize>), of("(_, _?, [_])", &few("u64"));
     p4: (bool, f64, Arc<str>, isize), of("(_, f64, text, _)", &few("u8"));
     p12: (u8, u16, u32, u64, i8, i16, i32, i64, f32, &str, Option<&Mark>, List<u8>), of("(_, _, _, _, _, _, _, _, f64, text, mark?, [_])", &few("u8"));
-    p12_same: (u64, u64, u64, u64, u64, u64, u64, u64, f64, Arc<str>, Option<&Mark>, List<u64>), one("(num, num, num, num, num, num, num, num, f64, text, mark?, [num])");
+    p12_same: (i64, i64, i64, i64, i64, i64, i64, i64, f64, Arc<str>, Option<&Mark>, List<i64>), one("(num, num, num, num, num, num, num, num, f64, text, mark?, [num])");
 }
 
 steps! {
@@ -602,7 +602,7 @@ gives! {
     G73: (usize, Option<usize>, List<usize>), one("(num, num?, [num])");
     G74: (bool, f64, Arc<str>, isize), one("(num, f64, text, num)");
     G75: (u8, u16, u32, u64, i8, i16, i32, i64, f32, String, Option<Mark>, List<u8>), one("(num, num, num, num, num, num, num, num, f64, text, mark?, [num])");
-    G76: (u8, u16, u32, u64, i8, i16, i32, i64, f32, Arc<str>, Option<Mark>, List<u8>), one("(u8, u16, u32, num, i8, i16, i32, i64, f32, text, mark?, [u8])");
+    G76: (u8, u16, u32, u64, i8, i16, i32, i64, f32, Arc<str>, Option<Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
 }
 
 // Functions generic over types, registered at `Value`.
@@ -787,7 +787,7 @@ const TYPES: &str = "\
 (foreign @rust crate::typed::Thing thing obj)
 (impl (eq thing) (extern @rust crate::typed::same::<crate::typed::Thing> @pure (== x:thing y:thing) num))
 (impl (show thing) (extern @rust crate::typed::show::<crate::typed::Thing> @pure (show x:thing) text))
-# A number held as num is, its methods of other Rust types.
+# A number held as a u64 is, its methods of other Rust types.
 (foreign @rust u64 hour word)
 (impl (eq hour) (extern @rust crate::typed::same_hour @pure (== x:hour y:hour) num))
 (impl (show hour) (extern @rust crate::typed::show_hour @pure (show x:hour) text))
@@ -942,7 +942,7 @@ macro_rules! leaves {
     };
 }
 
-leaves!(num core::primitive::u64, u8 core::primitive::u8, u16 core::primitive::u16, u32 core::primitive::u32, i8 core::primitive::i8, i16 core::primitive::i16, i32 core::primitive::i32, i64 core::primitive::i64, hour core::primitive::u64, millis super::Millis, f64 core::primitive::f64, f32 core::primitive::f32, meters super::Meters, text std::sync::Arc<str>, label super::Label, mark super::Mark, thing super::Thing);
+leaves!(num core::primitive::i64, u8 core::primitive::u8, u16 core::primitive::u16, u32 core::primitive::u32, u64 core::primitive::u64, i8 core::primitive::i8, i16 core::primitive::i16, i32 core::primitive::i32, hour core::primitive::u64, millis super::Millis, f64 core::primitive::f64, f32 core::primitive::f32, meters super::Meters, text std::sync::Arc<str>, label super::Label, mark super::Mark, thing super::Thing);
 
 /// The library and the programs on it.
 pub fn library() -> (Library, Vec<Case>) {

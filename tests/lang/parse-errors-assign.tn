@@ -62,7 +62,7 @@
 (import toy)
 (sym "x") |> main |> limit = 18446744073709551616
 
-# expect error: 18446744073709551616: number too large; num literals are at most 18446744073709551615
+# expect error: 18446744073709551616: number too large; num literals are at most 9223372036854775807
 
 # ---
 (import toy)

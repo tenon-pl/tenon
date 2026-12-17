@@ -24,13 +24,13 @@ fn types_are_written_as_rust_types() {
     holds(
         "(type @derive show light <red | green: num>)\n(print (green 2) (some 1.5) (sym \"a\") (list.one (1, \"a\")))\n(print 100000000000000000000.0 (i32 5) 200u8 1.5_f32)\nf:num->num = (id + 2)\n(print (f 1))\nred",
         &[
-            "#[derive(Clone)]\npub enum S0 {\n    V0(rt::Carried<u64>),\n    V1,\n}",
+            "#[derive(Clone)]\npub enum S0 {\n    V0(rt::Carried<i64>),\n    V1,\n}",
             "impl rt::Same for S0",
             "impl rt::Out<S0> for S0",
             "impl<'a> rt::Part<'a, S0> for &'a S0",
             "rt::Tags::new([\"green\", \"red\"])",
             "Some(1.5f64)",
-            "tenon_std::List<(u64, std::sync::Arc<str>, )>",
+            "tenon_std::List<(i64, std::sync::Arc<str>, )>",
             "crate::toy::Sym",
             "1e20f64",
             "tenon_std::int::u8::literal(\"200\")",
@@ -45,19 +45,19 @@ fn functions_take_their_parameters_as_ownership_marks_them() {
     holds(
         "(def (each f:num->num xs:[num]) xs |> (list.map f))\n(def (count n:num m:num) m |> (if (n < 1) id (count (n - 1) (id + 1))))\n(def (deep n:num) n |> (if (id < 1) 0 ((deep (n - 1)) + 1)))\n(print (each (id + 1) (list.one 1)) (count 3 0) (deep 2))",
         &[
-            "<F0: rt::Func<u64, u64> + ?Sized>(cx: &Cx, l0: &F0, l1: tenon_std::List<u64>, ) -> Result<tenon_std::List<u64>, Error>",
-            "&rt::StepFn(|cx: &Cx, x: u64| -> Result<u64, Error> { l0.call(cx, x) }, l0.id(), |_: &Cx| l0.name())",
+            "<F0: rt::Func<i64, i64> + ?Sized>(cx: &Cx, l0: &F0, l1: tenon_std::List<i64>, ) -> Result<tenon_std::List<i64>, Error>",
+            "&rt::StepFn(|cx: &Cx, x: i64| -> Result<i64, Error> { l0.call(cx, x) }, l0.id(), |_: &Cx| l0.name())",
             "'top: loop {",
             "continue 'top",
-            "rt::tail_param::<u64>(1), rt::tail_param::<u64>(2)",
+            "rt::tail_param::<i64>(1), rt::tail_param::<i64>(2)",
             "rt::tail_parts(",
             "{ let _d = rt::enter(cx, \"deep\")?; let r = f",
             "if rt::run_low() {\nreturn rt::again(|| f",
         ],
     );
     let m = module("(def (up n:num) n + 1)\n(def (firsts xs:[num]) (index 0 xs))\n(print (up 1) (firsts (list.one 1)))");
-    assert!(m.contains("fn f0(l0: u64, ) -> Result<u64, Error>"), "no context where none is needed: {m}");
-    assert!(m.contains("fn f1(l0: &tenon_std::List<u64>, )"), "a parameter only read is borrowed: {m}");
+    assert!(m.contains("fn f0(l0: i64, ) -> Result<i64, Error>"), "no context where none is needed: {m}");
+    assert!(m.contains("fn f1(l0: &tenon_std::List<i64>, )"), "a parameter only read is borrowed: {m}");
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn global_variables_are_cells_bound_in_scopes() {
         ],
     );
     let m = module("(def (up n:num) n + 1)\nk = 2\nfs = (1, up)\n(print k)");
-    assert!(m.contains("<Option<(u64, rt::FnVal<u64, u64>, )>>") && m.contains("(\"program\", \"k\""), "{m}");
+    assert!(m.contains("<Option<(i64, rt::FnVal<i64, i64>, )>>") && m.contains("(\"program\", \"k\""), "{m}");
     assert!(!m.contains("(\"program\", \"fs\""), "a variable holding a function value is not given to hosts: {m}");
 }
 
@@ -90,9 +90,9 @@ fn host_functions_are_called_by_their_paths() {
             "rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D",
             ".ok(\"list.distinct\")?",
             "rt::wrap(crate::toy::upper(",
-            "rt::wrap(tenon_std::num::add(rt::Pass::pass(&1u64, &mut Default::default()), rt::Pass::pass(&2u64, &mut Default::default()))).ok(\"num.(plus num).+\")?",
-            "impl tenon_std::num::Eq<u64> for D",
-            "Ok(rt::Back::back(eq_",
+            "rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"num.(plus num).+\")?",
+            "impl tenon_std::num::Eq<i64> for D",
+            "Ok((eq_",
             "rt::Same::same(",
             " as &dyn tenon_lang::Apply<std::sync::Arc<str>>",
             "std::slice::from_ref(&rt::StepFn(",
@@ -210,7 +210,7 @@ fn closures_wrapping_a_function_parameter_are_erased_every_32_defs() {
             src += &format!("(def (a{k} f:num->num x:num) (a{} (id + (f 1)) x))\n", k - 1);
         }
         src += &format!("(a{n} (id + 1) 1)");
-        module(&src).matches("as &dyn Fn() -> rt::FnVal<u64, u64>)").count()
+        module(&src).matches("as &dyn Fn() -> rt::FnVal<i64, i64>)").count()
     };
     assert_eq!((erased(2), erased(31), erased(32), erased(64)), (0, 0, 1, 2));
 }
@@ -218,5 +218,5 @@ fn closures_wrapping_a_function_parameter_are_erased_every_32_defs() {
 #[test]
 fn a_closure_wrapping_a_function_parameter_on_a_cycle_is_passed_as_dyn_and_not_erased() {
     let m = module("(def (nest f:num->num n:num) (if (n == 0) (f 0) ((nest (f |> (id + n)) (n - 1)) + 1) 0))\n(nest (id * 2) 5)");
-    assert!(m.contains("as &dyn rt::Func<u64, u64>") && !m.contains("as &dyn Fn() -> rt::FnVal<u64, u64>)"), "{m}");
+    assert!(m.contains("as &dyn rt::Func<i64, i64>") && !m.contains("as &dyn Fn() -> rt::FnVal<i64, i64>)"), "{m}");
 }

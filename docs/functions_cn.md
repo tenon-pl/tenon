@@ -597,7 +597,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 - 函数的调用写在哪里都一样读：没有参数时写名字，有参数时写 `(NAME ARG ...)`；写在步骤位置、表达式里、要文本的地方、赋值右边、`print` 的参数里都是同一个调用。
 - 它给出的类型接不接得上所在的位置由检查看，不看它返回什么来读。
 - 返回数的函数写在要 `num` 的地方：`(if (big 3) p id)`、`(filter (big 3))`、`n = (big 3)`、运算符的操作数。也可以作管线的一步（《[求值](evaluation_cn.md#passing)》 第 2 节）。最后一个参数没写时由上一步的输出填入，写了时是那个值：`(big 3 t)`、`(big 3 (grow |> grow))`。
-- `X?` 给要数的地方是检查错误（《[求值](evaluation_cn.md#convert)》 第 3.3 节），所以返回数的函数要写出空列表时用的数：`(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)`。
+- `X?` 给要数的地方是检查错误（《[求值](evaluation_cn.md#convert)》 第 3.3 节），所以返回数的函数要写出空列表时用的数：`(def (small k g:[num]) (else 9223372036854775807 (index 0 g)) < k)`。
 
 <details>
 <summary>细节</summary>

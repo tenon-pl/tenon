@@ -22,6 +22,15 @@ test("a run writes warnings, output and the value or error as tenon does", async
   assert.equal(t.run('(print "é√")\n"日本"'), "é√\n日本\n");
 });
 
+test("numbers are written with their sign, in their type's range", async () => {
+  const t = await load();
+  assert.equal(t.run("(print (3 - 5) (9223372036854775807 + 1) (-9223372036854775808))"), "-2 -9223372036854775808 -9223372036854775808\n");
+  assert.equal(t.run("(18446744073709551615u64, -1u64, 0xffffffffffffffff)"), "(18446744073709551615, 18446744073709551615, -1)\n");
+  assert.equal(t.run("(index 4294967296 [1])"), "none\n");
+  assert.equal(t.run("9223372036854775808"), "error: 9223372036854775808: number too large; num literals are at most 9223372036854775807\n");
+  assert.equal(t.run("7 / 0"), "error: 7 / 0: / takes no literal 0 as its divisor\n");
+});
+
 test("load takes a path, a URL, bytes or a module", async () => {
   const file = path.join(dir, "tenon.wasm");
   const bytes = await readFile(file);

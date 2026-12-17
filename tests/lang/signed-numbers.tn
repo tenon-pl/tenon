@@ -1,0 +1,37 @@
+# num is signed: numbers below 0 compare, sort, show, and hold as a condition like any but 0.
+(import imports.flow)
+(def (put x:num l:[num]) (list.concat (filter (id < x) l) (list.concat [x] (filter (id >= x) l))))
+(def (sort l:[num] out:[num]) (case none out (some x) (sort (rest_of l) (put x out)) (list.index 0 l)))
+(def (rest_of l:[num]) (from 1 l))
+(def (from i:num l:[num]) (case none empty (some x) (list.concat [x] (from (i + 1) l)) (list.index i l)))
+(print (sort [3, -1, 0, -9223372036854775808, 9223372036854775807, -2] empty))
+(print (show (-5)) [-1, 1] (-1, (-2, "a")) (some (-3)) ((-1, 2) < (0, 1)) ((-1, 2) == (-1, 2)) (distinct [-1, 1, -1]))
+(print (if (-1) "holds" "does not" 0) (!(-1)) (-1 && 1) (0 || -1) (filter id [-1, 0, 1]) (any (id) [0, -2]) (all id [-1, -2]))
+(assert (-1) "a negative number holds")
+-5
+
+# expect stderr: [-9223372036854775808, -2, -1, 0, 3, 9223372036854775807]
+# expect stderr: -5 [-1, 1] (-1, (-2, a)) -3 1 1 [-1, 1]
+# expect stderr: holds 0 1 1 [-1, 1] 1 1
+# expect value: -5
+
+# ---
+# A negative index gives none, as one past the end.
+l = [1, 2, 3]
+(print (list.index (-1) l) (list.index (-9223372036854775808) l) (list.index 3 l) (list.index 9223372036854775807 l) (list.index 2 l))
+
+# expect stderr: none none none none 3
+
+# ---
+# A type derived with ord, eq and show orders by them.
+(type @derive eq @derive ord @derive show t <a: num | b: (num, u64)>)
+(print ((a (-1)) < (a 0)) ((a (-1)) == (a (-1))) ((b (-1, 18446744073709551615u64)) < (b (-1, 1u64))) (b (-1, 18446744073709551615u64)) (a (-1)))
+
+# expect stderr: 1 1 0 (b (-1, 18446744073709551615)) (a -1)
+
+# ---
+# num and u64 convert by their bits; u64 goes on where num ends.
+big = 9223372036854775808u64
+(print (num big) (u64 (num big)) (big + big) (big - 1u64) (big / 3u64) (big % 10u64) (num (big - 1u64)) (u64 (-1)) ((u64 (-1)) > big) (-big) [big] (big, 1))
+
+# expect stderr: -9223372036854775808 9223372036854775808 0 9223372036854775807 3074457345618258602 8 9223372036854775807 18446744073709551615 1 9223372036854775808 [9223372036854775808] (9223372036854775808, 1)

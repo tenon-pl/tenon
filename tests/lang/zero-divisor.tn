@@ -1,0 +1,148 @@
+# The literal 0 as a divisor is an error of the check, for / and % of every integer type, however
+# it is written.
+x = 5
+(print (x / 0))
+
+# expect error: x / 0: / takes no literal 0 as its divisor
+
+# ---
+x = 5
+(print (x % 0))
+
+# expect error: x % 0: % takes no literal 0 as its divisor
+
+# ---
+(def (f x:num) x / 0)
+1
+
+# expect error: x / 0: / takes no literal 0 as its divisor
+
+# ---
+(def (f x) x % 0x0)
+1
+
+# expect error: x % 0x0: % takes no literal 0 as its divisor
+
+# ---
+(print (7 / 00))
+
+# expect error: 7 / 00: / takes no literal 0 as its divisor
+
+# ---
+(print (7 / (0)))
+
+# expect error: 7 / 0: / takes no literal 0 as its divisor
+
+# ---
+(print (7 / -0))
+
+# expect error: 7 / -0: / takes no literal 0 as its divisor
+
+# ---
+(print (1 + 6 / 0 * 2))
+
+# expect error: 6 / 0: / takes no literal 0 as its divisor
+
+# ---
+(print ([1, 2] |> (list.map (id / 0))))
+
+# expect error: id / 0: / takes no literal 0 as its divisor
+
+# ---
+(print (7u8 / 0u8))
+
+# expect error: 7u8 / 0u8: / takes no literal 0 as its divisor
+
+# ---
+(print (7u8 % 0x0_u8))
+
+# expect error: 7u8 % 0x0_u8: % takes no literal 0 as its divisor
+
+# ---
+(print (7u16 / 0u16) )
+
+# expect error: 7u16 / 0u16: / takes no literal 0 as its divisor
+
+# ---
+(print (7u16 % 0u16))
+
+# expect error: 7u16 % 0u16: % takes no literal 0 as its divisor
+
+# ---
+(print (7u32 / 0u32))
+
+# expect error: 7u32 / 0u32: / takes no literal 0 as its divisor
+
+# ---
+(print (7u32 % 0u32))
+
+# expect error: 7u32 % 0u32: % takes no literal 0 as its divisor
+
+# ---
+(print (7u64 / 0u64))
+
+# expect error: 7u64 / 0u64: / takes no literal 0 as its divisor
+
+# ---
+(print (7u64 % 0u64))
+
+# expect error: 7u64 % 0u64: % takes no literal 0 as its divisor
+
+# ---
+(print (7i8 / 0i8))
+
+# expect error: 7i8 / 0i8: / takes no literal 0 as its divisor
+
+# ---
+(print (7i8 % -0i8))
+
+# expect error: 7i8 % -0i8: % takes no literal 0 as its divisor
+
+# ---
+(print (7i16 / 0i16))
+
+# expect error: 7i16 / 0i16: / takes no literal 0 as its divisor
+
+# ---
+(print (7i16 % 0i16))
+
+# expect error: 7i16 % 0i16: % takes no literal 0 as its divisor
+
+# ---
+(print (7i32 / 0i32))
+
+# expect error: 7i32 / 0i32: / takes no literal 0 as its divisor
+
+# ---
+(print (7i32 % 0x00_i32))
+
+# expect error: 7i32 % 0x00_i32: % takes no literal 0 as its divisor
+
+# ---
+# A 0 that is no literal there divides: a variable, an argument of an @inline def, what a step
+# gives. Floats divide by 0.0, 0 is divided, and div takes a 0.
+(import imports.flow)
+zero = 0
+(def @inline (over a b) a / b)
+(def (rest a:num b:num) a % b)
+(print (7 / zero) (7 % zero) (over 7 0) (over 7u8 0u8) (rest 7 0) (0 |> 7 / id) (0 / 7) (0 % 7) (7 / (1 - 1)))
+(print (1.0 / 0.0) (1.0 % 0.0) (-1.0_f32 / 0.0_f32) (1.0_f32 % 0.0_f32))
+(print (div 7 0) (div 7 2) (div (-7) 2) (div 0 5) (div (-9223372036854775808) (-1)) (7 |> (div 1)) (0 |> (div 1)) (else 9 (div 7 zero)))
+
+# expect stderr: 0 7 0 0 7 0 0 0 0
+# expect stderr: inf nan -inf nan
+# expect stderr: none 3 -3 0 -9223372036854775808 0 none 9
+
+# ---
+# An implementation of arith for a type of a program takes what its / takes.
+(type @derive show money <cents: num>)
+(def (amount m:money) (case (cents a) a m))
+(impl (arith money)
+  (def (- x y) x)
+  (def (* x y) x)
+  (def (/ x y) (cents ((amount x) / (amount y))))
+  (def (% x y) (cents ((amount x) % (amount y))))
+  (def @prefix (- x) x))
+(print ((cents 7) / (cents 0)) ((cents 7) % (cents 0)))
+
+# expect stderr: (cents 0) (cents 7)

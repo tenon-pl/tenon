@@ -443,9 +443,9 @@ The sources also write `@rust` for each (section 1):
 
 | type | `eq` | `ord` | `plus` | `arith` | `show` | written in |
 |---|---|---|---|---|---|---|
-| `num` | the same number | from small to large | adds, wrapping | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `tenon-std/src/num.tn`, `tenon-std/src/io.tn` |
+| `num` | the same number | from the most negative to the largest | adds, wrapping | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `tenon-std/src/num.tn`, `tenon-std/src/io.tn` |
 | `f64` | IEEE 754 `==` (`nan` equals no value, `0.0` equals `-0.0`) | from `-inf` to `inf`; `nan` has no order with anything (`<` and `<=` are both 0) | IEEE 754 | IEEE 754 | the shortest text that reads back as the same value ([The standard library (std)](std.md#io) section 6) | same as above |
-| `u8 u16 u32 i8 i16 i32 i64` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n | wrapping modulo 2^n; `/` truncates toward 0, dividing by 0 gives all ones | decimal, negative numbers with `-` | same as above |
+| `u8 u16 u32 u64 i8 i16 i32` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n | as `num`, wrapping modulo 2^n | decimal, negative numbers with `-` | same as above |
 | `f32` | as `f64` | as `f64` | IEEE 754, rounded to single precision | IEEE 754, rounded to single precision | the shortest text that reads back as the same `f32` | same as above |
 | `text` | the same text | byte-by-byte lexicographic order, prefixes first | joins, `x` first | none | as is | same as above |
 | `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | joins, `x` first, as `list.concat` | none | `[x, y, ...]`; needs `a: show` | same as above |

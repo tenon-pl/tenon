@@ -18,9 +18,9 @@ def test_values():
     assert tenon.run("(1, \"x\")") == (1, "x")
     assert tenon.run("(index 5 (one 1))") is None
     assert tenon.run("(index 0 (one 1))") == 1
-    big = 2**64 - 1
-    assert tenon.run("0xffffffffffffffff") == big
-    assert tenon.run("(0xffffffffffffffff, (one 0xffffffffffffffff), (some 0xffffffffffffffff), 0 - 1, 5 / 0, -1)") == (big, [big], big, big, big, big)
+    big = 2**63 - 1
+    assert tenon.run("9223372036854775807") == big
+    assert tenon.run("(0x7fffffffffffffff, (one 0x7fffffffffffffff), (some 0x7fffffffffffffff), 0 - 1, 5 / (num 0), -big, 0xffffffffffffffff)".replace("big", str(big))) == (big, [big], big, -1, 0, -big, -1)
     assert tenon.run("0x1f") == 31
     for n in (12, 13, 25, 30):
         t = tuple(range(n))
@@ -39,19 +39,21 @@ def test_floats():
     assert math.copysign(1.0, tenon.run("0.0 * (0.0 - 1.0)")) == -1.0
     assert tenon.run("(concat (one 0.5) (one 2.0e-3))") == [0.5, 0.002]
     assert tenon.run("(index 0 (one 1.5))") == 1.5
-    p = tenon.Program('(import f64)\n((round 2.5), (f64 0xffffffffffffffff), (f64 3), (num inf))')
+    p = tenon.Program('(import f64)\n((round 2.5), (f64 0xffffffffffffffff_u64), (f64 3), (num inf))')
     assert p.value_type == "(f64, f64, f64, num)"
-    assert p.run() == (3.0, 2.0**64, 3.0, 2**64 - 1)
+    assert p.run() == (3.0, 2.0**64, 3.0, 2**63 - 1)
     s = tenon.Session()
     assert s.feed("1.0e20") == 1e20 and s.shown == "1.0e20"
     assert s.feed("0.1 + 0.2") == 0.1 + 0.2 and s.shown == "0.30000000000000004"
 
 
 def test_number_types():
-    assert tenon.run("(-1i8, -128i8, 255u8, -9223372036854775808i64, 4294967295u32, -2i16 * 3i16)") == (-1, -128, 255, -2**63, 2**32 - 1, -6)
+    assert tenon.run("(-1i8, -128i8, 255u8, -9223372036854775808, 9223372036854775807, 4294967295u32, -2i16 * 3i16)") == (-1, -128, 255, -2**63, 2**63 - 1, 2**32 - 1, -6)
+    assert tenon.run("(18446744073709551615u64, 0u64, -1u64, 0xffffffffffffffff)") == (2**64 - 1, 0, 2**64 - 1, -1)
+    assert tenon.run("(some (-1))") == -1 and tenon.run("[(-1, 18446744073709551615u64)]") == [(-1, 2**64 - 1)]
     assert tenon.run("(concat (one (-1i32)) (one 7i32))") == [-1, 7]
-    assert tenon.run("(index 0 (one (-5i64)))") == -5
-    assert tenon.run("((num (-1i8)), (i64 18446744073709551615), (u16 (-1i32)))") == (2**64 - 1, -1, 65535)
+    assert tenon.run("(index 0 (one (-5)))") == -5
+    assert tenon.run("((num (-1i8)), (num 18446744073709551615u64), (u64 (-1)), (u16 (-1i32)))") == (-1, -1, 2**64 - 1, 65535)
     v = tenon.run("0.1_f32")
     assert type(v) is float and v == 0.10000000149011612
     p = tenon.Program("(type @derive eq @derive show r <neg: i32 | pos: u8>)\n((neg (-3i32)), (pos 200u8))")
@@ -135,7 +137,10 @@ def test_max_depth():
 def test_session():
     s = tenon.Session()
     assert s.feed("20") == 20
-    assert s.feed("0 - 1") == 2**64 - 1 and s.shown == "18446744073709551615"
+    assert s.feed("0 - 1") == -1 and s.shown == "-1"
+    assert s.feed("0u64 - 1u64") == 2**64 - 1 and s.shown == "18446744073709551615"
+    with pytest.raises(tenon.Error, match="^7 / 0: / takes no literal 0 as its divisor$"):
+        s.feed("7 / 0")
     assert s.feed("inf") == math.inf and s.shown == "inf"
     assert s.feed("-0.0") == 0.0 and s.shown == "-0.0"
     assert s.feed("(def (inc x) x + 1)\n(def (fn_of g:_->_) g)") is None

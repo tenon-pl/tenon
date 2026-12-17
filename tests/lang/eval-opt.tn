@@ -95,11 +95,11 @@ o = (list.index 0 (list.one 3))
 
 # ---
 # The type a step needs takes the article its name starts with.
-(def (f n:i64) n + 1i64)
-o = (list.index 0 (list.one 3i64))
+(def (f n:i32) n + 1i32)
+o = (list.index 0 (list.one 3i32))
 (f o)
 
-# expect error: f takes n:i64; o is i64?, not an i64: write (else D o)
+# expect error: f takes n:i32; o is i32?, not an i32: write (else D o)
 
 # ---
 # The hint names the @default of the type definition of the value's type.

@@ -71,7 +71,7 @@ r = (compile "a+b")
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[标准库](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
 - `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[标准库](std_cn.md#rust-paths)》 第 1 节）。
 - 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数。
-- `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、`u8`……`i64`、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
+- `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、别的整数类型、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
 
 <details>
 <summary>例子</summary>
@@ -86,8 +86,8 @@ r = (compile "a+b")
 (extern (add a:num b:num) num)                                            # plain_lib::add(a: u64, b: u64) -> u64
 (extern @rust plain_lib::nums::mid (mid a:u8 b:u8) u8)                    # plain_lib::nums::mid(a: u8, b: u8) -> u8
 (foreign @rust plain_lib::Point point obj)                                # 结构体 plain_lib::Point
-(extern @rust plain_lib::Point::norm (norm p:point) i64)                  # Point::norm(&self) -> i64
-(extern @rust plain_lib::Point::moved (moved p:point dx:i64) point)       # Point::moved(self, dx: i64) -> Point
+(extern @rust plain_lib::Point::norm (norm p:point) num)                  # Point::norm(&self) -> i64
+(extern @rust plain_lib::Point::moved (moved p:point dx:num) point)       # Point::moved(self, dx: i64) -> Point
 (extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)  # shapes::chars_of<S: AsRef<str>>(s: S) -> usize
 (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)      # impls::chars(s: impl AsRef<str>) -> usize
 ```
@@ -130,22 +130,22 @@ r = (compile "a+b")
 
 | 声明的类型 | 库函数可以收的 Rust 类型 |
 |---|---|
-| `num` | `u64`、`&u64`；`usize`、`isize`、`u32`、`bool`（照下面转换） |
-| `u8`……`i64`、`f64`、`f32` | 同名的 Rust 类型、它的引用 |
+| `num` | `i64`、`&i64`；`u64`、`usize`、`isize`、`u32`、`bool`（照下面转换） |
+| `u8 u16 u32 u64 i8 i16 i32`、`f64`、`f32` | 同名的 Rust 类型、它的引用 |
 | `text` | `&str`、`String`、`&String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`&[u8]`、`Vec<u8>`、`Arc<str>`、`&Arc<str>` |
 | `text?` | `Option<&str>`、`Option<String>`、`Option<&Path>`、`Option<PathBuf>`、`Option<Arc<str>>`、`Option<&Arc<str>>` |
 | `[text]` | `Vec<&str>`、`Vec<String>`、`Vec<PathBuf>`、`&[&str]`、`&[String]`、`Vec<Arc<str>>`、`&[Arc<str>]` |
-| `[num]` | `Vec<u64>`、`&[u64]`，`usize`、`isize`、`u32`、`bool` 的 `Vec` 和切片 |
-| `num?` | `Option<u64>`、`Option<&u64>`，`usize`、`isize`、`u32`、`bool` 的 `Option` |
+| `[num]` | `Vec<i64>`、`&[i64]`，`u64`、`usize`、`isize`、`u32`、`bool` 的 `Vec` 和切片 |
+| `num?` | `Option<i64>`、`Option<&i64>`，`u64`、`usize`、`isize`、`u32`、`bool` 的 `Option` |
 | 别的 `[X]`、`X?` | `Vec<X>`、`&[X]`、`&Vec<X>`；`Option<X>`、`Option<&X>`（`X` 是第 4 节以外的类型的 Rust 类型） |
 | 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>`；声明成 `Box<dyn Trait>` 的 `T` 也可以是 `&dyn Trait` |
-| `num`、`u8`……`i64`、`f64`、`f32`、`text`、带 `@clone` 的库的类型 | 也可以是 `&dyn Display`（std 的 `std::fmt::Display`），值的 Rust 类型实现它时 |
+| 数、`text`、带 `@clone` 的库的类型 | 也可以是 `&dyn Display`（std 的 `std::fmt::Display`），值的 Rust 类型实现它时 |
 | 这些、`X?` 和 `[X]` | 也可以是 `&dyn Debug`，值的 Rust 类型实现它时：文本写在引号里（`"a"`），`X?` 写成 `Some(..)`、`None`，`[X]` 写成 `[..]` |
 | 元组 | 元组，每个位置照上表 |
-| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
+| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的 `num` 是 `i64`、`u64`、`usize`、`isize`、`u32` 或 `bool`，别的数是同名的 Rust 类型，文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
-| `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是 `u64`、`usize`、`isize`、`u32`、`bool` 或同名的 Rust 类型，文本是 `String` 或 `PathBuf`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
+| `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：`num` 是 `i64`、`u64`、`usize`、`isize`、`u32` 或 `bool`，别的数是同名的 Rust 类型，文本是 `String` 或 `PathBuf`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |
 | 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md)》 第 3 节） |
 | `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
@@ -153,7 +153,8 @@ r = (compile "a+b")
 <details>
 <summary>细节</summary>
 
-- `num` 交给 `usize`、`isize`、`u32`、`bool` 时按 `as` 截取：`bool` 不是 0 为真，`isize` 的负数是它的位模式。
+- `num` 交给 `u64`、`usize`、`isize`、`u32`、`bool` 时按 `as` 转换，给回来时也是：-1 是 `u64` 的 18446744073709551615，给回来的这个 `u64` 是 -1；`u32` 是低 32 位；`bool` 不是 0 为真。所以以 `usize` 收次数的函数，收到负数时得到极大的数：调用前检查，或者把函数写在 `i64` 上。
+- 类型 `u64` 只是 Rust 的 `u64`，同别的数类型是自己名字的 Rust 类型一样。
 - 元组就是参数、或是别的元组的一个位置时，多长都行：Rust 函数收位置一样多的 Rust 元组。Rust 只为至多 12 个位置的元组实现它的 trait，所以在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，声明的元组至多 12 个位置；更多时 `tenonc` 指出是哪个参数或结果：
 
   ```text
@@ -195,7 +196,7 @@ r = (compile "a+b")
 - 实参被拿走：变量最后一次用到时移进去，之前的复制一份。存在 `Rc` 里的库的类型只在最后一次用到时取得到，否则调用是第 4 节的运行时错误；带 `@clone` 的按 `Clone` 复制。
 - 同一个变量可以交给几个 `@mut` 参数：每个各得一份自己的复制（`(halve xs xs)`）。
 - `@mut` 参数不写成 `...`，不是函数。参数同时写了 `@rust Vec<T>` 或 `@rust String` 时才收 `&mut [T]` 和 `&mut str`：副本是那个类型，Rust 把它借成切片或 `str`（`fn zero(xs: &mut [u64])` 声明成 `(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])`）。
-- `&dyn Display`、`&dyn Debug` 借的是编译后的代码存的值：`num` 是 `u64`，文本是 `Arc<str>`，所以 `Debug` 照 Rust 对这些类型的写法写。
+- `&dyn Display`、`&dyn Debug` 借的是编译后的代码存的值：`num` 是 `i64`，文本是 `Arc<str>`，所以 `Debug` 照 Rust 对这些类型的写法写。
 - 存在 `Rc` 里的库的类型（第 4 节）不能交给 `&dyn Display`、`&dyn Debug`，也不能交给库的 trait 的 `&dyn Trait`，除非声明成 `Box<dyn Trait>`：rt 取出这种值（`T`）的实现已经覆盖了这些 Rust 类型，Rust 的一致性规则不允许第二个；生成的 crate 也不能为库的 trait 实现 rt 的 trait（孤儿规则）。
 
 </details>
@@ -205,8 +206,8 @@ r = (compile "a+b")
 
 | 声明的类型 | 库函数可以给出的 Rust 类型 |
 |---|---|
-| `num` | `u64`、`usize`、`isize`、`u32`、`bool` |
-| `u8`……`i64`、`f64`、`f32` | 同名的 Rust 类型 |
+| `num` | `i64`、`u64`、`usize`、`isize`、`u32`、`bool` |
+| `u8 u16 u32 u64 i8 i16 i32`、`f64`、`f32` | 同名的 Rust 类型 |
 | `text` | `String`、`&str`、`Box<str>`、`Cow<str>`、`PathBuf`（不是 UTF-8 的部分按 `to_string_lossy` 换）、`Arc<str>` |
 | 库的类型 `T` | `T`；声明成 `Box<dyn Trait>` 的 `T`：`Box<dyn Trait>` |
 | `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
@@ -237,7 +238,7 @@ r = (compile "a+b")
 (extern (shout s:text) text)                                     # fn shout(s: String) -> String
 (extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
 (extern (first_over k:num xs:[num]) num?)                        # fn first_over(k: u64, xs: &[u64]) -> Option<u64>
-(extern (ys ps:[point]) [i64])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
+(extern (ys ps:[point]) [num])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
 (extern (parse s:text) num)                                      # fn parse(s: &str) -> Result<u64, ParseIntError>
 (extern (check_even n:num))                                      # fn check_even(n: u64) -> Result<(), Odd>
 ```

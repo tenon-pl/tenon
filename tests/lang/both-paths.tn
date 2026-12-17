@@ -82,9 +82,9 @@ ox = (opt.some 4)
 # ---
 ys:[num] = (empty)
 (def @junction (apply step x) (step x))
-(print (index 0 ys) (ys == (empty)) (concat ys ys) (distinct ys) (all (id == 1) ys) (any (id == 1) ys) (index 18446744073709551615 ys) (map (id + 1) ys) (show ys))
+(print (index 0 ys) (ys == (empty)) (concat ys ys) (distinct ys) (all (id == 1) ys) (any (id == 1) ys) (index (-1) ys) (index 9223372036854775807 ys) (map (id + 1) ys) (show ys))
 
-# expect stderr: none 1 [] [] 0 0 none [] []
+# expect stderr: none 1 [] [] 0 0 none none [] []
 
 # ---
 (print "" "ü" (show "") ("a" < "ü") ("" == "") ("z" < "é") ((list.one "") == (list.one "")) (some "") ".")
@@ -162,14 +162,14 @@ name = "start"
 # ---
 (def @junction (apply step x) (step x))
 (print nan 1.0e300 (-0.0) inf 1.0e-320 (0.0 / 0.0) (-1.0 / 0.0) (nan == nan) (nan < 1.0) (nan >= 1.0) (0.0 == -0.0))
-(print 0.1_f32 (f32 1.0e300) (i8 300) (u8 (-1i8)) (num (-1.5)) (num nan) (i64 1.0e300) (i8 (-1.0e9)))
-(print (-128i8 / -1i8) (5i8 / 0i8) (5 / 0) (0 - 1) (200u8 + 100u8) (i64 9223372036854775808) (-(i64 9223372036854775808)))
+(print 0.1_f32 (f32 1.0e300) (i8 300) (u8 (-1i8)) (num (-1.5)) (num nan) (num 1.0e300) (num (-1.0e300)) (u64 1.0e300) (i8 (-1.0e9)))
+(print (-128i8 / -1i8) (5i8 / (i8 0)) (5 / (num 0)) (5 % (num 0)) (0 - 1) (200u8 + 100u8) (num 9223372036854775808u64) (-(num 9223372036854775808u64)) (u64 (-1)))
 (print (distinct (list.concat (list.one nan) (list.concat (list.one nan) (list.concat (list.one 0.0) (list.one (-0.0)))))))
 (print ((nan, 1) == (nan, 1)) ((1, nan) < (1, 2.0)) ((1, nan) <= (1, nan)) ((opt.some nan) == (opt.some nan)))
 
 # expect stderr: nan 1.0e300 -0.0 inf 1.0e-320 nan -inf 0 0 0 1
-# expect stderr: 0.1 inf 44 255 0 0 9223372036854775807 -128
-# expect stderr: -128 -1 18446744073709551615 18446744073709551615 44 -9223372036854775808 -9223372036854775808
+# expect stderr: 0.1 inf 44 255 -1 0 9223372036854775807 -9223372036854775808 18446744073709551615 -128
+# expect stderr: -128 0 0 5 -1 44 -9223372036854775808 -9223372036854775808 18446744073709551615
 # expect stderr: [nan, nan, 0.0]
 # expect stderr: 0 0 0 0
 

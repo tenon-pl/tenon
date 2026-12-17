@@ -63,7 +63,7 @@
 | `opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | std（`tenon-std/src/opt.tn`，std 的源里第一个读） |
 | `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`length`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push`，和 `[a, b]` 的字面量项 | std（`tenon-std/src/list.tn`） |
 | `pipe` | `id`、`union`、`first`、`same` | std（`tenon-std/src/pipe.tn`） |
-| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | std（`tenon-std/src/num.tn`） |
+| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、`div`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | std（`tenon-std/src/num.tn`） |
 | `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | std（`tenon-std/src/io.tn`） |
 | `f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
 | `text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |

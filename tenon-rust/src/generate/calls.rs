@@ -472,7 +472,10 @@ impl<'f> Fc<'f> {
         let Some(r) = role_of(m.tr) else { return Err(format!("the method {} {} of {}", m.tr, m.method, ty_text(&t))) };
         let d = g.dict_fn(Dm::of(r, m.index), &t)?;
         Ok(match r {
-            Role::Eq | Role::Ord => format!("({d}({cx}, {}, {})? as u64)", self.refer(g, given[0])?, self.refer(g, given[1])?),
+            Role::Eq | Role::Ord => {
+                let (a, b) = (self.refer(g, given[0])?, self.refer(g, given[1])?);
+                g.truth(ty, &format!("{d}({cx}, {a}, {b})?"))?
+            }
             Role::Show => format!("Arc::<str>::from({d}({cx}, {})?)", self.refer(g, given[0])?),
         })
     }

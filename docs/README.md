@@ -145,7 +145,7 @@ The file and section where each topic is written.
 | lists `[X]`, `[a, b]`, `empty` | [pipeline.md #lists](pipeline.md#lists) |
 | `X?`, `none`, `some`, `X??` | [pipeline.md #opt](pipeline.md#opt) |
 | foreign types, carriers, `@written`, type parameters | [pipeline.md #foreign](pipeline.md#foreign) |
-| number, string and bracket literals, suffixes, binding `(literal ...)`, `@literal` parameters | [syntax.md #literals](syntax.md#literals) |
+| number, string and bracket literals, suffixes, the sign of a literal, binding `(literal ...)`, `@literal` parameters | [syntax.md #literals](syntax.md#literals) |
 | equality, printing | [pipeline.md #equality-printing](pipeline.md#equality-printing) |
 | semantics of pipelines and assignment (`let`) | [pipeline.md #pipeline](pipeline.md#pipeline) |
 | the evaluation model, a function name is a call, pure expressions | [evaluation.md #model](evaluation.md#model) |
@@ -195,7 +195,7 @@ The file and section where each topic is written.
 | `eq`, `ord`, `plus`, `arith`, `show`, function values cannot be written | [traits.md #builtin-traits](traits.md#builtin-traits) |
 | `@derive` | [traits.md #derive](traits.md#derive) |
 | operators, operator expressions | [expressions.md #operators](expressions.md#operators) |
-| arithmetic (wrapping), comparison, logic | [expressions.md #arithmetic](expressions.md#arithmetic) |
+| arithmetic (wrapping), division by 0, comparison, logic | [expressions.md #arithmetic](expressions.md#arithmetic) |
 | numeric functions, `else`, `same`, `any`, `all`, the empty list | [expressions.md #numeric-functions](expressions.md#numeric-functions) |
 | pipelines in parentheses | [expressions.md #parenthesized](expressions.md#parenthesized) |
 | check errors | [errors.md #check-errors](errors.md#check-errors) |

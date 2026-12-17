@@ -53,8 +53,10 @@ fn settings_cut_a_word_to_the_width_of_its_variable() {
     assert!(s.set_word("program.half", 0x1_0000_0005));
     assert!(s.set_word("program.byte", 0x105));
     assert!(s.set_word("program.small", 0xffff));
+    assert!(s.set_word("program.whole", -5i64 as u64));
+    assert!(s.set_word("program.wide", u64::MAX));
     let got = run(|o| tenon_lang::rt::run(o, |cx| words::run_with(cx, &s)));
-    assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
+    assert_eq!(got, "print: 5 5 -1 -5 18446744073709551615\nmemo hits: 0\n");
 }
 
 #[test]

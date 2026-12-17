@@ -17,7 +17,7 @@ r4 = (d |> (if use_upper empty (union id)))
 r5 = (d |> (if (time_limit && keep) empty (union id)))
 (print "unlimited holds:" r5)
 
-# expect stderr: the defaults: 2 16 18446744073709551615
+# expect stderr: the defaults: 2 16 9223372036854775807
 # expect stderr: assignments end with their sequence: 16
 # expect stderr: 0
 # expect stderr: a number variable holds where it is not 0: [x - y]

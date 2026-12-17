@@ -445,6 +445,8 @@ impl<'f> Fc<'f> {
         Ok(match a {
             Atom::Word(n, t) => match _g.rty(t)?.as_str() {
                 "u64" => format!("{n}u64"),
+                "i64" if (*n as i64) < 0 => format!("({}i64)", *n as i64),
+                "i64" => format!("{n}i64"),
                 r => format!("<{r} as rt::Word>::from_word({n}u64)"),
             },
             Atom::Float(x, t) => match _g.rty(t)?.as_str() {
@@ -898,7 +900,7 @@ impl<'f> Fc<'f> {
             Rhs::Same(a, b) => {
                 let a = self.refer(g, a)?;
                 let b = self.refer(g, b)?;
-                format!("(rt::Same::same({a}, {b}) as u64)")
+                g.truth(ty, &format!("rt::Same::same({a}, {b})"))?
             }
             Rhs::Method(m) => self.method(g, m, ty)?,
             Rhs::Case(c) => self.case(g, c)?,

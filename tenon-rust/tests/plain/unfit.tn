@@ -68,7 +68,7 @@
 # show by a Display the type does not implement.
 (impl (show tally) (extern @rust tenon_lang::rt::display @pure (show t:tally) text))
 # |x| + |y| of the point f gives, f declared giving a number.
-(extern @rust plain_lib::callbacks::norm_with (norm_num @closure f:num->num x:i64) i64)
+(extern @rust plain_lib::callbacks::norm_with (norm_num @closure f:u8->num x:num) num)
 # How many of xs f holds for, f declared taking a number.
 (extern @rust plain_lib::callbacks::count_if (count_nums @closure f:num->num xs:[text]) num)
 # a, written @rust as a type there is none of.

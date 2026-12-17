@@ -19,7 +19,7 @@ t = (list.one 1)
 # ---
 # A function returning a number writes the number to use for an empty list.
 (import imports.flow)
-(def (small k g:[num]) (else 0xffffffffffffffff (index 0 g)) < k)
+(def (small k g:[num]) (else 9223372036854775807 (index 0 g)) < k)
 (print (small 3 (list.one 1)) (small 3 empty))
 
 # expect stderr: 1 0

@@ -1,18 +1,18 @@
-# The module num: the number types num, u8 u16 u32 i8 i16 i32 i64, f64 and f32, the floats inf
+# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf
 # and nan, the traits eq, ord and arith, whose methods are the operators == < <= + - * / and the
 # prefix -, the operators != > >= written by them, the condition !, the conditions && and ||
 # written by if, the trait number, and the conversions between the number types, each named by
 # the type it gives. An operator is a function written infix as in a + b (! and the prefix -
-# before their operand), never by name. Integer arithmetic wraps in the type's width, and / rounds
-# toward 0 and gives all ones for a 0 divisor: the largest number, or -1 for a type with a sign.
-# A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
+# before their operand), never by name. Integer arithmetic wraps in the type's width; / rounds
+# toward 0 and gives 0 for a 0 divisor, which is never written as the literal 0, and div gives none
+# there. A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
 # their precision: a comparison with NaN is 0 (so != is 1), 0.0 == -0.0, and a 0 divisor gives an
 # infinity or NaN. Every program opens it; the module f64 has the rounding of floats.
 
 (rust tenon_std::num)
 
-# Integers from 0 to 2^64 - 1.
-(foreign @rust u64 num word)
+# Integers from -2^63 to 2^63 - 1, two's complement.
+(foreign @rust i64 num word)
 
 # The type of the integer literals without a suffix: 3, 0x1f.
 (literal integer num)
@@ -32,6 +32,9 @@
 # Integers from 0 to 2^32 - 1.
 (foreign @rust u32 u32 word)
 
+# Integers from 0 to 2^64 - 1.
+(foreign @rust u64 u64 word)
+
 # Integers from -2^7 to 2^7 - 1, two's complement.
 (foreign @rust i8 i8 word)
 
@@ -41,14 +44,12 @@
 # Integers from -2^31 to 2^31 - 1, two's complement.
 (foreign @rust i32 i32 word)
 
-# Integers from -2^63 to 2^63 - 1, two's complement.
-(foreign @rust i64 i64 word)
-
 # IEEE 754 singles.
 (foreign @rust f32 f32 float)
 
-# Integers with the suffix u8, 200u8, 0xff_u8: any below 2^n, n the type's width, as its bit
-# pattern there, so 255i8 and 0xff_i8 are -1; the same for the other integer types.
+# Integers with the suffix u8, 200u8, 0xff_u8. In decimal a literal is a number of its type, for
+# a type with a sign one with the - right before its digits too, -128i8; in hexadecimal it is the
+# bits of the type's width, 0xff_i8 is -1. The same for num and the other integer types.
 (literal integer u8 num.u8_literal)
 
 # Integers with the suffix u16.
@@ -56,6 +57,9 @@
 
 # Integers with the suffix u32.
 (literal integer u32 num.u32_literal)
+
+# Integers with the suffix u64.
+(literal integer u64 num.u64_literal)
 
 # Integers with the suffix i8.
 (literal integer i8 num.i8_literal)
@@ -66,32 +70,29 @@
 # Integers with the suffix i32.
 (literal integer i32 num.i32_literal)
 
-# Integers with the suffix i64.
-(literal integer i64 num.i64_literal)
-
 # Floats with the suffix f32, 1.5_f32: the nearest f32, at most the largest finite one.
 (literal float f32 num.f32_literal)
 
-# The u8 of a literal's digits; an error from 2^8 on.
+# The u8 of a literal's digits; an error where it has none.
 (extern @rust tenon_std::int::u8::literal @pure (u8_literal @literal digits) u8)
 
-# The u16 of a literal's digits; an error from 2^16 on.
+# The u16 of a literal's digits; an error where it has none.
 (extern @rust tenon_std::int::u16::literal @pure (u16_literal @literal digits) u16)
 
-# The u32 of a literal's digits; an error from 2^32 on.
+# The u32 of a literal's digits; an error where it has none.
 (extern @rust tenon_std::int::u32::literal @pure (u32_literal @literal digits) u32)
 
-# The i8 of a literal's digits; an error from 2^8 on.
+# The u64 of a literal's digits; an error where it has none.
+(extern @rust tenon_std::int::u64::literal @pure (u64_literal @literal digits) u64)
+
+# The i8 of a literal's digits; an error where it has none.
 (extern @rust tenon_std::int::i8::literal @pure (i8_literal @literal digits) i8)
 
-# The i16 of a literal's digits; an error from 2^16 on.
+# The i16 of a literal's digits; an error where it has none.
 (extern @rust tenon_std::int::i16::literal @pure (i16_literal @literal digits) i16)
 
-# The i32 of a literal's digits; an error from 2^32 on.
+# The i32 of a literal's digits; an error where it has none.
 (extern @rust tenon_std::int::i32::literal @pure (i32_literal @literal digits) i32)
-
-# The i64 of a literal's digits; an error from 2^64 on.
-(extern @rust tenon_std::int::i64::literal @pure (i64_literal @literal digits) i64)
 
 # The f32 nearest to a literal's digits; an error past the largest finite f32.
 (extern @rust tenon_std::float::f32::literal @pure (f32_literal @literal digits) f32)
@@ -122,7 +123,7 @@
   @pure @rust eq (== x:a y:a) num)
 
 # Numbers are equal when they are the same number.
-(impl @structural (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
+(impl @structural (eq num) (extern @rust tenon_std::int::i64::eq @pure (== x:num y:num) num))
 
 # Floats are equal as IEEE 754 compares them: NaN equals nothing, 0.0 equals -0.0.
 (impl @structural (eq f64) (extern @rust tenon_std::float::eq @pure (== x:f64 y:f64) num))
@@ -136,6 +137,9 @@
 # u32 values are equal when they are the same number.
 (impl @structural (eq u32) (extern @rust tenon_std::int::u32::eq @pure (== x:u32 y:u32) num))
 
+# u64 values are equal when they are the same number.
+(impl @structural (eq u64) (extern @rust tenon_std::int::u64::eq @pure (== x:u64 y:u64) num))
+
 # i8 values are equal when they are the same number.
 (impl @structural (eq i8) (extern @rust tenon_std::int::i8::eq @pure (== x:i8 y:i8) num))
 
@@ -144,9 +148,6 @@
 
 # i32 values are equal when they are the same number.
 (impl @structural (eq i32) (extern @rust tenon_std::int::i32::eq @pure (== x:i32 y:i32) num))
-
-# i64 values are equal when they are the same number.
-(impl @structural (eq i64) (extern @rust tenon_std::int::i64::eq @pure (== x:i64 y:i64) num))
 
 # f32 values are equal as IEEE 754 compares them.
 (impl @structural (eq f32) (extern @rust tenon_std::float::f32::eq @pure (== x:f32 y:f32) num))
@@ -178,10 +179,10 @@
   # 1 when x comes before y or equals it.
   @pure @rust le (<= x:a y:a) num)
 
-# Numbers from the least.
+# Numbers from the most negative.
 (impl (ord num)
-  (extern @rust tenon_std::num::less_num @pure (< x:num y:num) num)
-  (extern @rust tenon_std::num::le_num @pure (<= x:num y:num) num))
+  (extern @rust tenon_std::int::i64::lt @pure (< x:num y:num) num)
+  (extern @rust tenon_std::int::i64::le @pure (<= x:num y:num) num))
 
 # Floats from -infinity to +infinity; NaN comes neither before nor after any, nor equals any.
 (impl (ord f64)
@@ -203,6 +204,11 @@
   (extern @rust tenon_std::int::u32::lt @pure (< x:u32 y:u32) num)
   (extern @rust tenon_std::int::u32::le @pure (<= x:u32 y:u32) num))
 
+# u64 values from the least.
+(impl (ord u64)
+  (extern @rust tenon_std::int::u64::lt @pure (< x:u64 y:u64) num)
+  (extern @rust tenon_std::int::u64::le @pure (<= x:u64 y:u64) num))
+
 # i8 values from the most negative.
 (impl (ord i8)
   (extern @rust tenon_std::int::i8::lt @pure (< x:i8 y:i8) num)
@@ -217,11 +223,6 @@
 (impl (ord i32)
   (extern @rust tenon_std::int::i32::lt @pure (< x:i32 y:i32) num)
   (extern @rust tenon_std::int::i32::le @pure (<= x:i32 y:i32) num))
-
-# i64 values from the most negative.
-(impl (ord i64)
-  (extern @rust tenon_std::int::i64::lt @pure (< x:i64 y:i64) num)
-  (extern @rust tenon_std::int::i64::le @pure (<= x:i64 y:i64) num))
 
 # f32 values as f64 values are ordered.
 (impl (ord f32)
@@ -239,9 +240,9 @@
   # x plus y.
   @pure @rust add (+ x:a y:a) a)
 
-# Values with arithmetic: - * / % and the prefix -. x % y is what x / y leaves: for whole numbers
-# x equals (x / y) * y + x % y, and x % 0 is x, as x / 0 gives all ones; for floats it is IEEE 754's
-# remainder of the division rounded toward 0, NaN for a 0 divisor.
+# Values with arithmetic: - * / % and the prefix -. x % y is what x / y leaves, with the sign of x:
+# for whole numbers x equals (x / y) * y + x % y, x / 0 is 0 and x % 0 is x; for floats it is IEEE
+# 754's remainder of the division rounded toward 0, NaN for a 0 divisor.
 (trait @rust tenon_std::num::Arith (arith a)
   # x minus y.
   @pure @rust sub (- x:a y:a) a
@@ -255,15 +256,15 @@
   @prefix @pure @rust neg (- x:a) a)
 
 # Numbers modulo 2^64.
-(impl (plus num) (extern @rust tenon_std::num::add @pure (+ x:num y:num) num))
+(impl (plus num) (extern @rust tenon_std::int::i64::add @pure (+ x:num y:num) num))
 
-# Numbers modulo 2^64: / rounds down and gives the largest number for a 0 divisor.
+# Numbers modulo 2^64: / rounds toward 0 and gives 0 for a 0 divisor, and the least number divided by -1 is itself.
 (impl (arith num)
-  (extern @rust tenon_std::num::sub @pure (- x:num y:num) num)
-  (extern @rust tenon_std::num::mul @pure (* x:num y:num) num)
-  (extern @rust tenon_std::num::div @pure (/ x:num y:num) num)
-  (extern @rust tenon_std::num::rem @pure (% x:num y:num) num)
-  (extern @prefix @rust tenon_std::num::neg @pure (- x:num) num))
+  (extern @rust tenon_std::int::i64::sub @pure (- x:num y:num) num)
+  (extern @rust tenon_std::int::i64::mul @pure (* x:num y:num) num)
+  (extern @rust tenon_std::int::i64::div @pure (/ x:num @nonzero divisor:num) num)
+  (extern @rust tenon_std::int::i64::rem @pure (% x:num @nonzero divisor:num) num)
+  (extern @prefix @rust tenon_std::int::i64::neg @pure (- @signed x:num) num))
 
 # Floats as IEEE 754 rounds.
 (impl (plus f64) (extern @rust tenon_std::float::add @pure (+ x:f64 y:f64) f64))
@@ -279,79 +280,79 @@
 # u8 values modulo 2^8.
 (impl (plus u8) (extern @rust tenon_std::int::u8::add @pure (+ x:u8 y:u8) u8))
 
-# u8 values modulo 2^8: / rounds toward 0 and gives the largest value for a 0 divisor.
+# u8 values modulo 2^8: / rounds toward 0 and gives 0 for a 0 divisor.
 (impl (arith u8)
   (extern @rust tenon_std::int::u8::sub @pure (- x:u8 y:u8) u8)
   (extern @rust tenon_std::int::u8::mul @pure (* x:u8 y:u8) u8)
-  (extern @rust tenon_std::int::u8::div @pure (/ x:u8 y:u8) u8)
-  (extern @rust tenon_std::int::u8::rem @pure (% x:u8 y:u8) u8)
+  (extern @rust tenon_std::int::u8::div @pure (/ x:u8 @nonzero divisor:u8) u8)
+  (extern @rust tenon_std::int::u8::rem @pure (% x:u8 @nonzero divisor:u8) u8)
   (extern @prefix @rust tenon_std::int::u8::neg @pure (- x:u8) u8))
 
 # u16 values modulo 2^16.
 (impl (plus u16) (extern @rust tenon_std::int::u16::add @pure (+ x:u16 y:u16) u16))
 
-# u16 values modulo 2^16: / rounds toward 0 and gives the largest value for a 0 divisor.
+# u16 values modulo 2^16: / rounds toward 0 and gives 0 for a 0 divisor.
 (impl (arith u16)
   (extern @rust tenon_std::int::u16::sub @pure (- x:u16 y:u16) u16)
   (extern @rust tenon_std::int::u16::mul @pure (* x:u16 y:u16) u16)
-  (extern @rust tenon_std::int::u16::div @pure (/ x:u16 y:u16) u16)
-  (extern @rust tenon_std::int::u16::rem @pure (% x:u16 y:u16) u16)
+  (extern @rust tenon_std::int::u16::div @pure (/ x:u16 @nonzero divisor:u16) u16)
+  (extern @rust tenon_std::int::u16::rem @pure (% x:u16 @nonzero divisor:u16) u16)
   (extern @prefix @rust tenon_std::int::u16::neg @pure (- x:u16) u16))
 
 # u32 values modulo 2^32.
 (impl (plus u32) (extern @rust tenon_std::int::u32::add @pure (+ x:u32 y:u32) u32))
 
-# u32 values modulo 2^32: / rounds toward 0 and gives the largest value for a 0 divisor.
+# u32 values modulo 2^32: / rounds toward 0 and gives 0 for a 0 divisor.
 (impl (arith u32)
   (extern @rust tenon_std::int::u32::sub @pure (- x:u32 y:u32) u32)
   (extern @rust tenon_std::int::u32::mul @pure (* x:u32 y:u32) u32)
-  (extern @rust tenon_std::int::u32::div @pure (/ x:u32 y:u32) u32)
-  (extern @rust tenon_std::int::u32::rem @pure (% x:u32 y:u32) u32)
+  (extern @rust tenon_std::int::u32::div @pure (/ x:u32 @nonzero divisor:u32) u32)
+  (extern @rust tenon_std::int::u32::rem @pure (% x:u32 @nonzero divisor:u32) u32)
   (extern @prefix @rust tenon_std::int::u32::neg @pure (- x:u32) u32))
+
+# u64 values modulo 2^64.
+(impl (plus u64) (extern @rust tenon_std::int::u64::add @pure (+ x:u64 y:u64) u64))
+
+# u64 values modulo 2^64: / rounds toward 0 and gives 0 for a 0 divisor.
+(impl (arith u64)
+  (extern @rust tenon_std::int::u64::sub @pure (- x:u64 y:u64) u64)
+  (extern @rust tenon_std::int::u64::mul @pure (* x:u64 y:u64) u64)
+  (extern @rust tenon_std::int::u64::div @pure (/ x:u64 @nonzero divisor:u64) u64)
+  (extern @rust tenon_std::int::u64::rem @pure (% x:u64 @nonzero divisor:u64) u64)
+  (extern @prefix @rust tenon_std::int::u64::neg @pure (- x:u64) u64))
 
 # i8 values modulo 2^8.
 (impl (plus i8) (extern @rust tenon_std::int::i8::add @pure (+ x:i8 y:i8) i8))
 
-# i8 values modulo 2^8: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
+# i8 values modulo 2^8: / rounds toward 0 and gives 0 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i8)
   (extern @rust tenon_std::int::i8::sub @pure (- x:i8 y:i8) i8)
   (extern @rust tenon_std::int::i8::mul @pure (* x:i8 y:i8) i8)
-  (extern @rust tenon_std::int::i8::div @pure (/ x:i8 y:i8) i8)
-  (extern @rust tenon_std::int::i8::rem @pure (% x:i8 y:i8) i8)
-  (extern @prefix @rust tenon_std::int::i8::neg @pure (- x:i8) i8))
+  (extern @rust tenon_std::int::i8::div @pure (/ x:i8 @nonzero divisor:i8) i8)
+  (extern @rust tenon_std::int::i8::rem @pure (% x:i8 @nonzero divisor:i8) i8)
+  (extern @prefix @rust tenon_std::int::i8::neg @pure (- @signed x:i8) i8))
 
 # i16 values modulo 2^16.
 (impl (plus i16) (extern @rust tenon_std::int::i16::add @pure (+ x:i16 y:i16) i16))
 
-# i16 values modulo 2^16: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
+# i16 values modulo 2^16: / rounds toward 0 and gives 0 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i16)
   (extern @rust tenon_std::int::i16::sub @pure (- x:i16 y:i16) i16)
   (extern @rust tenon_std::int::i16::mul @pure (* x:i16 y:i16) i16)
-  (extern @rust tenon_std::int::i16::div @pure (/ x:i16 y:i16) i16)
-  (extern @rust tenon_std::int::i16::rem @pure (% x:i16 y:i16) i16)
-  (extern @prefix @rust tenon_std::int::i16::neg @pure (- x:i16) i16))
+  (extern @rust tenon_std::int::i16::div @pure (/ x:i16 @nonzero divisor:i16) i16)
+  (extern @rust tenon_std::int::i16::rem @pure (% x:i16 @nonzero divisor:i16) i16)
+  (extern @prefix @rust tenon_std::int::i16::neg @pure (- @signed x:i16) i16))
 
 # i32 values modulo 2^32.
 (impl (plus i32) (extern @rust tenon_std::int::i32::add @pure (+ x:i32 y:i32) i32))
 
-# i32 values modulo 2^32: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
+# i32 values modulo 2^32: / rounds toward 0 and gives 0 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i32)
   (extern @rust tenon_std::int::i32::sub @pure (- x:i32 y:i32) i32)
   (extern @rust tenon_std::int::i32::mul @pure (* x:i32 y:i32) i32)
-  (extern @rust tenon_std::int::i32::div @pure (/ x:i32 y:i32) i32)
-  (extern @rust tenon_std::int::i32::rem @pure (% x:i32 y:i32) i32)
-  (extern @prefix @rust tenon_std::int::i32::neg @pure (- x:i32) i32))
-
-# i64 values modulo 2^64.
-(impl (plus i64) (extern @rust tenon_std::int::i64::add @pure (+ x:i64 y:i64) i64))
-
-# i64 values modulo 2^64: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
-(impl (arith i64)
-  (extern @rust tenon_std::int::i64::sub @pure (- x:i64 y:i64) i64)
-  (extern @rust tenon_std::int::i64::mul @pure (* x:i64 y:i64) i64)
-  (extern @rust tenon_std::int::i64::div @pure (/ x:i64 y:i64) i64)
-  (extern @rust tenon_std::int::i64::rem @pure (% x:i64 y:i64) i64)
-  (extern @prefix @rust tenon_std::int::i64::neg @pure (- x:i64) i64))
+  (extern @rust tenon_std::int::i32::div @pure (/ x:i32 @nonzero divisor:i32) i32)
+  (extern @rust tenon_std::int::i32::rem @pure (% x:i32 @nonzero divisor:i32) i32)
+  (extern @prefix @rust tenon_std::int::i32::neg @pure (- @signed x:i32) i32))
 
 # f32 values as IEEE 754 rounds in single precision.
 (impl (plus f32) (extern @rust tenon_std::float::f32::add @pure (+ x:f32 y:f32) f32))
@@ -364,21 +365,24 @@
   (extern @rust tenon_std::float::f32::rem @pure (% x:f32 y:f32) f32)
   (extern @prefix @rust tenon_std::float::f32::neg @pure (- x:f32) f32))
 
+# a / b, none where b is 0.
+(extern @rust tenon_std::num::div @pure (div a:num b:num) num?)
+
 # Numbers, which the conversions read.
 (trait @rust tenon_std::num::Number (number a)
-  # The 64 bits of an integer, two's complement, sign-extended for a type with a sign; of a
-  # float, the bits of the f64 it equals.
+  # The num of the 64 bits of an integer, two's complement, sign-extended for a type with a sign;
+  # of a float, of the bits of the f64 it equals.
   @pure (bits x:a) num
   # The f64 nearest to x; an f32 as it is.
   @pure @rust value (float_value x:a) f64
   # 0 for a type without a sign, 1 for one with a sign, 2 for a float.
   @pure (kind x:a) num)
 
-# num values, without a sign.
+# num values, with a sign.
 (impl (number num)
-  (extern @rust tenon_std::num::bits_num @pure (bits x:num) num)
-  (extern @rust tenon_std::num::value_num @pure (float_value x:num) f64)
-  (extern @rust tenon_std::num::kind_num @pure (kind x:num) num))
+  (extern @rust tenon_std::int::i64::bits @pure (bits x:num) num)
+  (extern @rust tenon_std::int::i64::value @pure (float_value x:num) f64)
+  (extern @rust tenon_std::int::i64::kind @pure (kind x:num) num))
 
 # u8 values, without a sign.
 (impl (number u8)
@@ -398,6 +402,12 @@
   (extern @rust tenon_std::int::u32::value @pure (float_value x:u32) f64)
   (extern @rust tenon_std::int::u32::kind @pure (kind x:u32) num))
 
+# u64 values, without a sign.
+(impl (number u64)
+  (extern @rust tenon_std::int::u64::bits @pure (bits x:u64) num)
+  (extern @rust tenon_std::int::u64::value @pure (float_value x:u64) f64)
+  (extern @rust tenon_std::int::u64::kind @pure (kind x:u64) num))
+
 # i8 values, with a sign.
 (impl (number i8)
   (extern @rust tenon_std::int::i8::bits @pure (bits x:i8) num)
@@ -416,12 +426,6 @@
   (extern @rust tenon_std::int::i32::value @pure (float_value x:i32) f64)
   (extern @rust tenon_std::int::i32::kind @pure (kind x:i32) num))
 
-# i64 values, with a sign.
-(impl (number i64)
-  (extern @rust tenon_std::int::i64::bits @pure (bits x:i64) num)
-  (extern @rust tenon_std::int::i64::value @pure (float_value x:i64) f64)
-  (extern @rust tenon_std::int::i64::kind @pure (kind x:i64) num))
-
 # f64 values, floats.
 (impl (number f64)
   (extern @rust tenon_std::float::bits @pure (bits x:f64) num)
@@ -439,7 +443,7 @@
 # to 0; to a float, the nearest one.
 
 # The number x as a num.
-(extern @rust tenon_std::num::to_num @pure (num x:a) num where a: number)
+(extern @rust tenon_std::int::i64::to @pure (num x:a) num where a: number)
 
 # The number x as a u8.
 (extern @rust tenon_std::int::u8::to @pure (u8 x:a) u8 where a: number)
@@ -450,6 +454,9 @@
 # The number x as a u32.
 (extern @rust tenon_std::int::u32::to @pure (u32 x:a) u32 where a: number)
 
+# The number x as a u64.
+(extern @rust tenon_std::int::u64::to @pure (u64 x:a) u64 where a: number)
+
 # The number x as an i8.
 (extern @rust tenon_std::int::i8::to @pure (i8 x:a) i8 where a: number)
 
@@ -458,9 +465,6 @@
 
 # The number x as an i32.
 (extern @rust tenon_std::int::i32::to @pure (i32 x:a) i32 where a: number)
-
-# The number x as an i64.
-(extern @rust tenon_std::int::i64::to @pure (i64 x:a) i64 where a: number)
 
 # The number x as an f64.
 (extern @rust tenon_std::float::to @pure (f64 x:a) f64 where a: number)

@@ -656,13 +656,13 @@ macro_rules! pass {
 macro_rules! pass_words {
     ($($t:ty),*) => {$(
         pass! {
-            u64 => $t, |x| <$t as Word>::from_word(*x);
-            Option<u64> => Option<$t>, |x| x.map(<$t as Word>::from_word);
+            i64 => $t, |x| <$t as Word>::from_word(x.word());
+            Option<i64> => Option<$t>, |x| x.map(|n| <$t as Word>::from_word(n.word()));
         }
     )*};
 }
 
-pass_words!(usize, isize, u32, bool);
+pass_words!(u64, usize, isize, u32, bool);
 
 pass! {
     Arc<str> => &'a str, |x| x;
@@ -775,10 +775,11 @@ macro_rules! part_same {
 part_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64);
 
 part! {
-    u64 => usize, |x| Word::from_word(*x);
-    u64 => isize, |x| Word::from_word(*x);
-    u64 => u32, |x| Word::from_word(*x);
-    u64 => bool, |x| Word::from_word(*x);
+    i64 => u64, |x| Word::from_word(x.word());
+    i64 => usize, |x| Word::from_word(x.word());
+    i64 => isize, |x| Word::from_word(x.word());
+    i64 => u32, |x| Word::from_word(x.word());
+    i64 => bool, |x| Word::from_word(x.word());
     Arc<str> => Arc<str>, |x| x.clone();
     Arc<str> => &'a str, |x| x;
     Arc<str> => String, |x| x.to_string();
@@ -909,18 +910,19 @@ macro_rules! owned {
 }
 
 owned! {
+    i64 => i64, |x| x;
+    i64 => u64, |x| Word::from_word(x.word());
+    i64 => usize, |x| Word::from_word(x.word());
+    i64 => isize, |x| Word::from_word(x.word());
+    i64 => u32, |x| Word::from_word(x.word());
+    i64 => bool, |x| Word::from_word(x.word());
     u64 => u64, |x| x;
-    u64 => usize, |x| Word::from_word(x);
-    u64 => isize, |x| Word::from_word(x);
-    u64 => u32, |x| Word::from_word(x);
-    u64 => bool, |x| Word::from_word(x);
     u8 => u8, |x| x;
     u16 => u16, |x| x;
     u32 => u32, |x| x;
     i8 => i8, |x| x;
     i16 => i16, |x| x;
     i32 => i32, |x| x;
-    i64 => i64, |x| x;
     f32 => f32, |x| x;
     f64 => f64, |x| x;
     Arc<str> => String, |x| x.to_string();
@@ -1018,22 +1020,22 @@ impl<T> Back<T> for T {
 
 macro_rules! back_words {
     ($($t:ty),*) => {$(
-        impl Back<u64> for $t {
+        impl Back<i64> for $t {
             #[inline(always)]
-            fn back(self) -> u64 {
-                Word::word(self)
+            fn back(self) -> i64 {
+                Word::from_word(self.word())
             }
         }
-        impl Back<Option<u64>> for Option<$t> {
+        impl Back<Option<i64>> for Option<$t> {
             #[inline(always)]
-            fn back(self) -> Option<u64> {
-                self.map(Word::word)
+            fn back(self) -> Option<i64> {
+                self.map(Back::back)
             }
         }
     )*};
 }
 
-back_words!(usize, isize, u32, bool);
+back_words!(u64, usize, isize, u32, bool);
 
 impl<T> Back<Rc<T>> for T {
     #[inline(always)]
@@ -1127,14 +1129,16 @@ macro_rules! out_same {
 out_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64, ());
 
 out! {
-    usize => u64, |x| Word::word(x);
-    isize => u64, |x| Word::word(x);
-    u32 => u64, |x| Word::word(x);
-    bool => u64, |x| Word::word(x);
-    &'a usize => u64, |x| Word::word(*x);
-    &'a isize => u64, |x| Word::word(*x);
-    &'a u32 => u64, |x| Word::word(*x);
-    &'a bool => u64, |x| Word::word(*x);
+    u64 => i64, |x| Word::from_word(x.word());
+    usize => i64, |x| Word::from_word(x.word());
+    isize => i64, |x| Word::from_word(x.word());
+    u32 => i64, |x| Word::from_word(x.word());
+    bool => i64, |x| Word::from_word(x.word());
+    &'a u64 => i64, |x| Word::from_word((*x).word());
+    &'a usize => i64, |x| Word::from_word((*x).word());
+    &'a isize => i64, |x| Word::from_word((*x).word());
+    &'a u32 => i64, |x| Word::from_word((*x).word());
+    &'a bool => i64, |x| Word::from_word((*x).word());
     Arc<str> => Arc<str>, |x| x;
     &'a Arc<str> => Arc<str>, |x| x.clone();
     &'a String => Arc<str>, |x| x.as_str().into();

@@ -141,15 +141,15 @@ pub fn library() -> Library {
   - 不带后缀的整数字面量（`(literal integer name)`）按 `T` 的位宽和符号：`T` 是 Rust 的有符号整数类型时，十进制的是 `T` 的一个数，连同 `@signed` 的操作数的 `-`，十六进制的是它的各位，否则是读入错误；`T` 无符号或是宿主自己的类型时，各位截到 `T`（`as`：`T` 是 `u32` 时 `0x100000005` 是 5）。
   - 进程里和编译后一样。
 - `TypeId` 只对 `obj` 的类型核对（第 5 节）。
-- 核心自己没有值的序列：带参数的类型，列表也是，是 `obj` 的类型，它的库按自己的方式存元素。std 的 `List<T>`（`tenon_std::List`）存列表的元素；进程内运行把 `List<Value>` 存在对象里，宿主函数收自己元素类型的 `List`（`List<Sym>`、`List<u64>`），std 每个列表每次调用转换一次。
+- 核心自己没有值的序列：带参数的类型，列表也是，是 `obj` 的类型，它的库按自己的方式存元素。std 的 `List<T>`（`tenon_std::List`）存列表的元素；进程内运行把 `List<Value>` 存在对象里，宿主函数收自己元素类型的 `List`（`List<Sym>`、`List<i64>`），std 每个列表每次调用转换一次。
 
 std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 | 外部类型 | Rust 类型 | 载体 |
 |---|---|---|
-| `num` | `u64` | `word` |
+| `num` | `i64` | `word` |
 | `f64` | `f64` | `float` |
-| `u8 u16 u32 i8 i16 i32 i64` | 同名的 Rust 类型 | `word` |
+| `u8 u16 u32 u64 i8 i16 i32` | 同名的 Rust 类型 | `word` |
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
 | `array` | `tenon_std::List<$a>`（`$a` 代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
@@ -293,7 +293,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 | 声明的参数 | Rust 参数 | 派生的代码怎样给 |
 |---|---|---|
-| 值 `x:num`、`text`、`[X]`、`X?`、元组、外部类型 | `Arg`：`u64`、`&str`、`&Sym`、`List<Sym>`、`Option<A>`、`(A, B)`…… | 读 `Call::values` 里求好的值 |
+| 值 `x:num`、`text`、`[X]`、`X?`、元组、外部类型 | `Arg`：`i64`、`&str`、`&Sym`、`List<Sym>`、`Option<A>`、`(A, B)`…… | 读 `Call::values` 里求好的值 |
 | 函数 `p:[sym]->[sym]` | `&S`，`S: Step<List<Sym>, List<Sym>>`（泛型的类型参数，每个函数参数一个） | `&RunStep<List<Sym>, List<Sym>>`：`call(cx, x)` 把 `x` 转成值、经 `cx` 的调用运行这个参数、结果转回 `B` |
 | 条件 `c:[sym]->num` | `&C`，`C: Cond<List<Sym>>` | `&RunCond<List<Sym>>`：`holds(cx, &x)` 经条件的代码求，失败时给出 `Err`（不像 `Call::holds` 给 0 再记下） |
 | `p:X->Y...` | `&[S]`，`S: Step<X, Y>` | 从它的位置到写出的最后一个实参，各一个 `RunStep` |
@@ -313,10 +313,10 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 ```rust
 l.typed("sym.size", typed!(size));     // (extern @pure (size s:sym) num)，fn size(s: &Sym) -> usize
-l.typed("toy.tally", typed!(tally));   // (extern (tally n:num from:tally) tally)，fn tally(n: u64, from: &Tally) -> Tally
+l.typed("toy.tally", typed!(tally));   // (extern (tally n:num from:tally) tally)，fn tally(n: i64, from: &Tally) -> Tally
 l.typed("toy.scopes", typed!(scopes)); // (extern (scopes) num)，fn scopes(cx: &Cx) -> u64
 l.typed("toy.best", typed!(best::<Syms>)); // (extern (best k:num p:[sym]->[sym]... g:[sym]) [sym])
-                                       // fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error>
+                                       // fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error>
 l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));
                                        // fn retry<C: Cond<List<Sym>>, P: Step<List<Sym>, List<Sym>>, Q: Step<List<Sym>, List<Sym>>>
                                        //     (cx: &Cx, c: &C, a: &P, b: &Q, g: List<Sym>) -> Result<List<Sym>, Error>
@@ -327,10 +327,10 @@ l.typed("toy.alt", typed!(alt::<Value>)); // (extern (alt k:num @tail p:a->b @ta
 <details>
 <summary>例子</summary>
 
-玩具宿主的 `best`（`tests/toy/mod.rs`）：先查自己的时限（`past`，第 8 节），再用收到的 `cx` 调用每个函数参数。
+玩具宿主的 `best`（`tests/toy/mod.rs`，其中的 `count` 把负的次数当 0）：先查自己的时限（`past`，第 8 节），再用收到的 `cx` 调用每个函数参数。
 
 ```rust
-pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
+pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sym>) -> Result<List<Sym>, Error> {
     if past() {
         return Ok(g);
     }
@@ -343,7 +343,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
         }
     }
     out.sort_by_key(size);
-    out.truncate(k.max(1));
+    out.truncate(count(k).max(1));
     Ok(out)
 }
 ```
@@ -376,7 +376,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: usize, ps: &[S], g: List<
 <details>
 <summary>细节</summary>
 
-- 用于参数和结果的形状都是字（载体 `word` 的 `u64`、`usize`、`u32`、`bool`）、不取 `cx` 的函数（std 的 `num` 的运算符的实现）。
+- 用于参数和结果的形状都是字（载体 `word` 的 `i64`、`u64`、`usize`、`u32`、`bool`）、不取 `cx` 的函数（std 的 `num` 的运算符的实现）。
 - 调用的每个实参都是值时，执行器把实参的字代码和宿主函数合成一个闭包，宿主函数内联在里面。不做 `Value`、`Call` 和 `Cx`。
 - 两个字的函数，实参是数字字面量或帧里的数时，由那个闭包自己读，不另做代码。
 - 方法的调用要字典已知、实现是不收字典的 `extern`。
@@ -402,7 +402,7 @@ std 的：
 
 ```rust
 // (trait @equality @rust tenon_std::num::Eq (eq a) @pure @rust eq (== x:a y:a) num)
-pub trait Eq<A> { fn eq(&self, cx: &Cx, x: &A, y: &A) -> Result<u64, Error>; }
+pub trait Eq<A> { fn eq(&self, cx: &Cx, x: &A, y: &A) -> Result<i64, Error>; }
 // (trait @display @rust tenon_std::io::Show (show a) @pure (show x:a) text)
 pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 ```
@@ -414,8 +414,8 @@ pub trait Show<A> { fn show(&self, cx: &Cx, x: &A) -> Result<Arc<str>, Error>; }
 
 ```rust
 pub fn distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>) -> Result<List<A>, Error> { ... }   // tenon_std::list
-pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &List<A>, y: &List<A>) -> Result<u64, Error> { ... } // (impl (eq [a]) ... where a: eq)
-fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<u64, Error> // where k: eq, v: eq
+pub fn eq_list<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &List<A>, y: &List<A>) -> Result<i64, Error> { ... } // (impl (eq [a]) ... where a: eq)
+fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<i64, Error> // where k: eq, v: eq
 ```
 
 - 方法照 Rust 调用：`eq.eq(cx, a, b)?`。
@@ -427,7 +427,7 @@ fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &
 
 ```rust
 tenon_lang::run_dict! {
-    impl<A> Eq<A> { fn eq(x: &A, y: &A) -> u64; }
+    impl<A> Eq<A> { fn eq(x: &A, y: &A) -> i64; }
     impl<A> Show<A> { fn show(x: &A) -> Arc<str>; }
 }
 ```
@@ -509,7 +509,7 @@ tenon_lang::run_dict! {
 - `eq`、`show` 的实现是不是结构化的由源里的 `impl` 项标出（`(impl @structural (eq sym) (extern ...))`，《[trait 和实现](traits_cn.md)》 第 2 节），和怎样登记代码无关。
 - 没标的都运行它的代码。
 - 玩具宿主的 `(eq sym)`、`(show sym)`、`(show tally)` 的代码就是 `Foreign::same`、`Foreign::show`，所以标了。
-- std 标了 `(eq num)`、其他每个数类型 `T` 的 `(eq T)`（`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32`、`f64`）、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。
+- std 标了 `(eq num)`、其他每个数类型 `T` 的 `(eq T)`（`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32`、`f64`）、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。
 
 **报错**
 
@@ -666,7 +666,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 | `TailParam<A>` | `@tail` 的函数参数 `X->Y`（`A` 对 `X`） |
 | `&[&dyn Apply<R>]` | 每个实参各有类型的 `x:a...` |
 | 结果 `()` | 没有结果的声明 |
-| `u64`、`i32`、`u8` 这样的 | 载体是 `word` 的类型 |
+| `i64`、`i32`、`u8` 这样的 | 载体是 `word` 的类型 |
 | `f64`、`f32` | 载体是 `float` 的类型 |
 | `&str`、`String` | 载体是 `str` 的类型 |
 | `&T`，以及作结果或在别的形状里的 `T`（`T: Foreign`） | Rust 类型的 `TypeId` 是 `T` 的外部类型 |
@@ -676,7 +676,7 @@ pub fn scopes(cx: &Cx) -> u64 {
 
 - `&RunCond<A>` 只看载体，不按名字认 `num`。给出 `word` 的函数两种都能取，看宿主要那个值还是只要真假。
 - `word`、`float`、`str` 只看载体，不看 `TypeId`。
-- 宿主函数给出的整数和浮点数是声明的类型的值：在它给出值的地方（结果，交给函数参数和 `@tail` 参数的值），声明的类型装得下那个 Rust 类型的每个值。`num`、`i64` 和别的 64 位类型收每种整数类型；`u16` 收 `bool`、`u8`、`u16`，`i16` 收 `bool`、`u8`、`i8`、`i16`，依此类推；`f64` 收 `f32`，`f32` 只收 `f32`。宿主函数收的值截取到它的 Rust 类型，不管声明的是哪种。
+- 宿主函数给出的整数和浮点数是声明的类型的值：在它给出值的地方（结果，交给函数参数和 `@tail` 参数的值），声明的类型装得下那个 Rust 类型的每个值。`num`、`u64` 和别的 64 位类型收每种整数类型，各位不变（给 `num` 的 `u64` 18446744073709551615 是 -1）；`u16` 收 `bool`、`u8`、`u16`，`i16` 收 `bool`、`u8`、`i8`、`i16`，依此类推；`f64` 收 `f32`，`f32` 只收 `f32`。宿主函数收的值截取到它的 Rust 类型，不管声明的是哪种。
 - 宿主自己的、载体是 `word`、`float`、`str` 的 Rust 类型（它的 `Shape` 写的类型在 `tenon-lang` 里没有实现 `Rep`）只装和它一起登记的外部类型。载体是 `str`、Rust 类型不是 `Arc<str>` 的外部类型，只按那个类型收和给。
 - 形状写在报错里：`a word`、`a float`、`a text`、`a tally`（外部类型的名字）、`an array of ...`（外部类型和它的类型实参的形状；名字以 a、e、i、o 开头时冠词是 `an`，否则是 `a`）、`none or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
 
@@ -1022,7 +1022,7 @@ pub fn show_sym(s: &Sym) -> String {
 
 | 变体 | 载体 | 装的 |
 |---|---|---|
-| `Word(u64)` | `word` | `num`、`bool`（条件）；std 的别的整数类型存 Rust 的 `x as u64`，无符号零扩展、有符号符号扩展 |
+| `Word(u64)` | `word` | std 的整数类型，存 Rust 的 `x as u64`：无符号零扩展、有符号符号扩展，所以 `num` 的 -1 是 `Word(u64::MAX)`；条件，不是 0 为真 |
 | `Float(f64)` | `float` | `f64`；`f32` 无损扩展 |
 | `Str(Rc<Arc<str>>)` | `str` | `text` |
 | `Obj(Obj)` | `obj` | 库的外部值，std 的列表也是 |
@@ -1048,7 +1048,7 @@ pub fn show_sym(s: &Sym) -> String {
 
 **参数和结果的 Rust 类型**（`NativeFn::of`）
 
-- std 的同名整数类型的值存的就是它们，所以给出的是值本身，有符号的带符号。声明成 `num` 时截取低位：`0x100000005` 给 `u32` 的参数是 5。结果的 Rust 类型，每个值都要是声明的类型装得下的（第 5 节）。
+- std 的整数类型的值存的就是它们，所以给出的是值本身，有符号的带符号：`num` 是 `i64`。收成别的 Rust 类型时按 `as` 转换：`num` 的 -1 给 `u64` 或 `usize` 的参数是它的最大值，所以收次数、下标的函数收 `i64` 并检查它；截取的是低位：`0x100000005` 给 `u32` 的参数是 5。结果的 Rust 类型，每个值都要是声明的类型装得下的（第 5 节）。
 - `HostArg` 是有类型的宿主函数的参数：每个 `Arg`，加上 `&RunStep`、`&RunCond`、`&[RunStep]`、`TailParam`、`&Cx` 和字典 `&RunDict`（第 3 节）。
 - `EachArg` 是最后一个参数 `&[&dyn Apply<R>]`。
 - `word`、`float`、`str`、`obj` 的参数不分配。
@@ -1079,7 +1079,7 @@ pub fn show_sym(s: &Sym) -> String {
 
 读 `Global`：
 
-- `word()`：当前作用域里绑定的数，`Option<u64>`。变量还没有值时（不在运行里、定义之前）是 `None`。全局变量没有默认值。
+- `word()`：当前作用域里绑定的字，`Option<u64>`；`as i64` 得到 `num`。变量还没有值时（不在运行里、定义之前）是 `None`。全局变量没有默认值。
 - `value()`：当前绑定的值；还没有值时是 `Value::Nothing`。
 - `with(v, f)`：`f` 期间变量是 `v`，同一个只有赋值的序列，之后恢复（测试用）。宿主函数不对程序把值交给它的变量调用它：编译后的代码就地借出那个值（第 10.5 节），这样的调用会 panic。
 - 交出去的 `Global`（`Start::global`、`Compiled::global`、生成的 `global` 和 `GLOBALS.get`）把它的变量记为宿主会读：此后运行在本该把值取走的地方改为复制（第 10.5 节），因为宿主函数在任何调用里都可能读它，`@pure` 的也一样。
@@ -1098,8 +1098,8 @@ fn start(s: &Start) {
 }
 fn past() -> bool {
     let Some(g) = TIME_LIMIT.with(Cell::get) else { return false };
-    let Some(at) = g.word().filter(|at| *at != UNLIMITED) else { return false };   // toy.tn 的 unlimited，u64::MAX
-    clock_ns() >= at.saturating_mul(1_000_000)
+    let Some(at) = g.word().map(|at| at as i64).filter(|at| *at != UNLIMITED) else { return false };   // toy.tn 的 unlimited，i64::MAX
+    clock_ns() as i64 >= at.saturating_mul(1_000_000)
 }
 ```
 
@@ -1299,7 +1299,7 @@ toy.and_then(|toy| {
 ```
 
 - `tenon_rust::declared(name, sources, opens)` 是宿主的库，只登记源：`Library::declared_host(name)` 登记 `sources`（模块和文件的路径，相对包的根）和 `opens`（第 2.3 节）。
-  - 构建脚本只看得到声明，所以这些程序的宿主函数收和给的是《[用 Rust 库：tenonc](tenonc_cn.md#types)》 第 3 节的 Rust 类型，由 rustc 找出，不是第 7 节的每一种：声明的 `num` 是 `u64`、`usize`、`isize`、`u32` 或 `bool`，别的整数类型是同名的 Rust 类型，在列表和 option 里也一样；函数参数收和给的是第 10.3 节的 Rust 类型（`Step<u64, u64>`、`Step<Arc<str>, B>`）。第 7 节的别的类型（`num` 的 `u8`、`[num]` 的 `List<u16>`、`Step<u32, u32>`）在宿主的 crate 里是 rustc 的错误，而同一个函数登记了（`install`）时会转换：把这种参数或结果声明成同名的类型（`u8`），或者把宿主函数写成上面的类型。
+  - 构建脚本只看得到声明，所以这些程序的宿主函数收和给的是《[用 Rust 库：tenonc](tenonc_cn.md#types)》 第 3 节的 Rust 类型，由 rustc 找出，不是第 7 节的每一种：声明的 `num` 是 `i64`、`u64`、`usize`、`isize`、`u32` 或 `bool`，别的整数类型是同名的 Rust 类型，在列表和 option 里也一样；函数参数收和给的是第 10.3 节的 Rust 类型（`Step<i64, i64>`、`Step<Arc<str>, B>`）。第 7 节的别的类型（`num` 的 `u8`、`[num]` 的 `List<u16>`、`Step<u32, u32>`）在宿主的 crate 里是 rustc 的错误，而同一个函数登记了（`install`）时会转换：把这种参数或结果声明成同名的类型（`u8`），或者把宿主函数写成上面的类型。
   - 在类型上泛型、而声明在类型变量的地方写了类型的函数（`l:[num]` 的 `fn turned<A>(l: List<A>)`），类型实参由 rustc 推断；推不出时（`type annotations needed`）写在路径上（`@rust PATH::<u64>`），或者在声明里写类型变量。
   - 只有收任何类型的函数收多于 12 个位置的元组，所以里面有这种元组的值按编译后的代码的存法交出和收回（第 10.3 节）。
   - `build.rs` 里不运行宿主的代码，宿主的 crate 也不是 build-dependency。
@@ -1331,15 +1331,17 @@ toy.and_then(|toy| {
 <details>
 <summary>例子</summary>
 
-给编译后的程序的全局变量设值，取自 `tenon-rust/toy-build/tests/compiled.rs`；`words` 是 `build.rs` 从 `programs/words.tn` 生成的模块，这个程序定义 `half = 7u32`、`byte = 7u8`、`small = 7i16` 并打印它们：
+给编译后的程序的全局变量设值，取自 `tenon-rust/toy-build/tests/compiled.rs`；`words` 是 `build.rs` 从 `programs/words.tn` 生成的模块，这个程序定义 `half = 7u32`、`byte = 7u8`、`small = 7i16`、`whole = 7`、`wide = 7u64` 并打印它们：
 
 ```rust
 let mut s = words::Settings::default();
 assert!(s.set_word("program.half", 0x1_0000_0005));
 assert!(s.set_word("program.byte", 0x105));
 assert!(s.set_word("program.small", 0xffff));
+assert!(s.set_word("program.whole", -5i64 as u64));
+assert!(s.set_word("program.wide", u64::MAX));
 let got = run(|o| tenon_lang::rt::run(o, |cx| words::run_with(cx, &s)));
-assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
+assert_eq!(got, "print: 5 5 -1 -5 18446744073709551615\nmemo hits: 0\n");
 ```
 
 </details>
@@ -1376,7 +1378,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   6. 给出程序的值照它的类型的 `show` 写出的文本（没有值时 `None`）。
 - `Settings`：
   - `Settings::default()` 什么都不给。
-  - `set_word(full, v)`（`v: u64`）：变量的 Rust 类型不是 `u64` 时经 `rt::Word::from_word`，按 `as` 截取到变量的位宽，有符号的符号扩展（`u32` 的变量给 `0x100000005` 是 5）。
+  - `set_word(full, v)`（`v: u64`）：变量的 Rust 类型不是 `u64` 时经 `rt::Word::from_word`，按 `as` 截取到变量的位宽，有符号的符号扩展（`u32` 的变量给 `0x100000005` 是 5）。有符号的数写成 `-1i64 as u64`。
   - `set_float(full, v)`（`v: f64`）：`f32` 的变量经 `rt::Float::from_float` 舍入。
   - `set_str(full, v)`（`v: &str`）。
   - 它们给全名 `full` 的变量一个值，程序没有这个名字、载体的变量时给出 `false`。
@@ -1397,7 +1399,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 |---|---|
 | 外部类型 | 它的 `foreign` 项声明的 Rust 路径（`@rust`），类型参数换成实参的 Rust 类型；宿主的同样（`crate::` 是登记它的 crate） |
 | 载体是 `obj`、没有 `@clone` 的外部类型 | `Rc<PATH>`（`ir::in_rc`） |
-| 不带后缀的整数字面量 | `3u64`；别的 `word` 类型经 `rt::Word::from_word` |
+| 不带后缀的整数字面量 | `3i64`、`(-3i64)`；存成 `u64` 的类型是 `3u64`；别的 `word` 类型经 `rt::Word::from_word` |
 | 不带后缀的浮点字面量 | 它的值的最短的 Rust 字面量（`1.5f64`、`1e20f64`）；别的 `float` 类型经 `rt::Float::from_float` |
 | 带后缀的字面量（`200u8`、`1.5_f32`）、字符串字面量 | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
@@ -1406,7 +1408,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是它们的元组的类型） |
 
 - 所以 `rt::Long` 嵌套的深度是组数的对数，不管多长，rustc 检查它的类型都在默认的 `recursion_limit` 之内（每层 12 个位置的链在约 1500 个位置时会到上限）。
-- std 的外部类型：`num` 是 `u64`，`f64` 是 `f64`，`u8`……`i64`、`f32` 是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
+- std 的外部类型：`num` 是 `i64`，别的数类型是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
 
 <details>
 <summary>细节</summary>
@@ -1572,7 +1574,7 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - 库的带类型参数的类型（`[num]` 的 `List<u32>`）经 `rt::Each<K, B>`，由库为它的类型和它的引用实现：`each(f)` 把第 `K` 个类型参数的每个部分造成一个 `B`；
   - `rt::Pass`（下面）造得出那个类型时，写成 `rt::Pass::pass(..)`。
 - 只知道声明时，经 `rt::Pass::pass(&x, &mut Default::default())` 换成函数要的 Rust 类型。
-- `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；数从 `u64` 经 `rt::Word::from_word`，按 `as` 截取；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置；类型实现了 `Display`、`Debug` 时编译后的值的 `&dyn Display`、`&dyn Debug`（std：列表的 `&dyn Debug` 是它的 `Vec`）。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
+- `Pass` 对编译后的每种类型实现函数可能收的形状：`T` 的引用、复制的 `T`；`i64` 经 `rt::Word` 按 `as` 成为 `u64`、`usize`、`isize`、`u32` 或 `bool`；文本从 `Arc<str>`；列表、`X?` 和它们的；元组按位置；类型实现了 `Display`、`Debug` 时编译后的值的 `&dyn Display`、`&dyn Debug`（std：列表的 `&dyn Debug` 是它的 `Vec`）。全表见《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节。
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
 - 类型变量的值原样交（拿走），元组里的位置也是（`t:(a, num)`）；参数写了类型而登记的宿主函数在那里收任何值（`Value`）时也是。
 - 多于 12 个位置的元组，类型是类型变量或在函数的类型里时，作为 `rt::Long` 交（`Step<rt::Long<..>, B>`）。只有声明的库在参数或结果的声明里写出它时（也包括在别的元组里），Rust 函数收和给出位置一样多的 Rust 元组：每个位置各自转换。在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，用源单独声明的库是 `tenonc` 的错误，宿主自己的库（`Library::declared_host`）按 `rt::Long` 交（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
@@ -1597,19 +1599,19 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 
 - 签名的每个约束（每个实参各有类型的 `x:a...` 的除外）在 `cx` 之后交一个 `&D3`。
 - `D3` 是生成的零大小的类型，每个用到的（trait，类型）一个，实现那个 trait 的 Rust trait（`trait` 项的 `@rust`，第 3 节）。
-- 每个方法调用这个类型的字典函数，结果经 `rt::Back::back` 换成方法的结果类型。
+- 每个方法调用这个类型的字典函数，结果换成方法的结果类型：`eq`、`ord` 的真假换成它的 1 或 0，`show` 的文本经 `rt::Back::back`。
   - 没有角色的 trait，如 `number`，直接调用这个类型的实现的 `extern` 方法，结果经 `rt::Out::out` 换；那样的方法要不收字典。
 - rustc 由 `&D3` 推出 `E`，单态化、内联：
 
 ```rust
 pub struct D3;
-impl tenon_std::num::Eq<u64> for D3 {
+impl tenon_std::num::Eq<i64> for D3 {
     #[inline]
-    fn eq(&self, cx: &Cx, x0: &u64, x1: &u64) -> Result<u64, Error> {
-        Ok(rt::Back::back(eq_2(cx, x0, x1)?))
+    fn eq(&self, cx: &Cx, x0: &i64, x1: &i64) -> Result<i64, Error> {
+        Ok((eq_2(cx, x0, x1)? as i64))
     }
 }
-let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
+let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
 ```
 
 - 嵌套的约束（`eq [a]` 要 `a: eq`）在字典函数里交内层的类型：`tenon_std::num::eq_list(cx, &D4, a, b)`。

@@ -21,7 +21,7 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (list.empty) [a])
 # The number of elements of l.
 (extern @pure (list.length l:[a]) num)
-# The element at position i, from 0; none past the last.
+# The element at position i, from 0; none past the last or where i is negative.
 (extern @pure (list.index i:num l:[a]) a?)
 # The list without repeats, the first of each kept.
 (extern @pure (list.distinct l:[a]) [a] where a: eq)
@@ -48,7 +48,7 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 # 1 when r and x are values that are equal, as in (same (index 0 r) (index 0)); else 0.
 (extern @pure (pipe.same r:a? x:a?) num where a: eq)
 > :browse num
-# Integers from 0 to 2^64 - 1.
+# Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
 # IEEE 754 doubles.
 (foreign f64 float)
@@ -58,14 +58,14 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (foreign u16 word)
 # Integers from 0 to 2^32 - 1.
 (foreign u32 word)
+# Integers from 0 to 2^64 - 1.
+(foreign u64 word)
 # Integers from -2^7 to 2^7 - 1, two's complement.
 (foreign i8 word)
 # Integers from -2^15 to 2^15 - 1, two's complement.
 (foreign i16 word)
 # Integers from -2^31 to 2^31 - 1, two's complement.
 (foreign i32 word)
-# Integers from -2^63 to 2^63 - 1, two's complement.
-(foreign i64 word)
 # IEEE 754 singles.
 (foreign f32 float)
 (literal integer num)
@@ -73,10 +73,10 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (literal integer u8 num.u8_literal)
 (literal integer u16 num.u16_literal)
 (literal integer u32 num.u32_literal)
+(literal integer u64 num.u64_literal)
 (literal integer i8 num.i8_literal)
 (literal integer i16 num.i16_literal)
 (literal integer i32 num.i32_literal)
-(literal integer i64 num.i64_literal)
 (literal float f32 num.f32_literal)
 (infix left 1 ||)
 (infix left 2 &&)
@@ -85,20 +85,20 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (infix left 5 + -)
 (infix left 6 * / %)
 (prefix 7 -)
-# The u8 of a literal's digits; an error from 2^8 on.
+# The u8 of a literal's digits; an error where it has none.
 (extern @pure (num.u8_literal @literal digits) u8)
-# The u16 of a literal's digits; an error from 2^16 on.
+# The u16 of a literal's digits; an error where it has none.
 (extern @pure (num.u16_literal @literal digits) u16)
-# The u32 of a literal's digits; an error from 2^32 on.
+# The u32 of a literal's digits; an error where it has none.
 (extern @pure (num.u32_literal @literal digits) u32)
-# The i8 of a literal's digits; an error from 2^8 on.
+# The u64 of a literal's digits; an error where it has none.
+(extern @pure (num.u64_literal @literal digits) u64)
+# The i8 of a literal's digits; an error where it has none.
 (extern @pure (num.i8_literal @literal digits) i8)
-# The i16 of a literal's digits; an error from 2^16 on.
+# The i16 of a literal's digits; an error where it has none.
 (extern @pure (num.i16_literal @literal digits) i16)
-# The i32 of a literal's digits; an error from 2^32 on.
+# The i32 of a literal's digits; an error where it has none.
 (extern @pure (num.i32_literal @literal digits) i32)
-# The i64 of a literal's digits; an error from 2^64 on.
-(extern @pure (num.i64_literal @literal digits) i64)
 # The f32 nearest to a literal's digits; an error past the largest finite f32.
 (extern @pure (num.f32_literal @literal digits) f32)
 # +infinity, greater than every other f64; -inf is -infinity.
@@ -109,6 +109,8 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @prefix @pure (num.! a:num) num)
 # p where c holds for x, else q.
 (extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
+# a / b, none where b is 0.
+(extern @pure (num.div a:num b:num) num?)
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
 # The number x as a u8.
@@ -117,14 +119,14 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (num.u16 x:a) u16 where a: number)
 # The number x as a u32.
 (extern @pure (num.u32 x:a) u32 where a: number)
+# The number x as a u64.
+(extern @pure (num.u64 x:a) u64 where a: number)
 # The number x as an i8.
 (extern @pure (num.i8 x:a) i8 where a: number)
 # The number x as an i16.
 (extern @pure (num.i16 x:a) i16 where a: number)
 # The number x as an i32.
 (extern @pure (num.i32 x:a) i32 where a: number)
-# The number x as an i64.
-(extern @pure (num.i64 x:a) i64 where a: number)
 # The number x as an f64.
 (extern @pure (num.f64 x:a) f64 where a: number)
 # The number x as an f32.
@@ -139,10 +141,10 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl @structural (eq u8) (extern @pure (== x:u8 y:u8) num))
 (impl @structural (eq u16) (extern @pure (== x:u16 y:u16) num))
 (impl @structural (eq u32) (extern @pure (== x:u32 y:u32) num))
+(impl @structural (eq u64) (extern @pure (== x:u64 y:u64) num))
 (impl @structural (eq i8) (extern @pure (== x:i8 y:i8) num))
 (impl @structural (eq i16) (extern @pure (== x:i16 y:i16) num))
 (impl @structural (eq i32) (extern @pure (== x:i32 y:i32) num))
-(impl @structural (eq i64) (extern @pure (== x:i64 y:i64) num))
 (impl @structural (eq f32) (extern @pure (== x:f32 y:f32) num))
 (impl @structural (eq [a]) (extern @pure (== x:[a] y:[a]) num where a: eq))
 (impl @structural (eq a?) (extern @pure (== x:a? y:a?) num where a: eq))
@@ -161,6 +163,9 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (ord u32)
   (extern @pure (< x:u32 y:u32) num)
   (extern @pure (<= x:u32 y:u32) num))
+(impl (ord u64)
+  (extern @pure (< x:u64 y:u64) num)
+  (extern @pure (<= x:u64 y:u64) num))
 (impl (ord i8)
   (extern @pure (< x:i8 y:i8) num)
   (extern @pure (<= x:i8 y:i8) num))
@@ -170,9 +175,6 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (ord i32)
   (extern @pure (< x:i32 y:i32) num)
   (extern @pure (<= x:i32 y:i32) num))
-(impl (ord i64)
-  (extern @pure (< x:i64 y:i64) num)
-  (extern @pure (<= x:i64 y:i64) num))
 (impl (ord f32)
   (extern @pure (< x:f32 y:f32) num)
   (extern @pure (<= x:f32 y:f32) num))
@@ -180,9 +182,9 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (arith num)
   (extern @pure (- x:num y:num) num)
   (extern @pure (* x:num y:num) num)
-  (extern @pure (/ x:num y:num) num)
-  (extern @pure (% x:num y:num) num)
-  (extern @prefix @pure (- x:num) num))
+  (extern @pure (/ x:num @nonzero divisor:num) num)
+  (extern @pure (% x:num @nonzero divisor:num) num)
+  (extern @prefix @pure (- @signed x:num) num))
 (impl (plus f64) (extern @pure (+ x:f64 y:f64) f64))
 (impl (arith f64)
   (extern @pure (- x:f64 y:f64) f64)
@@ -194,51 +196,51 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (arith u8)
   (extern @pure (- x:u8 y:u8) u8)
   (extern @pure (* x:u8 y:u8) u8)
-  (extern @pure (/ x:u8 y:u8) u8)
-  (extern @pure (% x:u8 y:u8) u8)
+  (extern @pure (/ x:u8 @nonzero divisor:u8) u8)
+  (extern @pure (% x:u8 @nonzero divisor:u8) u8)
   (extern @prefix @pure (- x:u8) u8))
 (impl (plus u16) (extern @pure (+ x:u16 y:u16) u16))
 (impl (arith u16)
   (extern @pure (- x:u16 y:u16) u16)
   (extern @pure (* x:u16 y:u16) u16)
-  (extern @pure (/ x:u16 y:u16) u16)
-  (extern @pure (% x:u16 y:u16) u16)
+  (extern @pure (/ x:u16 @nonzero divisor:u16) u16)
+  (extern @pure (% x:u16 @nonzero divisor:u16) u16)
   (extern @prefix @pure (- x:u16) u16))
 (impl (plus u32) (extern @pure (+ x:u32 y:u32) u32))
 (impl (arith u32)
   (extern @pure (- x:u32 y:u32) u32)
   (extern @pure (* x:u32 y:u32) u32)
-  (extern @pure (/ x:u32 y:u32) u32)
-  (extern @pure (% x:u32 y:u32) u32)
+  (extern @pure (/ x:u32 @nonzero divisor:u32) u32)
+  (extern @pure (% x:u32 @nonzero divisor:u32) u32)
   (extern @prefix @pure (- x:u32) u32))
+(impl (plus u64) (extern @pure (+ x:u64 y:u64) u64))
+(impl (arith u64)
+  (extern @pure (- x:u64 y:u64) u64)
+  (extern @pure (* x:u64 y:u64) u64)
+  (extern @pure (/ x:u64 @nonzero divisor:u64) u64)
+  (extern @pure (% x:u64 @nonzero divisor:u64) u64)
+  (extern @prefix @pure (- x:u64) u64))
 (impl (plus i8) (extern @pure (+ x:i8 y:i8) i8))
 (impl (arith i8)
   (extern @pure (- x:i8 y:i8) i8)
   (extern @pure (* x:i8 y:i8) i8)
-  (extern @pure (/ x:i8 y:i8) i8)
-  (extern @pure (% x:i8 y:i8) i8)
-  (extern @prefix @pure (- x:i8) i8))
+  (extern @pure (/ x:i8 @nonzero divisor:i8) i8)
+  (extern @pure (% x:i8 @nonzero divisor:i8) i8)
+  (extern @prefix @pure (- @signed x:i8) i8))
 (impl (plus i16) (extern @pure (+ x:i16 y:i16) i16))
 (impl (arith i16)
   (extern @pure (- x:i16 y:i16) i16)
   (extern @pure (* x:i16 y:i16) i16)
-  (extern @pure (/ x:i16 y:i16) i16)
-  (extern @pure (% x:i16 y:i16) i16)
-  (extern @prefix @pure (- x:i16) i16))
+  (extern @pure (/ x:i16 @nonzero divisor:i16) i16)
+  (extern @pure (% x:i16 @nonzero divisor:i16) i16)
+  (extern @prefix @pure (- @signed x:i16) i16))
 (impl (plus i32) (extern @pure (+ x:i32 y:i32) i32))
 (impl (arith i32)
   (extern @pure (- x:i32 y:i32) i32)
   (extern @pure (* x:i32 y:i32) i32)
-  (extern @pure (/ x:i32 y:i32) i32)
-  (extern @pure (% x:i32 y:i32) i32)
-  (extern @prefix @pure (- x:i32) i32))
-(impl (plus i64) (extern @pure (+ x:i64 y:i64) i64))
-(impl (arith i64)
-  (extern @pure (- x:i64 y:i64) i64)
-  (extern @pure (* x:i64 y:i64) i64)
-  (extern @pure (/ x:i64 y:i64) i64)
-  (extern @pure (% x:i64 y:i64) i64)
-  (extern @prefix @pure (- x:i64) i64))
+  (extern @pure (/ x:i32 @nonzero divisor:i32) i32)
+  (extern @pure (% x:i32 @nonzero divisor:i32) i32)
+  (extern @prefix @pure (- @signed x:i32) i32))
 (impl (plus f32) (extern @pure (+ x:f32 y:f32) f32))
 (impl (arith f32)
   (extern @pure (- x:f32 y:f32) f32)
@@ -262,6 +264,10 @@ tenon repl < tests/golden/fixtures/repl/std.txt
   (extern @pure (bits x:u32) num)
   (extern @pure (float_value x:u32) f64)
   (extern @pure (kind x:u32) num))
+(impl (number u64)
+  (extern @pure (bits x:u64) num)
+  (extern @pure (float_value x:u64) f64)
+  (extern @pure (kind x:u64) num))
 (impl (number i8)
   (extern @pure (bits x:i8) num)
   (extern @pure (float_value x:i8) f64)
@@ -274,10 +280,6 @@ tenon repl < tests/golden/fixtures/repl/std.txt
   (extern @pure (bits x:i32) num)
   (extern @pure (float_value x:i32) f64)
   (extern @pure (kind x:i32) num))
-(impl (number i64)
-  (extern @pure (bits x:i64) num)
-  (extern @pure (float_value x:i64) f64)
-  (extern @pure (kind x:i64) num))
 (impl (number f64)
   (extern @pure (bits x:f64) num)
   (extern @pure (float_value x:f64) f64)
@@ -309,10 +311,10 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (show u8) (extern @pure (show x:u8) text))
 (impl (show u16) (extern @pure (show x:u16) text))
 (impl (show u32) (extern @pure (show x:u32) text))
+(impl (show u64) (extern @pure (show x:u64) text))
 (impl (show i8) (extern @pure (show x:i8) text))
 (impl (show i16) (extern @pure (show x:i16) text))
 (impl (show i32) (extern @pure (show x:i32) text))
-(impl (show i64) (extern @pure (show x:i64) text))
 (impl (show f32) (extern @pure (show x:f32) text))
 (impl @structural (eq text) (extern @pure (== x:text y:text) num))
 (impl (plus text) (extern @pure (+ x:text y:text) text))

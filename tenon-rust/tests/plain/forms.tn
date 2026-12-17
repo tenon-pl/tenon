@@ -14,6 +14,10 @@
 # x by Debug.
 (extern (num_ref x:num) text)
 # x by Debug.
+(extern (num_i64 x:num) text)
+# x by Debug.
+(extern (num_u64 x:num) text)
+# x by Debug.
 (extern (num_usize x:num) text)
 # x by Debug.
 (extern (num_isize x:num) text)
@@ -22,7 +26,11 @@
 # x by Debug.
 (extern (num_bool x:num) text)
 # x by Debug.
-(extern (i64_ref x:i64) text)
+(extern (i64_ref x:num) text)
+# x by Debug.
+(extern (u64_own x:u64) text)
+# x by Debug.
+(extern (u64_ref x:u64) text)
 # x by Debug.
 (extern (f32_ref x:f32) text)
 # x by Debug.
@@ -58,6 +66,12 @@
 # x by Debug.
 (extern (nums x:[num]) text)
 # x by Debug.
+(extern (u64_slice x:[num]) text)
+# x by Debug.
+(extern (u64_own_slice x:[u64]) text)
+# x by Debug.
+(extern (opt_u64_own x:u64?) text)
+# x by Debug.
 (extern (usizes x:[num]) text)
 # x by Debug.
 (extern (isizes x:[num]) text)
@@ -84,7 +98,7 @@
 # x by Debug.
 (extern (opt_bool x:num?) text)
 # x by Debug.
-(extern (i64s x:[i64]) text)
+(extern (i64s x:[num]) text)
 # x by Debug.
 (extern (f64s x:[f64]) text)
 # x by Debug.
@@ -107,6 +121,12 @@
 # Each function below writes its argument, a &mut of the Rust type its name says, and gives it back.
 
 # x by Debug, and x.
+(extern (mut_i64 @mut x:num) (text, num))
+# x by Debug, and x.
+(extern (mut_u64 @mut x:num) (text, num))
+# x by Debug, and x.
+(extern (mut_u64_own @mut x:u64) (text, u64))
+# x by Debug, and x.
 (extern (mut_usize @mut x:num) (text, num))
 # x by Debug, and x.
 (extern (mut_isize @mut x:num) (text, num))
@@ -121,10 +141,41 @@
 # x by Debug, and x.
 (extern (mut_tuple @mut x:(num, text, num?, [text], num, num, num)) (text, (num, text, num?, [text], num, num, num)))
 
+# x, through the Rust type its name says.
+(extern (back_i64 x:num) num)
+# x, through the Rust type its name says.
+(extern (back_u64 x:num) num)
+# x, through the Rust type its name says.
+(extern (back_usize x:num) num)
+# x, through the Rust type its name says.
+(extern (back_isize x:num) num)
+# x, through the Rust type its name says.
+(extern (back_u32 x:num) num)
+# x, through the Rust type its name says.
+(extern (back_bool x:num) num)
+# x, through the Rust type its name says.
+(extern (back_opt x:num?) num?)
+# x, through the Rust type its name says.
+(extern (back_list x:[num]) [num])
+# x, through the Rust type its name says.
+(extern (back_usizes x:[num]) [num])
+# x, through the Rust type its name says.
+(extern @rust plain_lib::forms::back_u64 (back_u64_own x:u64) u64)
+# x, through the Rust type its name says.
+(extern @rust plain_lib::forms::back_opt (back_opt_own x:u64?) u64?)
+# x, through the Rust type its name says.
+(extern @rust plain_lib::forms::back_list (back_list_own x:[u64]) [u64])
+# f of x, f a Rust closure on u64.
+(extern (back_by @closure f:num->num x:num) num)
+
 # x by Display.
 (extern @rust plain_lib::forms::displayed (displayed_f64 x:f64) text)
 # x by Display.
 (extern @rust plain_lib::forms::displayed (displayed_i32 x:i32) text)
+# x by Display.
+(extern @rust plain_lib::forms::displayed (displayed_num x:num) text)
+# x by Display.
+(extern @rust plain_lib::forms::displayed (displayed_u64 x:u64) text)
 # The count of t, which it takes; 0 for none.
 (extern (taken t:tally?) num)
 # xs, a Vec of the sum's enum.
@@ -140,7 +191,7 @@
 # The largest of xs, borrowed.
 (extern (largest xs:[num]) num)
 # xs, a &Vec borrowed.
-(extern (whole xs:[i64]) [i64])
+(extern (whole xs:[num]) [num])
 # The last of xs, borrowed.
 (extern (last_f64 xs:[f64]) f64?)
 # A VecDeque of tuples.

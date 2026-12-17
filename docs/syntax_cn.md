@@ -90,7 +90,8 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `_` 可以把后缀隔开；去掉 `_` 之后后缀是一个不带模块的名字。
 - 以 `a`–`f`（大小写）开头的后缀要用 `_` 隔开：写 `12_f32`。所以一个后缀在十进制和十六进制后面写法一样。
 - 数字之间不能用 `_` 分组：`1_000` 是错误。
-- 不带后缀的数是 `u64` 里的值：`0` 到 `18446744073709551615`（`0xffffffffffffffff`）都能写，再大是读入错误。
+- 不带后缀的数是它的类型（std 的 `num`）里的一个数：`9223372036854775807` 最大，再大是读入错误。十六进制时是类型位宽里的各位：`0xffffffffffffffff` 是 -1（第 8 节）。
+- 有符号类型的字面量，紧挨在十进制数字前的 `-` 是字面量的一部分，所以最小的数写作 `-9223372036854775808`。别的地方（`-x`、`-(5)`、`-0x5`、`-1.5`、`-1u8`）它是前缀运算符（第 8 节）。
 - 数的类型由看得见的 `(literal ...)` 项给（第 8 节）：
   - 不带后缀的是 `(literal integer TYPE)` 的类型（std 的 `num`）；
   - 带后缀的是绑定这个后缀的项给的类型。
@@ -153,7 +154,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `write 12_f32: a suffix that starts with a-f is separated by _`；浮点数是 `write 1.5_f32: ...`，以及 `write 1_e3: ...`、`write 1.5_e: ...`
 - `1_000: a suffix is a name after the digits, and _ does not group digits`
 - `0x: 0x is followed by hex digits`：`0x` 后面没有十六进制数字
-- `18446744073709551616: number too large; num literals are at most 18446744073709551615`
+- `9223372036854775808: number too large; num literals are at most 9223372036854775807`；`-9223372036854775809: number too small; num literals are at least -9223372036854775808`；`0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline`（`1.`）；`expected a name or (, found .`（`.5`）
 - `unknown escape \q in a string: only \" and \\ are read`：`\"`、`\\` 以外的 `\`
@@ -341,7 +342,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 **报错**
 
 - `_ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type`（`(type (t a) <x: _>)`）
-- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`：看得见的外部类型按登记的次序列出，std 的 `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
+- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text, X?, [X], (A, B) and A->B`：看得见的外部类型按登记的次序列出，std 的 `num f64 u8 u16 u32 u64 i8 i16 i32 f32 text` 之后是宿主登记的，带参数的写成 `(table k v)`；然后按源的顺序列出写法
 - `unknown type {num} of parameter x; known: ...`：没有哪种写法写这些定界符和符号
 - `expected } after a type, found ]`：封闭的写法以它自己的闭定界符结尾
 
@@ -588,9 +589,11 @@ f:_->num = (id + 1)                                            # f 是 num->num
   - `(literal integer u8 num.u8_literal)` 等七个整数类型的后缀，和 `(literal float f32 num.f32_literal)`；
   - `(literal string text io.of_literal)`；
   - `(literal "[_]" list.empty list.push)`（模块 `list`，《[标准库（std）](std_cn.md#list)》 第 3 节），所以 `[1, 2]` 是列表；它不绑定 `"{_}"`。
-- 不带后缀的数和浮点数的值是核心读出的 `u64`、`f64`，直接用，不转换（编译时的常数）。
+- 不带后缀的数和浮点数的值是核心读出的 `TYPE` 的数、`f64`，直接用，不转换（编译时的常数）。
+- **有符号类型的整数**，带不带后缀都一样：十进制字面量是类型里的一个数，否则是读入错误；十六进制字面量是类型位宽里的各位，包括符号位（`0xff_i8` 是 -1，`0x100_i8` 是读入错误）。
+- **负号**：前缀运算符 `-` 的操作数对紧跟在后面的十进制整数字面量的类型声明了 `@signed` 时（std 对 `num i8 i16 i32` 这样声明），`-` 和数字是一个字面量：`-128i8` 写得出来，`128i8` 和 `-(128i8)` 不行。级别仍是运算符的：结合得更紧的运算符先取数字。
 - **带后缀的整数、浮点数和字符串**经 `FN` 转换，`FN` 是登记的源里的 `@pure` 的 `extern`，恰好一个参数，参数标 `@literal`、不写类型：`(extern @pure (of_literal @literal s) text)`。
-- 范围由 `FN` 自己查；它给出的错误是读入错误，写在字面量处（`256u8: number too large; u8 literals are at most 255`）。
+- 范围由 `FN` 自己查；它给出的错误是读入错误，写在字面量处（`256u8: number too large; u8 literals are at most 255`）。`tenon_lang::rt::int_literal` 照 std 的整数类型那样读数字。
 - 绑定的作用范围同运算符的声明（第 7 节）：写它的模块和打开那个模块的源，写到之后才生效。
 
 <details>
@@ -599,8 +602,9 @@ f:_->num = (id + 1)                                            # f 是 num->num
 用 std，每行单独运行：
 
 ```tenon
-(print 255u8 (-1i8))    # 写出 255 -1
+(print 255u8 (-1i8) (-128i8) 0xff_i8)    # 写出 255 -1 -128 -1
 (print 256u8)           # 错误：256u8: number too large; u8 literals are at most 255
+(print 128i8)           # 错误：128i8: number too large; i8 literals are at most 127
 (print 3u7)             # 错误：unknown literal suffix u7 in 3u7
 (print [1, 2] ([] + [3]))   # 写出 [1, 2] [3]
 {1, 2}                  # 错误：no (literal "{_}" ...) is visible: {1, 2} has no type
@@ -617,7 +621,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 **不带后缀**
 
-- `TYPE` 的 Rust 类型比 `u64` 窄时（宿主这样登记的，《[宿主怎样登记](host_cn.md)》 第 2.1 节），整数的值截到它的位宽，有符号的符号扩展，同 Rust 的 `as`：`u32` 时 `0x100000005` 是 5。进程里和编译后一样。
+- 整数的位宽和符号是 `TYPE` 的 Rust 类型的（宿主这样登记的，《[宿主怎样登记](host_cn.md)》 第 2.1 节；只声明不带代码的库，照它的 `foreign` 项的 Rust 路径）。比 `u64` 窄的无符号类型，值截到它的位宽，同 Rust 的 `as`：`u32` 时 `0x100000005` 是 5。进程里和编译后一样。
 - 整数的类型是 `(literal integer TYPE)` 的 `TYPE`，它的载体必须是 `word`。
 - 浮点数的类型是 `(literal float TYPE)` 的 `TYPE`，它的载体必须是 `float`。
 
@@ -629,7 +633,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 - `FN` 写全名 `MODULE.FN`。
 - 宿主的函数收 `&str`：
-  - 数是去掉后缀和 `_` 的数字，照写的样子（`"123"`、`"0xff"`、`"2.0e-3"`）；没有不带后缀的数的范围限制，`99999999999999999999s` 也读得进来；
+  - 数是去掉后缀和 `_` 的数字，照写的样子（`"123"`、`"0xff"`、`"2.0e-3"`），负号是字面量的一部分时前面有 `-`（`"-128"`）；没有不带后缀的数的范围限制，`99999999999999999999s` 也读得进来；
   - 字符串是去掉转义后的内容。
 - 字符串的 `FN` 要给出 `TYPE`。
 - 带 `@literal` 参数的函数程序不能调用，所以字面量的文本在程序里写不出来。

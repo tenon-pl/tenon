@@ -145,7 +145,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 列表 `[X]`、`[a, b]`、`empty` | [pipeline_cn.md #lists](pipeline_cn.md#lists) |
 | `X?`、`none`、`some`、`X??` | [pipeline_cn.md #opt](pipeline_cn.md#opt) |
 | 外部类型、载体、`@written`、类型参数 | [pipeline_cn.md #foreign](pipeline_cn.md#foreign) |
-| 数、字符串和括号字面量、后缀、`(literal ...)` 的绑定、`@literal` 参数 | [syntax_cn.md #literals](syntax_cn.md#literals) |
+| 数、字符串和括号字面量、后缀、字面量的负号、`(literal ...)` 的绑定、`@literal` 参数 | [syntax_cn.md #literals](syntax_cn.md#literals) |
 | 相等、打印 | [pipeline_cn.md #equality-printing](pipeline_cn.md#equality-printing) |
 | 管线、赋值的语义（`let`） | [pipeline_cn.md #pipeline](pipeline_cn.md#pipeline) |
 | 求值的模型、函数名就是调用、纯的表达式 | [evaluation_cn.md #model](evaluation_cn.md#model) |
@@ -195,7 +195,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `eq`、`ord`、`plus`、`arith`、`show`、函数值不能写出 | [traits_cn.md #builtin-traits](traits_cn.md#builtin-traits) |
 | `@derive` | [traits_cn.md #derive](traits_cn.md#derive) |
 | 运算符、运算符表达式 | [expressions_cn.md #operators](expressions_cn.md#operators) |
-| 算术（回绕）、比较、逻辑 | [expressions_cn.md #arithmetic](expressions_cn.md#arithmetic) |
+| 算术（回绕）、除以 0、比较、逻辑 | [expressions_cn.md #arithmetic](expressions_cn.md#arithmetic) |
 | 数值函数、`else`、`same`、`any`、`all`、空列表 | [expressions_cn.md #numeric-functions](expressions_cn.md#numeric-functions) |
 | 括号里的管线 | [expressions_cn.md #parenthesized](expressions_cn.md#parenthesized) |
 | 检查错误 | [errors_cn.md #check-errors](errors_cn.md#check-errors) |

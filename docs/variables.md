@@ -78,7 +78,7 @@ Global variables follow one scope rule:
 
 A global variable holds a value of the type of the right side that defines it; numbers also serve as truth values and limits.
 
-- The value is of the type of the defining right side: a number (`num`, an integer from 0 to 2^64 - 1, or another number type such as `f64`), text, a list, `X?`, a tuple, a sum type, or a library's foreign type.
+- The value is of the type of the defining right side: a number (`num`, an integer from -2^63 to 2^63 - 1, or another number type such as `f64`), text, a list, `X?`, a tuple, a sum type, or a library's foreign type.
 - A variable must be defined before it is read: reading a name not yet defined is an unknown name. Assigning to it in a pipeline makes a new local variable (section 5).
 - Global variables have no default value: before the definition and outside a run they hold no value (a host reads none, [How a host registers](host.md#globals) section 8).
 - Truth values are numbers: a switch is written 1 (on) or 0 (off), and any non-zero value counts as on.
@@ -93,7 +93,7 @@ A global variable holds a value of the type of the right side that defines it; n
 
 **Limits**
 
-- For a limit, a count or a time limit to mean no limit, the library defines its own name for the largest number `0xffffffffffffffff` (`unlimited` in the simplification library and the toy host), and the code that reads it treats this value as no limit.
+- For a limit, a count or a time limit to mean no limit, the library defines its own name for the largest number `9223372036854775807` (`unlimited` in the simplification library and the toy host), and the code that reads it treats this value as no limit.
 - The language sets no limit on variables, and an assignment itself checks nothing. A library that wants a limit writes its own check (a series of `(assert (NAME <= CAP) "NAME is at most CAP")`) that runs when it starts; when the program gives a larger value, this run ends with the `assert` message.
 
 **Errors**

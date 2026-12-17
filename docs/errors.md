@@ -106,7 +106,7 @@ Errors speak of values by the names of their types; no type gets a noun of its o
 
 | Value | Written as |
 |---|---|
-| value of a foreign type without parameters | `a NAME`, or `an NAME` where the name starts with a, e, i or o: `a num`, `a text`, `an i64` (`inc takes n:num; here it gets a text`) |
+| value of a foreign type without parameters | `a NAME`, or `an NAME` where the name starts with a, e, i or o: `a num`, `a text`, `an i32` (`inc takes n:num; here it gets a text`) |
 | function | `a function` |
 | anything else | its type: `[num]`, `num?`, `(list num)` |
 
@@ -215,6 +215,7 @@ Types are checked against signatures, and the signature is attached to the error
   - When one side is `X?` and the other `X`, the hint says to write out `X`: `o == 3 compares num? and num: write (else D o)`
 - The two operands of another operator have different types: `1 + "x" has operands of two types: num and text`
 - Where a number without a suffix is given and a suffix gives it the type needed, every one of these errors says it: `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`, `f takes v:u8; 3 gives num, not a u8; write 3u8`, `1i32 + 1 has operands of two types: i32 and num; write 1i32`
+- A parameter takes no literal 0 (`@nonzero`, [The standard library (std)](std.md#declarations) section 1), as the divisor of `/` and `%` on integers: `x / 0: / takes no literal 0 as its divisor`, `(every 0 g): every takes no literal 0 as its n`
 
 **Type parameters of foreign types** ([Values, types and pipelines](pipeline.md#foreign) section 4)
 

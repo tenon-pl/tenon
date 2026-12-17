@@ -60,7 +60,7 @@ l = [1, 2]                                      # [1, 2]
 
 ```text
 (extern @rust tenon_std::pipe::if_then (if ...) b)
-(impl (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
+(impl (eq num) (extern @rust tenon_std::int::i64::eq @pure (== x:num y:num) num))
 (foreign @clone @rust crate::toy::Sym sym obj)
 ```
 
@@ -298,7 +298,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **`@nonzero`、`@signed`**
 
-- 写在实现的方法上时，只对用这个实现的调用起作用。trait 要把自己的类型变量写作这个参数的类型（`y:a`）：写在那里的字面量的类型决定用哪个实现。
+- 写在实现的方法上时，只对用这个实现的调用起作用：std 在 `(impl (arith num) ...)` 里写 `(/ x:num @nonzero divisor:num)`，在 `(impl (arith f64) ...)` 里不写，所以 `x / 0` 是错误，`x / 0.0` 不是。trait 要把自己的类型变量写作这个参数的类型（`y:a`）：写在那里的字面量的类型决定用哪个实现。
 - 一个参数只有 `@literal`、`@nonzero`、`@signed` 中的一个。
 
 **报错**
@@ -412,7 +412,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 外部类型由登记的源里的 `(foreign ...)` 项声明；项前紧挨着的一行注释是它的说明。
 
 ```text
-(foreign [@ATTR] [@rust PATH] NAME CARRIER)       # 不带参数：(foreign @rust u64 num word)
+(foreign [@ATTR] [@rust PATH] NAME CARRIER)       # 不带参数：(foreign @rust i64 num word)
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 ```
 
@@ -458,7 +458,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **std 的外部类型**
 
-- `num` 的 `(foreign @rust u64 num word)`、`(foreign @rust f64 f64 float)`、`(foreign @rust u8 u8 word)` 等七个整数类型和 `(foreign @rust f32 f32 float)`。
+- `num` 的 `(foreign @rust i64 num word)`、`(foreign @rust f64 f64 float)`、`(foreign @rust u8 u8 word)` 等七个整数类型和 `(foreign @rust f32 f32 float)`。
 - `io` 的 `(foreign @rust std::sync::Arc<str> text str)`。
 - `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`。
 - 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
@@ -481,7 +481,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个 std 模块一个模块。
 
-- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`text`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。`u8` …… `i64` 的在 `tenon_std::int`。
+- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`text`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。整数类型的在 `tenon_std::int`，`num` 的在 `int::i64`。
 - crate 的根里还有列表的 Rust 类型 `tenon_std::List` 和 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
 - 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
@@ -505,7 +505,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 
 **运算符**
 
-- `num` 的 `== < <= + - * / %` 和前缀 `-` 的实现是 `tenon_std::num::eq_num`、`less_num`、`le_num`、`add`、`sub`、`mul`、`div`、`rem`、`neg`：`u64` 上的普通函数，算术回绕。
+- `num` 的 `== < <= + - * / %` 和前缀 `-` 的实现是 `tenon_std::int::i64` 的 `eq`、`lt`、`le`、`add`、`sub`、`mul`、`div`、`rem`、`neg`：`i64` 上的普通函数，算术回绕。
 - 文本的 `+` 是 `tenon_std::num::concat_text`，列表的 `+` 是 `tenon_std::list::concat`，和 `list.concat` 是同一个函数。
 - `!` 是 `tenon_std::num::not`。
 - `&&`、`||` 是 `if`（`tenon_std::pipe::if_then`）上的 `@inline` 定义，没有自己的 Rust 函数。
@@ -570,7 +570,7 @@ l |> (index 1) |> (else 0)       # 2
 | `(any C)`、`(all C)` | 有一个元素单独满足 `C`；列表不空，且每个元素都单独满足（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | 空列表上都得 0；`(any 1)` 就是“列表不空” |
 | `empty` | 空列表，一个值，也写作 `[]`；类型 `[a]` 由用它的地方定 | — |
 | `length` | 元素的个数 | 空列表是 0 |
-| `(index I R)` | `R` 的第 `I` 个（从 0 起）元素，给出 `a?`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | `I` 超出时是 none |
+| `(index I R)` | `R` 的第 `I` 个（从 0 起）元素，给出 `a?`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | `I` 超出时是 none，负数也是 |
 | `distinct` | 去掉重复的元素，每个留第一次出现的（相等照元素的类型的 `eq`，《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节）。语言的其他函数都不去重 | 保持第一次出现的先后 |
 | `(map f)` | 对每个元素调用 `f`，结果按原来的顺序；`f` 给出列表时它是结果的一个元素，不接起来。普通函数：`f` 由 `map` 自己对每个元素调用，不经接点 | 空列表给出空列表 |
 | `(flat_map f)` | 对每个元素调用 `f`，给出的列表按原来的顺序接起来 | 空列表给出空列表 |
@@ -634,14 +634,14 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 (foreign u8 word)
 (foreign u16 word)
 (foreign u32 word)
+(foreign u64 word)
 (foreign i8 word)
 (foreign i16 word)
 (foreign i32 word)
-(foreign i64 word)
 (foreign f32 float)
 (literal integer u8 num.u8_literal)
 ...
-(literal integer i64 num.i64_literal)
+(literal integer i32 num.i32_literal)
 (literal float f32 num.f32_literal)
 (extern @pure (num.u8_literal @literal digits) u8)
 ...
@@ -672,19 +672,20 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 (impl (arith num)
   (extern @pure (- x:num y:num) num)
   (extern @pure (* x:num y:num) num)
-  (extern @pure (/ x:num y:num) num)
-  (extern @pure (% x:num y:num) num)
-  (extern @prefix @pure (- x:num) num))
+  (extern @pure (/ x:num @nonzero divisor:num) num)
+  (extern @pure (% x:num @nonzero divisor:num) num)
+  (extern @prefix @pure (- @signed x:num) num))
 (impl (arith f64)
   (extern @pure (- x:f64 y:f64) f64)
   (extern @pure (* x:f64 y:f64) f64)
   (extern @pure (/ x:f64 y:f64) f64)
   (extern @pure (% x:f64 y:f64) f64)
   (extern @prefix @pure (- x:f64) f64))
-(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T 是 u8 u16 u32 i8 i16 i32 i64 f32
+(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T 是 u8 u16 u32 u64 i8 i16 i32 f32
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T 是十个数类型
+(extern @pure (num.div a:num b:num) num?)
 (extern @pure (num.num x:a) num where a: number)
-(extern @pure (num.T x:a) T where a: number)   # T 是 u8 u16 u32 i8 i16 i32 i64 f64 f32
+(extern @pure (num.T x:a) T where a: number)   # T 是 u8 u16 u32 u64 i8 i16 i32 f64 f32
 (extern (num.if c:a->num @tail p:a->b @tail q:a->b x:a) b)
 @inline (num.!= x:a y:a) num where a: eq
 @inline (num.&& a:num b:num->num) num
@@ -697,15 +698,15 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 
 | 类型 | 值 | 载体 | 字面量 |
 |---|---|---|---|
-| `num` | 0 到 2^64 - 1 的整数 | `word` | 不带后缀的整数 |
-| `u8 u16 u32` | 8、16、32 位无符号整数 | `word` | 后缀：`200u8` |
-| `i8 i16 i32 i64` | 8、16、32、64 位有符号（补码）整数 | `word` | 后缀：`5i32`、`0xff_i8` |
+| `num` | 64 位有符号（补码）整数，-2^63 到 2^63 - 1 | `word` | 不带后缀的整数 |
+| `u8 u16 u32 u64` | 8、16、32、64 位无符号整数 | `word` | 后缀：`200u8` |
+| `i8 i16 i32` | 8、16、32 位有符号（补码）整数 | `word` | 后缀：`5i32`、`0xff_i8` |
 | `f64` | IEEE 754 的双精度浮点数 | `float` | 不带后缀的浮点数：`1.5`、`2.0e-3` |
 | `f32` | IEEE 754 的单精度浮点数 | `float` | 后缀：`1.5_f32` |
 
-- `u64` 就是 `num`，没有另一个类型。
+- `num` 就是 Rust 的 `i64`，没有类型 `i64`。
 - 不同的数类型不混算、不混比；数的类型之间只经转换函数显式转换（下面）。
-- `num` 模 2^64 回绕；`u8 u16 u32 i8 i16 i32 i64` 模 2^n 回绕，`/` 向 0 截断。
+- 整数模 2^n 回绕，n 是类型的位宽（`num` 是 64）；`/` 向 0 截断，`%` 的符号同左边，除数为 0 时 `a / 0` 是 0，`a % 0` 是 `a`。除数写成字面量 0 是检查错误（《[表达式](expressions_cn.md#arithmetic)》 第 2 节）。
 - `f64`、`f32` 照 IEEE 754：除以 0 得 `inf`、`-inf` 或 `nan`，不是错误；`f32` 每次运算按单精度舍入。
 
 **trait `number`** 描述数，转换函数读它。
@@ -719,29 +720,33 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 **转换**：每个数类型 `T` 有同名的函数 `(T x:a) T where a: number`，收任何数类型，结果逐位同 Rust 的 `x as T`。
 
 - 整数之间保留位，截到宽度，从有符号的类型符号扩展。
-- 浮点到整数向 0 取整并饱和；NaN 是 0。
+- `num` 和 `u64` 照位转换：2^63 起的 `u64` 的 `(num x)` 是负数。
+- 浮点到整数向 0 取整，在类型的两端饱和；NaN 是 0。
 - 到浮点是最近的那个。
 
 ```tenon
 (u8 300)          # 44
 (u8 (-1i32))      # 255
-(num (-1i8))      # 18446744073709551615
+(num (-1i8))      # -1
+(u64 (-1))        # 18446744073709551615
 (u8 (-1.5))       # 0
 (i32 inf)         # 2147483647
 (f32 16777217)    # 16777216.0
 (f32 1.0e300)     # inf
 ```
 
+**说出有没有的除法**：`(div a b)` 是作 `num?` 的 `a / b`，`b` 为 0 时是 none：`(else 0 (div 7 n))`。
+
 **运算符**
 
 - 级别：`||` 1、`&&` 2、`!` 3（前缀）、比较 4（不结合，`a < b < c` 是错误）、`+ -` 5、`* / %` 6，都左结合，`-` 7（前缀）。`!a < b` 是 `!(a < b)`，`!a && b` 是 `(!a) && b`，`-a * b` 是 `(-a) * b`（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - `inf`、`nan` 是没有参数的 `extern`：`inf` 是 `f64` 的 +∞，比别的 `f64` 都大；`-inf` 是 −∞；`nan` 是 NaN，和谁都不相等，连它自己。
-- `! && ||` 是条件，得 1 或 0；`&&`、`||` 从左到右短路（第 1 节）。
+- 数不是 0 时条件为真，负数也是。`! && ||` 是条件，得 1 或 0；`&&`、`||` 从左到右短路（第 1 节）。
 - `(if C a b)` 对 `x` 求 `C`，真时运行 `a`，否则运行 `b`（什么都不做就写 `id`），给出它给出的值；两个分支给同一个类型，条件读整个 `x`，一个列表就是整个列表。`a`、`b` 带 `@tail`：`if` 在尾位置时，运行的分支也在尾位置。它属于 num，同用它写的条件 `&&`、`||` 一样。
 - 各运算给出什么（回绕、除以 0）见《[表达式](expressions_cn.md#arithmetic)》 第 2 节；运算符表达式怎样读见同一文件第 1 节。
 
 ```tenon
-(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 写出 18446744073709551614 18446744073709551615 18446744073709551615 1
+(print (5 - 7) (div 7 2) (div 7 0) (-1) (1 < 2 && 2 < 3))   # 写出 -2 3 none -1 1
 l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 l |> (id != 1)                                   # [0, 1]
 ```
@@ -750,7 +755,7 @@ l |> (id != 1)                                   # [0, 1]
 <summary>例子</summary>
 
 ```tenon
-(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # 写出 -1 -128 -1 255 -3
+(print 0xff_i8 (-(-128i8)) (-7 / 2) (-7 % 2) (7u8 / (u8 0)) (-1u64))   # 写出 -1 -128 -3 -1 0 18446744073709551615
 (print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # 写出 inf 1 0.1 0.10000000149011612
 ```
 
@@ -766,7 +771,7 @@ l |> (id != 1)                                   # [0, 1]
 **`num`**
 
 - 没有无穷（不限由库定义，《[变量与作用域](variables_cn.md#global-values)》 第 2 节）。
-- `(literal integer num)` 让它是不带后缀的整数字面量的类型（《[词法和语法](syntax_cn.md#literals)》 第 8 节）；值是核心读出的 `u64`，直接用。
+- `(literal integer num)` 让它是不带后缀的整数字面量的类型（《[词法和语法](syntax_cn.md#literals)》 第 8 节）；值是核心照 Rust 类型 `i64` 的位宽和符号从数字读出的数。
 
 **`f64`**
 
@@ -780,15 +785,16 @@ l |> (id != 1)                                   # [0, 1]
 - `(eq f64)` 标 `@structural`，所以 `distinct`、`same`、`first` 和备忘的比较用的是同一个相等；没有按位的相等。`distinct` 留下每个 `nan`，把 `0.0`、`-0.0` 当作一个。
 - 代码是 `tenon_std::float` 的有类型宿主函数。
 
-**`u8 u16 u32 i8 i16 i32 i64`**
+**`u8 u16 u32 u64 i8 i16 i32`**
 
 - 机器字存的是 Rust 的 `x as u64`：无符号的零扩展、有符号的符号扩展到 64 位。编译后是 Rust 的同名类型。
 - 字面量带类型名作后缀；以 a–f 开头的后缀要 `_`（`0xff_i8`，《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
-  - 数字只要小于 2^n（n 是类型的位数）就收，值是它在 n 位里的位模式：`255i8`、`0xff_i8` 是 -1，`128i8` 是 -128，`-128i8` 是对 `128i8` 取负，也是 -128。
-  - 不小于 2^n 是读入错误，报在字面量上。
+  - 十进制字面量是类型里的一个数，有符号的类型连同紧挨在数字前的 `-`：`-128i8` 是最小的 `i8`，`128i8` 是错误。
+  - 十六进制字面量是类型位宽里的各位：`0xff_i8` 是 -1。
+  - 都不是的是读入错误，报在字面量上。`num` 也是这样。
 - 运算都回绕（模 2^n）：
   - `+ - *` 同 Rust 的 `wrapping_*`；
-  - 除以 0 得全 1（无符号是最大值，有符号是 -1，同 `num`，RISC-V 的约定），最小值除以 -1 回绕成最小值；
+  - 除以 0 得 0，最小值除以 -1 回绕成最小值；
   - 前缀 `-` 是回绕的取负：`-(-128i8)` 是 -128；
   - 有符号的按有符号比较。
 - `show` 写十进制，不带后缀，负数带 `-`。
@@ -807,7 +813,7 @@ l |> (id != 1)                                   # [0, 1]
 **字面量的转换函数**（`num.u8_literal` 等）
 
 - 它们是带一个 `@literal` 参数的 `@pure` `extern`，程序不能调用。
-- 检查读到字面量时就调用它一次（装了它的代码时）；它不收的数字是那时的读入错误。
+- 检查读到字面量时就调用它一次（装了它的代码时）；它不收的数字是那时的读入错误。有符号类型的函数连同数字收到 `-`。
 - 程序开始时再转换一次。
 
 **trait `number`**
@@ -816,7 +822,7 @@ l |> (id != 1)                                   # [0, 1]
 
 **转换**
 
-- 代码按 `kind` 从 `u64`、`i64` 或 `f64` 走一条 `as`。整数不经 `f64` 中转，没有两次舍入：`(f32 x)` 对 `i64` 的 `x` 就是 Rust 的 `x as f32`。
+- 代码按 `kind` 从 `u64`、`i64` 或 `f64` 走一条 `as`。整数不经 `f64` 中转，没有两次舍入：`(f32 x)` 对 `num` 的 `x` 就是 Rust 的 `x as f32`。
 - 类型和函数是不同的名字空间，函数 `num` 和类型 `num`、函数 `f64` 和类型 `f64`、模块 `f64` 并存：`(f64 3)` 是函数，`f64.round` 是模块 `f64` 的 `round`。
 - `(def (twice x) (f64 x) * 2.0)` 的签名是 `(twice x:a) f64 where a: number`。
 
@@ -824,7 +830,7 @@ l |> (id != 1)                                   # [0, 1]
 
 - 程序从开头起看得见这些级别的声明，导入 `num` 的登记的源从 import 起；另一个看得见的声明给同一个符号（同为中缀或同为前缀）是错误。
 - `inf`、`nan` 是 `tenon_std::float::inf`、`nan`；`0.0 / 0.0` 也是 `nan`。
-- `!` 和 `eq`、`ord`、`plus`、`arith` 的 `num`、`text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，`u8`……`i64` 的在 `tenon_std::int::u8`……`int::i64`。
+- `!`、`div` 和 `eq`、`ord`、`plus` 的 `text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，整数类型的在 `tenon_std::int::u8`……`int::i32`，`num` 的在 `int::i64`。
 - `&&`、`||` 是 `if` 上的 `@inline` 定义：`(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`。`b` 读所在这一步的值，不读 `if` 交给它的 `a`（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `!= > >=` 是 `@inline` 定义：`(def @inline (!= x y) !(x == y))`、`(def @inline (> x y) y < x)`、`(def @inline (>= x y) y <= x)`。
 - trait `eq`、`ord`、`plus`、`arith` 和它们的实现写在这里；元组的 `eq`、`ord` 是核心的规则：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
@@ -835,7 +841,9 @@ l |> (id != 1)                                   # [0, 1]
 - `1 + 1.5 has operands of two types: num and f64`（检查错误）
 - `1.5 == 1 compares f64 and num`
 - `1i32 + 1 has operands of two types: i32 and num; write 1i32`
-- `256u8: number too large; u8 literals are at most 255`
+- `x / 0: / takes no literal 0 as its divisor`
+- `256u8: number too large; u8 literals are at most 255`, `255i8: number too large; i8 literals are at most 127`, `-129i8: number too small; i8 literals are at least -128`, `0x100_i8: number too large; i8 literals are at most 0xff in hexadecimal`
+- `9223372036854775808: number too large; num literals are at most 9223372036854775807`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
 
@@ -855,7 +863,7 @@ l |> (id != 1)                                   # [0, 1]
 (trait @display (show a) @pure (show x:a) text)
 (impl @structural (show num) (extern @pure (show x:num) text))
 (impl (show f64) (extern @pure (show x:f64) text))
-(impl (show T) (extern @pure (show x:T) text))   # T 是 u8 u16 u32 i8 i16 i32 i64 f32
+(impl (show T) (extern @pure (show x:T) text))   # T 是 u8 u16 u32 u64 i8 i16 i32 f32
 (impl @structural (eq text) (extern @pure (== x:text y:text) num))
 (impl (plus text) (extern @pure (+ x:text y:text) text))
 (impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
@@ -880,7 +888,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 - 第二项写出 `x`，然后它的运行以错误 `stop` 结束。
 - `print` 先按写出的顺序求出各个值，再逐个照它的类型的 `show` 写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：文本原样，列表写成 `[a, b, ...]`，none 写 `none`。
 - 写到运行的输出口（`Cx::output`，《[宿主怎样登记](host_cn.md)》 第 4、6 节）；宿主没给时是 stderr。
-- `num` 和 `u8`……`i64` 的 `show` 写十进制；`f64`、`f32` 写出读回来是同一个值的最短的文本，总带小数点。
+- 整数类型的 `show` 写十进制，负数带 `-`；`f64`、`f32` 写出读回来是同一个值的最短的文本，总带小数点。
 
 <details>
 <summary>细节</summary>
@@ -899,7 +907,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 **`show`**
 
 - `num` 的实现写十进制（最大的数写 `18446744073709551615`）。
-- `u8`……`i64` 的写十进制，不带后缀，负数带 `-`。
+- 别的整数类型的写十进制，不带后缀。
 - 元组的由语言的规则给出，写成 `(a, b, ...)`。
 - `f64` 读回来还是浮点字面量：
   - 取 Rust 的 `{:?}`：最短的能读回的十进制数字，绝对值小于 `1.0e-4` 或不小于 `1.0e16` 时写指数；
@@ -947,11 +955,11 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(floor X)`、`(ceil X)` | 不大于、不小于 `X` 的最大、最小的整数值，仍是 `f64`（`floor (-1.5)` 是 `-2.0`）；无穷和 NaN 原样 |
 
 - 它们只收 `f64`；`f32` 先转成 `f64`（无损）。取整后要 `f32` 再转回去：`(f32 (round (f64 x)))`。
-- 要整数类型时用转换函数，它们饱和（第 5 节）：`(num (round x))`、`(i64 (floor x))`。
+- 要整数类型时用转换函数，它们饱和（第 5 节）：`(num (round x))`、`(i32 (floor x))`。
 
 ```tenon
 (import f64)
-(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 写出 3.0 3 -2.0 -1 2 0
+(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # 写出 3.0 3 -2.0 -1 2 0
 ```
 
 <details>
@@ -992,7 +1000,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(split SEP)` | 出现 `SEP` 的各处之间的部分，空的也算：`"a,,b"` 用 `","` 拆开是 `[a, , b]`；没有 `SEP` 的文本只有它自己一部分。`(split "")` 给出各个字符 |
 | `(join SEP)` | 列表里的文本按顺序接起来，每两个之间放 `SEP`；空列表给出 `""`。`(join SEP (split SEP S))` 就是 `S` |
 | `(find PART)` | `PART` 第一次出现的位置，给出 `num?`：没有时是 none；`""` 是 0 |
-| `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。超出末尾的位置算到末尾为止；`TO` 不在 `FROM` 之后时结果是 `""` |
+| `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。超出末尾的位置算到末尾为止，负的从开头算；`TO` 不在 `FROM` 之后时结果是 `""` |
 
 ```tenon
 (import @qualified text)

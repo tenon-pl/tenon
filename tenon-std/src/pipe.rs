@@ -48,7 +48,7 @@ pub fn if_then<A, C: Cond<A>>(cx: &Cx, c: &C, p: TailParam<A>, q: TailParam<A>, 
 }
 
 #[inline]
-pub fn same<A, E: Eq<A>>(cx: &Cx, eq: &E, r: Option<&A>, x: Option<&A>) -> Result<u64, Error> {
+pub fn same<A, E: Eq<A>>(cx: &Cx, eq: &E, r: Option<&A>, x: Option<&A>) -> Result<i64, Error> {
     match (r, x) {
         (Some(r), Some(x)) => eq.eq(cx, r, x),
         _ => Ok(0),

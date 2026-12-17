@@ -111,8 +111,8 @@ The program's value and a session's values are converted to Python values by the
 
 | Tenon | Python |
 |---|---|
-| `num` (a value with carrier `word`) | `int`, 0 to 2^64 - 1 (`0 - 1` is `18446744073709551615`) |
-| `u8 u16 u32 i8 i16 i32 i64` | `int`, its value: signed types keep the sign (`-1i8` is `-1`, `255u8` is `255`) |
+| `num` (a value with carrier `word`) | `int`, -2^63 to 2^63 - 1 (`0 - 1` is `-1`) |
+| `u8 u16 u32 u64 i8 i16 i32` | `int`, its value: signed types keep the sign (`-1i8` is `-1`, `255u8` is `255`, `-1u64` is `18446744073709551615`) |
 | `f64`, `f32` (values with carrier `float`) | `float`, the same value; `inf`, `-inf`, `nan` and `-0.0` are kept as they are too |
 | `text` | `str` |
 | `[X]` | `list` |
@@ -133,7 +133,7 @@ The program's value and a session's values are converted to Python values by the
 
 **Numbers**
 
-- For the signed integer types, the core stores a sign-extended word. The bindings read it as a signed number by the foreign type's Rust type (the `TypeId` of `Registry::rust_type` is one of `i8 i16 i32 i64 isize`), not by name.
+- For the signed integer types, `num` among them, the core stores a sign-extended word. The bindings read it as a signed number by the foreign type's Rust type (the `TypeId` of `Registry::rust_type` is one of `i8 i16 i32 i64 isize`), not by name.
 - Floats: `inf` is `math.inf`, and `math.isnan(tenon.run("nan"))` holds.
 
 **`Foreign`**

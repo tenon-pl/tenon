@@ -3,18 +3,18 @@
 
 use tenon_lang::{Cx, Error, Step};
 
-pub fn twice<S: Step<u64, u64>>(cx: &Cx, f: &S, x: u64) -> Result<u64, Error> {
+pub fn twice<S: Step<i64, i64>>(cx: &Cx, f: &S, x: i64) -> Result<i64, Error> {
     let y = f.call(cx, x)?;
     f.call(cx, y)
 }
 
-pub fn each(cx: &Cx, fs: &[&dyn Step<u64, u64>], x: u64) -> Result<Vec<u64>, Error> {
+pub fn each(cx: &Cx, fs: &[&dyn Step<i64, i64>], x: i64) -> Result<Vec<i64>, Error> {
     fs.iter().map(|f| f.call(cx, x)).collect()
 }
 
 /// The names of `f` and `g`, with `=` between them where both have the same number (`Step::id`),
 /// `/` where they do not, `?` where one has none.
-pub fn told<S: Step<u64, u64>, T: Step<u64, u64>>(cx: &Cx, f: &S, g: &T, _: u64) -> String {
+pub fn told<S: Step<i64, i64>, T: Step<i64, i64>>(cx: &Cx, f: &S, g: &T, _: i64) -> String {
     let same = match (f.id(cx), g.id(cx)) {
         (Some(a), Some(b)) if a == b => "=",
         (Some(_), Some(_)) => "/",
@@ -23,7 +23,7 @@ pub fn told<S: Step<u64, u64>, T: Step<u64, u64>>(cx: &Cx, f: &S, g: &T, _: u64)
     format!("{} {same} {}", f.name(cx), g.name(cx))
 }
 
-pub fn either(k: u64, p: tenon_lang::TailParam<u64>, q: tenon_lang::TailParam<u64>, x: u64) -> tenon_lang::Tail<u64> {
+pub fn either(k: i64, p: tenon_lang::TailParam<i64>, q: tenon_lang::TailParam<i64>, x: i64) -> tenon_lang::Tail<i64> {
     match k {
         0 => q.on(x),
         _ => p.on(x),
@@ -31,21 +31,21 @@ pub fn either(k: u64, p: tenon_lang::TailParam<u64>, q: tenon_lang::TailParam<u6
 }
 
 /// A tuple of 13 positions as compiled code holds it.
-type Thirteen = tenon_lang::rt::Long<(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64), (u64,)>;
+type Thirteen = tenon_lang::rt::Long<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64), (i64,)>;
 
 /// `g` of `f` of `x`.
-pub fn chained<F: Step<u64, Thirteen>, G: Step<Thirteen, u64>>(cx: &Cx, f: &F, g: &G, x: u64) -> Result<u64, Error> {
+pub fn chained<F: Step<i64, Thirteen>, G: Step<Thirteen, i64>>(cx: &Cx, f: &F, g: &G, x: i64) -> Result<i64, Error> {
     g.call(cx, f.call(cx, x)?)
 }
 
 /// `f` of `x` and 2 to 13.
-pub fn thirteen<F: Step<Thirteen, u64>>(cx: &Cx, f: &F, x: u64) -> Result<u64, Error> {
+pub fn thirteen<F: Step<Thirteen, i64>>(cx: &Cx, f: &F, x: i64) -> Result<i64, Error> {
     f.call(cx, tenon_lang::rt::Long((x, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), (13,)))
 }
 
 /// A coin worth a number of cents, a library type the program copies by `Clone`.
 #[derive(Clone, Debug)]
-pub struct Coin(pub u64);
+pub struct Coin(pub i64);
 
 impl tenon_lang::Foreign for Coin {
     const NAME: &'static str = "coin";
@@ -63,27 +63,27 @@ impl std::fmt::Display for Coin {
     }
 }
 
-pub fn coin(n: u64) -> Coin {
+pub fn coin(n: i64) -> Coin {
     Coin(n)
 }
 
-pub fn cents(c: &Coin) -> u64 {
+pub fn cents(c: &Coin) -> i64 {
     c.0
 }
 
-pub fn worth(cs: Vec<Coin>) -> u64 {
+pub fn worth(cs: Vec<Coin>) -> i64 {
     cs.iter().map(|c| c.0).sum()
 }
 
-pub fn paid(ps: &[(Coin, u64)]) -> u64 {
+pub fn paid(ps: &[(Coin, i64)]) -> i64 {
     ps.iter().map(|(c, n)| c.0 * n).sum()
 }
 
-pub fn bag(cs: Option<Vec<Coin>>) -> u64 {
-    cs.map_or(0, |cs| cs.len() as u64)
+pub fn bag(cs: Option<Vec<Coin>>) -> i64 {
+    cs.map_or(0, |cs| cs.len() as i64)
 }
 
-pub fn first_worth(cs: Vec<Option<Coin>>) -> u64 {
+pub fn first_worth(cs: Vec<Option<Coin>>) -> i64 {
     cs.into_iter().flatten().map(|c| c.0).next().unwrap_or(0)
 }
 
@@ -91,7 +91,7 @@ pub fn richest(cs: &[Coin]) -> &Coin {
     cs.iter().max_by_key(|c| c.0).unwrap_or(&Coin(0))
 }
 
-pub fn spend(c: &mut Coin) -> u64 {
+pub fn spend(c: &mut Coin) -> i64 {
     let was = c.0;
     c.0 = 0;
     was
@@ -119,10 +119,10 @@ impl<A: Clone + 'static> tenon_lang::Foreign for Twin<A> {
     }
 }
 
-pub fn twin(n: u64) -> Twin<u64> {
+pub fn twin(n: i64) -> Twin<i64> {
     Twin(n, n + 1)
 }
 
-pub fn second(t: &Twin<u64>) -> u64 {
+pub fn second(t: &Twin<i64>) -> i64 {
     t.1
 }

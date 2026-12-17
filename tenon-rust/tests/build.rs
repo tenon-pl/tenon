@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 /// What `tests/plain/prog.tn` writes to stderr.
 const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\n-7 2.5\n[2, 4, 6]\n\
-    128 13330 8 -128 -7000\n-3 -3 none [-3, -1, 1]\n6.75 18446744073709551609 2 none\n\
+    128 13330 8 -128 -7000\n-3 -3 none [-3, -1, 1]\n6.75 -7 2 none\n\
     5 8\n<2 5> <1 5> none 1 0\n[<0 0>, <1 1>, <2 2>] [<0 0>, <1 1>, <2 2>]\nDot Line(4)\n7 <6 2> 6 [0, 1, 2]\n6 4 0\n\
     4 gz none txt none 3 of them\nin 131 plain [x, yy, z]\nx+yy+z yy none [A, B]\n\
     two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n\
@@ -29,10 +29,16 @@ const FORMS: &str = "7 7 -3 7 true false -3 1.5\n\
     (7, true, \"a/b\", None) [(\"a\", \"b\", \"c\", \"d\", \"e\")]\n\
     [None, Some((-3, 7, true))] Some(Some([0, 4294967303]))\n\
     (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)]\n\
-    (4294967303, 4294967303) (-3, 18446744073709551613) (7, 7) (true, 1) (-7, -7) (\"a/b\", a/b)\n\
+    (4294967303, 4294967303) (-3, -3) (7, 7) (true, 1) (-7, -7) (\"a/b\", a/b)\n\
     ((1, \"a\", Some(true), [\"a\", \"b\"], 5, 6, 4294967303), (1, a, 1, [a, b], 5, 6, 4294967303))\n\
     1.5 -3 4 0 [amber, (green 4)] arc a� box path\n\
-    4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n";
+    4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n\
+    -3 18446744073709551613 9223372036854775808 18446744073709551613 -9223372036854775808 4294967293 true 18446744073709551615 18446744073709551615\n\
+    [18446744073709551613, 1] [18446744073709551613] [18446744073709551613] [18446744073709551615, 1] Some(18446744073709551615) Some(18446744073709551613)\n\
+    (-3, -3) (18446744073709551613, -3) (18446744073709551615, 18446744073709551615) (9223372036854775808, -9223372036854775808) (4294967293, 4294967293) (true, 1)\n\
+    -9223372036854775808 -3 -3 -3 4294967293 1 -3 [-3, -9223372036854775808] [-3]\n\
+    18446744073709551615 18446744073709551615 [18446744073709551615] -4 -9223372036854775808\n\
+    -3 18446744073709551615 -9223372036854775808\n";
 
 /// What `tests/plain/long_prog.tn` writes to stderr.
 const LONG: &str = "4294967303 a b 4 true 7 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14) 4294967303 a b 4 true 7 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14)\n\
@@ -299,8 +305,8 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "error: unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),
             format!("error: @prefix unfit.~: {unfit}::len does not fit the declaration @prefix (~ a:num) num: its parameter for a:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
-            "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:num->num x:i64) i64: its parameter for f:num->num is a Rust closure taking `i64`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
-            "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:num->num x:i64) i64: its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1)".to_string(),
+            "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:u8->num x:num) num: its parameter for f:u8->num is a Rust closure taking `i64`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
+            "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:u8->num x:num) num: its parameter for f:u8->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1)".to_string(),
             "error: unfit.count_nums: the Rust function plain_lib::callbacks::count_if does not fit the declaration (count_nums @closure f:num->num xs:[text]) num: its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
             format!("error: unfit.wide_in: {unfit}::wide does not fit the declaration (wide_in t:{texts}) {nums}: its parameter for t:{texts} is `u64`, which the value is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.wide_out: {unfit}::wide does not fit the declaration (wide_out t:{nums}) {text_last}: it gives `u64`, which is not taken as {text_last} (tenonc.md 3.2)"),
@@ -352,7 +358,7 @@ fn a_rust_type_that_does_not_fit_its_declaration_is_named() {
             unfit("unfit_type.count_float", "plain_lib::kinds::Count", "count_float float", &needs("the carrier float", "tenon_lang::rt::Float", "Copy")),
             unfit("unfit_type.count_text", "plain_lib::kinds::Count", "count_text str", &needs("the carrier str", "Clone", "From<&str>")),
             unfit("unfit_type.point_clone", "plain_lib::Point", "@clone point_clone obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
-            unfit("unfit_type.pair_of", "plain_lib::kinds::Pair<u64,u8>", "@clone (pair_of a) obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
+            unfit("unfit_type.pair_of", "plain_lib::kinds::Pair<i64,u8>", "@clone (pair_of a) obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
         ]
     );
 }

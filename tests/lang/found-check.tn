@@ -142,7 +142,7 @@ f:num->num = print
 # The body of a conversion converts nothing.
 (import toy)
 (def @convert (total_of x:i16) (toy.total x))
-(def (f n:i64) n)
+(def (f n:num) n)
 (f 3i16)
 
 # expect error: def @convert (total_of x): total takes xs:[i16]; x is i16

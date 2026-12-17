@@ -90,7 +90,8 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `_` may separate the suffix; without the `_`, the suffix is a name without a module.
 - A suffix that starts with `a`–`f` (either case) must be separated by `_`: write `12_f32`. So a suffix is written the same way after decimal and hex digits.
 - `_` cannot group digits: `1_000` is an error.
-- A number without a suffix is a value in `u64`: everything from `0` to `18446744073709551615` (`0xffffffffffffffff`) can be written, and larger is a read error.
+- A number without a suffix is a number of its type, std's `num`: `9223372036854775807` is the largest, and larger is a read error. In hexadecimal it is the bits of the type's width: `0xffffffffffffffff` is -1 (section 8).
+- A `-` right before the decimal digits of a literal of a signed type is part of the literal, so the least number is written `-9223372036854775808`. In all other places (`-x`, `-(5)`, `-0x5`, `-1.5`, `-1u8`) it is the prefix operator (section 8).
 - Its type comes from a visible `(literal ...)` item (section 8):
   - without a suffix, the type of `(literal integer TYPE)` (std's `num`);
   - with a suffix, the type given by the item that binds that suffix.
@@ -153,7 +154,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `write 12_f32: a suffix that starts with a-f is separated by _`; for floats `write 1.5_f32: ...`, and `write 1_e3: ...`, `write 1.5_e: ...`
 - `1_000: a suffix is a name after the digits, and _ does not group digits`
 - `0x: 0x is followed by hex digits`: `0x` with no hex digits after it
-- `18446744073709551616: number too large; num literals are at most 18446744073709551615`
+- `9223372036854775808: number too large; num literals are at most 9223372036854775807`; `-9223372036854775809: number too small; num literals are at least -9223372036854775808`; `0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline` (`1.`); `expected a name or (, found .` (`.5`)
 - `unknown escape \q in a string: only \" and \\ are read`: any `\` other than `\"` and `\\`
@@ -341,7 +342,7 @@ A notation is how a type of a registered source is written besides its name: std
 **Errors**
 
 - `_ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type` (`(type (t a) <x: _>)`)
-- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 i8 i16 i32 i64 f32 text, X?, [X], (A, B) and A->B`: the foreign types seen there are listed as registered; after std's `num f64 u8 u16 u32 i8 i16 i32 i64 f32 text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
+- `unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text, X?, [X], (A, B) and A->B`: the foreign types seen there are listed as registered; after std's `num f64 u8 u16 u32 u64 i8 i16 i32 f32 text` come those registered by the host, with parameters written as `(table k v)`; then the notations in the order of the sources
 - `unknown type {num} of parameter x; known: ...`: delimiters and symbols that no notation writes
 - `expected } after a type, found ]`: a closed notation ends with its own closing delimiter
 
@@ -588,9 +589,11 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
   - the suffixes of seven integer types, such as `(literal integer u8 num.u8_literal)`, and `(literal float f32 num.f32_literal)`;
   - `(literal string text io.of_literal)`;
   - `(literal "[_]" list.empty list.push)` (module `list`, [The standard library (std)](std.md#list) section 3), so `[1, 2]` is a list; it binds no `"{_}"`.
-- The value of a number or float without a suffix is the `u64` or `f64` the core reads, used directly without conversion (a compile-time constant).
+- The value of a number or float without a suffix is the number of `TYPE` or the `f64` the core reads, used directly without conversion (a compile-time constant).
+- **Integers of a signed type**, with a suffix or without: a decimal literal is a number of the type, else a read error; a hexadecimal literal is the bits of the type's width, sign included (`0xff_i8` is -1, `0x100_i8` a read error).
+- **The sign**: where the operand of the prefix operator `-` is declared `@signed` for the type of a decimal integer literal written right after it, as std's is for `num i8 i16 i32`, the `-` and the digits are one literal: `-128i8` is written, `128i8` and `-(128i8)` are not. Precedence stays the operator's: an operator that binds tighter takes the digits first.
 - **Integers and floats with a suffix, and strings,** are converted by `FN`, a `@pure` `extern` in a registered source with exactly one parameter, marked `@literal` and with no type written: `(extern @pure (of_literal @literal s) text)`.
-- `FN` checks the range itself; an error it gives is a read error, written at the literal (`256u8: number too large; u8 literals are at most 255`).
+- `FN` checks the range itself; an error it gives is a read error, written at the literal (`256u8: number too large; u8 literals are at most 255`). `tenon_lang::rt::int_literal` reads digits as std's integer types do.
 - The scope of a binding is that of operator declarations (section 7): the module it is written in and the sources that open that module, after it is written.
 
 <details>
@@ -599,8 +602,9 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 With std, each line run on its own:
 
 ```tenon
-(print 255u8 (-1i8))    # writes 255 -1
+(print 255u8 (-1i8) (-128i8) 0xff_i8)    # writes 255 -1 -128 -1
 (print 256u8)           # error: 256u8: number too large; u8 literals are at most 255
+(print 128i8)           # error: 128i8: number too large; i8 literals are at most 127
 (print 3u7)             # error: unknown literal suffix u7 in 3u7
 (print [1, 2] ([] + [3]))   # writes [1, 2] [3]
 {1, 2}                  # error: no (literal "{_}" ...) is visible: {1, 2} has no type
@@ -617,7 +621,7 @@ With std, each line run on its own:
 
 **Without a suffix**
 
-- When the Rust type of `TYPE` is narrower than `u64` (as the host registers it, [How a host registers](host.md) section 2.1), the value of an integer is cut to that bit width, sign-extended when signed, as by Rust's `as`: with `u32`, `0x100000005` is 5. The same in process and compiled.
+- The width and sign of an integer are those of the Rust type of `TYPE` (as the host registers it, [How a host registers](host.md) section 2.1; of a library declared without code, as the Rust path of its `foreign` item names it). Of an unsigned type narrower than `u64` the value is cut to that bit width, as by Rust's `as`: with `u32`, `0x100000005` is 5. The same in process and compiled.
 - An integer's type is the `TYPE` of `(literal integer TYPE)`, whose carrier must be `word`.
 - A float's type is the `TYPE` of `(literal float TYPE)`, whose carrier must be `float`.
 
@@ -629,7 +633,7 @@ With std, each line run on its own:
 
 - `FN` is written as a full name `MODULE.FN`.
 - The host's function takes `&str`:
-  - for a number, the digits without the suffix and `_`, as written (`"123"`, `"0xff"`, `"2.0e-3"`); there is no range limit as for numbers without a suffix, so `99999999999999999999s` can be read too;
+  - for a number, the digits without the suffix and `_`, as written (`"123"`, `"0xff"`, `"2.0e-3"`), after a `-` where the sign is part of the literal (`"-128"`); there is no range limit as for numbers without a suffix, so `99999999999999999999s` can be read too;
   - for a string, its content with escapes removed.
 - A string's `FN` must give `TYPE`.
 - A program cannot call a function with an `@literal` parameter, so the text of a literal cannot be written in a program.

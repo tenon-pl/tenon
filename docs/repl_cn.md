@@ -144,7 +144,7 @@ num is a type of module program
 # What a lamp shows.
 (type num <dark | lit>)
 num is a type of module num
-# Integers from 0 to 2^64 - 1.
+# Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
 num is a module
 # The module num: ...

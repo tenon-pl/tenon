@@ -272,7 +272,7 @@ fn the_registry_tells_what_is_installed() {
     assert_eq!((t.name, t.module, t.path, t.carrier), (Sym::of("box"), Sym::of("api"), "host_api::lib::Box", Carrier::Obj));
     assert_eq!(t.id, std::any::TypeId::of::<lib::Box>());
     let Ty::Foreign(e, _) = &find("api.level").sig.result else { panic!("a foreign type") };
-    assert_eq!((r.rust_type(*e).unwrap().path, r.rust_type(*e).unwrap().carrier), ("u64", Carrier::Word));
+    assert_eq!((r.rust_type(*e).unwrap().path, r.rust_type(*e).unwrap().carrier), ("i64", Carrier::Word));
     let here: Vec<tenon_lang::Crate> = r.crates().into_iter().filter(|c| c.module == "api").collect();
     let plain = |name: &str| tenon_lang::Crate { module: "api", name: name.into(), version: None, path: None, git: None, features: vec![], default_features: true };
     assert_eq!(here, [tenon_lang::Crate { path: Some(file("lib")), ..plain("here") }, tenon_lang::Crate { version: Some("1.2".into()), features: vec!["f".into()], default_features: false, ..plain("there") }], "@path is joined to the directory of the source's file");

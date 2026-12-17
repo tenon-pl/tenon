@@ -18,7 +18,7 @@ PLAIN = RUST / "tests" / "plain"
 # What tests/plain/prog.tn writes before it fails, as tenon-rust's tests/build.rs has it.
 PROG = (
     "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\n-7 2.5\n[2, 4, 6]\n"
-    "128 13330 8 -128 -7000\n-3 -3 none [-3, -1, 1]\n6.75 18446744073709551609 2 none\n"
+    "128 13330 8 -128 -7000\n-3 -3 none [-3, -1, 1]\n6.75 -7 2 none\n"
     "5 8\n<2 5> <1 5> none 1 0\n[<0 0>, <1 1>, <2 2>] [<0 0>, <1 1>, <2 2>]\nDot Line(4)\n7 <6 2> 6 [0, 1, 2]\n6 4 0\n"
     "4 gz none txt none 3 of them\nin 131 plain [x, yy, z]\nx+yy+z yy none [A, B]\n"
     "two none (ABC, 3) 12\n6 5\n[(ab, 2), (c, 1)] 5 [a, b] none 3 0\n"
@@ -73,10 +73,10 @@ def test_programs_run_on_the_library(plain, monkeypatch):
 
 def test_values_of_the_library(plain, monkeypatch):
     monkeypatch.chdir(PLAIN)
-    v = plain.run('(import plain)\n((diff 3i64 10i64), (half 5.0), (upto 3), (first_over 9 (upto 3)), (diagonal 2i64))')
+    v = plain.run('(import plain)\n((diff 3 10), (half 5.0), (upto 3), (first_over 9 (upto 3)), (diagonal 2))')
     assert v[:4] == (-7, 2.5, [1, 2, 3], None)
     assert [type(p) for p in v[4]] == [plain.Foreign, plain.Foreign]
-    p, q, r, shape = plain.run('(import plain)\n((point 1i64 2i64), (point 1i64 2i64), (at_xy 2i64 1i64), (shape 4))')
+    p, q, r, shape = plain.run('(import plain)\n((point 1 2), (point 1 2), (at_xy 2 1), (shape 4))')
     assert (p.type_name, str(p), repr(p)) == ("point", "<1 2>", "<point <1 2>>")
     assert p == q and p != r and p == p
     assert (shape.type_name, str(shape)) == ("shape", "Line(4)")
@@ -103,7 +103,7 @@ def test_tuples_of_more_than_twelve_positions(monkeypatch):
 
 def test_a_foreign_value_stays_in_its_thread(plain, monkeypatch):
     monkeypatch.chdir(PLAIN)
-    point = "(import plain)\n(point 1i64 2i64)"
+    point = "(import plain)\n(point 1 2)"
     p, made = plain.run(point), []
     assert_bound(p, {
         "type_name": lambda p: p.type_name, "__str__": str, "__repr__": repr, "__eq__": lambda p: p == p,
@@ -113,7 +113,7 @@ def test_a_foreign_value_stays_in_its_thread(plain, monkeypatch):
         with pytest.raises(plain.Error, match="^a tenon.Foreign is used only in the thread that made it$"):
             use(made[0])
     made.clear()
-    many = plain.run("(import plain)\n(list.map (point 1i64 2i64) (upto 1000))")
+    many = plain.run("(import plain)\n(list.map (point 1 2) (upto 1000))")
     assert raised_in_a_thread(many.clear) == []
     assert p == plain.run(point)
 

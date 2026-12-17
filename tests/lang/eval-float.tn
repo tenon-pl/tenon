@@ -49,7 +49,7 @@ z = 0.0 * (0.0 - 1.0)
 (import @qualified f64)
 (print (f64.round 2.5) (f64 3) (num inf))
 
-# expect stderr: 3.0 3.0 18446744073709551615
+# expect stderr: 3.0 3.0 9223372036854775807
 
 # ---
 round
@@ -96,20 +96,20 @@ num.inf = 3
 
 # ---
 # f64 of a num: the nearest f64.
-(print (f64 0) (f64 3) (f64 18446744073709551615) (f64 18446744073709551614) (f64 9007199254740993) (f64 9007199254740992))
+(print (f64 0) (f64 3) (f64 9223372036854775807) (f64 9223372036854775806) (f64 (-9223372036854775808)) (f64 9007199254740993) (f64 9007199254740992))
 
-# expect stderr: 0.0 3.0 1.8446744073709552e19 1.8446744073709552e19 9007199254740992.0 9007199254740992.0
+# expect stderr: 0.0 3.0 9.223372036854776e18 9.223372036854776e18 -9.223372036854776e18 9007199254740992.0 9007199254740992.0
 
 # ---
-# num of an f64 rounds toward 0: a negative value and NaN are 0, +infinity and values from 2^64
-# on are the largest number. round goes to the nearest integral f64, halves away from 0.
+# num of an f64 rounds toward 0: NaN is 0, an infinity or a value past either end the number at that
+# end. round goes to the nearest integral f64, halves away from 0.
 (import f64)
 (print (num 2.7) (num 0.0) (num (-2.7)) (num nan) (num inf) (num (-inf)))
-(print (num 1.8446744073709552e19) (num 1.844674407370955e19) (num 1.0e300))
+(print (num 9.223372036854775807e18) (num 9.223372036854774e18) (num 1.0e300) (num (-9.223372036854775808e18)) (num (-9.223372036854774e18)) (num (-1.0e300)))
 (print (round 2.5) (round 3.5) (round 2.4999) (round 0.49999999999999994) (round (-0.5)) (round (-2.5)) (round nan) (round inf) (round 1.0e300))
 
-# expect stderr: 2 0 0 0 18446744073709551615 0
-# expect stderr: 18446744073709551615 18446744073709549568 18446744073709551615
+# expect stderr: 2 0 -2 0 9223372036854775807 -9223372036854775808
+# expect stderr: 9223372036854775807 9223372036854773760 9223372036854775807 -9223372036854775808 -9223372036854773760 -9223372036854775808
 # expect stderr: 3.0 4.0 2.0 0.0 -1.0 -3.0 nan inf 1.0e300
 
 # ---

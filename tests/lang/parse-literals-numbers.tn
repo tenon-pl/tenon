@@ -5,21 +5,43 @@
 # expect stderr: 31 31 31 1 256
 
 # ---
-# Every u64 is written; show writes the largest as its digits.
-(print 18446744073709551615 (18446744073709551615 == 0xffffffffffffffff) (0xffffffffffffffff + 1 == 0) (18446744073709551614 < 0xffffffffffffffff))
+# Every num is written, the least with the - right before its digits; a hexadecimal one is the bits of
+# the type's 64. show writes them as their digits.
+(print 9223372036854775807 (-9223372036854775808) 0xffffffffffffffff (0xffffffffffffffff + 1 == 0) (9223372036854775807 == 0x7fffffffffffffff) (-9223372036854775808 == 0x8000000000000000))
 
-# expect stderr: 18446744073709551615 1 1 1
+# expect stderr: 9223372036854775807 -9223372036854775808 -1 1 1 1
 
 # ---
-# A number without a suffix past u64 is a read error.
+# A number without a suffix that num has not is a read error.
+9223372036854775808
+
+# expect error: 9223372036854775808: number too large; num literals are at most 9223372036854775807
+
+# ---
 18446744073709551616
 
-# expect error: 18446744073709551616: number too large; num literals are at most 18446744073709551615
+# expect error: 18446744073709551616: number too large; num literals are at most 9223372036854775807
+
+# ---
+-9223372036854775809
+
+# expect error: -9223372036854775809: number too small; num literals are at least -9223372036854775808
+
+# ---
+-99999999999999999999
+
+# expect error: -99999999999999999999: number too small; num literals are at least -9223372036854775808
+
+# ---
+# In parentheses the digits are a literal of their own.
+-(9223372036854775808)
+
+# expect error: 9223372036854775808: number too large; num literals are at most 9223372036854775807
 
 # ---
 0x10000000000000000
 
-# expect error: 0x10000000000000000: number too large; num literals are at most 18446744073709551615
+# expect error: 0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal
 
 # ---
 # Letters right after the digits are a suffix; one that starts with a-f is set apart by _, so a
@@ -56,6 +78,64 @@
 "a" + 0x1f
 
 # expect error: "a" + 0x1f has operands of two types: text and num
+
+# ---
+# One with a - too, in parentheses where the prefix - would be.
+"a" + -31 * 2
+
+# expect error: "a" + -31 * 2 has operands of two types: text and num
+
+# ---
+(def (f x:text) x)
+(f (-31))
+
+# expect error: f takes x:text; -31 gives num, not a text
+
+# ---
+(def (f x:i8) x)
+(f (-31))
+
+# expect error: f takes x:i8; -31 gives num, not an i8; write -31i8
+
+# ---
+(def (f x:u8) x)
+(f (-31))
+
+# expect error: f takes x:u8; -31 gives num, not a u8
+
+# ---
+"a" + (-(-31))
+
+# expect error: "a" + -(-31) has operands of two types: text and num
+
+# ---
+# An operator that binds tighter than the prefix - takes the digits first, so - is no part of them.
+(infix left 8 ^)
+(def (^ a:num b:num) a - b)
+(print (-3 ^ 2) ((-3) ^ 2) (2 ^ -3) (-3 * 2))
+
+# expect stderr: -1 -5 5 -6
+
+# ---
+(infix left 8 ^)
+(def (^ a:num b:num) a - b)
+(print (-9223372036854775808 ^ 2))
+
+# expect error: 9223372036854775808: number too large; num literals are at most 9223372036854775807
+
+# ---
+# A program's own prefix - for another type leaves the numbers as they are.
+(type @derive show flag <flag: num>)
+(impl (plus flag) (def (+ x y) x))
+(impl (arith flag)
+  (def (- x y) x)
+  (def (* x y) x)
+  (def (/ x y) x)
+  (def (% x y) x)
+  (def @prefix (- x) (case (flag n) (flag (n + 100)) x)))
+(print (-(flag 1)) (-(flag (-1))) (-1))
+
+# expect stderr: (flag 101) (flag 99) -1
 
 # ---
 # A second (literal integer TYPE) seen makes the integers without a suffix ambiguous where one
