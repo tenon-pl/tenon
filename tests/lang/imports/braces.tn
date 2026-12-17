@@ -1,0 +1,2 @@
+# {a, b, ...} builds a list, as [a, b, ...] does.
+(literal "{_}" list.empty list.push)

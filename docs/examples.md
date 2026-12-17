@@ -23,13 +23,13 @@ Rules: [Programs](program.md#command) section 4, [Evaluation](evaluation.md#top-
 <a id="lists"></a>
 ## 2. Filter, transform and sum a list
 
-The first two lines say how a step's value goes to the next step. Tenon has none of these built in, so a program writes the ones it uses: `apply` hands a value to a step as it is, and `map` hands a list to a step that takes one element, element by element. So `|> square` squares each element, and `|> (sum 0)` gets the whole list, since `sum` takes a list. There are no list literals and no loops: `upto` and `sum` call themselves.
+The first two lines say how a step's value goes to the next step. Tenon has none of these built in, so a program writes the ones it uses: `apply` hands a value to a step as it is, and `map` hands a list to a step that takes one element, element by element. So `|> square` squares each element, and `|> (sum 0)` gets the whole list, since `sum` takes a list. There are no loops: `upto` and `sum` call themselves.
 
 ```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
-(def (upto n:num) (list.one n) |> (if (n <= 1) id (list.concat (upto (n - 1)))))
+(def (upto n:num) [n] |> (if (n <= 1) id (list.concat (upto (n - 1)))))
 (def (odd n:num) n - n / 2 * 2 == 1)
 (def (square n:num) n * n)
 (def (sum i:num l:[num]) (case (some v) v + (sum (i + 1) l) none 0 (list.index i l)))
@@ -61,7 +61,7 @@ Rules: [Evaluation](evaluation.md#choosing) section 3.2, [The language's modules
 (def (first_over k:num l:[num]) (list.index 0 (list.filter (id > k) l)))
 (def (say o:num?) (case (some v) (print "found" v) none (print "nothing found") o))
 
-xs = (list.concat (list.one 3) (list.concat (list.one 8) (list.one 12)))
+xs = [3, 8, 12]
 (print (first_over 5 xs) (first_over 50 xs))
 (print (else 0 (first_over 5 xs)) (else 0 (first_over 50 xs)))
 (say (first_over 5 xs))
@@ -91,7 +91,7 @@ A sum type lists its tags, each carrying a value or nothing. `case` runs the bra
 (def (area s:shape) (case (circle r) 3 * r * r (rect (w, h)) w * h dot 0 s))
 (def (corners s:shape) (case rect 4 _ 0 s))
 
-shapes = (list.concat (list.one (circle 2)) (list.concat (list.one (rect (3, 4))) (list.one dot)))
+shapes = [(circle 2), (rect (3, 4)), dot]
 (print shapes)
 (print (shapes |> area))
 (print (shapes |> corners))
@@ -123,7 +123,7 @@ ann = (acc (.name = "ann", .balance = 10))
 (print (.name ann) (.balance ann))
 (print (ann |> (deposit 5)))
 (print (ann |> (.name = "bob", .balance = 0)))
-both = (list.concat (list.one ann) (list.one (acc ("cy", 70))))
+both = [ann, (acc ("cy", 70))]
 (print (both |> (deposit 1) |> .balance))
 (print (both |> (list.filter (.balance > 50)) |> .name))
 ```
@@ -205,7 +205,7 @@ A call that leaves out its last parameters is a function value: `(add 10)` adds 
 
 add10:num->num = (add 10)
 (print (add10 1) (twice add10 1) (twice (twice (add 1)) 0))
-xs = (list.concat (list.one 2) (list.concat (list.one 7) (list.one 4)))
+xs = [2, 7, 4]
 (print (list.filter (between 3 8) xs))
 (print (list.filter (id * 2 < 10) xs))
 (print (xs |> (add 100)))
@@ -242,7 +242,7 @@ A trait names an operation, and each `impl` writes it for one type. `@derive` wr
 
 (def (total acc l i) (case (some v) (total (acc + (points v)) l (i + 1)) none acc (list.index i l)))
 
-hand = (list.concat (list.one (card (3, hearts))) (list.concat (list.one (card (12, spades))) (list.one (card (7, hearts)))))
+hand = [(card (3, hearts)), (card (12, spades)), (card (7, hearts))]
 (print hearts (hearts == spades) (clubs < hearts))
 (print (hand |> .suit |> list.distinct))
 (print (points hand))
@@ -313,7 +313,7 @@ origin = (pt (0, 0))
 
 p = (origin |> (moved 3 4))
 (print p (dist2 p))
-ps = (list.concat (list.one p) (list.one origin))
+ps = [p, origin]
 (print (ps |> (moved 1 1) |> dist2))
 ```
 
@@ -335,9 +335,9 @@ A program can hand values on in more ways than `apply` and `map`. With these fou
 (def @junction (each step l) (list.flat_map step l))
 (def @junction (keep_some step l) (list.filter_map step l))
 
-(def (upto n:num) (list.one n) |> (if (n <= 1) id (list.concat (upto (n - 1)))))
+(def (upto n:num) [n] |> (if (n <= 1) id (list.concat (upto (n - 1)))))
 (def (square n:num) n * n)
-(def (twice n:num) (list.concat (list.one n) (list.one n)))
+(def (twice n:num) [n, n])
 (def (half n:num) (if (n - n / 2 * 2 == 0) (some (n / 2)) none n))
 
 (print (4 |> square))
@@ -430,7 +430,7 @@ A field can hold a function, so a value can carry its own methods, like an objec
 sq = (square 3)
 (print (.name sq) (.area sq))
 (print (sq |> (scale 2) |> .area))
-shapes = (list.concat (list.one sq) (list.one (rect 2 5)))
+shapes = [sq, (rect 2 5)]
 (print (shapes |> .name) (shapes |> .area))
 (print (shapes |> (scale 10) |> .area))
 ```
@@ -467,7 +467,7 @@ An `impl` of `plus` gives `+` to a new type, and one of `arith` gives `- * / %`.
 (def (<.> a:vec b:vec) (.x a) * (.x b) + (.y a) * (.y b))
 
 (infix none 4 ..)
-(def (.. a:num b:num) (list.one b) |> (if (b <= a) id (list.concat (a .. b - 1))))
+(def (.. a:num b:num) [b] |> (if (b <= a) id (list.concat (a .. b - 1))))
 (def (square n:num) n * n)
 
 p = (v (1, 2))
@@ -501,11 +501,11 @@ A type can take a type parameter and refer to itself. No types are written in `i
 
 (def (items t)
   (case leaf empty
-        (node (l, v, r)) (list.concat (items l) (list.concat (list.one v) (items r))) t))
+        (node (l, v, r)) (list.concat (items l) (list.concat [v] (items r))) t))
 
 (def (add_all l i t) (case (some x) (add_all l (i + 1) (insert x t)) none t (list.index i l)))
 
-nums = (list.concat (list.one 5) (list.concat (list.one 2) (list.concat (list.one 8) (list.one 2))))
+nums = [5, 2, 8, 2]
 (print (items (add_all nums 0 leaf)))
 (print (leaf |> (insert "pear") |> (insert "apple") |> (insert "fig") |> items))
 (print (leaf |> (insert 3) |> (insert 1)))
@@ -561,7 +561,7 @@ Rules: [Sum types, case and type definitions](sums.md#case) section 4, [Traits a
 <a id="state-machine"></a>
 ## 19. Run a state machine over a list of events
 
-`next` takes a state and one event. The junction `run` folds a whole list of events through it, so `(opened, push)` and `(opened, events)` go to the same step.
+`next` takes a state and one event. The junction `run` folds a whole list of events through it, so `(opened, press)` and `(opened, events)` go to the same step.
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -569,15 +569,15 @@ Rules: [Sum types, case and type definitions](sums.md#case) section 4, [Traits a
 (def (fold f st es i) (case (some e) (fold f (f (st, e)) es (i + 1)) none st (list.index i es)))
 
 (type @derive show door <opened | closed | locked>)
-(type @derive show event <push | pull | lock | unlock>)
+(type @derive show event <press | pull | lock | unlock>)
 
 (def (next d:door e:event)
-  (case opened (case push closed _ opened e)
+  (case opened (case press closed _ opened e)
         closed (case pull opened lock locked _ closed e)
         locked (case unlock closed _ locked e) d))
 
-(print ((opened, push) |> next))
-events = (list.concat (list.one push) (list.concat (list.one lock) (list.concat (list.one pull) (list.one unlock))))
+(print ((opened, press) |> next))
+events = [press, lock, pull, unlock]
 (print ((opened, events) |> next))
 ```
 

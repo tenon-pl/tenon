@@ -17,7 +17,7 @@ The examples in this file run after the set of junction definitions from [Evalua
 (def (add k:num n:num) n + k)                 # (add k:num n:num) num
 (def (grow g:[num]) g |> (union id id))        # (grow g:[num]) [num]: the list joined with itself
 (def (head l:[num]) (else 0 (index 0 l)))     # (head l:[num]) num: the first element, 0 when the list is empty
-xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
+xs = [3, 5]                                   # [3, 5]
 ```
 
 <a id="def"></a>

@@ -290,6 +290,7 @@ impl<'a> Judge<'a> {
                 let t = s.types.tuple(&ts.iter().map(type_of).collect::<Vec<_>>());
                 Some(Term::new(Kind::Tuple(ts), ty(t)).from(i))
             }
+            Pipe::Bracket(ps, cell, b) => Some(self.bracket(s, ps, cell, b, i, v)),
             Pipe::App(f, args) => self.call(s, p, f, args, i, v, out),
             Pipe::Apply(x, args) => self.apply(s, p, x, args, i, v, out),
             Pipe::Bind(x, q, cell, w) => {
@@ -339,7 +340,7 @@ impl<'a> Judge<'a> {
                         let t = self.place(s, q, i + 1, v, place(ty));
                         (self.bound_as(s, *n, ty, i), t)
                     }
-                    None => match self.had(*n).filter(|_| ends_in_tuple(q)) {
+                    None => match self.had(*n).filter(|_| ends_written(q)) {
                         Some((x, had)) => (x, self.place(s, q, i + 1, v, place(had))),
                         None => {
                             let t = scope(self.value(s, q, i + 1, v));

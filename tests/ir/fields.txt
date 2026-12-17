@@ -64,7 +64,7 @@ fn f5 program.pay_by_case(k%0: num, b%1: program.bank) -> program.bank
   end  # (case (bank (o, n)) (bank ((case (acc (who, m)) (acc (who, m + k)) o), n)) b)
   ret %14
 
-fn f6 program.push(k%0: num) on b%1: program.bag -> program.bag
+fn f6 program.stash(k%0: num) on b%1: program.bag -> program.bag
   let %2: [num] = field bag.0|sack.2 of b%1  # .xs
   let %3: [num] = builtin list.one <one(any) -> (array any)>[num]() on k%0  # (list.one k)
   let %4: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%2) on %3  # (list.concat .xs (list.one k))
@@ -151,10 +151,10 @@ fn main main() -> nothing [scope]
   let %13: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %14: (num, text, [num]) = tuple(1, lit2, %13)  # (1, "t", empty)
   let %15: program.bag = tag sack(%14)  # (sack (1, "t", empty))
-  let %16: program.bag = call f6 program.push(8) on %15 depth 1  # (push 8 (sack (1, "t", empty)))
-  let %17: program.bag = call f7 program.clear() on %16 depth 1  # (clear (push 8 (sack (1, "t", empty))))
-  let %18: num = field bag.1|sack.0 of %17  # (.bag.n (clear (push 8 (sack (1, "t", empty)))))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i0, i0}(%12, %18)  # (print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
+  let %16: program.bag = call f6 program.stash(8) on %15 depth 1  # (stash 8 (sack (1, "t", empty)))
+  let %17: program.bag = call f7 program.clear() on %16 depth 1  # (clear (stash 8 (sack (1, "t", empty))))
+  let %18: num = field bag.1|sack.0 of %17  # (.bag.n (clear (stash 8 (sack (1, "t", empty)))))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i0, i0}(%12, %18)  # (print (.bank.n one_bank) (.bag.n (clear (stash 8 (sack (1, "t", empty))))))
   let %19: program.account = global g0 program.one_acc
   let %20: program.account = global g0 program.one_acc
   let %21: program.account = call f8 program.count(3) on %20 depth 1  # (count 3 one_acc)
@@ -246,7 +246,7 @@ fn f5 program.pay_by_case(k%0: num take, b%1: program.bank take) -> program.bank
   end  # (case (bank (o, n)) (bank ((case (acc (who, m)) (acc (who, m + k)) o), n)) b)
   ret %14  ; moves it
 
-fn f6 program.push(k%0: num take) on b%1: program.bag take -> program.bag
+fn f6 program.stash(k%0: num take) on b%1: program.bag take -> program.bag
   let %2: [num] = take bag.0|sack.2 of b%1  # .xs
   let %3: [num] = builtin list.one <one(any) -> (array any)>[num]() on k%0  # (list.one k)
   let %4: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%2) on %3  ; moves %2 %3  # (list.concat .xs (list.one k))
@@ -333,10 +333,10 @@ fn main main() -> nothing [scope]
   let %13: [num] = builtin list.empty <empty() -> (array any)>[num]()  # empty
   let %14: (num, text, [num]) = tuple(1, lit2, %13)  ; moves %13  # (1, "t", empty)
   let %15: program.bag = tag sack(%14)  ; moves %14  # (sack (1, "t", empty))
-  let %16: program.bag = call f6 program.push(8) on %15 depth 1  ; moves %15  # (push 8 (sack (1, "t", empty)))
-  let %17: program.bag = call f7 program.clear() on %16 depth 1  ; moves %16  # (clear (push 8 (sack (1, "t", empty))))
-  let %18: num = field bag.1|sack.0 of %17  # (.bag.n (clear (push 8 (sack (1, "t", empty)))))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0}(%12, %18)  # (print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
+  let %16: program.bag = call f6 program.stash(8) on %15 depth 1  ; moves %15  # (stash 8 (sack (1, "t", empty)))
+  let %17: program.bag = call f7 program.clear() on %16 depth 1  ; moves %16  # (clear (stash 8 (sack (1, "t", empty))))
+  let %18: num = field bag.1|sack.0 of %17  # (.bag.n (clear (stash 8 (sack (1, "t", empty)))))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0}(%12, %18)  # (print (.bank.n one_bank) (.bag.n (clear (stash 8 (sack (1, "t", empty))))))
   let %19: program.account = global g0 program.one_acc  ; in place
   let %20: program.account = global g0 program.one_acc
   let %21: program.account = call f8 program.count(3) on %20 depth 1  ; moves %20  # (count 3 one_acc)

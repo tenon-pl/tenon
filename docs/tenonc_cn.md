@@ -191,7 +191,7 @@ r = (compile "a+b")
   (extern @rust plain_lib::muts::halve (halve @mut a:[num] @mut b:[num]) ([num], [num]))  # fn halve(a: &mut Vec<u64>, b: &mut Vec<u64>)
   (extern @rust plain_lib::muts::tick (tick @mut n:num @mut s:text) (num, num, text))     # fn tick(n: &mut u64, s: &mut String) -> u64
   ```
-  `xs = (upto 2)`，`(push 9 xs)` 给出 `[1, 2, 9]`，`xs` 仍是 `[1, 2]`。
+  `xs = (upto 2)`，`(plain.push 9 xs)` 给出 `[1, 2, 9]`，`xs` 仍是 `[1, 2]`。
 - 实参被拿走：变量最后一次用到时移进去，之前的复制一份。存在 `Rc` 里的库的类型只在最后一次用到时取得到，否则调用是第 4 节的运行时错误；带 `@clone` 的按 `Clone` 复制。
 - 同一个变量可以交给几个 `@mut` 参数：每个各得一份自己的复制（`(halve xs xs)`）。
 - `@mut` 参数不写成 `...`，不是函数。参数同时写了 `@rust Vec<T>` 或 `@rust String` 时才收 `&mut [T]` 和 `&mut str`：副本是那个类型，Rust 把它借成切片或 `str`（`fn zero(xs: &mut [u64])` 声明成 `(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])`）。

@@ -243,7 +243,7 @@ With the trait `pretty`, its two impls and `show_it` from the top of this file:
 ```tenon
 (show_it 3)                              # "a number"
 (show_it (some (some 3)))                # "a number": the impl for a? calls pretty on what it holds, twice
-(show_it (list.index 5 (list.one 3)))    # "none"
+(show_it (list.index 5 [3]))             # "none"
 (show_it "a")                            # error: show_it: text has no pretty: write (impl (pretty text) ...)
 ```
 
@@ -383,7 +383,7 @@ The language's sources declare six traits, for equality, order, adding up, arith
 <summary>Examples</summary>
 
 ```tenon
-l = (list.concat (list.one 1) (list.one 2))
+l = [1, 2]
 (def (txt n:num) (show n))
 (show l)                   # "[1, 2]": one text
 l |> txt                   # [1, 2]: a list of two texts

@@ -39,6 +39,9 @@ pub enum Pipe {
     /// positions in the order written; the one field of a tag that carries one value is that value,
     /// not a tuple.
     Tuple(Placed<[Pipe]>, Cell, Fields),
+    /// `[a, b, ...]` or `{a, b, ...}`: its elements, the cell of the `@convert`s of those of
+    /// function type, and what builds its value.
+    Bracket(Placed<[Pipe]>, Cell, Arc<Builds>),
     /// `(a, b, ...) = t`: each local variable bound to its position of the tuple `t`, the value
     /// it is given passing on. The right side holds where the whole assignment is written.
     /// What is written is the tuple's type (`names_written`).
@@ -53,6 +56,39 @@ impl Drop for Pipe {
         if !matches!(self, Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_)) {
             crate::interp::eval::drop_deep(self, || Pipe::Var(Slot::Global(0)));
         }
+    }
+}
+
+/// What the `(literal ...)` item of a bracket pair builds its values with: the empty value, and
+/// the function that puts an element after a value.
+#[derive(Debug, PartialEq)]
+pub struct Builds {
+    pub open: u8,
+    pub empty: crate::host::builtins::BuiltinRef,
+    pub push: crate::host::builtins::BuiltinRef,
+}
+
+impl Builds {
+    /// The type variable of `push`'s signature that its element is.
+    pub(crate) fn element_var(&self) -> u32 {
+        self.push.sig.params.iter().chain(&self.push.sig.last).next().and_then(|x| x.ty.variable()).expect("a variable element")
+    }
+
+    /// The type of the elements of a value of type `t`, where `t` is of the type `push` gives.
+    pub(crate) fn element_of<'t>(&self, t: &'t Ty) -> Option<&'t Ty> {
+        holding(&self.push.sig.result, t, self.element_var())
+    }
+}
+
+/// The part of `t` at the place of the type variable `k` in `pattern`, where `t` has its shape there.
+pub(crate) fn holding<'t>(pattern: &Ty, t: &'t Ty, k: u32) -> Option<&'t Ty> {
+    let along = |ps: &[Ty], ts: &'t [Ty]| (ps.len() == ts.len()).then(|| ps.iter().zip(ts).find_map(|(p, t)| holding(p, t, k))).flatten();
+    match (pattern, t) {
+        (Ty::Var(j), t) => (*j == k).then_some(t),
+        (Ty::Foreign(e, ps), Ty::Foreign(f, ts)) if e == f => along(ps, ts),
+        (Ty::Tuple(ps), Ty::Tuple(ts)) => along(ps, ts),
+        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) if a.def == b.def => along(&a.args, &b.args),
+        _ => None,
     }
 }
 
@@ -599,7 +635,7 @@ impl Pipe {
             Pipe::Seq(ps) => ps.at.get(),
             Pipe::Apply(_, args) => args.at.get(),
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at.get(),
-            Pipe::Tuple(ps, ..) => ps.at.get(),
+            Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.at.get(),
             Pipe::Lit(l) => Some(l.written_as()),
             Pipe::Var(_) | Pipe::Name(_) => None,
         }
@@ -617,7 +653,7 @@ impl Pipe {
             Pipe::Seq(ps) => ps.at = at,
             Pipe::Apply(_, args) => args.at = at,
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at = at,
-            Pipe::Tuple(ps, ..) => ps.at = at,
+            Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.at = at,
             Pipe::Lit(_) | Pipe::Var(_) | Pipe::Name(_) => {}
         }
         self
@@ -1094,6 +1130,16 @@ fn w_show(o: &mut Out, p: &Pipe) {
                 w_position(o, q);
             }
             o.s.push(')');
+        }
+        Pipe::Bracket(ps, _, b) => {
+            o.s.push(char::from(b.open));
+            for (i, q) in ps.iter().enumerate() {
+                if i > 0 {
+                    o.s.push_str(", ");
+                }
+                w_position(o, q);
+            }
+            o.s.push(char::from(crate::parse::lexer::closing(b.open)));
         }
         Pipe::Unpack(slots, q, t) => {
             o.s.push_str(&shown_names(slots, t));

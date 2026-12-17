@@ -17,7 +17,7 @@
 (def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
-l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
+l = [1, 2]                                      # [1, 2]
 keep = 2
 s = "y"
 ```

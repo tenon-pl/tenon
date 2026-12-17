@@ -63,7 +63,7 @@ A value is a number, text, a function value, or one of these:
 
 | Value | What it is |
 |---|---|
-| **list** `[X]` | an ordered sequence of values of one type, no dedup, first element first; the empty list is the value `empty`; the way the foreign type `(array X)` of module `list` is written |
+| **list** `[X]` | an ordered sequence of values of one type, no dedup, first element first; written `[1, 2]`, the empty list `[]` or the value `empty`; the way the foreign type `(array X)` of module `list` is written |
 | **foreign value** | a value of a foreign type registered by the language or a host |
 | `X?` | a value of `X` or none; the type definition `(opt X)` of module `opt` |
 | **tuple** | a fixed number of values whose positions may have different types ([Tuples](tuples.md)) |
@@ -113,10 +113,10 @@ The file and section where each topic is written.
 | `extern`, `foreign` only in registered sources; operator names as names | [modules.md #registered-only](modules.md#registered-only) |
 | operator declarations `(infix ...)`, `(prefix ...)`, in effect only after they are written | [syntax.md #fixity](syntax.md#fixity) |
 | values and types | [pipeline.md #values](pipeline.md#values) |
-| lists `[X]`, `empty` | [pipeline.md #lists](pipeline.md#lists) |
+| lists `[X]`, `[a, b]`, `empty` | [pipeline.md #lists](pipeline.md#lists) |
 | `X?`, `none`, `some`, `X??` | [pipeline.md #opt](pipeline.md#opt) |
 | foreign types, carriers, `@written`, type parameters | [pipeline.md #foreign](pipeline.md#foreign) |
-| number and string literals, suffixes, binding `(literal ...)`, `@literal` parameters | [syntax.md #literals](syntax.md#literals) |
+| number, string and bracket literals, suffixes, binding `(literal ...)`, `@literal` parameters | [syntax.md #literals](syntax.md#literals) |
 | equality, printing | [pipeline.md #equality-printing](pipeline.md#equality-printing) |
 | semantics of pipelines and assignment (`let`) | [pipeline.md #pipeline](pipeline.md#pipeline) |
 | the evaluation model, a function name is a call, pure expressions | [evaluation.md #model](evaluation.md#model) |
@@ -179,7 +179,7 @@ The file and section where each topic is written.
 | how `foreign` is written, carriers, `@written` | [std.md #foreign-declarations](std.md#foreign-declarations) |
 | std's Rust functions `tenon_std` | [std.md #rt](std.md#rt) |
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
-| `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
+| `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push` | [std.md #list](std.md#list) |
 | `pipe`: `id`, `union`, `first`, `same` | [std.md #pipe](std.md#pipe) |
 | `num`: the number types and their literals, `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `plus`, `arith`, `number` and impls, conversions between numbers | [std.md #num](std.md#num) |
 | `io`: `text`, `print`, `assert`, `show` | [std.md #io](std.md#io) |

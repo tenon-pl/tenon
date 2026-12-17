@@ -30,6 +30,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 - Each position is read by the same rules as the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6). Its type is the type the check gives that value, regardless of what the function written there returns.
 - **A function written alone** at a position is filled in by the previous step's value, the same value for every position ([Evaluation](evaluation.md#tuples) section 7): `3 |> (inc, dbl)` gives `(4, 6)`.
 - **A pipeline** containing `|>` needs parentheses: `(a |> b, 1)` is an error.
+- The elements of a list written out, `[a, b]`, are read by these rules too, all of one type ([Lexical structure and syntax](syntax.md#literals) section 8).
 - **Where a tuple type is taken, each position of a tuple written there is a place of its own**, as an argument is: it is read by the type taken at that position, and its value goes there as it is or through one `@convert` ([Evaluation](evaluation.md#convert) section 3.3). After `(def (f t:(num?, num)) t)`, `(f (2, 1))` gives `(2, 1)` of type `(num?, num)`.
 
 <details>
@@ -37,7 +38,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 
 ```tenon
 3 |> (inc, dbl)                                          # (4, 6)
-(list.concat (list.one 1) (list.one 2)) |> (inc, dbl)    # ([2, 3], [2, 4]): each runs on each element
+[1, 2] |> (inc, dbl)                                     # ([2, 3], [2, 4]): each runs on each element
 (def (twin n) (n, n + 1))
 (twin 4)                                                 # (4, 5)
 (def (score fs:(num->num, num) n) (h:num->num, k) = fs |> (h n) + k)
@@ -188,8 +189,8 @@ Tuples are values like any other: parameters, results and the values passed betw
 
 (def (pair n:num g:[num]) (g, n))
 (def (fst t:([num], num)) (g, n) = t |> g)
-(list.one 7) |> (pair 3)                # ([7], 3): the list fills pair's last parameter
-(list.one 7) |> (pair 3) |> fst         # [7]
+[7] |> (pair 3)                         # ([7], 3): the list fills pair's last parameter
+[7] |> (pair 3) |> fst                  # [7]
 
 (def (all_of l:[(num, num)]) l)
 (mk 1) |> all_of                        # [(2, 1)]: the tuple becomes a list through @convert one
@@ -228,7 +229,7 @@ Tuples are values like any other: parameters, results and the values passed betw
 `print` writes a tuple as `(v1, v2, ...)`, each value as `print` writes it.
 
 ```tenon
-(print (1, (list.one 2), "a"))     # writes (1, [2], a)
+(print (1, [2], "a"))              # writes (1, [2], a)
 ```
 
 - A list inside is written `[a, b, ...]`.

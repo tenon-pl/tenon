@@ -28,6 +28,8 @@ pub(super) enum Where<'a> {
     /// An argument of this function value.
     Given(&'a Slot),
     Position(usize),
+    /// An element of a bracket literal, by its place and the opening delimiter.
+    Element(usize, u8),
     /// The field of a tag.
     Field(crate::sym::Sym),
     Bound(&'a Slot),
@@ -42,7 +44,7 @@ pub(super) enum Where<'a> {
 fn each_part<'a>(p: &'a Pipe, f: &mut dyn FnMut(&'a Pipe)) {
     match p {
         Pipe::Seq(ps) => ps.iter().for_each(f),
-        Pipe::Tuple(ps, ..) => ps.iter().for_each(f),
+        Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.iter().for_each(f),
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => f(q),
         Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(f),
         _ => {}
@@ -308,6 +310,7 @@ impl<'t, 'a> Text<'t, 'a> {
                     Some((_, Pipe::Unpack(xs, ..), _)) if !matches!(xs.get(k), None | Some(Slot::Blank)) => Where::Bound(&xs[k]),
                     _ => Where::Position(k),
                 },
+                Pipe::Bracket(_, _, b) => Where::Element(k, b.open),
                 Pipe::Bind(x, ..) => Where::Bound(x),
                 Pipe::Unpack(xs, _, w) => Where::Names(xs, w),
                 Pipe::Apply(x, _) => Where::Given(x),

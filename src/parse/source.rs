@@ -449,8 +449,8 @@ impl Compiled {
                 let mut depth = 0i32;
                 toks.iter().any(|t| {
                     match t.tok {
-                        Tok::Open => depth += 1,
-                        Tok::Close => depth -= 1,
+                        Tok::Open | Tok::OpenDelim(_) => depth += 1,
+                        Tok::Close | Tok::CloseDelim(_) => depth -= 1,
                         _ => {}
                     }
                     depth == 0 && t.tok == Tok::Pipe
@@ -874,14 +874,31 @@ pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), String> {
 
 /// The items of a program's text and the lines they start at: forms `(def ...)` and
 /// `(import ...)`, `NAME = VALUE` items and statements, each ending at the end of a line
-/// outside parentheses that does not end in `|>` and is not followed by a line that starts with
+/// outside parentheses and brackets that does not end in `|>` and is not followed by a line that starts with
 /// `|>`, blank lines and comments between skipped; `#` starts a comment to the end of the line. Each is the part of `text` from its first
 /// code to its last, comments between kept (`shown` writes it without them).
 pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, String> {
+    let codes = super::lexer::line_codes(text);
+    let Unclosed { start, from, to } = match split_items(text, &codes) {
+        Ok(items) => return Ok(items),
+        Err(at) => at,
+    };
+    // An unclosed bracket may be one of a type written wrong, which the reader names: the items as
+    // the parentheses alone divide them.
+    let parens: Vec<(&str, i32)> = codes.iter().map(|(c, _)| (*c, super::lexer::paren_depth(c))).collect();
+    if let Ok(items) = split_items(text, &parens) {
+        return Ok(items);
+    }
+    lex(&text[from..to])?;
+    Err(format!("line {start}: unclosed form: {}", shown(&text[from..to])))
+}
+
+/// The items of `text` by the code of each line and the delimiters it opens less those it closes
+/// (`items_of`).
+fn split_items<'s>(text: &'s str, codes: &[(&'s str, i32)]) -> Result<Vec<(usize, &'s str)>, Unclosed> {
     let (mut open, mut depth, mut start, mut from, mut to) = (false, 0i32, 0, 0, 0);
     let mut items: Vec<(usize, &str)> = Vec::new();
     let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
-    let codes = super::lexer::line_codes(text);
     // The code of the next line with any, which continues an item when it starts with `|>`.
     let next_code = |n: usize| codes[n + 1..].iter().map(|c| c.0.trim()).find(|c| !c.is_empty());
     for (n, &(code, d)) in codes.iter().enumerate() {
@@ -901,10 +918,16 @@ pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, String> {
         (open, depth) = (false, 0);
     }
     if open {
-        lex(&text[from..to])?;
-        return Err(format!("line {start}: unclosed form: {}", shown(&text[from..to])));
+        return Err(Unclosed { start, from, to });
     }
     Ok(items)
+}
+
+/// The last item of a text, unclosed: its first line and the bytes it takes.
+struct Unclosed {
+    start: usize,
+    from: usize,
+    to: usize,
 }
 
 /// The items of a source text and their tokens, lexed once (`items_lexed`).
@@ -941,8 +964,8 @@ pub(crate) fn items_lexed(text: &str) -> Option<LexedItems<'_>> {
     let (mut depth, mut first, mut line, mut counted) = (0i32, 0usize, 1usize, 0usize);
     for k in 0..toks.len() {
         match toks[k].tok {
-            Tok::Open => depth += 1,
-            Tok::Close => depth -= 1,
+            Tok::Open | Tok::OpenDelim(_) => depth += 1,
+            Tok::Close | Tok::CloseDelim(_) => depth -= 1,
             _ => {}
         }
         if depth > 0 {
@@ -1716,13 +1739,20 @@ impl Lets {
 /// What the `(literal ...)` item `item` binds: its type, which an integer without a suffix has
 /// carried by `word` and a float without one by `float`, and the function that converts the
 /// others, a `@pure` `extern` with one `@literal` parameter, which gives a value of the string
-/// type.
+/// type; for a bracket pair the `extern`s that build its values.
 fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Binds, String> {
     use super::lexer::NumForm;
     use super::names::Binds;
     use super::reader::Literals;
     let w = || shown(item.written.as_str());
     let ty = |t: Sym| crate::types::Ty::parse_sym(t, None).map_err(|e| format!("{}: {e}", w()));
+    let found = |f: Full| {
+        let m = f.module;
+        if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
+            return Err(format!("{}: no module {m}", w()));
+        }
+        crate::host::builtins::builtin(f).ok_or_else(|| format!("{}: unknown function {f}: the functions of a bracket literal are externs", w()))
+    };
     let conv = |f: Full| {
         let m = f.module;
         if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
@@ -1753,6 +1783,21 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
                 return Err(format!("{}: {f} gives {r}, not {t}", w()));
             }
             Binds::Strings(t, *f)
+        }
+        Literals::Brackets(o, e, p) => {
+            let (eb, pb) = (found(*e)?, found(*p)?);
+            let (es, ps) = (&eb.sig, &pb.sig);
+            if !es.params.is_empty() || es.last.is_some() || es.gives_nothing() {
+                return Err(format!("{}: {e} is {es}: it takes no parameters and gives the empty value", w()));
+            }
+            let all: Vec<&crate::types::Param> = ps.params.iter().chain(&ps.last).collect();
+            if !matches!(&all[..], [x, l] if x.rep == crate::types::Rep::One && l.rep == crate::types::Rep::One && l.ty == ps.result && x.ty.variable().is_some_and(|k| crate::sema::ast::holding(&ps.result, &ps.result, k).is_some())) {
+                return Err(format!("{}: {p} is {ps}: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]", w()));
+            }
+            if es.result != ps.result {
+                return Err(format!("{}: {e} gives {}, where {p} takes and gives {}", w(), es.result, ps.result));
+            }
+            Binds::Brackets(*o, *e, *p)
         }
     })
 }

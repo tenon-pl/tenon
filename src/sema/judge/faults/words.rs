@@ -4,6 +4,11 @@
 use super::*;
 
 /// The name of `f`, an operator's without its module.
+/// The bracket literal opened by `open`, as messages write it: `[...]`.
+pub(super) fn brackets(open: u8) -> String {
+    format!("{}...{}", char::from(open), char::from(crate::parse::lexer::closing(open)))
+}
+
 pub(super) fn name(f: &Fun) -> String {
     let op = |n: &crate::sym::Sym| crate::parse::lexer::written_name(n).to_string();
     match f {
@@ -194,6 +199,7 @@ impl<'a> Faults<'_, 'a> {
             (Where::Given(f), Some(t)) => return format!("{} takes {t}", text::slot(f)),
             (Where::Field(n), Some(t)) => return format!("the field {n} takes {t}"),
             (Where::Position(k), Some(t)) => return format!("position {k} of the tuple takes {t}"),
+            (Where::Element(k, o), Some(t)) => return format!("element {k} of {} takes {t}", brackets(o)),
             _ => {}
         }
         let t = t.filter(|t| !matches!(t, Ty::Var(_)));
@@ -217,6 +223,7 @@ impl<'a> Faults<'_, 'a> {
             Where::Given(f) => format!("{} takes a value", text::slot(f)),
             Where::Field(n) => format!("the field {n} takes a value"),
             Where::Position(_) => "a position of the tuple takes a value".into(),
+            Where::Element(_, o) => format!("an element of {} takes a value", brackets(o)),
             Where::Bound(x) => t.map_or_else(|| format!("{} is bound", slot(x)), |t| format!("{} holds {t}", slot(x))),
             Where::Names(xs, w) => t.map_or_else(|| format!("{} is bound", shown_names(xs, w)), |t| format!("{} holds {t}", shown_names(xs, w))),
             Where::Branch => t.map_or_else(|| "a branch of case gives a value".into(), |t| format!("another branch of case gives {t}")),

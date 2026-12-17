@@ -42,6 +42,9 @@ pub(crate) enum Node<'t> {
     Paren(Pipeline<'t>),
     /// `(a, b, ...)`: the positions of a tuple.
     Tuple(Vec<Pipeline<'t>>),
+    /// `[a, b, ...]` or `{a, b, ...}`, by its opening delimiter: the elements of what a
+    /// `(literal ...)` item of that pair builds.
+    Bracket(u8, Vec<Pipeline<'t>>),
     Assign(Lhs<'t>, Box<Syn<'t>>),
     /// `NAME:TYPE` in a pattern of a `case` (`(some f:num->num)`).
     Typed(Sym, TypeToks<'t>),
@@ -154,7 +157,7 @@ impl<'t> Syn<'t> {
             }),
             Node::Applied { operands, .. } => operands.iter().for_each(|x| x.assigned(out)),
             Node::Paren(pl) => pl.assigned(out),
-            Node::Tuple(ps) => ps.iter().for_each(|pl| pl.assigned(out)),
+            Node::Tuple(ps) | Node::Bracket(_, ps) => ps.iter().for_each(|pl| pl.assigned(out)),
             Node::Num(_) | Node::Str(_) | Node::Name(_) | Node::Field(_) | Node::Typed(..) => {}
         }
     }
@@ -182,6 +185,7 @@ impl<'t> Syn<'t> {
                     OpPart::Infix { sym, .. } => format!(" {sym} "),
                 })
                 .collect(),
+            Node::Bracket(open, _) => format!("{}...{}", char::from(*open), char::from(super::lexer::closing(*open))),
             _ => "(...)".into(),
         }
     }

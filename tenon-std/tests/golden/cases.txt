@@ -57,3 +57,5 @@ tests/golden/fixtures/repl/typed.txt
 tests/golden/fixtures/repl/fields.txt
 # A module read again keeps the types, traits, impls and declarations it defines alike.
 tests/golden/fixtures/repl/reload.txt
+# Bracket literals: values, and the program :show writes.
+tests/golden/fixtures/repl/brackets.txt

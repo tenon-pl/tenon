@@ -191,7 +191,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   (extern @rust plain_lib::muts::halve (halve @mut a:[num] @mut b:[num]) ([num], [num]))  # fn halve(a: &mut Vec<u64>, b: &mut Vec<u64>)
   (extern @rust plain_lib::muts::tick (tick @mut n:num @mut s:text) (num, num, text))     # fn tick(n: &mut u64, s: &mut String) -> u64
   ```
-  `xs = (upto 2)`, `(push 9 xs)` gives `[1, 2, 9]`, and `xs` is still `[1, 2]`.
+  `xs = (upto 2)`, `(plain.push 9 xs)` gives `[1, 2, 9]`, and `xs` is still `[1, 2]`.
 - The argument is taken: a variable moves in at its last use, and is copied before. A library type held in an `Rc` is taken only at its last use, else the call is the runtime error of section 4; one with `@clone` is copied by `Clone`.
 - The same variable may be given to several `@mut` parameters: each gets a copy of its own (`(halve xs xs)`).
 - A `@mut` parameter is not written `...` and is not a function. `&mut [T]` and `&mut str` are taken only where the parameter is also written `@rust Vec<T>` or `@rust String`: the copy is of that type, and Rust borrows it as the slice or `str` (`(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])` for `fn zero(xs: &mut [u64])`).

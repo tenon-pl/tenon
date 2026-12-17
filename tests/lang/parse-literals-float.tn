@@ -121,7 +121,7 @@
 # ---
 (literal real f64)
 
-# expect error: expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN) or (literal string TYPE MODULE.FN), found (literal real f64)
+# expect error: expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN), (literal string TYPE MODULE.FN) or (literal "[_]" MODULE.EMPTY MODULE.PUSH), found (literal real f64)
 
 # ---
 # A float and a number do not mix: the conversions are written (module f64).

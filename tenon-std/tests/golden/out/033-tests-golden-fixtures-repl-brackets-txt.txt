@@ -1,0 +1,37 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/brackets.txt
+==== exit
+0
+==== stdout
+> (def @junction (apply step x) (step x))
+> (def (inc n:num) n + 1)
+> xs = [1, 2, 3]
+> [[1], []]
+[[1], []]
+> (def (around n:num) [n, (n + 1), (n |> inc)])
+> (around 4)
+[4, 5, 5]
+> 3 |> [inc, (id * 2)]
+[4, 6]
+> ys = [
+  ..   (inc 1),
+  ..   ([4] |> (list.index 0) |> (opt.else 0))
+  .. ]
+> ys
+[2, 4]
+> :t [inc, (list.index 0 xs) |> (opt.else 0)]
+> :show
+# @junction (apply step:a->b x:a) b
+(def @junction (apply step x) (step x))
+# (inc n:num) num
+(def (inc n:num) n + 1)
+xs = [1, 2, 3]
+[[1], []]
+# (around n:num) [num]
+(def (around n:num) [n, n + 1, (n |> inc)])
+(around 4)
+3 |> [inc, id * 2]
+ys = [(inc 1), ([4] |> (index 0) |> (else 0))]
+ys
+==== stderr
+error: an element of [...] is one value or step: write a pipeline in parentheses, as in [((index 0 xs) |> ...), 1]

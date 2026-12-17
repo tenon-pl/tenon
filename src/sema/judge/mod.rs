@@ -5,12 +5,14 @@
 //! - `mod.rs`: places, and what a function of a group is checked as.
 //! - `step.rs`: what each way of writing gives.
 //! - `marks.rs`: the walk before.
+//! - `bracket.rs`: bracket literals.
 //! - `write.rs`: the core of it.
 //! - `end.rs`: the signatures and what is needed, once solved.
 //! - `faults.rs`: what is wrong; `text.rs`: the text it names.
 //! - `typed.rs`: whether the types found, written, change how the text is read.
 //! - `check.rs`: what is checked, a group of functions or an item of a top level.
 
+mod bracket;
 mod check;
 mod end;
 mod faults;
@@ -417,6 +419,11 @@ fn feed_cell(p: &Pipe) -> Option<&Cell> {
     }
 }
 
+/// Whether what `p` gives is a tuple or a bracket literal written out, whose parts are places of their own.
+fn ends_written(p: &Pipe) -> bool {
+    ends_in_tuple(p) || bracket::ends_in_bracket(p).is_some()
+}
+
 /// Whether what `p` gives is a tuple written out.
 fn ends_in_tuple(p: &Pipe) -> bool {
     match p {
@@ -550,6 +557,7 @@ impl<'a> Judge<'a> {
                 }
             },
             Some(Con::Tuple) if ends_in_tuple(p) => self.place_tuple(s, p, i, v, to),
+            Some(_) if bracket::ends_in_bracket(p).is_some_and(|b| bracket::element_found(&s.types, b, to.ty).is_some()) => self.place_bracket(s, p, i, v, to),
             // One of several types with a field is no function.
             _ => {
                 let t = self.value_at(s, p, i, v, to.body);
@@ -564,7 +572,7 @@ impl<'a> Judge<'a> {
         on.insert(0, to.ty);
         let m = self.mark(i);
         let reads = m.reads.any() || !m.gives;
-        if !reads && !ends_in_tuple(p) {
+        if !reads && !ends_written(p) {
             let t = match p {
                 Pipe::Var(x) => self.alone_read(s, x, i),
                 _ => self.value_at(s, p, i, v, to.body),
@@ -589,7 +597,7 @@ impl<'a> Judge<'a> {
     /// `several` parameters.
     fn hangs(&mut self, s: &Solver, p: &Pipe, i: u32, v: Option<Before>, to: Option<&Place>, several: bool) -> Vec<T> {
         let hangs = |j: &Self| Depends::Hangs == if several { j.mark(i).inner } else { j.mark(i).reads };
-        if ends_in_tuple(p) || !hangs(self) {
+        if ends_written(p) || !hangs(self) {
             return Vec::new();
         }
         let on = self.again(s, p, i, v, to);
@@ -635,7 +643,7 @@ impl<'a> Judge<'a> {
                 xs.iter().for_each(|x| self.foresee_var(s, x));
             }
             Pipe::Seq(ps) => ps.iter().for_each(|q| self.foresee(s, q)),
-            Pipe::Tuple(ps, ..) => ps.iter().for_each(|q| self.foresee(s, q)),
+            Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.iter().for_each(|q| self.foresee(s, q)),
             Pipe::App(_, args) | Pipe::Apply(_, args) => args.iter().for_each(|q| self.foresee(s, q)),
             _ => {}
         })
@@ -711,7 +719,7 @@ impl<'a> Judge<'a> {
     /// parameters and is one function either way.
     fn is_body(&self, p: &Pipe, i: u32, several: bool) -> bool {
         let m = self.mark(i);
-        !(several && !m.inner.any()) && (m.reads.any() || !m.gives || ends_in_tuple(p))
+        !(several && !m.inner.any()) && (m.reads.any() || !m.gives || ends_written(p))
     }
 
     /// `f`, what it binds its own where the function value it writes copies the variables around it.
@@ -765,7 +773,7 @@ impl<'a> Judge<'a> {
     /// What `p`, the body of a function, gives on `v` goes to `to`: it is no body once more where that
     /// is a function.
     fn body(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>, to: Place<'a>) -> Term {
-        if ends_in_tuple(p) {
+        if ends_written(p) {
             return self.place(s, p, i, v, to);
         }
         let t = self.value_at(s, p, i, v, true);

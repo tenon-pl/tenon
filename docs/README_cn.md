@@ -63,7 +63,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 
 | 值 | 是什么 |
 |---|---|
-| **列表** `[X]` | 一种类型的值的有序序列，不去重，第一个元素在前；空列表是值 `empty`；模块 `list` 的外部类型 `(array X)` 的写法 |
+| **列表** `[X]` | 一种类型的值的有序序列，不去重，第一个元素在前；写作 `[1, 2]`，空列表是 `[]` 或值 `empty`；模块 `list` 的外部类型 `(array X)` 的写法 |
 | **外部值** | 语言或宿主登记的外部类型的值 |
 | `X?` | `X` 的一个值或 none；模块 `opt` 的类型定义 `(opt X)` |
 | **元组** | 固定个数的值，各位置类型可以不同（《[元组](tuples_cn.md)》） |
@@ -113,10 +113,10 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `extern`、`foreign` 只在登记的源；运算符名作名字 | [modules_cn.md #registered-only](modules_cn.md#registered-only) |
 | 运算符的声明 `(infix ...)`、`(prefix ...)`，写到之后才生效 | [syntax_cn.md #fixity](syntax_cn.md#fixity) |
 | 值和类型 | [pipeline_cn.md #values](pipeline_cn.md#values) |
-| 列表 `[X]`、`empty` | [pipeline_cn.md #lists](pipeline_cn.md#lists) |
+| 列表 `[X]`、`[a, b]`、`empty` | [pipeline_cn.md #lists](pipeline_cn.md#lists) |
 | `X?`、`none`、`some`、`X??` | [pipeline_cn.md #opt](pipeline_cn.md#opt) |
 | 外部类型、载体、`@written`、类型参数 | [pipeline_cn.md #foreign](pipeline_cn.md#foreign) |
-| 数和字符串字面量、后缀、`(literal ...)` 的绑定、`@literal` 参数 | [syntax_cn.md #literals](syntax_cn.md#literals) |
+| 数、字符串和括号字面量、后缀、`(literal ...)` 的绑定、`@literal` 参数 | [syntax_cn.md #literals](syntax_cn.md#literals) |
 | 相等、打印 | [pipeline_cn.md #equality-printing](pipeline_cn.md#equality-printing) |
 | 管线、赋值的语义（`let`） | [pipeline_cn.md #pipeline](pipeline_cn.md#pipeline) |
 | 求值的模型、函数名就是调用、纯的表达式 | [evaluation_cn.md #model](evaluation_cn.md#model) |
@@ -179,7 +179,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `foreign` 的写法、载体、`@written` | [std_cn.md #foreign-declarations](std_cn.md#foreign-declarations) |
 | std 的 Rust 函数 `tenon_std` | [std_cn.md #rt](std_cn.md#rt) |
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
-| `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | [std_cn.md #list](std_cn.md#list) |
+| `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push` | [std_cn.md #list](std_cn.md#list) |
 | `pipe`：`id`、`union`、`first`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
 | `num`：数类型和它们的字面量、`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`plus`、`arith`、`number` 和实现、数之间的转换 | [std_cn.md #num](std_cn.md#num) |
 | `io`：`text`、`print`、`assert`、`show` | [std_cn.md #io](std_cn.md#io) |

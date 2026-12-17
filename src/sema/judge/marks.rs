@@ -4,7 +4,7 @@
 
 use super::step::{open_field, reads_alike};
 use super::{DefCheck, Judge, Owns, Place, deep, written_for};
-use crate::sema::ast::{Args, Fun, Holds, Pipe, Slot};
+use crate::sema::ast::{Args, Builds, Fun, Holds, Pipe, Slot};
 use crate::sema::solve::{Head, Solver, T, Types};
 use crate::types::sums::Form;
 use crate::types::{Rep, Sig, Ty};
@@ -83,7 +83,7 @@ pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) 
             }
             None => !sig(f).gives_nothing(),
         },
-        Pipe::Tuple(..) | Pipe::Var(_) | Pipe::Lit(_) => true,
+        Pipe::Tuple(..) | Pipe::Bracket(..) | Pipe::Var(_) | Pipe::Lit(_) => true,
     })
 }
 
@@ -134,6 +134,10 @@ enum To<'t> {
     /// A tuple of these types, declared by a signature or not (`To::of`).
     Tuple(&'t [Ty], bool),
     Found(&'t Types, &'t [T]),
+    /// Another type, declared by a signature or not.
+    Of(&'t Ty, bool),
+    /// Another type the solver knows the head of.
+    Known(&'t Types, T),
 }
 
 impl<'t> To<'t> {
@@ -142,7 +146,7 @@ impl<'t> To<'t> {
         match t {
             Ty::Fn(ps, _) => To::Function { body: ps.len() == 1 && !matches!(ps[0], Ty::Fn(..)) },
             Ty::Var(_) if !declared => To::Open(None),
-            t => t.positions().map_or(To::Value, |ts| To::Tuple(ts, declared)),
+            t => t.positions().map_or(To::Of(t, declared), |ts| To::Tuple(ts, declared)),
         }
     }
 
@@ -151,6 +155,17 @@ impl<'t> To<'t> {
             None if types.untold(t) => To::Open(Some(t)),
             Some(Head::Fn) => To::Function { body: matches!(types.parts(t), [a, _] if types.function(*a).is_none()) },
             Some(Head::Tuple) => To::Found(types, types.parts(t)),
+            Some(_) => To::Known(types, t),
+            None => To::Value,
+        }
+    }
+
+    /// What an element of a bracket literal built by `b` takes where the whole goes there.
+    fn element(self, b: &Builds) -> To<'t> {
+        match self {
+            To::Open(_) => self,
+            To::Of(t, declared) => b.element_of(t).map_or(To::Value, |e| To::of(e, declared)),
+            To::Known(types, t) => super::bracket::element_found(types, b, t).map_or(To::Value, |e| To::found(types, e)),
             _ => To::Value,
         }
     }
@@ -294,6 +309,16 @@ impl<'o> Marks<'o> {
                 let mut reads = Depends::No;
                 for (n, q) in ps.iter().enumerate() {
                     let r = self.placed(q, to.position(ps.len(), position(fields, n)));
+                    if !matches!(q, Pipe::Var(_)) {
+                        reads = reads.max(r);
+                    }
+                }
+                (reads, reads, true)
+            }
+            Pipe::Bracket(ps, _, b) => {
+                let mut reads = Depends::No;
+                for q in ps.iter() {
+                    let r = self.placed(q, to.element(b));
                     if !matches!(q, Pipe::Var(_)) {
                         reads = reads.max(r);
                     }

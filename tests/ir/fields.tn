@@ -11,7 +11,7 @@
 (def (add_by_case k:num a) (case (acc (who, m)) (acc (who, m + k)) a))
 (def (pay k:num b) b |> (.owner = (.owner |> (.balance = .balance + k))))
 (def (pay_by_case k:num b) (case (bank (o, n)) (bank ((case (acc (who, m)) (acc (who, m + k)) o), n)) b))
-(def (push k:num b) b |> (.bag.xs = (list.concat .xs (list.one k))))
+(def (stash k:num b) b |> (.bag.xs = (list.concat .xs (list.one k))))
 (def (clear b) b |> (.xs = empty))
 (def (count k:num a) a |> (if (k < 1) id ((.account.balance = .account.balance + 1) |> (count (k - 1)))))
 (def (kept a) (b = (a |> (.name = "b")) |> (a, b)))
@@ -19,6 +19,6 @@
 
 one_acc = ((acc ("a", 1)) |> (set 2) |> (set_by_case 3) |> (add 4) |> (add_by_case 5))
 one_bank = ((bank (one_acc, 1)) |> (pay 6) |> (pay_by_case 7))
-(print (.bank.n one_bank) (.bag.n (clear (push 8 (sack (1, "t", empty))))))
+(print (.bank.n one_bank) (.bag.n (clear (stash 8 (sack (1, "t", empty))))))
 (print one_acc (.balance (count 3 one_acc)) (.bag.n (split 1 (bag (empty, 0)))))
 (print (list.map .balance (kept one_acc |> ((a, b) = id |> (list.concat (list.one a) (list.one b))))))

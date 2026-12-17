@@ -38,6 +38,7 @@
 
 - 元素可以重复（不去重），第一个元素在最前。
 - 空列表是值 `empty`，类型 `[a]`，照常往下传。
+- 列表按元素写出：`[1, 2, 3]`，`[]` 是空列表，`[[1], []]` 是列表的列表（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。元素按元组的位置读，都属于同一个类型（《[元组](tuples_cn.md#syntax)》 第 1 节）：`3 |> [inc, dbl]` 给出 `[4, 6]`，定义了 `@convert` 时 `x:[num?] = [1, none]` 让每个元素经它转换。
 - `[X]` 是模块 `list` 的外部类型 `(array X)` 的写法：两种写法是同一个类型，列表类型打印成 `[X]`。
 - 各函数遇到空列表怎么办：《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，《[语言的模块（std）](std_cn.md#list)》 第 3、4 节。
 
@@ -55,7 +56,7 @@
 <summary>例子</summary>
 
 ```tenon
-l = (list.concat (list.one 3) (list.one 5))
+l = [3, 5]
 (print (list.index 0 l))                                    # 写出 3
 (print (list.index 9 l))                                    # 写出 none
 (print (else 0 (list.index 9 l)))                           # 写出 0

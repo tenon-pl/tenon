@@ -10,6 +10,7 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 > :browse list
 # Lists of values of a, the first first, repeats kept; [a] is written for (array a) and printed so.
 (foreign @written "[_]" (array a) obj)
+(literal "[_]" list.empty list.push)
 # The elements c holds for, each taken alone.
 (extern @pure (list.filter c:a->num l:[a]) [a])
 # 1 when c holds for some element alone.
@@ -32,6 +33,8 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (list.one x:a) [a])
 # The elements of x, then those of y.
 (extern @pure (list.concat x:[a] y:[a]) [a])
+# The elements of l, then x.
+(extern @pure (list.push x:a l:[a]) [a])
 (impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
 > :browse pipe
 # The value unchanged.

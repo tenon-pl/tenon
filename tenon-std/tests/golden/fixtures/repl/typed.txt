@@ -41,5 +41,5 @@ l:[num] = empty
 o = 6
 o
 u:num
-u:[num
+u:[num) = 1
 :show

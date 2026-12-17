@@ -14,7 +14,7 @@
 (def @convert (some x) (opt.some x))                          # (some x:a) a?
 (def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
-l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
+l = [1, 2]                                      # [1, 2]
 keep = 2
 s = "y"
 o = (list.index 5 l)                            # num?，none
@@ -111,7 +111,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 先写要它的地方，再写那里写的东西：`地方; E gives G`；`E` 是单独一个名字时是 `E is G`。
   - 实参：`inc takes n:num; ...`；声明的类型里有类型变量时 `s2 takes y:num? here, for y:a; ...`
-  - 元组的位置：`position 0 of the tuple takes num; ...`；字段：`the field balance takes num; ...`；函数变量：`h holds num->num; ...`；操作数：`+ needs a num; ...`
+  - 元组的位置：`position 0 of the tuple takes num; ...`；写出的列表的元素：`element 0 of [...] takes num?; ...`；字段：`the field balance takes num; ...`；函数变量：`h holds num->num; ...`；操作数：`+ needs a num; ...`
 - 变量：`x holds T, so it cannot be bound to G: E gives G`。
 - 要同一个类型的两个操作数：`E has operands of two types: A and B`，`==` 和 `!=` 是 `E compares A and B`。
 - 一步不收前面的值：`inc takes n:num; here it gets a text: ` 和签名。
@@ -144,6 +144,7 @@ o = (list.index 5 l)                            # num?，none
   - `f takes r:[text]; 3 gives num`
   - 要的是没有类型参数的类型的一个值时，再说一遍：`inc takes n:num; "a" gives text, not a num`；单独一个名字写成 `is`：`inc takes n:num; l is [num], not a num`
   - 元组：`position 0 of the tuple takes num; "a" gives text, not a num`（`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`）
+  - 写出的列表：`element 0 of [...] takes [num?]; 1 gives num`（`x:[[num?]] = [1]`）；别的东西没给出元素的类型时，元素有两种类型：`element 1 of [...] is a text, where element 0 makes it a [num]`（`[1, "a"]`，《[词法和语法](syntax_cn.md#literals)》 第 8 节）
 - 函数类型的位置上那一步接不上（《[元组](tuples_cn.md#syntax)》 第 1 节）：`position 0 of the tuple takes num->num; show is a->text`
   - 给出的要作转换才接得上时也是：`position 0 of the tuple takes num->[num]; id is a->a`
 - 函数值交给取函数值的参数时接不上那个函数类型（《[函数定义](functions_cn.md#function-values)》 第 8 节）：`ap takes f:(num->num)->num; inc is num->num`；`under` 取两个数时，`l |> (filter under)` 报 `filter takes c:num->num here, for c:a->num; under is num->num->num`
@@ -387,8 +388,9 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`plus`、`a
 
 不照文法（《[词法和语法](syntax_cn.md#grammar)》 第 3 节）读得通的项在读停下的地方报错。词法错误和数、字面量的错误列在《[词法和语法](syntax_cn.md#lexical)》 第 1、8 节。
 
-- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found {`、`line 1: unclosed form: (print (1`
+- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found ]`、`line 1: unclosed form: (print (1`
 - 步骤和元组：`expected = after x:num, found 3`、`expected , or ) in a tuple, found 3`、`expected an expression, found )`
+- 括号字面量（《[词法和语法](syntax_cn.md#literals)》 第 8 节）：`expected , or ] in [...], found 2`、`an element of [...] is a value, not an assignment: x = ...`、`an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`、`no (literal "{_}" ...) is visible: {1, 2} has no type`；项的：`(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` 和那里列的其余几条
 - `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`
 - `trait`：`expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`、`expected a trait name after (trait (, found 3`、`expected a parameter or ) in (trait (t ...), found 3`、`expected ( of a signature after (trait, found m`、`expected a parameter NAME:TYPE or ) in (m ...), found 3`、`expected : after x, found )`、`m: @tail: the parameters of a method take no attributes`、`method @prefix (m ...): only an operator's name is written before its operand`
 - `impl`：`expected (impl (TRAIT TYPE) (def ...) ...), found num`、`expected a trait name after (impl (, found 3`、`expected a type after the trait, found )`、`expected a type, found 3`

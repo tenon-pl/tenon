@@ -20,8 +20,8 @@
 (def @convert (some x) (opt.some x))                          # (some x:a) a?
 (def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
-(def (dup n:num) (list.concat (list.one n) (list.one n)))
-l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
+(def (dup n:num) [n, n])
+l = [1, 2]                                      # [1, 2]
 ```
 
 <a id="declarations"></a>
@@ -534,6 +534,7 @@ l |> (index 1) |> (else 0)       # 2
 
 ```text
 (foreign @written "[_]" (array a) obj)
+(literal "[_]" list.empty list.push)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)
@@ -545,6 +546,7 @@ l |> (index 1) |> (else 0)       # 2
 (extern @pure (list.filter_map f:a->b? l:[a]) [b])
 (extern @pure (list.one x:a) [a])
 (extern @pure (list.concat x:[a] y:[a]) [a])
+(extern @pure (list.push x:a l:[a]) [a])
 (impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
 ```
 
@@ -552,7 +554,7 @@ l |> (index 1) |> (else 0)       # 2
 |---|---|---|
 | `(filter C)` | 对每个元素单独求 `C`，只保留成立的 | 保持原来的顺序；空列表给出空列表 |
 | `(any C)`、`(all C)` | 有一个元素单独满足 `C`；列表不空，且每个元素都单独满足（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | 空列表上都得 0；`(any 1)` 就是“列表不空” |
-| `empty` | 空列表，一个值；类型 `[a]` 由用它的地方定 | — |
+| `empty` | 空列表，一个值，也写作 `[]`；类型 `[a]` 由用它的地方定 | — |
 | `(index I R)` | `R` 的第 `I` 个（从 0 起）元素，给出 `a?`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节） | `I` 超出时是 none |
 | `distinct` | 去掉重复的元素，每个留第一次出现的（相等照元素的类型的 `eq`，《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节）。语言的其他函数都不去重 | 保持第一次出现的先后 |
 | `(map f)` | 对每个元素调用 `f`，结果按原来的顺序；`f` 给出列表时它是结果的一个元素，不接起来。普通函数：`f` 由 `map` 自己对每个元素调用，不经接点 | 空列表给出空列表 |
@@ -560,7 +562,9 @@ l |> (index 1) |> (else 0)       # 2
 | `(filter_map f)` | 对每个元素调用 `f`，留下有值的结果带的值，按原来的顺序，去掉 none | 空列表给出空列表 |
 | `one` | 只含 `x` 的列表；`x` 是列表时给出只含这个列表的列表 | — |
 | `(concat X)` | `x` 的元素，再接上 `y` 的元素（`g \|> (concat X)` 是 `X` 在前）。`x + y` 也一样：列表的 `plus` 的实现 | 一边为空时是另一边 |
+| `(push X)` | `l` 的元素，然后 `x`（`xs \|> (push 4)` 把 4 放在最后）；`[a, b, c]` 是 `(push c (push b (push a empty)))` | 空列表给出只有 `x` 的列表 |
 
+- `[a, b, c]` 写出一个列表，`[]` 写出空列表：项 `(literal "[_]" list.empty list.push)`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - `C` 是条件（`a->num`，非 0 为真）。
 - `f` 是函数参数；写在那里的一步读每个元素（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `map`、`flat_map`、`filter_map` 是普通的函数；例子那组接点里的 `map`、`each`、`keep_some` 就是用它们写的。
@@ -569,9 +573,9 @@ l |> (index 1) |> (else 0)       # 2
 ```tenon
 l |> (filter (id > 1))                         # [2]
 (print (any (id > 1) l) (all (id > 1) l))     # 写出 1 0
-l |> (concat (list.one 1)) |> distinct          # [1, 2]
+l |> (concat [1]) |> distinct                 # [1, 2]
 (print (l |> (flat_map dup)) (l |> (map dup)))  # 写出 [1, 1, 2, 2] [[1, 1], [2, 2]]
-(list.filter_map (index 1) (list.one l))      # [2]
+(list.filter_map (index 1) [l])               # [2]
 ```
 
 <a id="pipe"></a>
