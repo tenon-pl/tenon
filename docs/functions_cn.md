@@ -395,7 +395,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - `parameter a cannot be assigned`：`a = id`、`n = 3`。
 - `add takes 2 arguments; |> gives the last: (add k:num n:num) num`：`(add 1 2 3)`。
 - `f takes n:num; grow gives [num], not a num`：`(def (f n:num g:[num]) g)` 之后 `xs |> (f grow)` 的 `n:num` 处。
-- `clock takes 0 arguments: (clock) num`：没有参数的函数写了参数。
+- `empty takes 0 arguments: (empty) [a]`：没有参数的函数写了参数。
 
 </details>
 
@@ -466,7 +466,7 @@ xs |> (f 2)                  # [3, 5]
 - `assert takes msg:text; xs is [num], not a text`：列表写给 `msg:text` 的 `(assert 1 xs)`。
 - `reads variable u where it may be unbound: ...`：`(f x u) |> u = 3`。
 - `unknown name bogus`（和已知的名字相近时带 `; did you mean ...?`）。
-- `clock takes 0 arguments: (clock) num`：`(clock x)`。
+- `empty takes 0 arguments: (empty) [a]`：`(empty x)`。
 
 </details>
 

@@ -28,7 +28,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 | Views | `Expr`, `Module` |
 | Signatures | `Sig`, `Param`, `Ty`, `Operator` |
 | Names | `Sym`, `Full` |
-| Text | `quoted`; the clock is std's `tenon_std::time::clock_ns` |
+| Text | `quoted` |
 | Command line and tests | `shell::main`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
 
 **Macros**: `rust_path!`, `typed!` and `run_dict!` are placed at the crate root by `#[macro_export]` (a host writes `tenon_lang::typed!`).
@@ -1122,8 +1122,8 @@ fn past() -> bool {
 
 **Clock and time limits**
 
-- `clock_ns()` (std's Rust, `tenon_std::time::clock_ns`) is the number of nanoseconds since the process first read the clock; the language's `clock` gives it in milliseconds.
-- Time limits are the library's own business: the core has no deadline. A library reads the limit from its global variables and compares it with std's clock.
+- The language has no clock: a library that needs one has its own. The toy host's `clock_ns()` is the number of nanoseconds since the process first read the clock, and its `extern` `clock` (`toy.clock`) gives it in milliseconds.
+- Time limits are the library's own business: the core has no deadline. A library reads the limit from its global variables and compares it with its clock.
 - "Unlimited" is also a value the library chooses (the toy host's `unlimited`, the largest number).
 
 </details>

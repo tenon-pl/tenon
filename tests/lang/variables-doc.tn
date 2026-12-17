@@ -71,7 +71,8 @@ fs = (list.one dbl)
 # expect signature fs: [num->num]
 
 # ---
-# variables.md section 3: a deadline is an ordinary global variable.
+# variables.md section 3: a deadline is an ordinary global variable, read with a host's clock.
+(import toy)
 deadline = clock + 2000
 (print (deadline > clock))
 

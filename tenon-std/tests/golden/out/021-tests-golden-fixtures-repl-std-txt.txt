@@ -305,9 +305,6 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (show [a]) (extern @pure (show x:[a]) text where a: show))
 (impl (show a?) (extern @pure (show x:a?) text where a: show))
 # a rule: a tuple has show where the type of each position has it, written (a, b, ...)
-> :browse time
-# The time in ms since the process first read the clock.
-(extern (time.clock) num)
 > :browse f64
 > (import @qualified f64)
 > :browse f64

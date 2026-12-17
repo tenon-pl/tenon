@@ -298,13 +298,7 @@ l |> (print inc)
 # expect stderr: 1.0 0.1 1000000000000000.0 1.0e16 1.0e20 1.0e-5 1.5e300 5.0e-324 0.0001 9.9e-5
 
 # ---
-# 7. Each call of clock reads the clock.
-(print (clock <= clock) (clock < 3600000))
-
-# expect stderr: 1 1
-
-# ---
-# 8. f64.
+# 7. f64.
 (import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan) (f32 (round (f64 2.5_f32))))
 
@@ -317,7 +311,7 @@ l |> (print inc)
 # expect error: round takes x:f64; 2.5_f32 gives f32, not an f64
 
 # ---
-# 8. f64 brought in without opening it.
+# 7. f64 brought in without opening it.
 (import @qualified f64)
 (print (f64.round 2.5) (f64 3))
 (round 2.5)
@@ -325,7 +319,7 @@ l |> (print inc)
 # expect error: unknown name round; round is not opened: write f64.round
 
 # ---
-# 8. A round of the program's own beside f64's.
+# 7. A round of the program's own beside f64's.
 (import f64)
 (def (round x:num) x)
 (print (program.round 3) (f64.round 2.5))
@@ -334,7 +328,7 @@ l |> (print inc)
 # expect error: round is ambiguous: program.round and f64.round are both visible; write one of them
 
 # ---
-# 8. A program that does not open f64 has the name round for itself.
+# 7. A program that does not open f64 has the name round for itself.
 (def (round x:num) x / 10 * 10)
 (round 27)
 

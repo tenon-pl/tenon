@@ -7,7 +7,6 @@
 (import io)
 (import list)
 (import pipe)
-(import time)
 (import sym)
 
 (rust crate::toy)
@@ -58,6 +57,8 @@ time_limit:num = unlimited
 (def @inline (on_main d f g:[sym]) g |> main |> (case some f none d))
 # A tally of limit, from its current value.
 (def @inline (cap) (new_tally limit))
+# The time in ms since the process first read the clock.
+(extern (clock) num)
 # 1 once the clock is past time_limit.
 (def (past) clock >= time_limit)
 # p with its two values exchanged.

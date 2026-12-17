@@ -394,7 +394,7 @@ A parameter with no written type gets its kind from its type, which the check in
 - `parameter a cannot be assigned`: `a = id`, `n = 3`.
 - `add takes 2 arguments; |> gives the last: (add k:num n:num) num`: `(add 1 2 3)`.
 - `f takes n:num; grow gives [num], not a num`: at `n:num` of `xs |> (f grow)` after `(def (f n:num g:[num]) g)`.
-- `clock takes 0 arguments: (clock) num`: arguments written for a function with no parameters.
+- `empty takes 0 arguments: (empty) [a]`: arguments written for a function with no parameters.
 
 </details>
 
@@ -465,7 +465,7 @@ xs |> (f 2)                  # [3, 5]
 - `assert takes msg:text; xs is [num], not a text`: a list written for `msg:text` in `(assert 1 xs)`.
 - `reads variable u where it may be unbound: ...`: `(f x u) |> u = 3`.
 - `unknown name bogus` (with `; did you mean ...?` when close to a known name).
-- `clock takes 0 arguments: (clock) num`: `(clock x)`.
+- `empty takes 0 arguments: (empty) [a]`: `(empty x)`.
 
 </details>
 

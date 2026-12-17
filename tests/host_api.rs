@@ -260,8 +260,8 @@ fn the_registry_tells_what_is_installed() {
     install();
     let r = installed();
     let modules: Vec<(&str, &str, bool)> = r.modules().into_iter().map(|m| (m.name, m.about, m.opened)).collect();
-    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["opt", "list", "pipe", "num", "io", "time", "api", "f64", "more"], "those every program opens, in the order of opens, then the others");
-    assert_eq!(modules[6..], [("api", "", true), ("f64", modules[7].1, false), ("more", "more for tests", false)]);
+    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["opt", "list", "pipe", "num", "io", "api", "f64", "more"], "those every program opens, in the order of opens, then the others");
+    assert_eq!(modules[5..], [("api", "", true), ("f64", modules[6].1, false), ("more", "more for tests", false)]);
     assert!(r.builtins().iter().enumerate().all(|(i, b)| b.id == i));
     let find = |n: &str| r.builtins().iter().find(|b| b.sig.full_name() == Full::of_text(n)).unwrap();
     let box_of = find("api.box_of");

@@ -2,11 +2,11 @@
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
-- The modules are `opt`, `list`, `pipe`, `num`, `io`, `time` and `f64`, together called **std**.
-- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
+- The modules are `opt`, `list`, `pipe`, `num`, `io` and `f64`, together called **std**.
+- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
 - Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, and the others import `num` ([Names and modules](modules.md#import) section 3).
-- Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 8).
+- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 7).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
@@ -23,7 +23,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 A builtin function's signature is declared with `extern` in a registered source, and its body is implemented in Rust.
 
-- The sources are the language's seven and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
+- The sources are the language's six and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
 - A host lists with `Library::opens` the modules every program opens; functions of other modules are visible only after the program `import`s that module.
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
@@ -159,7 +159,7 @@ A signature writes the parameters with their types, the return type last, and th
 
 - `TYPE...` is written only on function parameters (any function type, whatever the result) and on the last parameter of a function with no result; it takes any number of arguments.
 - When a call leaves out its last parameter, the previous step's output fills it in; it may also be written ([Function definitions](functions.md#calls-closures) section 3).
-- A declaration without a return type (`(extern (print x:a...) where a: show)`, `(extern (assert c:num msg:text))`) has no return value; as a step it passes on the value it got unchanged. A declaration with no parameters (`(extern (empty) [a])`, `(extern (clock) num)`) is a value; each evaluation calls its code.
+- A declaration without a return type (`(extern (print x:a...) where a: show)`, `(extern (assert c:num msg:text))`) has no return value; as a step it passes on the value it got unchanged. A declaration with no parameters (`(extern (empty) [a])`) is a value; each evaluation calls its code.
 
 <details>
 <summary>Examples</summary>
@@ -234,7 +234,7 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 **`@pure`**
 
 - In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty index distinct map flat_map filter_map one concat`; `pipe`'s `id union same`; all of `f64`.
-- `first`, `if`, `clock`, `print` and `assert` do not.
+- `first`, `if`, `print` and `assert` do not.
 - The check infers from it whether an expression is pure ([Evaluation](evaluation.md#model) section 0):
   - literals, variable reads, tuples, operators, and calls of `@pure` builtin functions and of `def`s whose body is pure are pure, when their arguments are all pure too;
   - assignments and applications of function values do not count;
@@ -462,7 +462,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 The Rust functions and Rust traits declared by std's sources are in the crate `tenon_std`, one module per std module.
 
-- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `time`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of `u8` ... `i64` are in `tenon_std::int`.
+- The modules are `tenon_std::num`, `io`, `list` and `pipe`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of `u8` ... `i64` are in `tenon_std::int`.
 - The crate root also holds the Rust type of lists `tenon_std::List` and std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
 - They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
@@ -894,29 +894,8 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 
 </details>
 
-<a id="time"></a>
-## 7. Module time
-
-The clock.
-
-```
-(extern (time.clock) num)
-```
-
-- `clock` is the number of milliseconds since the process first read the clock.
-- It has no parameters and does not carry `@pure`: each call reads the clock.
-- A program writes time limits with it and its own variables ([Variables and scope](variables.md#time) section 3).
-
-<details>
-<summary>Details</summary>
-
-- The clock is std's Rust: `tenon_std::time::clock` gives milliseconds and `tenon_std::time::clock_ns` gives nanoseconds of the same clock. A host's library uses it to compare against its own time limits ([How a host registers](host.md) section 8).
-- The core has no clock and no deadline.
-
-</details>
-
 <a id="f64"></a>
-## 8. Module f64
+## 7. Module f64
 
 Rounding floats to integer values.
 

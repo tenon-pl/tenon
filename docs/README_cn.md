@@ -10,7 +10,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 - 一步拿到一个值，给出一个值；`|>` 把它交给下一步。
 - 函数只有参数；少写的最后一个参数由上一步的输出填入。
 - 一步的值怎样交给下一步，由程序或库写的接点定义给出。
-- 列表、`X?`、数、浮点数、文本、比较和算术、打印由语言的模块 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64`（std）给出。std 是一个库，宿主同自己的库一起装上。
+- 列表、`X?`、数、浮点数、文本、比较和算术、打印由语言的模块 `opt`、`list`、`pipe`、`num`、`io`、`f64`（std）给出。std 是一个库，宿主同自己的库一起装上。
 - 用这门语言的宿主登记自己的库（内置函数、外部类型、模块）。
 
 **这些文档怎样组织**
@@ -39,7 +39,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、语言的 `eq`、`ord`、`arith`、`show`、`@derive` |
 | [表达式](expressions_cn.md) | 运算符表达式；算术、比较和逻辑；数值函数（`else`、`same`、`any`、`all`）；括号里的管线 |
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
-| [语言的模块](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64` 的函数、trait 和实现 |
+| [语言的模块](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `opt`、`list`、`pipe`、`num`、`io`、`f64` 的函数、trait 和实现 |
 | [交互式会话](repl_cn.md) | `tenon repl`：逐项增长的程序、只检查新的项、重新定义、出错回退、警告、值的写法；命令；续行、行编辑、Ctrl-C |
 | [用 Rust 库：tenonc](tenonc_cn.md) | 只写 `.tn` 调用不认识 Tenon 的 Rust 库：库的源、`(crate ...)`、`@rust`、方法和泛型函数的路径；Tenon 类型和 Rust 参数、结果的形状；库的类型（存在 `Rc` 里，最后一次用到时取出）；标 `@closure`、`@mut` 或 `@rust TYPE` 的参数；嵌套的值和 trait 对象（`&dyn Display`、`&dyn Debug`、`Box<dyn Trait>`）；接不上的声明；借 `PartialEq`、`Display`、`Debug`；`tenonc build`、`tenonc tenon`、`tenonc python`；不支持的签名 |
 | [宿主怎样登记](host_cn.md) | Rust 一侧：`Library` 的登记、`install`、有类型的宿主函数（`typed!`、`Cx`、`Step`、`Fun`）、外部值、运行入口、命令 `tenon` 的 `shell::main`；编译成 Rust（`tenon-rust`、`tenonc`、`build.rs` 的写法、生成的代码） |
@@ -132,7 +132,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 部分应用、`TYPE...` | [evaluation_cn.md #partial](evaluation_cn.md#partial) |
 | 全局变量、作用域、动态作用域 | [variables_cn.md #global-scope](variables_cn.md#global-scope) |
 | 数、真假、上限 | [variables_cn.md #global-values](variables_cn.md#global-values) |
-| 时间、`clock` | [variables_cn.md #time](variables_cn.md#time) |
+| 时间、时钟、截止时刻 | [variables_cn.md #time](variables_cn.md#time) |
 | 开关 | [variables_cn.md #switches](variables_cn.md#switches) |
 | 局部变量、值变量、函数变量、明确赋值 | [variables_cn.md #locals](variables_cn.md#locals) |
 | 赋值的右边 | [variables_cn.md #assignment-rhs](variables_cn.md#assignment-rhs) |
@@ -181,7 +181,6 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `pipe`：`id`、`union`、`first`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
 | `num`：数类型和它们的字面量、`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`arith`、`number` 和实现、数之间的转换 | [std_cn.md #num](std_cn.md#num) |
 | `io`：`text`、`print`、`assert`、`show` | [std_cn.md #io](std_cn.md#io) |
-| `time`：`clock` | [std_cn.md #time](std_cn.md#time) |
 | `f64`：`round`、`floor`、`ceil` | [std_cn.md #f64](std_cn.md#f64) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |
 | Tenon 类型接得上的 Rust 参数、结果 | [tenonc_cn.md #types](tenonc_cn.md#types) |

@@ -65,7 +65,6 @@ Each function and each global variable belongs to a **module**, and its full nam
 | `pipe` | `id`, `union`, `first`, `same` | the language (`tenon-std/src/pipe.tn`) |
 | `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `arith` and their methods `==`, `<`, `<=`, `+ - * /` and prefix `-`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
 | `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | the language (`tenon-std/src/io.tn`) |
-| `time` | `clock` | the language (`tenon-std/src/time.tn`) |
 | `f64` | `round`, `floor`, `ceil` | the language (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
@@ -80,7 +79,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 - The items of the imported source are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a source is imported only once; writing the import again only opens it here as well.
 - An import reads the source in and opens it; with `@qualified` (`(import @qualified M)`) it only reads it in, and its names are then written in full.
 - One source is one module, and the statement that defines a module's name decides it: a file's module is its path (`dir/io.tn` is module `dir.io`, and names itself `dir.io` too); a registered source's name is the one its registration gives, which may also hold `.` (`toy.geo`); the program being run is module `program`.
-- Every program opens `opt`, `list`, `pipe`, `num`, `io`, `time` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
+- Every program opens `opt`, `list`, `pipe`, `num`, `io` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
 - A registered source opens nothing it does not import: it sees only the modules it imports itself.
 - Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
 - A module's junctions are chosen from its own definitions, those of the modules it opens without an import (none for a registered source) and those it reads in, never from the program that reads it in.
@@ -143,7 +142,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 **Opening**
 
-- std's `f64` is not opened and needs an `import` ([The language's modules (std)](std.md#f64) section 8).
+- std's `f64` is not opened and needs an `import` ([The language's modules (std)](std.md#f64) section 7).
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, and `none` without a module is then ambiguous.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
 - A registered source opens only the modules it imports, never those every program opens or another library opens: std's own sources import `num` where they use it. So a host that opens a module declaring `a`, as a foreign type, a type definition or a trait, leaves std's `a` a type variable.

@@ -10,7 +10,6 @@ pub mod io;
 pub mod list;
 pub mod num;
 pub mod pipe;
-pub mod time;
 
 use tenon_lang::Value;
 use tenon_lang::Library;
@@ -25,13 +24,12 @@ pub use list::List;
 /// read: `opt` first, since `X?` is written in the others; a source settles the constraints of
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
 /// come next; `f64`, which no library opens, last.
-pub(crate) const SOURCES: [(&str, &str); 7] = [
+pub(crate) const SOURCES: [(&str, &str); 6] = [
     ("opt", include_str!("opt.tn")),
     ("num", include_str!("num.tn")),
     ("io", include_str!("io.tn")),
     ("list", include_str!("list.tn")),
     ("pipe", include_str!("pipe.tn")),
-    ("time", include_str!("time.tn")),
     ("f64", include_str!("f64.tn")),
 ];
 
@@ -43,7 +41,7 @@ macro_rules! named {
 }
 
 /// The language's modules every program opens.
-const OPENED: [&str; 6] = ["opt", "list", "pipe", "num", "io", "time"];
+const OPENED: [&str; 5] = ["opt", "list", "pipe", "num", "io"];
 
 tenon_lang::run_dict! {
     impl<A> num::Eq<A> {
@@ -180,6 +178,5 @@ pub fn library() -> Library {
     l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<List<Value>, List<Value>>>));
     l.typed("pipe.first", named!(pipe::first::<Value, RunDict, RunStep<List<Value>, List<Value>>>));
     l.typed("pipe.same", named!(pipe::same::<Value, RunDict>));
-    l.typed("time.clock", named!(time::clock));
     l
 }
