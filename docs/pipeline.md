@@ -2,6 +2,18 @@
 
 See also: [Evaluation](evaluation.md) for how values pass between steps; [Tuples](tuples.md); [Sum types, case and type definitions](sums.md).
 
+The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and one function:
+
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (add k:num n:num) n + k)
+```
+
 <a id="values"></a>
 ## 1. Values and types
 
@@ -42,14 +54,12 @@ A list is an ordered sequence of values of one type.
 <details>
 <summary>Examples</summary>
 
-With the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2:
-
-```
+```tenon
 l = (list.concat (list.one 3) (list.one 5))
-(print (list.index 0 l))                                    # 3
-(print (list.index 9 l))                                    # none
-(print (else 0 (list.index 9 l)))                           # 0
-(print ((list.index 1 l) |> (case (some v) v * 10 none 0)))  # 50
+(print (list.index 0 l))                                    # writes 3
+(print (list.index 9 l))                                    # writes none
+(print (else 0 (list.index 9 l)))                           # writes 0
+(print ((list.index 1 l) |> (case (some v) v * 10 none 0)))  # writes 50
 ```
 
 </details>
@@ -135,7 +145,7 @@ Foreign types are declared by the sources the language and the hosts register; t
 
 A pipeline runs steps in order; an assignment names a value for the steps after it.
 
-```
+```text
 f |> rest       ≡  first f, then rest                  (composition)
 x = e |> rest   ≡  run rest under x = e                (binding)
 ```
@@ -147,11 +157,9 @@ x = e |> rest   ≡  run rest under x = e                (binding)
 <details>
 <summary>Examples</summary>
 
-With the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2 and `(def (add k:num n:num) n + k)`:
-
-```
-(print (3 |> x = (add 1) |> x * 10))   # 40: (add 1) takes the previous output 3
-(print (3 |> x = 7 |> (add x)))        # 10: the assignment passes 3 on
+```tenon
+(print (3 |> x = (add 1) |> x * 10))   # writes 40: (add 1) takes the previous output 3
+(print (3 |> x = 7 |> (add x)))        # writes 10: the assignment passes 3 on
 ```
 
 </details>

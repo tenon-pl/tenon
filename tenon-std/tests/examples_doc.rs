@@ -37,7 +37,7 @@ fn examples(path: &str, lines: &[&str]) -> Vec<Example> {
             title = t.to_string();
             files.clear();
         }
-        if lines[i] != "```tenon" {
+        if lines[i] != "```tenon program" {
             i += 1;
             continue;
         }

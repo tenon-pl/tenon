@@ -89,7 +89,7 @@
 
 程序的目录里有 `m.tn`：
 
-```
+```text
 # m.tn
 keep = 2
 (def (step n:num) n * keep)
@@ -97,13 +97,13 @@ keep = 2
 (print "m runs")
 ```
 
-```
+```text
 (import m)
 (import m)
 (print (twice 3))       # m runs，然后 6：第二个 import 只是再打开 m
 ```
 
-```
+```text
 (import @qualified m)
 (print (m.twice 3))     # m runs，然后 6
 ```
@@ -186,7 +186,7 @@ keep = 2
 - `print` 照常写出，`assert` 照常检查，全局变量照常定义和赋值，和别的语句一样在这时发生。
 - 序列开头没有上一步的输出，同程序的开头（《[求值](evaluation_cn.md#top-level)》 第 6 节）；它的语句给出的值不交给导入它的程序。
 - `(import ...)` 像赋值一样是没有值的一步：收到的值原样传下（《[求值](evaluation_cn.md#passing)》 第 2 节）。
-  ```
+  ```text
   7
   (import m)
   inc              # 得到 7，不管 m.tn 的语句给出什么
@@ -240,7 +240,7 @@ keep = 2
 
 用第 3 节的 `m.tn`：
 
-```
+```text
 (import m)
 (def (twice n:num) n + n)
 (print (twice 3))       # error: twice is ambiguous: program.twice and m.twice are both visible; write one of them
@@ -276,7 +276,7 @@ keep = 2
 - 本模块已有的同一个 trait 对同一个类型的 `impl` 再写一次，替换它的方法的函数体，和 `def` 再定义一样（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）：每个调用，在它之前读入的也算，都执行后来的函数体，之前做出的值照常可用。`@structural` 要和以前一样（否则 `(impl (show t)) is defined again in module program, and differently: it is @structural`），trait 的每个方法都要写，和任何 `impl` 一样；方法的函数体对 impl 的类型参数的要求不能比以前多（`def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized`）。要求少了的，留着以前的要求。
 - `:load` 和 `:reload` 就这样再读一个模块（《[交互会话](repl_cn.md#commands)》 第 2 节）。
 - 重新定义别的模块的名字要写全名。导入 `m.tn`（定义了 `keep` 和 `(def (step n:num) ...)`）的程序写：
-  ```
+  ```text
   (def (m.step n:num) n * m.keep)
   m.keep = 5
   ```
@@ -287,7 +287,7 @@ keep = 2
 
 用第 3 节的 `m.tn`：
 
-```
+```text
 (import m)
 (def (m.step n:num) n * m.keep + 1)
 m.keep = 5

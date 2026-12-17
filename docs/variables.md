@@ -6,9 +6,15 @@ See also: [Values, types and pipelines](pipeline.md#pipeline) section 6 for what
 - A global variable is defined by a top-level `NAME = VALUE` (section 7) and is looked up dynamically along the call chain.
 - A local variable is looked up lexically, with one set per run; it is either a value variable or a function variable.
 - The type of any variable may be written after its name: `n:num = 3` (section 8).
-- Every example in this file first writes the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then the lines below:
+- The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and the lines after it:
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
@@ -32,14 +38,14 @@ Global variables follow one scope rule:
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (get) keep)
-(print (keep = 5 |> get) get)                    # 5 2: the binding ends with the grouped sequence
+(print (keep = 5 |> get) get)                    # writes 5 2: the binding ends with the grouped sequence
 (def (set_and_get) keep = 9 |> get)
-(print set_and_get get)                          # 9 2: get reads its caller's binding, which ends when the call returns
-(print (keep = 5 |> (keep = 6 |> get) |> get))   # 5: the inner binding does not change the outer one
-(print (3 |> (if 1 (keep = 1) id) |> get))       # 1: if is not a scope
-(print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # 2: the grouped sequence is
+(print set_and_get get)                          # writes 9 2: get reads its caller's binding, which ends when the call returns
+(print (keep = 5 |> (keep = 6 |> get) |> get))   # writes 5: the inner binding does not change the outer one
+(print (3 |> (if 1 (keep = 1) id) |> get))       # writes 1: if is not a scope
+(print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # writes 2: the grouped sequence is
 ```
 
 </details>
@@ -114,11 +120,11 @@ A switch is an ordinary global variable that holds a number; turning a step off 
 - It is read by a pipeline (`(if use_double double id)`) or passed to a function as an argument.
 - By section 1, an assignment lasts until the end of the scope it is in:
 
-```
+```tenon
 use_double = 1
 (def (double n:num) n * 2)
 (def (gate n:num) n |> use_double = use_double && n > 1 |> (if use_double double id))
-(print (l |> (if use_double double id)) (l |> (use_double = 0 |> (if use_double double id))))   # [2, 4] [1, 2]: the second is off only in the grouped sequence
+(print (l |> (if use_double double id)) (l |> (use_double = 0 |> (if use_double double id))))   # writes [2, 4] [1, 2]: the second is off only in the grouped sequence
 l |> gate                                    # [1, 4]: turned off by the value received; one already off stays off
 ```
 
@@ -143,7 +149,7 @@ Assigning to a name that is not a global variable makes a new **local variable**
 - Local variables are looked up **lexically**: each run (the top-level program, a call to a `def`, ...) has its own set. A called `def` cannot see the local variables at the call site.
 - A local variable **must** be bound before it is read, checked before the run. A binding written in an argument of a call (such as a branch of `if`) counts only in the later steps of that argument.
 
-```
+```tenon
 l |> n = (else 0 (index 0)) |> inc |> (filter (id > n))   # [2, 3]: kept only when the result of inc is larger than the original first element
 l |> t = (union id) |> inc |> t = (union t id) |> t       # [1, 2, 2, 3]: t is the elements before and after inc
 l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # writes [2, 3], gives 2; ns is [num]
@@ -152,7 +158,7 @@ l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # writes [2, 3], giv
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n               # error: the program reads variable n where it may be unbound: ...
 l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n is bound before the if
 ```
@@ -285,10 +291,14 @@ A top-level `NAME = VALUE` always **defines** the global variable `NAME`, of the
 - The right side is evaluated where it runs, so a definition cannot read the name it defines, nor a variable whose definition runs after it.
 - The variable is a global variable (section 1): a `def` can read it, and a pipeline can assign to it.
 
-```
+In a file the three lines below write 3; a session runs each item as it is entered, so it reads them together between `:{` and `:}` ([Interactive sessions](repl.md)):
+
+```tenon
+:{
 n = 2
-(print n)      # 3
+(print n)      # writes 3: n = 3 replaces n = 2 in its place
 n = 3
+:}
 ```
 
 <details>
@@ -347,7 +357,7 @@ Wherever a program binds a name, its type may be written after it, as after a pa
 - So a type written settles what the value leaves open: `xs:[num] = empty`, `o:num? = none`. It gives no literal another type: a literal has the type its own spelling gives, so `3` is a `num` wherever it is written, also as an argument, and `x:u8` takes `3u8`; the error says the suffix to write.
 - A variable has one type: a type written where it is bound again, or where a global variable is assigned, must be the type it has.
 
-```
+```tenon
 xs:[num] = empty                              # [num]; xs = empty is an error
 o:num? = none                                 # num?
 (def (first_two r) (a:num, b:[_]) = r |> b)   # (first_two r:(num, [a])) [a]

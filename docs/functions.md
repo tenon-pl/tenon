@@ -4,9 +4,15 @@ See also: [Evaluation](evaluation.md) for how calls get values from the previous
 
 `def` defines a function with parameters, called just like a builtin function. Its signature is inferred from the body and is not written, and it can be polymorphic (section 2).
 
-Every example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, then the lines below. The signature is written after `#`, as in the comment before a `def` when a program is printed:
+The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and the lines below. The signature is written after `#`, as in the comment before a `def` when a program is printed:
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (sq n:num) n * n)                        # (sq n:num) num
 (def (add k:num n:num) n + k)                 # (add k:num n:num) num
 (def (grow g:[num]) g |> (union id id))        # (grow g:[num]) [num]: the list joined with itself
@@ -19,7 +25,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 A `def` is a top-level item that gives a name, parameters and a body; these are its forms:
 
-```
+```text
 (def (NAME PARAM ...) BODY)                    # a call is a run (section 4)
 (def (NAME PARAM ...))                         # no body: a function with no result
 (def (NAME PARAM ... g) g |> BODY)              # last parameter g: filled by the previous step's output when left out
@@ -41,7 +47,7 @@ A `def` is a top-level item that gives a name, parameters and a body; these are 
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (twice g) g |> grow |> grow)
 xs |> twice                  # [3, 5, 3, 5, 3, 5, 3, 5]: g is the previous step's output
 (twice xs)                   # [3, 5, 3, 5, 3, 5, 3, 5]: g is written
@@ -75,10 +81,10 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 - `g |> grow |> head` gives a number. `g |> sq`, when `g` is a list, runs on each element through `map` and gives `[num]`, as at the top level ([Evaluation](evaluation.md#junctions) section 3).
 - A pipeline of one step is the same, whether an operator expression, a literal or a call:
 
-  ```
+  ```tenon
   (def (k3 g) g |> sq)          # (k3 g:num) num
   (def (f g) (index 0 g))       # (f g:[a]) a?
-  (def (f n) n + 1)             # (f n:num) num
+  (def (f1 n) n + 1)            # (f1 n:num) num
   (def (q) "x + 1")             # (q) text
   (def (fv) (list.one 3))       # (fv) [num]
   ```
@@ -97,7 +103,7 @@ xs |> head |> (add 10)       # 13: (add 10) is (add 10 3)
 - When the body starts with the last parameter alone:
   - with no written type, its type is inferred from the step that receives it, by the junction rules ([Evaluation](evaluation.md#junctions) section 3); when the last parameter of the receiving function is a type variable, it is a type variable too:
 
-    ```
+    ```tenon
     (def (f p:[num]->[num] g) g |> p |> grow)   # (f p:[num]->[num] g:[num]) [num]
     (def (h g) g |> sq)                         # (h g:num) num
     (def (kk g) g)                              # (kk g:a) a
@@ -217,7 +223,7 @@ A function parameter gets a function value, which runs each time it is called.
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 xs |> (filter (sq <= 20))    # [3]: sq reads each element filter tests
 (def (ap f:num->num t:num) (f t) + 0)
 (ap (add 1) 4)               # 5: (add 1) is a function value
@@ -259,10 +265,12 @@ Whether a position is a value or a function is decided by the called function's 
 - When a written tuple goes to a parameter of tuple type, each of its positions is read the same way by the parameter type at that position ([Tuples](tuples.md#syntax) section 1).
 - A parameter whose type is a type variable is a value parameter (section 2.3). In a group, what any of its bodies tells counts:
 
-  ```
+  ```tenon
+  :{
   (def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
   (def (b p n g) g |> p |> (a n))
-  xs |> (a 2)                                    # 8 elements
+  :}
+  xs |> (a 2)                                    # [3, 5, 3, 5, 3, 5, 3, 5]: 8 elements
   ```
 
   - Whichever is written first, the body of `b` tells that `p` is `[num]->[num]`, so `grow` is a function value.
@@ -288,10 +296,10 @@ A parameter with no written type gets its kind from its type, which the check in
   - and for any type, where a junction told it and would have had a choice with it known ([Evaluation](evaluation.md#pending-types) section 3.5).
 - The rule is for all of them written together. With only some written, the others may be found of other types: a type that nothing else tells is that of the place a value goes to or of the value given there (the same section), and a type written tells it sooner. With the `@convert` that makes a value the some of it ([Evaluation](evaluation.md#convert) section 3.3):
 
-  ```
+  ```tenon
   (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: arith
   (def (g x:num? y:num) (g (opt.some 1) 2) + (g y 3))   # the same
-  (def (g x:num? y) (g (opt.some 1) 2) + (g y 3))       # (g x:num? y:num?) a where a: arith
+  (def (g2 x:num? y) (g2 (opt.some 1) 2) + (g2 y 3))    # (g2 x:num? y:num?) a where a: arith
   ```
 
 - The check also holds the rule for the types a printed program writes (section 1): of the functions that are no `@inline`, `@junction` or `@convert`, the types found without type variables for the parameters with none written. Where writing only those would change how a program is read, it is an error as above.
@@ -304,7 +312,7 @@ A parameter with no written type gets its kind from its type, which the check in
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (f n) n + 1)            # (f n:num) num
 (def (ap p g) g |> p)        # (ap p:a->b g:a) b: p is in step position, so it is a function
 (def (both x y) (x, y))      # (both x:a y:b) (a, b): nothing fixes the types
@@ -340,10 +348,11 @@ A parameter with no written type gets its kind from its type, which the check in
 
 - The results and parameters of parameters called with arguments are generalized the same way (section 8):
 
-  ```
+  ```tenon
   (def (f3 p r g) g |> p |> r)          # (f3 p:a->b r:b->c g:a) c
   (def (kk g) g)                        # (kk g:a) a
-  (def (f2 n p g) g |> cap = n |> p)    # (f2 n:num p:a->b g:a) b, with a global variable cap = 0
+  cap = 0
+  (def (f2 n p g) g |> cap = n |> p)    # (f2 n:num p:a->b g:a) b
   (def (ap f) (f 1))                    # (ap f:num->a) a
   ```
 
@@ -357,7 +366,7 @@ A parameter with no written type gets its kind from its type, which the check in
   | `+`, `-`, `*`, `/` | `arith` |
   | `print` | `show` |
 
-  ```
+  ```tenon
   (def (lt m n) m < n)                  # (lt m:a n:a) num where a: ord
   (def (has x l) l |> (any (id == x)))  # (has x:a l:[a]) num where a: eq
   (def (say x) (print "say" x))         # (say x:a) where a: show
@@ -415,7 +424,7 @@ Values are of these kinds: numbers, text, lists, foreign values, none, tuples, f
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (k p:[num]->[num] g:[num]) g |> p)
 (def (f n g) g |> (k (if (head <= n) grow id)))
 xs |> (f 3)                  # [3, 5, 3, 5]: the condition runs inside k and reads f's n
@@ -485,12 +494,12 @@ A call without `@inline` opens a run of its own; an `@inline` `def` is a functio
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 cap = 0
 (def (lim2 n p:[num]->[num] g) g |> cap = n |> p)
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
-xs |> (lim2 2 grow) |> (print cap)   # writes 0: the run of lim2 undoes its assignment on return
-xs |> (lim 2 grow) |> (print cap)    # writes 2: the assignment of `lim` lasts to the end of the sequence
+xs |> (lim2 2 grow) |> (print cap)   # writes 0, gives [3, 5, 3, 5]: the run of lim2 undoes its assignment on return
+xs |> (lim 2 grow) |> (print cap)    # writes 2, gives [3, 5, 3, 5]: the assignment of `lim` lasts to the end of the sequence
 ```
 
 </details>
@@ -514,15 +523,15 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2: the assignment of `lim` lasts t
   - With no previous step's output, as at the start of the body of a `def` without `@inline`, the call is a function value: `(under 20)` is the one `sq <= 20` gives there, and so is `(say 1)`.
 - **Any other body has only the parameters its head writes.** The step before fills the missing ones, and with all of them written the call needs no step before it: `(def @inline (cube n:num) n * n * n)`. Without a result it is used like any function without a result ([Evaluation](evaluation.md#passing) section 2): the value goes through a junction and at most one `@convert`, a tuple fills several parameters, and the step passes on the value it was given.
 
-  ```
+  ```tenon
   (def @inline (isay x) (print x))
   (def @inline (check c:num m:text) (print c m))
-  3 |> isay              # writes 3, passes 3 on
-  7 |> (isay 5)          # writes 5, passes 7 on
-  (isay 5)               # writes 5, gives no value
-  (1, "a") |> check      # writes 1 a, passes (1, a) on
-  (1, "a", 9) |> check   # error: check takes (c:num, m:text); here it gets (num, text, num)
-  isay                   # error at the start of a program: an `@inline` function is no function value
+  isay                   # error: isay is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; ...
+  3 |> isay              # writes 3, gives 3: passes 3 on
+  7 |> (isay 5)          # writes 5, gives 7: passes 7 on
+  (isay 5)               # writes 5: gives no value
+  (1, "a") |> check      # writes 1 a, gives (1, a): passes (1, a) on
+  (1, "a", 9) |> check   # error: check takes (c:num, m:text); here it gets (num, text, num): (check c:num m:text)
   ```
 
 - A parameter with no written type written alone as the first step of the body is its value, as in a `def` without `@inline`, and does not read the value at the call: `(def @inline (k x y) x |> (print y))`. One written with a function type, `x:num->num`, is called there on the value at the call. `x:_` is the value too.
@@ -618,7 +627,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 - Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively. When nested calls go deeper than the depth set for this run (2000 by default), the run ends with an error.
 - When a `def` without `@inline` calls itself in tail position of its body, the call does not count as a new level and the stack does not grow, so loops written as recursion have no limit on the number of rounds:
 
-  ```
+  ```tenon
   (def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
   (count 1000000 0)  # 1000000
   ```
@@ -674,10 +683,10 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 - A call's value parameters are evaluated before entering the call and counting its level (whether or not the last parameter is written), so calls in the arguments are at the same level as the call:
 
-  ```
+  ```text
   (def (pred n:num) n - 1)
   (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
-  (deep 1999 0)      # each pred is as deep as the deep its result goes to; the deepest call is exactly level 2000, not over
+  (deep 1999 0)      # 2000: each pred is as deep as the deep its result goes to; the deepest call is exactly level 2000, not over
   ```
 
 **Self tail calls**
@@ -747,7 +756,7 @@ A function value has a function type `A->B`; this section covers how such types 
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (f g:[num]) g |> k = 10 |> h:num->num = (add k) |> k = 20 |> h)
 xs |> f                      # [13, 15]: h keeps the k it captured when it was bound
 ```
@@ -804,10 +813,10 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 - A function value copies the variables it reads when it is made, also one made from a function parameter: `h:num->num = q` copies the call-site variables that `q`'s argument reads at that time.
 - When its body assigns these copies, the assignment is visible only within that one call: each call starts from the values copied when it was made, and function values have no mutable state.
 
-  ```
+  ```tenon
   (def (twice q:num->num) h:num->num = q |> (h 0) + (h 0))
   (def (t n:num) c = n |> (print (twice (c = c + 1 |> c))) |> c)
-  (t 10)     # prints 22 (both calls of h start from c equal to 10), gives 10
+  (t 10)     # writes 22, gives 10: both calls of h start from c equal to 10
   ```
 
 - When the function parameter itself is called (`(q 0)`, `0 |> q`, wherever written, also in branches of `if`), it runs in the run at the call site as in section 3 and assigns the call site's variables: with `(q 0) + (q 0)` in place of `(h 0) + (h 0)`, the sum is 23 and `c` becomes 12.
@@ -832,27 +841,37 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 
 **Examples** (each part can be read in; after `#` is the signature or the program's value)
 
-```
+```tenon
 (def (keep_if pred g:[num]) g |> (filter pred))    # (keep_if pred:num->num g:[num]) [num]
 xs |> grow |> (keep_if (sq <= 20))                   # [3, 3]
+```
 
+```tenon
 (def (under k t) (sq t) <= k)                     # (under k:num t:num) num
 xs |> grow |> (filter (under 20)) |> (if (head |> (under 9)) grow id)   # [3, 3, 3, 3]
+```
 
+```tenon
 (def (each_of f:num->num g:[num]) g |> f)
 xs |> (each_of (add 1)) |> f:num->num = (sq <= 20) |> (filter f) |> h:num->num = (add 10) |> (each_of h)   # [14]
+```
 
+```tenon
 (def (pick pred t) t |> (if ((pred t) > 5) grow id))   # pred is inferred as [num]->num
-xs |> (pick (head * 2))                                # evaluated on t: twice the first element of t is 6, gives [3, 5, 3, 5]
+xs |> (pick (head * 2))                                # [3, 5, 3, 5]: evaluated on t, twice the first element of t is 6
+```
 
+```tenon
 cap = 0
 (def (with_cap n p:[num]->[num] g) g |> cap = n |> p |> (print cap))
 (def (app p:[num]->[num] g:[num]) g |> p)
-xs |> (app (with_cap 8 grow))                          # def with the last parameter left out: writes 8, gives [3, 5, 3, 5]
+xs |> (app (with_cap 8 grow))                          # writes 8, gives [3, 5, 3, 5]: def with the last parameter left out
+```
 
+```tenon
 (def (keep_if pred g:[num]) g |> (filter pred))
 (def (small_only n g) g |> small:num->num = (sq <= n) |> (union id grow) |> (keep_if small))
-xs |> (small_only 20)                                  # small reads small_only's n inside keep_if: [3, 3, 3]
+xs |> (small_only 20)                                  # [3, 3, 3]: small reads small_only's n inside keep_if
 ```
 
 **Errors**
@@ -873,39 +892,55 @@ xs |> (small_only 20)                                  # small reads small_only'
 
 Each part is an independent example:
 
-```
+```tenon
 (def (twice g) g |> grow |> grow)
 (def @inline (lb) sq |> (add 1))
-xs |> lb |> twice                       # that is xs |> sq |> (add 1) |> twice: [10, 26, 10, 26, 10, 26, 10, 26]
+xs |> lb |> twice                       # [10, 26, 10, 26, 10, 26, 10, 26]: that is xs |> sq |> (add 1) |> twice
+```
 
+```tenon
 cap = 1
 (def (scaled g:[num]) g |> (add cap))
 (def (try_without p g) g |> (union p (cap = 0 |> p)))
-xs |> (try_without scaled)             # that is (union scaled (cap = 0 |> scaled)), in the run of try_without: [4, 6, 3, 5]
+xs |> (try_without scaled)             # [4, 6, 3, 5]: that is (union scaled (cap = 0 |> scaled)), in the run of try_without
+```
 
+```tenon
 (def (hold r:[num] p g) g |> p |> (union id r))   # (hold r:[num] p:a->[num] g:a) [num]
 xs |> t = (union id) |> (hold t grow)             # [3, 5, 3, 5, 3, 5]
+```
 
+```tenon
 (def (f p:[num]->[num] g) g |> t = (union id) |> p |> t)
-xs |> t = (union id) |> (f (t |> grow))   # t in the argument reads the call site's t; the last t of f reads f's own t (warning: f: t does not read the previous step's output, which is dropped): [3, 5]
+xs |> t = (union id) |> (f (t |> grow))   # [3, 5]: t in the argument reads the call site's t; the last t of f reads f's own t (warning: f: t does not read the previous step's output, which is dropped)
+```
 
+```tenon
 (def (if_small k p g) g |> (if (head <= k) p id))
 (def (f n g) g |> (if_small (n * 2) (grow |> (filter (id <= n)))))
-xs |> (f head)                          # n is 3, the first element of the previous step's output at the call; filter runs inside if_small and reads f's n: [3, 3]
+xs |> (f head)                          # [3, 3]: n is 3, the first element of the previous step's output at the call; filter runs inside if_small and reads f's n
+```
 
+```tenon
 cap = 0
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
-xs |> (lim (head - 1) grow) |> (print cap)    # the assignment to cap lasts to the end of the sequence, and print reads it too: writes 2, gives [3, 5, 3, 5]
+xs |> (lim (head - 1) grow) |> (print cap)    # writes 2, gives [3, 5, 3, 5]: the assignment to cap lasts to the end of the sequence, and print reads it too
+```
 
+```tenon
 (def (tagged n p:[num]->[num] g) g |> (assert 1 n) |> p)   # (tagged n:text p:[num]->[num] g:[num]) [num]
 xs |> (tagged "first" grow)
+```
 
+```tenon
 (def (f p:[num]->[num] g:[num]) g |> p)          # last parameter g: (f grow) in a pipeline is (f grow <the previous step's list>)
 (def (twice p g) (p (p g)))                     # (twice p:a->a g:a) a
 (def (big k g:[num]) (head g) > k)              # (big k:num g:[num]) num
-xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)   # u: 16 elements
+xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)   # [3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5]: u, 16 elements
+```
 
-(def (first_after g:[num]) g |> grow |> (else 0 (index 0)))       # the last step gives a number: (first_after g:[num]) num
+```tenon
+(def (first_after g:[num]) g |> grow |> (else 0 (index 0)))       # (first_after g:[num]) num: the last step gives a number
 (def (h g:[num]) g |> sq |> head > 3)
 (def @inline (k p:[num]->[num] g:[num]) g |> p |> (union id g))
 xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq |> grow)))   # [3, 5]
@@ -922,13 +957,13 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).
 - No junction is chosen in the body: a step after `|>` that reads the value before it is an error, as with no junction definitions. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
 
-```
-(def @junction (apply step x) (step x))                  # @junction (apply step:a->b x:a) b
-(def @junction (each step l) (list.flat_map step l))     # @junction (each step:a->[b] l:[a]) [b]
-(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))   # @junction (when step:a->b o:a?) b?
+```tenon
+(def @junction (apply step x) (step x))                  # (apply step:a->b x:a) b
+(def @junction (each step l) (list.flat_map step l))     # (each step:a->[b] l:[a]) [b]
+(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))   # (when step:a->b o:a?) b?
 (def (fold_from f st es i) (case (some e) (fold_from f (f (st, e)) es (i + 1)) none st (index i es)))
-(def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))       # @junction (machine step:(a, b)->a t:(a, [b])) a
-(def @convert (wrap x) (opt.some x))                     # @convert (wrap x:a) a?
+(def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))       # (machine step:(a, b)->a t:(a, [b])) a
+(def @convert (some x) (opt.some x))                     # (some x:a) a?
 ```
 
 <details>
@@ -942,14 +977,14 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 | `each` | calls the next step on each element of the list and joins the lists it gives | a list flows in, and the next step takes one element and gives a list |
 | `when` | calls the next step only when there is a value, wrapping the result in `X?`; gives none for none | an `X?` flows in, and the next step takes `X` |
 | `machine` | a state and a series of events flow in; calls the next step on each event in turn to get the new state (the loop is in the ordinary recursive `def` `fold_from`) | a `(state, [event])` flows in, and the next step takes `(state, event)` and gives a state |
-| `wrap` (`@convert`) | wraps the value in `X?` | an `X` is given where `X?` is wanted |
+| `some` (`@convert`) | wraps the value in `X?` | an `X` is given where `X?` is wanted |
 
 - How the choice is made at a junction site (the types of the value that flows in and of the next step fit into the signature, the most specific is taken, and at most one `@convert` when the filled value does not match): [Evaluation](evaluation.md#choosing) sections 3.2 and 3.3.
 - Examples of Result, state machines and parsers are in `tests/lang/eval-junction-bodies.tn`.
 
 **The names are chosen freely**
 
-- The names of junctions and conversions (`apply`, `each`, `when`, `machine`, `wrap` above) and of parameters (`step`, `x`, `l`, `o`, `t`) are chosen by whoever writes the definition; they are not identifiers of the language. Other names behave the same: `(def @junction (apply next v) (next v))` is the same as `apply` above.
+- The names of junctions and conversions (`apply`, `each`, `when`, `machine`, `some` above) and of parameters (`step`, `x`, `l`, `o`, `t`) are chosen by whoever writes the definition; they are not identifiers of the language. Other names behave the same: `(def @junction (apply next v) (next v))` is the same as `apply` above.
 - The core recognizes only three things:
   1. the attribute `@junction` or `@convert`;
   2. the parameter positions;

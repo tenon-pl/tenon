@@ -7,7 +7,18 @@ A **tuple** is a fixed number (at least two, with no upper limit) of values put 
 - A list is an ordered sequence of elements of one type, which may repeat.
 - A tuple stores values by position, and each position may be of any type: number, text, list, foreign value, `X?`, function value or another tuple.
 
-Each example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)` and `(def (dbl n:num) n * 2)`.
+The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and two functions:
+
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+```
 
 <a id="syntax"></a>
 ## 1. How tuples and their types are written
@@ -24,7 +35,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 3 |> (inc, dbl)                                          # (4, 6)
 (list.concat (list.one 1) (list.one 2)) |> (inc, dbl)    # ([2, 3], [2, 4]): each runs on each element
 (def (twin n) (n, n + 1))
@@ -99,11 +110,14 @@ The positions of a tuple are read by a destructuring binding or a `case` branch;
 <details>
 <summary>Details</summary>
 
-- The results of functions in the same group ([Function definitions](functions.md#redefinition-recursion) section 6) work the same way; the whole group is checked together. Whichever of these is written first:
+- The results of functions in the same group ([Function definitions](functions.md#redefinition-recursion) section 6) work the same way; the whole group is checked together. Whichever of these is written first (a session reads them together between `:{` and `:}`, [Interactive sessions](repl.md)):
 
-  ```
+  ```tenon
+  :{
   (def (f2 n:num) (if (n > 0) (n, (g2 (n - 1))) (n, 0) n))   # (f2 n:num) (num, num)
-  (def (g2 n:num) (a, b) = (f2 n) |> a)                      # g2 gives a number
+  (def (g2 n:num) (a, _) = (f2 n) |> a)                      # g2 gives a number
+  :}
+  (f2 3)                                                     # (3, 2)
   ```
 
 - So tuples given by polymorphic functions can be read too: after `(def (wrap u) (u, 1))`, the `a` of `(a, b) = (wrap 3)` is a number.
@@ -133,7 +147,7 @@ A tuple can be bound to one name, or taken apart into one name per position.
 - It says that `t` is a tuple with as many positions as names. When the type of `t` is not yet settled (a parameter with no written type), the check makes it a tuple of that many positions.
 - Each position's type is inferred, like other types, from the types written and how the names are used; one that cannot be inferred is a type variable:
 
-  ```
+  ```tenon
   (def (f fs) (h:num->num, k) = fs |> k)     # (f fs:(num->num, a)) a
   (def (run fs) (h:_->_, k) = fs |> (h k))   # (run fs:(a->b, a)) b
   (def (sw fs) (a, b) = fs |> (b, a))        # (sw fs:(a, b)) (b, a)
@@ -164,7 +178,7 @@ Tuples are values like any other: parameters, results and the values passed betw
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
@@ -213,8 +227,8 @@ Tuples are values like any other: parameters, results and the values passed betw
 
 `print` writes a tuple as `(v1, v2, ...)`, each value as `print` writes it.
 
-```
-(print (1, (list.one 2), "a"))     # prints (1, [2], a)
+```tenon
+(print (1, (list.one 2), "a"))     # writes (1, [2], a)
 ```
 
 - A list inside is written `[a, b, ...]`.

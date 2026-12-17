@@ -6,8 +6,19 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 - An **impl** (`impl`) writes these methods for one type.
 - When a method is called, the check picks the impl from the types of the arguments; at run time no type is looked up from a value.
 - A `def` that uses methods need not know the concrete type: its signature carries a **constraint** (`where a: pretty`), inferred, not written by the program. The place that calls it picks the impl from the types there.
+- The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, one function, and the trait `pretty` with its impls and `show_it` below:
 
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (inc n:num) n + 1)
 ```
+
+```tenon setup
 (trait (pretty a)
   (pretty x:a) text)
 
@@ -17,15 +28,16 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 (impl (pretty a?)                         # a? is (opt a)
   (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 
-(def (twice x) (pretty x) |> (pretty))     # error: pretty: text has no pretty (section 6)
 (def (show_it x) (pretty x))              # (show_it x:a) text where a: pretty
+```
 
+```tenon
+(def (twice x) (pretty x) |> (pretty))     # error: def (twice x): pretty: text has no pretty: ...
 (show_it (some 3))                        # "a number"
-(some 3) |> pretty                         # same as above
+(some 3) |> pretty                         # "a number": same as above
 ```
 
 - The language's own traits `eq` (`==` is its method), `ord` (`<`, `<=`), `arith` (`+ - * /` and prefix `-`) and `show` (`print` writes values by it): section 7. `@derive`: section 8.
-- Every example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)`.
 - The examples run in `tests/lang/traits-doc.tn`, `parse-trait.tn`, `infer-trait.tn`, `eval-eq.tn`, `eval-ord-arith.tn` and `eval-trait.tn`.
 
 <a id="trait"></a>
@@ -33,7 +45,7 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 
 A trait is a top-level item, which any source can write, naming one type parameter and one or more method signatures over it.
 
-```
+```text
 (trait [@ROLE] [@rust PATH] (NAME a)
   METHOD
   ...)
@@ -121,7 +133,7 @@ A trait name is a type name, and each method is a function of the trait's module
 
 An impl is a top-level item, which any source can write, giving each method of one trait for one type.
 
-```
+```text
 (impl (TRAIT TYPE)
   (def (MNAME PARAM ...) BODY)
   ...)
@@ -214,7 +226,7 @@ A method call needs an impl for its type; a `def` that calls methods on its own 
 - Calling a method needs its trait's impl for that type: `(pretty 3)` needs `pretty num`. The type is fixed at check time, so the impl is too; a missing impl is a check error (section 6).
 - When a `def` calls a method on a type variable of its own signature (directly, or through another function with constraints), the inferred signature carries the constraint, written after the result:
 
-  ```
+  ```tenon
   (def (show_it x) (pretty x))                 # (show_it x:a) text where a: pretty
   (def (pair_it x y) ((pretty x), (pretty y))) # (pair_it x:a y:b) (text, text) where a: pretty, b: pretty
   ```
@@ -228,7 +240,7 @@ A method call needs an impl for its type; a `def` that calls methods on its own 
 
 With the trait `pretty`, its two impls and `show_it` from the top of this file:
 
-```
+```tenon
 (show_it 3)                              # "a number"
 (show_it (some (some 3)))                # "a number": the impl for a? calls pretty on what it holds, twice
 (show_it (list.index 5 (list.one 3)))    # "none"
@@ -282,9 +294,9 @@ Types are inferred item by item, but constraints are fixed once a whole source i
 - Constraints are fixed together **after a source is read**: the constraints of every `def` in this source and the context of every `impl`. So in one source an `impl`'s body can call a `def` defined later, and that `def` can in turn use this `impl` on another type.
 - **Ambiguity**: a needed impl on a type that nothing fixes is a check error, with no default and no exceptions. In a `def` it is a type variable not in the signature; at the top level it is a type not fixed.
 
-  ```
-  (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-  (def (f g) g |> (if ((pretty none) == "") id id))    # same as above, in f: the type none holds cannot be fixed
+  ```tenon
+  (pretty none)                     # error: pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+  (def (f g) g |> (if ((pretty none) == "") id id))    # error: def (f g): pretty needs pretty for a type nothing tells: ...
   ```
 
 <details>
@@ -349,7 +361,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 
 The language's sources declare five traits, for equality, order, arithmetic, writing out and what the conversions of numbers read, visible to every program (modules `num` and `io` are both open). This section is about the first four; `number` is in [The language's modules (std)](std.md#num) section 5.
 
-```
+```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # module num: 1 when x equals y
 (trait @order (ord a)                       # module num: 1 when x is before y, when x is before or equal to y
   @pure (< x:a y:a) num @pure (<= x:a y:a) num)
@@ -369,10 +381,10 @@ The language's sources declare five traits, for equality, order, arithmetic, wri
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 l = (list.concat (list.one 1) (list.one 2))
 (def (txt n:num) (show n))
-(show l)                   # [1, 2]: one text
+(show l)                   # "[1, 2]": one text
 l |> txt                   # [1, 2]: a list of two texts
 l |> show                  # error: show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]
 (print 1 "a" (1, "x"))     # writes 1 a (1, x)
@@ -455,7 +467,7 @@ The sources also write `@rust` for each (section 1):
 
 - Parameters with no written type, used only in comparison and arithmetic, get their types from the check, and the signature carries constraints; a literal fixes the type:
 
-  ```
+  ```tenon
   (def (lt m n) m < n)     # (lt m:a n:a) num where a: ord
   (def (add m n) m + n)    # (add m:a n:a) a where a: arith
   (def (inc n) n + 1)      # (inc n:num) num
@@ -463,7 +475,7 @@ The sources also write `@rust` for each (section 1):
 
 **Builtin functions that use them** carry constraints:
 
-```
+```text
 (extern @pure (distinct l:[a]) [a] where a: eq)
 (extern (first p:[a]->[a]... l:[a]) [a] where a: eq)   # "different from the received value" is compared element by element by eq
 (extern @pure (same r:a? x:a?) num where a: eq)
@@ -521,7 +533,7 @@ The sources also write `@rust` for each (section 1):
 
 `@derive TRAIT` on a type definition generates an ordinary impl of that trait for it.
 
-```
+```tenon
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 ```
@@ -536,7 +548,7 @@ The sources also write `@rust` for each (section 1):
   | `ord` | first by tag name (the tags of a sum type have no order, so only by name); with the same tag, by the `<` and `<=` of the values held; for the same tag with no value, `<` is 0 and `<=` is 1 |
   | `show` | a tag with no value writes its name; one with a value writes `(TAG VALUE)`, the value by its type's `show`; one with field names writes `(TAG (.FIELD = VALUE, ...))`, the fields in the order of the definition, each by its type's `show` ([Sum types, case and type definitions](sums.md#fields) section 8); the tag writes only its name, not its module |
 
-  ```
+  ```tenon
   (type @derive ord (shape a) <dot | box: a | circle: (a, a)>)
   (box 9) < (circle (1, 1))           # 1
   (circle (1, 2)) < (circle (1, 3))   # 1

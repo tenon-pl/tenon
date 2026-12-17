@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
-use tenon_web::{MAX_DEPTH, Repl, run};
+use tenon_web::{MAX_DEPTH, Repl, Reply, run};
 
 const FENCE: &str = "```";
 
@@ -23,7 +23,7 @@ fn programs(text: &str) -> Vec<(String, String, String)> {
         if let Some(t) = lines[i].strip_prefix("## ") {
             (title, with_files) = (t.to_string(), false);
         }
-        if lines[i] != "```tenon" {
+        if lines[i] != "```tenon program" {
             i += 1;
             continue;
         }
@@ -123,3 +123,25 @@ fn a_session_replies_as_tenon_repl_does() {
     ];
     assert_eq!(replies, want);
 }
+
+#[test]
+fn a_session_feeds_each_item_once_and_goes_on_after_an_error() {
+    let text = "(def (dbl n:num)\n  n * 2)\n\n# a note\n3 |> dbl\nnosuch\n4 |> (print \"x\")\n:t dbl\n(dbl";
+    let run = tenon_web::session("(def @junction (apply step x) (step x))\n", text).unwrap();
+    assert!(run.setup.iter().all(|i| i.reply == Reply::default()));
+    let shown: Vec<(std::ops::Range<usize>, String, bool)> = run.items.iter().map(|i| (i.lines.clone(), i.reply.text(), i.finished)).collect();
+    assert_eq!(
+        shown,
+        [
+            (0..2, String::new(), true),
+            (4..5, "6\n".to_string(), true),
+            (5..6, "error: unknown name nosuch\n".to_string(), true),
+            (6..7, "x\n4\n".to_string(), true),
+            (7..8, "num->num\n".to_string(), true),
+            (8..9, String::new(), false),
+        ]
+    );
+    assert_eq!(run.items[1].reply, Reply { printed: String::new(), notes: String::new(), value: "6\n".to_string() });
+    assert_eq!(run.items[3].reply, Reply { printed: "x\n".to_string(), notes: String::new(), value: "4\n".to_string() });
+}
+

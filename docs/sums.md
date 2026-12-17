@@ -5,9 +5,20 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 - A value of a **sum type** is one of several options: each option has a **tag** and may carry a value.
 - `case` takes a value apart by tag.
 - A **type definition** `(type NAME <...>)` defines a sum type: its tags, their constructors, and the name the type is written and printed by. Each type definition is a type of its own; recursive types are written through it.
-- Each example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)` and `(def (add k:num n:num) n + k)`.
+- The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and two functions:
 
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
 ```
+
+```tenon
 (type (list a) <nil | cons: (a, (list a))>)
 (type result <ok: num | err: text>)
 
@@ -67,7 +78,7 @@ A sum type is written `<TAG | TAG: TYPE | ...>` only as the right side of a type
 
 A type definition defines a sum type; attributes on it derive impls, give its notation, mark it as Rust's `Option` or give a hint function, and its right side may refer to itself.
 
-```
+```text
 (type NAME <...>)                 # without parameters
 (type (NAME a b ...) <...>)       # with parameters: distinct names without a module, of any spelling
 (type @derive eq @derive show (NAME a ...) <...>)   # with generated eq and show impls
@@ -162,7 +173,7 @@ Each tag of a type definition is a constructor: a function of the type definitio
 - A constructor's full name is `module.tag`: `(type (maybe a) <nothing | just: a>)` written in module `m` defines `m.nothing` and `m.just`. Lookup, full names, opening and ambiguity are as for other functions ([Names and modules](modules.md#lookup) section 4).
 - A tag that carries a value takes one parameter `v`; a tag that carries no value has no parameters, like `empty`:
 
-  ```
+  ```text
   (some v:a) a?
   (none) a?
   (cons v:(a, (list a))) (list a)
@@ -187,7 +198,7 @@ Each tag of a type definition is a constructor: a function of the type definitio
 
 Rules that each carry their function, and a stream whose rest is computed only where it is read:
 
-```
+```tenon
 (type rule <rule: (text, num->num)>)
 rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("add one", (id + 1)))))
 (def (apply_rule n:num r:rule) r |> (case (rule (name, f:num->num)) (name, (f n))))
@@ -205,7 +216,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 A lazy list of any type. The function its rest is has a type variable in its type, `num->(lz a)`, which a program writes `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4):
 
-```
+```tenon
 (type (lz a) <nil | cons: (a, num->(lz a))>)
 (def (from n:num) (cons (n, (id + n |> (id + 1) |> from))))
 (def (take k:num l)
@@ -264,7 +275,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 
 `case` takes a value of a sum type apart and runs the branch of its tag.
 
-```
+```text
 (case PAT BODY PAT BODY ... [_ BODY] [X])
 ```
 
@@ -283,7 +294,8 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
+(type result <ok: num | err: text>)
 (ok 3) |> (case (ok v) v (err e) 0)        # 3: an even number of items, the previous step's output is X
 (case (ok v) v (err e) 0 (err "x"))        # 0: an odd number of items, the last one is X
 (some 3) |> (case some inc none 0)         # 4: the branch of some reads the carried 3
@@ -434,7 +446,7 @@ A value of a sum type is a tag and the value it carries.
 
 `@default F` on a type definition names a function that error hints suggest when a value of the type is used where the type it carries is needed.
 
-```
+```text
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # module opt
 ```
 
@@ -482,7 +494,7 @@ A value of a sum type is a tag and the value it carries.
 
 The positions of the tuple a tag carries may have names, its fields; a value is then made, read, changed and taken apart by them as well as by position.
 
-```
+```tenon
 (type @derive show account <acc: (name: text, balance: num)>)
 
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (.name = ann, .balance = 0))
@@ -492,7 +504,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 (def (deposit n:num a) a |> (.balance = .balance + n))                     # (deposit n:num a:account) account
 (ann |> (deposit 5))                                                       # (acc (.name = ann, .balance = 5))
 (ann |> (.name = "bob", .balance = 7))                                     # (acc (.name = bob, .balance = 7))
-(case (acc (who = .name)) who ann)                                         # ann
+(case (acc (who = .name)) who ann)                                         # "ann"
 (acc ("bob", 7))                                                           # (acc (.name = bob, .balance = 7)): by position, as without names
 ```
 
@@ -517,7 +529,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (type rule <rule: (name: text, run: num->num)>)
 (type @derive show shape <circle: (r: num) | rect: (w: num, h: num) | dot>)
 
@@ -529,7 +541,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 (area (rect (.h = 2, .w = 5)))                                             # 10
 ```
 
-```
+```tenon
 (type person <per: (name: text, age: num)>)
 (type dog <dog: (name: text)>)
 (type (box a) <box: (v: a, n: num)>)
@@ -537,7 +549,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 
 p = (per ("ann", 30))
 (.age p)                                                                   # 30
-(.name p)                                                                  # ann: p is a person
+(.name p)                                                                  # "ann": p is a person
 (p |> (.name, .age))                                                       # (ann, 30)
 (def (first_name a) (.person.name a))                                      # (first_name a:person) text: .name alone may be of a dog too
 (def (about a) ((.name a), (.age a)))                                      # (about a:person) (text, num): a dog has no age
@@ -547,11 +559,11 @@ age_of:person->num = .age
 (list.map age_of (list.one p))                                             # [30]
 ```
 
-```
-(type person <per: (name: text, age: num)>)
-(type dog <dog: (name: text, owner: person)>)
+```tenon
+(type @derive show person <per: (name: text, age: num)>)
+(type @derive show dog <dog: (name: text, owner: person)>)
 (type (box a) <box: (v: a, n: num)>)
-(type event <start: (at: num) | stop: (why: text, at: num)>)
+(type @derive show event <start: (at: num) | stop: (why: text, at: num)>)
 
 rex = (dog ("rex", (per ("ann", 30))))
 (rex |> (.name = "max"))                                                   # (dog (.name = max, .owner = (per (.name = ann, .age = 30))))

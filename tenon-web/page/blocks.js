@@ -1,7 +1,9 @@
-// Makes each ```tenon block of a page editable, with mdBook's code-block buttons to run it, stop
-// it and undo the changes; what `tenon FILE` writes goes below the code, as mdBook writes a
-// playground's result. A section that has a file block (first line `# NAME.tn`) gets none: its
-// program imports files, which the page does not have.
+// Makes the Tenon blocks of a page editable, with mdBook's code-block buttons to run them, stop
+// them and undo the changes; what they write goes below the code, as mdBook writes a playground's
+// result. A ```tenon block runs as a session of `tenon repl` after the page's ```tenon setup
+// blocks before it, and each item that writes something is listed with what it wrote. A
+// ```tenon program block runs as `tenon FILE` does; a section that has a file block (first line
+// `# NAME.tn`) gets no buttons, as its program imports files the page does not have.
 (function () {
   var m = window.location.pathname.match(/^(.*\/)(en|cn)\/[^\/]*$/);
   if (!m || typeof Worker === "undefined" || typeof WebAssembly === "undefined") return;
@@ -17,8 +19,14 @@
   });
   var file = /^# [A-Za-z0-9_]+\.tn\s*$/;
   var blocks = [];
+  var setup = "";
   groups.forEach(function (g) {
-    if (!g.some(function (c) { return file.test(c.textContent.split("\n")[0]); })) blocks = blocks.concat(g);
+    var files = g.some(function (c) { return c.classList.contains("program") && file.test(c.textContent.split("\n")[0]); });
+    g.forEach(function (c) {
+      if (c.classList.contains("setup")) setup += c.textContent.replace(/\n?$/, "\n");
+      else if (!c.classList.contains("program")) blocks.push({ code: c, setup: setup });
+      else if (!files) blocks.push({ code: c, setup: null });
+    });
   });
   if (!blocks.length) return;
 
@@ -26,10 +34,12 @@
   style.textContent =
     "pre.tenon-running > .buttons { visibility: visible; opacity: 1; }" +
     "code.language-tenon[contenteditable] { outline: none; }" +
-    "pre > code.result { white-space: pre-wrap; }";
+    "pre > code.result { white-space: pre-wrap; }" +
+    "pre > code.result .tenon-item { opacity: 0.6; }";
   document.head.appendChild(style);
 
-  blocks.forEach(function (code) {
+  blocks.forEach(function (b) {
+    var code = b.code;
     var pre = code.parentElement;
     var original = code.textContent;
     try {
@@ -55,13 +65,19 @@
     buttons.insertBefore(run, buttons.firstChild);
     var result = null;
 
-    function show(text, quiet) {
+    function show(parts, quiet) {
       if (!result) {
         result = document.createElement("code");
         result.className = "result hljs";
         pre.append(result);
       }
-      result.textContent = text;
+      result.textContent = "";
+      parts.forEach(function (p) {
+        var s = document.createElement("span");
+        if (p.echo) s.className = "tenon-item";
+        s.textContent = p.text;
+        result.append(s);
+      });
       result.classList.toggle("result-no-output", !!quiet);
     }
 
@@ -71,15 +87,21 @@
       run.hidden = true;
       stop.hidden = false;
       pre.classList.add("tenon-running");
-      show(words.running, true);
-      runner.ask("run", code.innerText).then(function (r) {
+      show([{ text: words.running }], true);
+      var text = code.innerText;
+      var asked = b.setup === null ? runner.ask("run", text) : runner.ask("session", b.setup + "\0" + text);
+      asked.then(function (r) {
         run.hidden = false;
         stop.hidden = true;
         pre.classList.remove("tenon-running");
-        if (r.stopped) show(words.stopped, true);
-        else if (r.trap !== undefined) show(words.failed + r.trap, false);
-        else if (r.text) show(r.text.replace(/\n$/, ""), false);
-        else show(words.none, true);
+        if (r.stopped) return show([{ text: words.stopped }], true);
+        if (r.trap !== undefined) return show([{ text: words.failed + r.trap }], false);
+        var parts = b.setup === null ? [{ text: r.text }] : TenonSession.parts(text, r.text);
+        parts = parts.filter(function (p) { return p.text; });
+        if (!parts.length) return show([{ text: words.none }], true);
+        var last = parts[parts.length - 1];
+        last.text = last.text.replace(/\n$/, "");
+        show(parts, false);
       });
     };
     stop.onclick = function () { runner.stop(); };

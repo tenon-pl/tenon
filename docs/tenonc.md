@@ -14,7 +14,7 @@ See also: [The language's modules (std)](std.md#declarations) section 1 for how 
 
 A library source for the `regex` crate, and a program that uses it.
 
-```
+```text
 # regex.tn: a library source, imported as module regex
 (import num)
 (import io)
@@ -31,7 +31,7 @@ A library source for the `regex` crate, and a program that uses it.
 (extern @rust regex::Regex::captures_len (groups r:regex) num)
 ```
 
-```
+```text
 # prog.tn
 (import regex)
 
@@ -78,7 +78,7 @@ A library source declares a Rust package and the types and functions Tenon calls
 
 Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function of `tenon-rust/tests/plain-lib` that the item calls.
 
-```
+```text
 (import num)
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
@@ -156,7 +156,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - A `num` given as `usize`, `isize`, `u32` or `bool` is cut by `as`: `bool` is true when not 0, and a negative `isize` is its bit pattern.
 - A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
 
-  ```
+  ```text
   error: M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
   ```
 
@@ -167,7 +167,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - A parameter written `...` and a `@tail` one are not `@closure`.
 - `@rust TYPE` is written before a value parameter and names the Rust type its argument is converted to, so rustc needs to infer none: for `impl Trait` parameters and generic ones whose type arguments are not written on the path.
 
-  ```
+  ```text
   (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)                     # fn chars(s: impl AsRef<str>) -> usize
   (extern @rust plain_lib::impls::sum_all (sum_all @rust &[u64] xs:[num]) num)             # fn sum_all(xs: impl AsRef<[u64]>) -> u64
   (extern @rust plain_lib::impls::framed (framed @rust &dyn std::fmt::Display x:num) text) # fn framed(x: impl Display) -> String
@@ -184,7 +184,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   | `(T1, ..., Tn)`, the types of the `@mut` parameters; `T` where there is one | `()` (or `Result<(), E>`) | the copies after the call; the one copy itself |
   | `(R, T1, ..., Tn)` | what `R` is given as (section 3.2) | its result and the copies |
 
-  ```
+  ```text
   (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])        # fn push(x: u64, xs: &mut Vec<u64>)
   (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))          # fn bump(n: &mut u64) -> u64
   (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))        # fn grow(t: &mut Tally) -> u64
@@ -232,7 +232,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signature in `tenon-rust/tests/plain-lib`.
 
-```
+```text
 (extern (vowels s:text) num)                                     # fn vowels(s: &str) -> usize
 (extern (shout s:text) text)                                     # fn shout(s: String) -> String
 (extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
@@ -248,7 +248,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signatur
 <summary>Details</summary>
 
 - The library function of `(extern (vowels s:text) num)` may be either of:
-  ```
+  ```text
   fn vowels(s: &str) -> usize
   fn vowels(s: String) -> u64
   ```
@@ -260,14 +260,14 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signatur
 
 For an error rustc reports in the generated code that calls a library function, `tenonc` writes one line naming the `extern` and the reason:
 
-```
+```text
 error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: REASON
 ```
 
 - It is written once per item per reason, and rustc's own message is not written again. Errors that follow from another of the item (a `@mut` copy rustc takes for `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds and no function gives) are not written.
 - A foreign type whose Rust type does not fit is written the same way, as one line with the first reason:
 
-  ```
+  ```text
   error: M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): REASON
   ```
 
@@ -337,7 +337,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 - One that takes `T` takes the value out. This works only at the program's **last** use of that value; when the program still reads it afterward (a global variable, a variable used later, an element still held in a list), it is a runtime error.
 - Comparing and writing go only through implementations of `eq` and `show` (section 5); without them the value cannot be compared or printed (a check error).
 
-```
+```text
 (def (bumped n) (t = (tally n) |> (count (bump (bump t)))))
 (print (bumped 3))            # 5: the local variable t moves into bump at its last use, and bump's result goes straight to the next bump
 t = (tally 1)
@@ -368,7 +368,7 @@ t = (tally 1)
 **Trait objects**
 
 - A Rust function giving a trait object `Box<dyn Trait>` has its result declared as a library type whose path is that box. A function taking `&dyn Trait` borrows such a value; one taking `Box<dyn Trait>` takes it.
-  ```
+  ```text
   (foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
   (impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
   (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)     # fn figure(w: u64, h: u64) -> Box<dyn Figure>
@@ -393,7 +393,7 @@ t = (tally 1)
 
 For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of the `impl` points at a generic function of rt, and the library writes no code.
 
-```
+```text
 (impl (eq point) (extern @rust tenon_lang::rt::eq @pure (== p:point q:point) num))
 (impl (show point) (extern @rust tenon_lang::rt::display @pure (show p:point) text))
 (impl (show shape) (extern @rust tenon_lang::rt::debug @pure (show s:shape) text))
@@ -419,7 +419,7 @@ Three commands build a program, a `tenon`, or a Python module with the libraries
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
 
-```
+```text
 tenonc build FILE.tn [-o DIR] [--debug]
 ```
 
@@ -469,7 +469,7 @@ It compiles the program into a crate and builds it.
 <a id="tenonc-tenon"></a>
 ### 6.2 `tenonc tenon`
 
-```
+```text
 tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 ```
 
@@ -510,7 +510,7 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 <a id="tenonc-python"></a>
 ### 6.3 `tenonc python`
 
-```
+```text
 tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 ```
 

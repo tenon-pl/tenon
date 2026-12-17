@@ -14,7 +14,7 @@
 
 `regex` crate 的一个库的源，和用它的程序。
 
-```
+```text
 # regex.tn：一个库的源，导入成模块 regex
 (import num)
 (import io)
@@ -31,7 +31,7 @@
 (extern @rust regex::Regex::captures_len (groups r:regex) num)
 ```
 
-```
+```text
 # prog.tn
 (import regex)
 
@@ -78,7 +78,7 @@ r = (compile "a+b")
 
 `tenon-rust/tests/plain/plain.tn` 里的几行；注释是这一项调用的 `tenon-rust/tests/plain-lib` 的 Rust 函数。
 
-```
+```text
 (import num)
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
@@ -156,7 +156,7 @@ r = (compile "a+b")
 - `num` 交给 `usize`、`isize`、`u32`、`bool` 时按 `as` 截取：`bool` 不是 0 为真，`isize` 的负数是它的位模式。
 - 元组就是参数、或是别的元组的一个位置时，多长都行：Rust 函数收位置一样多的 Rust 元组。Rust 只为至多 12 个位置的元组实现它的 trait，所以在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，声明的元组至多 12 个位置；更多时 `tenonc` 指出是哪个参数或结果：
 
-  ```
+  ```text
   error: M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
   ```
 
@@ -167,7 +167,7 @@ r = (compile "a+b")
 - 写成 `...` 的参数和 `@tail` 的参数不能是 `@closure`。
 - `@rust TYPE` 写在值参数前，给出实参转换成的 Rust 类型，rustc 就不用推断：用于 `impl Trait` 参数和路径上没写类型实参的泛型参数。
 
-  ```
+  ```text
   (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)                     # fn chars(s: impl AsRef<str>) -> usize
   (extern @rust plain_lib::impls::sum_all (sum_all @rust &[u64] xs:[num]) num)             # fn sum_all(xs: impl AsRef<[u64]>) -> u64
   (extern @rust plain_lib::impls::framed (framed @rust &dyn std::fmt::Display x:num) text) # fn framed(x: impl Display) -> String
@@ -184,7 +184,7 @@ r = (compile "a+b")
   | `(T1, ..., Tn)`，`@mut` 参数的类型；只有一个时是 `T` | `()`（或 `Result<(), E>`） | 调用之后的复制；只有一个时就是那个复制 |
   | `(R, T1, ..., Tn)` | `R` 可以给出的类型（第 3.2 节） | 它的结果和这些复制 |
 
-  ```
+  ```text
   (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])        # fn push(x: u64, xs: &mut Vec<u64>)
   (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))          # fn bump(n: &mut u64) -> u64
   (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))        # fn grow(t: &mut Tally) -> u64
@@ -232,7 +232,7 @@ r = (compile "a+b")
 
 `tenon-rust/tests/plain/plain.tn` 里的几行；注释是 `tenon-rust/tests/plain-lib` 里的 Rust 签名。
 
-```
+```text
 (extern (vowels s:text) num)                                     # fn vowels(s: &str) -> usize
 (extern (shout s:text) text)                                     # fn shout(s: String) -> String
 (extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
@@ -248,7 +248,7 @@ r = (compile "a+b")
 <summary>细节</summary>
 
 - `(extern (vowels s:text) num)` 的库函数可以是这两个里的任一个：
-  ```
+  ```text
   fn vowels(s: &str) -> usize
   fn vowels(s: String) -> u64
   ```
@@ -260,14 +260,14 @@ r = (compile "a+b")
 
 rustc 在生成的调用库函数的代码里报的错误，`tenonc` 写成一行，指出 `extern` 和原因：
 
-```
+```text
 error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: 原因
 ```
 
 - 同一项同一原因只写一次，rustc 自己的消息不再写出。由这一项别的错误引起的错误（rustc 从 `&mut [T]` 或 `&mut str` 参数把 `@mut` 副本推成 `[T]` 或 `str`，没有变量放得下、没有函数给得出）不写出。
 - Rust 类型接不上的外部类型也这样报，写成一行，给出第一个原因：
 
-  ```
+  ```text
   error: M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): 原因
   ```
 
@@ -337,7 +337,7 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 - 收 `T` 时取出值。只在程序**最后一次**用到这个值时取得到；程序之后还读它（全局变量、之后还用的变量、列表里还被持有的元素）时是运行时错误。
 - 比较、写出只经 `eq`、`show` 的实现（第 5 节）；不写就不能比较、打印（检查错误）。
 
-```
+```text
 (def (bumped n) (t = (tally n) |> (count (bump (bump t)))))
 (print (bumped 3))            # 5：局部变量 t 最后一次用到时移进 bump，bump 的结果直接交给下一个 bump
 t = (tally 1)
@@ -368,7 +368,7 @@ t = (tally 1)
 **trait 对象**
 
 - 给出 trait 对象 `Box<dyn Trait>` 的 Rust 函数，结果声明成路径是这个 box 的库的类型。收 `&dyn Trait` 的函数借这种值，收 `Box<dyn Trait>` 的取出它。
-  ```
+  ```text
   (foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
   (impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
   (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)     # fn figure(w: u64, h: u64) -> Box<dyn Figure>
@@ -393,7 +393,7 @@ t = (tally 1)
 
 类型实现了 `PartialEq`、`Display`、`Debug` 的，`impl` 的 `extern` 指向 rt 的泛型函数，库不写代码。
 
-```
+```text
 (impl (eq point) (extern @rust tenon_lang::rt::eq @pure (== p:point q:point) num))
 (impl (show point) (extern @rust tenon_lang::rt::display @pure (show p:point) text))
 (impl (show shape) (extern @rust tenon_lang::rt::debug @pure (show s:shape) text))
@@ -419,7 +419,7 @@ t = (tally 1)
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
 
-```
+```text
 tenonc build FILE.tn [-o DIR] [--debug]
 ```
 
@@ -469,7 +469,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 <a id="tenonc-tenon"></a>
 ### 6.2 `tenonc tenon`
 
-```
+```text
 tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 ```
 
@@ -510,7 +510,7 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 <a id="tenonc-python"></a>
 ### 6.3 `tenonc python`
 
-```
+```text
 tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 ```
 

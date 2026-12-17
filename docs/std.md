@@ -10,9 +10,15 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
-Each example first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, then the lines below. After `#` is the program's value or what is written to stderr:
+The examples run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and the lines below:
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 (def (dup n:num) (list.concat (list.one n) (list.one n)))
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
@@ -27,7 +33,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 - A host lists with `Library::opens` the modules every program opens; functions of other modules are visible only after the program `import`s that module.
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
-```
+```text
 (extern [@ATTR ...] (NAME [@tail | @closure | @mut] [@rust RTYPE] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
 
@@ -52,7 +58,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 - A source writes at most one `(rust MODULE)` item. Its `extern`s are by default at path `MODULE::NAME`, when the name is a Rust identifier (operators and `impl` method names usually cannot be written this way); a Rust keyword is written `r#NAME` ([Names and modules](modules.md#registered-only) section 7). A foreign type without `@rust` likewise takes `MODULE::NAME`. Its other items (type definitions and their tags, traits and their methods, `def`s) have no Rust path.
 - The attribute `@rust PATH`, written among the other attributes of an `extern` or `foreign`, gives that item its own path:
 
-```
+```text
 (extern @rust tenon_std::pipe::if_then (if ...) b)
 (impl (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
 (foreign @clone @rust crate::toy::Sym sym obj)
@@ -164,7 +170,7 @@ A signature writes the parameters with their types, the return type last, and th
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 l |> print                                     # writes [1, 2], gives [1, 2]: l fills x:a...
 l |> (first)                                   # []: no branches
 l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a different list
@@ -392,7 +398,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 
 Foreign types are declared by `(foreign ...)` items in registered sources; the comment line just before the item is its description.
 
-```
+```text
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # without parameters: (foreign @rust u64 num word)
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # with type parameters: (foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 ```
@@ -497,7 +503,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 
 Values that may be absent: `X?` is how `(opt X)` is written, and it is printed that way too ([Values, types and pipelines](pipeline.md#opt) section 3).
 
-```
+```text
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 @inline (opt.else d:a x:a?) a
 ```
@@ -505,7 +511,7 @@ Values that may be absent: `X?` is how `(opt X)` is written, and it is printed t
 - `(opt a)`: a value of `a` (`some v`) or none; `case` takes it apart.
 - `(else d x)`: when `x` has a value it gives it, and when none it gives `d`; see [Expressions](expressions.md#numeric-functions) section 3.
 
-```
+```tenon
 (else 0 (list.index 5 l))      # 0
 l |> (index 1) |> (else 0)       # 2
 ```
@@ -525,7 +531,7 @@ l |> (index 1) |> (else 0)       # 2
 
 Lists: an ordered sequence of values of one type, first one first, no dedup ([Values, types and pipelines](pipeline.md#lists) section 2). `[a]` is how `(array a)` is written, and it is printed that way too.
 
-```
+```text
 (foreign @written "[_]" (array a) obj)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
@@ -558,11 +564,11 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
 - `concat` takes `x` and appends `y` to it, copying `x` only where something else still holds it; so a list grown by `concat` at the last use of the list before it, as in a loop, costs the length of what is appended, not of the whole list.
 
-```
+```tenon
 l |> (filter (id > 1))                         # [2]
-(print (any (id > 1) l) (all (id > 1) l))     # 1 0
+(print (any (id > 1) l) (all (id > 1) l))     # writes 1 0
 l |> (concat (list.one 1)) |> distinct          # [1, 2]
-(print (l |> (flat_map dup)) (l |> (map dup)))  # [1, 1, 2, 2] [[1, 1], [2, 2]]
+(print (l |> (flat_map dup)) (l |> (map dup)))  # writes [1, 1, 2, 2] [[1, 1], [2, 2]]
 (list.filter_map (index 1) (list.one l))      # [2]
 ```
 
@@ -571,7 +577,7 @@ l |> (concat (list.one 1)) |> distinct          # [1, 2]
 
 Pipeline combinators.
 
-```
+```text
 (extern @pure (pipe.id x:a) a)
 (extern @pure (pipe.union p:[a]->[b]... l:[a]) [b])
 (extern (pipe.first p:[a]->[a]... l:[a]) [a] where a: eq)
@@ -589,7 +595,7 @@ Pipeline combinators.
 - `... |> t` starts from the value of the variable `t` and drops the previous step's value ([Evaluation](evaluation.md#passing) section 2).
 - Loops are `def`s written recursively; the language has no loop syntax. A `def` calling itself in tail position does not add a level, so the number of iterations is not limited ([Function definitions](functions.md#redefinition-recursion) section 6).
 
-```
+```tenon
 l |> (union id (filter (id > 1)))                # [1, 2, 2]
 l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
@@ -599,7 +605,7 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 
 Number types, comparison and arithmetic, conditions, and conversions between numbers.
 
-```
+```text
 (foreign num word)
 (literal integer num)
 (foreign f64 float)
@@ -692,7 +698,7 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 - Float to integer rounds toward 0 and saturates; NaN gives 0.
 - To float gives the nearest one.
 
-```
+```tenon
 (u8 300)          # 44
 (u8 (-1i32))      # 255
 (num (-1i8))      # 18446744073709551615
@@ -710,8 +716,8 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 - `(if C a b)` evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position. It is num's, as the conditions `&&` and `||` written by it are.
 - For what each operation gives (wrapping, dividing by 0) see [Expressions](expressions.md#arithmetic) section 2; for how operator expressions are read, see section 1 of the same file.
 
-```
-(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
+```tenon
+(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # writes 18446744073709551614 18446744073709551615 18446744073709551615 1
 l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 l |> (id != 1)                                   # [0, 1]
 ```
@@ -719,9 +725,9 @@ l |> (id != 1)                                   # [0, 1]
 <details>
 <summary>Examples</summary>
 
-```
-(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # -1 -128 -1 255 -3
-(print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # inf 1 0.1 0.10000000149011612
+```tenon
+(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # writes -1 -128 -1 255 -3
+(print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # writes inf 1 0.1 0.10000000149011612
 ```
 
 </details>
@@ -815,7 +821,7 @@ l |> (id != 1)                                   # [0, 1]
 
 Text, and what a program writes out and checks.
 
-```
+```text
 (foreign text str)
 (literal string text io.of_literal)
 (extern @pure (io.of_literal @literal s) text)
@@ -840,11 +846,12 @@ Text, and what a program writes out and checks.
 | `(assert C "MSG")` | No return value: evaluates `C` once; when not 0 it passes on the value it got unchanged; when 0 this run ends with the error `MSG` (a runtime error, returned like other errors, not a panic, [Checks and warnings](errors.md#runtime)) |
 | `show` | The method of the trait `show`: how a value is written, used by `print` and by the program's value ([Traits and impls](traits.md#builtin-traits) section 7) |
 
-```
+```tenon
 l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, gives [1, 2]
-(print "x") |> (assert 0 "stop")                          # writes x, the run ends with the error stop
+(print "x") |> (assert 0 "stop")                          # error: stop
 ```
 
+- The second item writes `x`, then its run ends with the error `stop`.
 - `print` first evaluates the values in written order, then writes each by the `show` of its type ([Traits and impls](traits.md#builtin-traits) section 7): text as is, a list as `[a, b, ...]`, none as `none`.
 - It writes to the run's output sink (`Cx::output`, [How a host registers](host.md) sections 4 and 6); stderr when the host gives none.
 - `show` of `num` and of `u8` ... `i64` writes decimal; `f64` and `f32` write the shortest text that reads back as the same value, always with a decimal point.
@@ -902,7 +909,7 @@ Rounding floats to integer values.
 - The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `num` and `io` (sections 5 and 6), visible to every program.
 - This module is opened by no library. A program writes `(import f64)` and then uses the short names, or `(import @qualified f64)` and then writes the full name `f64.round`.
 
-```
+```text
 (extern @pure (f64.round x:f64) f64)
 (extern @pure (f64.floor x:f64) f64)
 (extern @pure (f64.ceil x:f64) f64)
@@ -916,9 +923,9 @@ Rounding floats to integer values.
 - They only take `f64`; an `f32` is first converted to `f64` (losslessly). To get an `f32` after rounding, convert it back: `(f32 (round (f64 x)))`.
 - To get an integer type, use the conversion functions, which saturate (section 5): `(num (round x))`, `(i64 (floor x))`.
 
-```
+```tenon
 (import f64)
-(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 3.0 3 -2.0 -1 2 0
+(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # writes 3.0 3 -2.0 -1 2 0
 ```
 
 <details>

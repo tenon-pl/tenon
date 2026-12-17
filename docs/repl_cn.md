@@ -27,26 +27,19 @@
 <details>
 <summary>例子</summary>
 
-```
-> (def @junction (apply step x) (step x))
-> (def (inc n:num) n + 1)
-> 20
-20
-> inc
-21
-> x = 5
-> (assert 0 "no") |> x = 9
-error: no
-> x
-5
-> (def (twice n:num) (inc (inc n)))
-> (twice 1)
-3
-> (def (inc n:num) n + 10)
-> (twice 1)
-21
-> "a"
-"a"
+```tenon
+(def @junction (apply step x) (step x))
+(def (inc n:num) n + 1)
+20                                    # 20
+inc                                   # 21
+x = 5
+(assert 0 "no") |> x = 9              # 错误：no
+x                                     # 5
+(def (twice n:num) (inc (inc n)))
+(twice 1)                             # 3
+(def (inc n:num) n + 10)
+(twice 1)                             # 21
+"a"                                   # "a"
 ```
 
 - `inc` 接着 20 走；失败的项让 `x` 留在 5；之前定义的 `twice` 调用新的 `inc`。
@@ -138,7 +131,7 @@ error: no
 - 名字照程序里的规则找：没打开的模块的名字写全名（`lib.util.color`），模块写它的全名（`lib.util`）。
 - 在这里没有意思的名字报错：`unknown name nosuch`；`unknown name stats; stats is a module this program does not import: (import stats)`。
 
-```
+```text
 > # What a lamp shows.
 > (type num <dark | lit>)
 > :i num

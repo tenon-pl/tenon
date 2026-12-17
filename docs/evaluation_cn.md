@@ -5,10 +5,16 @@
 **关于例子**
 
 - 一步的值交给下一步只经程序读入的 `@junction`、`@convert` 定义（第 3 节）。
-- 第 0–8 节的例子都先写第 3.2 节的那组接点定义（`tests/lang/imports/flow.tn` 是同样一组）和下面几行，这里略去；第 9 节用它自己的一组定义。
+- 第 0–8 节的例子都在第 3.2 节的那组接点定义（`tests/lang/imports/flow.tn` 是同样一组）和下面几行之后运行；第 9 节再加它自己的一组定义。
 - 例子在 `tests/lang/evaluation.tn`、`eval-partial.tn`、`eval-sequence-examples.tn` 里运行，列表照打印写成 `[1, 2]`。
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))
+(def @junction (map step l) (list.map step l))
+(def @junction (each step l) (list.flat_map step l))
+(def @junction (keep_some step l) (list.filter_map step l))
+(def @convert (some x) (opt.some x))
+(def @convert (one x) (list.one x))
 (def (inc n:num) n + 1)
 (def (add k n:num) n + k)
 (def (dup n:num) (list.concat (list.one n) (list.one n)))
@@ -32,7 +38,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 5 |> inc          # 6
 5 |> (inc)        # 6：和 inc 是同一个调用
 3 |> (add 1)      # 4：k 写出了，n 由 3 填入
@@ -89,8 +95,8 @@ xs = (list.concat (list.one 1) (list.one 2))
 - 写出了最后一个参数的调用不取上一步的输出。写出的参数原样交给它的参数，不经接点：`(inc xs)` 报错，不是对每个元素调用。
 - 一步里每个没写最后一个参数的调用，不管嵌在哪一层，各自由上一步的输出填入；别的参数里的调用读的是这一步收到的同一个值。
 
-```
-(print (add 1 2))      # 3
+```tenon
+(print (add 1 2))      # 写出 3
 2 |> (add 1)            # 3
 (3, 4) |> add           # 7
 3 |> add                # 错误：add takes (k:num, n:num); here it gets a num: ...
@@ -99,7 +105,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 5 |> (add inc)      # 11：add 缺 n，由 5 填入；k 位置上的 inc 也读 5，所以 k 是 6
 xs |> (add inc)     # [3, 5]：map 把每个元素交给整个这一步：(add (inc 1) 1)、(add (inc 2) 2)
 5 |> (add 1 inc)    # 7：n 写出了，add 不取值；inc 缺参数，读 5
@@ -111,9 +117,9 @@ xs |> (add inc)     # [3, 5]：map 把每个元素交给整个这一步：(add (
 <details>
 <summary>细节</summary>
 
-```
+```tenon
 t = 3
-(inc t) |> show    # 4，同 t |> inc |> show
+(inc t) |> show    # "4"，同 t |> inc |> show
 ```
 
 **写出的最后一个参数**
@@ -129,7 +135,7 @@ t = 3
 - `(f x g)` 和 `g |> (f x)` 可以不同：后者里 `x` 读 `g`。
 - 对所有类型、内置函数和 `def` 都一样：
 
-```
+```tenon
 r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 5 |> (list.index (id - 4) r)    # 2：id 读 5
 ```
@@ -148,7 +154,7 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 - 上一步的输出填入全部缺的参数，或者一个也不填；不能一起接上时是错误：
 
-```
+```tenon
 "a" |> (times 3)     # 错误：times takes (p:num->num, x:num); here it gets a text: ...
 ```
 
@@ -166,14 +172,14 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 - 这个值可以是数、文本、列表、外部值、none、元组或函数值（第 8 节）。管线给出它最后一步给出的值，函数体里也一样。
 - **给出值的一步**把它的值传给下一步，不管它读没读上一步的输出：
 
-  ```
+  ```tenon
   "x" |> 1 |> (add 1) |> (add 1)       # 3
   ```
 
 - **没有值的步骤**（`print`、`assert`、赋值、调用没有结果的函数、顶层的 `(import ...)`）照常执行，由核心把收到的值原样传给下一步，不经接点：
 
-  ```
-  2 |> (print "a") |> k = 5 |> (assert (k > 0) "positive") |> (add k)   # 写 a，给出 7
+  ```tenon
+  2 |> (print "a") |> k = 5 |> (assert (k > 0) "positive") |> (add k)   # 写出 a，给出 7
   ```
 
 - **读上一步的输出**：一步里某处有一个没写最后一个参数的调用时读它，如 `(print "n" inc)` 里的 `inc`。不读它的一步写在 `|>` 后面时，它自己的值往下传，前一步的值被丢掉：`1 |> 2` 给出 2。丢掉的值没人读过时检查警告。
@@ -183,8 +189,8 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 <details>
 <summary>例子</summary>
 
-```
-5 |> (print "got" id) |> inc    # 写 got 5，给出 6：print 把 5 传下
+```tenon
+5 |> (print "got" id) |> inc    # 写出 got 5，给出 6：print 把 5 传下
 5 |> x = inc |> (add x)         # 11：x = inc 读 5，绑定 6；赋值把 5 传下
 5 |> 7 |> inc                   # 8，有警告：7 does not read the previous step's output, which is dropped
 ```
@@ -203,7 +209,7 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 **给出值的一步**
 
-```
+```tenon
 3 |> show |> (id == "3")            # 1：show 给出文本 3
 ```
 
@@ -217,32 +223,32 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 - 以值开头的括号管线不读外面上一步的输出：
 
-  ```
-  1 |> (2 |> (print "a")) |> show          # 写 a，给出 2
+  ```tenon
+  1 |> (2 |> (print "a")) |> show          # 写出 a，给出 "2"
   ```
 
-  ```
+  ```tenon
   (def (sum t:(num, num)) (a, b) = t |> a + b)
-  "x" |> ((1, 2) |> (print "a")) |> sum    # 写 a，给出 3
+  "x" |> ((1, 2) |> (print "a")) |> sum    # 写出 a，给出 3
   ```
 
 **管线可以从任何值开始**：变量、数、字符串、元组、写全了的调用；括号里的管线也是。
 
-```
+```tenon
 "ab" |> (id < "b")    # 1
 ```
 
-```
+```tenon
 x = (1 |> (add 1))
-(print x ((1) |> (add 1)) (1 |> (add 1)))   # 2 2 2
+(print x ((1) |> (add 1)) (1 |> (add 1)))   # 写出 2 2 2
 (1 |> (add 1)) |> (add 1)                   # 3
 ```
 
-```
+```tenon
 (def (sum t:(num, num)) (a, b) = t |> a + b)
-(print ((1, 2) |> sum))           # 3
+(print ((1, 2) |> sum))           # 写出 3
 t = 7
-t |> show                         # 7
+t |> show                         # "7"
 ```
 
 **读上一步的输出**
@@ -252,9 +258,9 @@ t |> show                         # 7
 - 丢掉对所有的值都一样：`1 |> 2` 给出 2，`"a" |> (inc 4)` 给出 5，`(1, 2) |> 3` 给出 3。
 - 前一步给出的值没人读过就这样被丢掉时，检查警告（见下）：
 
-  ```
-  (def (f g) g |> inc |> (inc 4))
-  3 |> f      # 警告 f: (inc 4) does not read the previous step's output, ...，给出 5
+  ```tenon
+  (def (f g) g |> inc |> (inc 4))   # 警告：f: (inc 4) does not read the previous step's output, which is dropped
+  3 |> f      # 5
   ```
 
 - 管线开头、读了这个值的赋值（`R = id`）或 `print` 之后（`g |> (print inc) |> (inc 4)`）不警告。
@@ -338,7 +344,7 @@ t |> show                         # 7
 - 列表逐个交给这一步，结果收成列表、接起来或去掉 none；
 - 要 `X?` 的地方把值作成 `some`，要 `[X]` 的地方作成只含它的列表。
 
-```
+```tenon
 (def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
 (def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
 (def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
@@ -389,7 +395,8 @@ t |> show                         # 7
 - `X?` 在这组定义里没有接点。要它带的值时写出 `case`（`o |> (case some inc none 0)`）或 `(else D X)`（第 3.3 节）。
 - 要 `X?` 的接点的程序可以写 `(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))` 和 `(def @junction (bind step o) (case (some v) (step v) none none o))`（`tests/lang/eval-junction-bodies.tn`）。
 
-```
+```tenon
+(def (big n:num) (list.index 0 (filter (id > 1) (list.one n))))
 1 |> (union id (list.one 1) (list.one 2)) |> inc              # [2, 2, 3]
 1 |> (union id (list.one 1) (list.one 2)) |> inc |> distinct   # [2, 3]
 0 |> (union id (list.one 2)) |> big                           # [2]：0 没有结果（none）
@@ -428,7 +435,7 @@ t |> show                         # 7
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (takes_list l:[num]) l)
 3 |> takes_list     # [3]：apply 交出 3，one 把它作成 [3]
 (takes_list 3)      # [3]：写出的参数一样转换
@@ -467,14 +474,11 @@ t |> show                         # 7
 - 这一步的参数就是接点交给它的值；每个读值的调用照第 3.3 节各自填入，合不上才转换。
 - 没有读值的调用时（`n + 1`）这一步不读上一步的输出，单独求值。
 
-```
+```tenon
 (def (hd l:[num]) (else 0 (list.index 0 l)))
 l = (list.concat (list.one 5) (list.one 7))    # [5, 7]
 3 |> (hd + 1)         # 4：apply 交给它 3，hd 经 one 读 [3]
 l |> (hd + 1)         # 6：apply 交给它整个列表
-```
-
-```
 (def (double n:num) n * 2)
 3 |> (double + 1)          # 7：表达式是 num->num 的 step，apply 填 3
 l |> (double + 1)          # [11, 15]：map
@@ -517,11 +521,11 @@ l |> (double + 1)          # [11, 15]：map
 - 一个值去两个这样的地方时，两处要是同一个类型，否则是错误（见下）。
 - **单独写在要函数的地方的名字**（没写类型的参数或变量，写在要一个参数的函数的地方）是那个函数，或者是值，这时是总给出它的函数（第 5 节）。它要等上面那些值都取了它们去的地方的类型之后，才取这个地方的类型。所以它还去一个要的不是函数的类型的地方时（最外层是类型定义、数、文本、列表、元组或外部类型），它就是那个类型，在要函数的地方是总给出它的函数，和写了 `x:_` 一样（《[函数定义](functions_cn.md#untyped-params)》 第 2.3 节）。下面 `case` 拆开 `t`，里层的 `if` 把它传下去：
 
-  ```
+  ```tenon
+  (type (tree a) <leaf | node: ((tree a), a, (tree a))>)
   (def (insert x t)
     (case leaf (node (leaf, x, leaf))
-          (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))
-  # (insert x:a t:(tree a)) (tree a) where a: ord，类型是 (type (tree a) <leaf | node: ((tree a), a, (tree a))>)
+          (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))   # (insert x:a t:(tree a)) (tree a) where a: ord
   ```
 
   - 那个地方的类型是类型变量时，函数也能去那里，名字取函数的类型：`(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))` 里 `f` 去 `list.one` 的 `x:a`，它是 `num->num`。
@@ -587,25 +591,25 @@ l |> (double + 1)          # [11, 15]：map
 
 - 得到的结果或函数值照常交给所在的位置，类型接不上时检查报类型错误，同别的值。
 
-```
+```tenon
 (def (small n) n <= 1)
-xs |> (filter small)    # 规则 1：[1]
+xs |> (filter small)    # [1]：规则 1
 ```
 
-```
+```tenon
 (def (h n) n * 2)
-3 |> (print inc h (inc + 1) dup)         # 规则 2：写 4 6 5 [3, 3]
-1 |> (print "a" id) |> (print (1 + id))   # 规则 2：id 由 1 填入，写 a 1，再写 2
+3 |> (print inc h (inc + 1) dup)         # 写出 4 6 5 [3, 3]，给出 3：规则 2
+1 |> (print "a" id) |> (print (1 + id))   # 写出 a 1，再写出 2，给出 1：规则 2，id 由 1 填入
 ```
 
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (small n:num) n <= 1)
-(filter small xs)     # [1]：filter 的 c 要函数，small 原样给它
-5 |> (print small)    # 写 0：print 要的是值，所以 small 由 5 填入
 (print small)         # 错误：print writes small: num->num has no show: function values have no impls
+(filter small xs)     # [1]：filter 的 c 要函数，small 原样给它
+5 |> (print small)    # 写出 0，给出 5：print 要的是值，所以 small 由 5 填入
 ```
 
 </details>
@@ -625,26 +629,31 @@ xs |> (filter small)    # 规则 1：[1]
 
 **更多例子**
 
-```
+```tenon
 (def (sq n:num) n * n)    # (sq n:num) num：只差最后一个参数 n
-xs |> (filter (sq < 3))    # 规则 2：条件里用在每个元素上，给出 [1]
+xs |> (filter (sq < 3))    # [1]：规则 2，条件里用在每个元素上
 ```
 
-```
+```tenon
 (def (under k:num n:num) n <= k)
-(print inc)               # 规则 2，没有上一步的输出：inc 是函数值，print writes inc: num->num has no show: function values have no impls
-3 |> (print under)         # 规则 2，under 缺 k、n：错误：under takes (k:num, n:num); here it gets a num: ...
+# 规则 2，没有上一步的输出：inc 是函数值
+(print inc)               # 错误：print writes inc: num->num has no show: function values have no impls
+# 规则 2，under 缺 k、n
+3 |> (print under)         # 错误：under takes (k:num, n:num); here it gets a num: ...
 ```
 
-```
-inc              # 错误：the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+```tenon
 inc + 1          # 错误：+ needs a num; inc is num->num (the program starts with no previous output)
+# 作文件里程序的值时出错：the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+inc              # num->num：会话把函数值写成它的类型
 ```
 
-```
-1 |> print         # 同 1 |> (print)：写 1，传下 1
-1 |> assert        # assert 缺 c、msg，要 (num, text)，1 接不上：错误：assert takes (c:num, msg:text); here it gets a num: ...
-1 |> (id print)    # print 由 1 填入、求值，没有结果：print gives no value, where id takes x:a
+```tenon
+1 |> print         # 写出 1，给出 1：同 1 |> (print)，传下 1
+# assert 缺 c、msg，要 (num, text)，1 接不上
+1 |> assert        # 错误：assert takes (c:num, msg:text); here it gets a num: ...
+# print 由 1 填入、求值，没有结果
+1 |> (id print)    # 错误：print gives no value, where id takes x:a
 ```
 
 - 求值时照常按第 3 节相接：`xs |> (print inc)` 里 `inc` 拿到一个列表，经 `map`，写 `[2, 3]`。
@@ -668,9 +677,9 @@ inc + 1          # 错误：+ needs a num; inc is num->num (the program starts w
 - 实参给出函数值，或者给出的值含函数值（元组的位置、列表的元素、`X?`、和类型的值）时，同样报错。有上一步的输出时，函数变量、写了函数类型的参数和别的函数一样被调用。
 - 实参按写出的顺序全部求值之后，每个值才照检查为它的类型定下的 `show` 的实现写出。
 
-```
+```tenon
 t = (list.concat (list.one 1) (list.one 2))
-(print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # 写 inner，再写 [2, 3] 1 7
+(print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # 写出 inner，再写出 [2, 3] 1 7
 ```
 
 **"有上一步的输出"是静态的**（第 6 节）
@@ -702,9 +711,9 @@ t = (list.concat (list.one 1) (list.one 2))
   - `filter`、`any`、`all` 的条件 `c:a->num`：给每个元素，各自求值；
   - `if` 的条件 `c:a->num`：给 `if` 的最后一个参数 `x` 的值，一个列表就是整个列表。
 
-```
-(print (xs |> (filter (id <= 1))))                          # [1]
-(print (xs |> (if (any (id <= 1)) (filter (id > 1)) id)))   # [2]
+```tenon
+(print (xs |> (filter (id <= 1))))                          # 写出 [1]
+(print (xs |> (if (any (id <= 1)) (filter (id > 1)) id)))   # 写出 [2]
 ```
 
 <details>
@@ -727,9 +736,10 @@ t = (list.concat (list.one 1) (list.one 2))
 
 **报错**
 
-```
-xs |> (if (inc > 1) empty id)    # if takes c:[num]->num here, for c:a->num; inc > 1 gives [num], not a num
-1 && inc                         # 在程序开头：&& needs a value; inc is num->num (the program starts with no previous output)
+```tenon
+xs |> (if (inc > 1) empty id)    # 错误：if takes c:[num]->num here, for c:a->num; inc > 1 gives [num], not a num
+# 在程序开头
+1 && inc                         # 错误：&& needs a value; inc is num->num (the program starts with no previous output)
 ```
 
 - `def` 的函数体开头没有上一步的输出，`(def (under k) inc <= k)` 是类型错误，见《[函数定义](functions_cn.md#def)》 第 1 节。
@@ -747,14 +757,14 @@ xs |> (if (inc > 1) empty id)    # if takes c:[num]->num here, for c:a->num; inc
 - **程序的值**是最后一步给出或传下的值。它照它的类型的 `show` 写出（运行程序时写到 stdout），同 `print`，所以不能是函数值，也不能含函数值。
 - 被导入的模块的顶层语句是那个模块自己的一条序列，在 `import` 的位置执行一次；对导入它的程序，`(import ...)` 是没有值的一步。
 
-```
+```tenon
 3
-(print inc)         # 4
-show                # 程序的值：3
+(print inc)         # 写出 4，给出 3
+show                # "3"：程序的值
 ```
 
-```
-7 |> (print "a")     # 写 a，程序的值是 7
+```tenon
+7 |> (print "a")     # 写出 a，给出 7：程序的值是 7
 ```
 
 <details>
@@ -769,7 +779,7 @@ show                # 程序的值：3
 - 对导入它的程序，`(import ...)` 在序列里当作没有值的一步，收到的值原样传下（第 2 节）。
 - 它本身不是函数，是读入程序时处理的项（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 
-```
+```text
 7
 (import m)     # m.tn 的语句在这里执行，它们给出的值不往下传
 inc                   # 得到 7，给出 8
@@ -781,19 +791,20 @@ inc                   # 得到 7，给出 8
 - 函数值写在接它的地方（取函数的步骤、函数类型的位置）照常；`print` 不接它（第 4 节）。
 - 导入的模块的语句里提示那个模块。
 
-  ```
-  (print "hello")                  # 写 hello，程序没有值
+  ```tenon
+  (print "hello")                  # 写出 hello，程序没有值
   ```
 
-  ```
-  (add 1)                          # 参数都写了、只差最后一个参数：num->num 的函数值，作程序的值是错误
+  ```tenon
+  # 参数都写了、只差最后一个参数：num->num 的函数值，作程序的值是错误
+  (add 1)                          # num->num：会话把函数值写成它的类型
   ```
 
 - 单独写的函数名和函数变量在这里是函数值（第 8 节）：`inc`、`dup` 单独作最后一条语句时程序的值是函数值，检查报错（见下）。
 - `(print inc)`，以及 `(def (double n:num) n * 2)` 之后的 `inc |> double` 也报错（见下）。
 
-  ```
-  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
+  ```tenon
+  m = (inc (add 1)) * 3     # 错误：m = (inc (add 1)) * 3: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
   ```
 
 **每条语句接着走**
@@ -806,7 +817,7 @@ inc                   # 得到 7，给出 8
 
 - 一项说不出自己定义的变量的类型时，是那一项的错误，要写出类型：
 
-  ```
+  ```tenon
   t = empty              # 错误：t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
   t:[num] = empty        # 数的空列表
   ```
@@ -820,8 +831,8 @@ inc                   # 得到 7，给出 8
 - 从没有一步给出过值时，程序没有值。只有 `(import m)` 的程序也没有值，不论 `m.tn` 的语句给出什么。
 - 函数的签名和类型由宿主打印程序、列出声明的工具看。
 
-  ```
-  7 |> k = 5           # 程序的值是 7
+  ```tenon
+  7 |> k = 5           # 7：程序的值
   ```
 
 **报错**
@@ -844,14 +855,14 @@ inc                   # 得到 7，给出 8
 - 给出元组的一步后面，最后一个参数取同一种元组的函数由元组填入它，缺几个参数、它们合成同一种元组的调用也一样（第 3.1 节：`(3, 4) |> add`）。
 - 元组的写法、类型、`index`、拆开绑定和取元组的函数见《[元组](tuples_cn.md)》。
 
-```
+```tenon
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
 (def (pair n:num g:[num]) (g, n))
 (def (fst t:([num], num)) (g, n) = t |> g)
-(print (3 |> (inc, dup)))                              # (4, [3, 3])
-(print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # 写 a，再写 (2, 3) 7
+(print (3 |> (inc, dup)))                              # 写出 (4, [3, 3])
+(print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # 写出 a，再写出 (2, 3) 7
 (list.one 5) |> (pair 4) |> fst                         # [5]
 ```
 
@@ -864,9 +875,10 @@ inc                   # 得到 7，给出 8
 - 最后一个参数取元组的函数用拆开绑定 `(a, b) = t` 读出各位置（《[元组](tuples_cn.md#reading)》 第 2 节）。
 - 别的步照接点的规则取元组，没有接点接得上时是错误。
 
-```
+```tenon
 (def (pair n:num g:[num]) (g, n))
-(list.one 5) |> (pair 3) |> inc               # 错误：inc takes n:num; here it gets ([num], num)：没有接点接得上
+# 没有接点接得上
+(list.one 5) |> (pair 3) |> inc               # 错误：inc takes n:num; here it gets ([num], num): (inc n:num) num
 (list.one 5) |> (pair 3) |> (list.index 0)    # ([5], 3)：index 取 l:[a]，元组经 @convert one 成为只含它的列表（第 3.3 节）
 ```
 
@@ -888,7 +900,7 @@ inc                   # 得到 7，给出 8
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 (f 2 3)                       # 123
@@ -956,16 +968,19 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 - 函数值交给不取函数的一步，是那一步的错误，同任何值一样。
 - 写出的参数接不上时报错写明类型：
 
-```
+```tenon
+(def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
+(def (h x) (f1 x))
 (def (f2 g:[num]) g)
 (list.one 1) |> (f1 3) |> f2     # 错误：f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
-w:num->([num]->[num])->[num]->[num] = h   # 错误：w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
+w:num->([num]->[num])->[num]->[num] = h   # 错误：w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num]): write w:num->(([num]->[num])->[num]->[num])
 ```
 
-```
+```tenon
 (def (mix n:num h:num->num t:(num, num)) (a, b) = t |> (print n (h a) b))
-inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：mix takes t:(num, num); inc is num->num (the program starts with no previous output)
-(3, 4) |> (mix 1 inc)    # 写 1 4 4
+# mix 的最后一个参数是元组
+inc |> (mix 1 (2, 3))    # 错误：mix takes t:(num, num); inc is num->num (the program starts with no previous output)
+(3, 4) |> (mix 1 inc)    # 写出 1 4 4，给出 (3, 4)
 ```
 
 **推断**：没写类型的参数带着参数调用时（`(def (k h) (h 3 twice))`），写出的参数就是它的全部参数。
@@ -1004,7 +1019,7 @@ inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：mix takes t:(num
 
 - 例子在 `tests/lang/eval-sequence-examples.tn` 里运行：前面是这组定义，后面一行（或几行）是要看的程序，`#` 后是它的值或错误。
 
-```
+```tenon setup
 (type @derive show (res a) <err: text | ok: a>)
 (def @junction (apply step x) (step x))                                       # 原样交给这一步
 (def @junction (map step l) (list.map step l))                                # 列表：每个元素调用一次
@@ -1028,9 +1043,9 @@ inc |> (mix 1 (2, 3))    # mix 的最后一个参数是元组：mix takes t:(num
 l = (list.concat (list.one 1) (list.one 2))
 ```
 
-**没有接点定义**（原则 3，只有 `inc`、`add` 两个定义）：管线只是分步求值，读前一步的值的一步是错误。
+**没有接点定义**（原则 3，只有 `inc`、`add` 两个定义）：管线只是分步求值，读前一步的值的一步是错误。这一块只是展示，不运行：本页的例子都带着上面的接点运行。
 
-```
+```text
 5 |> (inc 1) |> (inc 2)    # 3，两条警告：(inc 1)、(inc 2) 不读上一步的输出
 (inc (inc 5))            # 7
 5 |> inc                  # 错误：inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...
@@ -1038,7 +1053,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 **名字就是调用**（第 0 节）：`f` 和 `(f)` 是同一个调用。
 
-```
+```tenon
 5 |> inc |> inc            # 7：两次 apply
 5 |> (inc)                # 6
 5 |> (add 2)              # 7：缺 1 个参数
@@ -1046,7 +1061,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 **选接点**（第 3.2 节）：最具体的那个；分不出报错。
 
-```
+```tenon
 l |> inc                  # [2, 3]：apply 要 inc 收 [num]，接不上，只有 map
 l |> dup                  # [1, 1, 2, 2]：map 和 each 都接得上，each 更具体
 l |> id                   # 错误：id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
@@ -1054,14 +1069,14 @@ l |> id                   # 错误：id gets [num] by @junction apply and @junct
 
 **先不转换，合不上才转换**（第 3.2、3.3 节）：
 
-```
+```tenon
 l |> twice                # [1, 2, 1, 2]：apply 原样就接得上，不看 map 加 one
 3 |> twice                # [3, 3]：原样接不上，apply 交出的 3 经 one 成 [3]
 ```
 
 **缺几个参数要一个元组**（第 3.1 节）：
 
-```
+```tenon
 (3, 4) |> add             # 7：缺 2 个参数，元组依次填入
 (3, 4) |> pair            # 34
 3 |> pair                 # 错误：pair takes (a:num, b:num); here it gets a num: ...
@@ -1069,13 +1084,13 @@ l |> twice                # [1, 2, 1, 2]：apply 原样就接得上，不看 map
 
 **不读值的步把值传下去**（第 2 节）：赋值、`print` 照做，下一步拿到的仍是它们收到的值。
 
-```
-5 |> x = inc |> (print x) |> inc     # 打印 6，值 6：x = inc 读 5，print 之后传下去的仍是 5
+```tenon
+5 |> x = inc |> (print x) |> inc     # 写出 6，给出 6：x = inc 读 5，print 之后传下去的仍是 5
 ```
 
 **读值的调用读接点交出的值，各自转换**（第 1、3.4 节）：
 
-```
+```tenon
 3 |> (add (inc))          # 7：add 收 3，参数里的 inc 读同一个 3
 3 |> (add (head))         # 6：head 要 [num]，自己经 one 把 3 成 [3]
 l |> (add (inc))          # [3, 5]：map 交出每个元素 x，算 (add (inc x) x)
@@ -1083,7 +1098,7 @@ l |> (add (inc))          # [3, 5]：map 交出每个元素 x，算 (add (inc x)
 
 **表达式是一步**（第 3.4 节）：每个读值的调用收接点交出的那个值，原样或经一个 `@convert`。
 
-```
+```tenon
 3 |> inc * 2              # 8
 3 |> (inc) + (head)       # 7：inc 收 3，head 经 one 收 [3]
 (3, 4) |> (pair) + (inc)  # 39：pair 收 (3, 4)，inc 经 second 收 4；没有 second 时报错
@@ -1091,21 +1106,21 @@ l |> (add (inc))          # [3, 5]：map 交出每个元素 x，算 (add (inc x)
 
 **写全了参数的调用不是接点处**（第 1 节）：参数里缺参数的调用各自是接点处。
 
-```
+```tenon
 3 |> (add inc 10)         # 14：inc 经 apply 收 3
 l |> (add inc 10)         # 错误：add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 ```
 
 **元组的各位置各自求值**（第 7 节）：每个缺参数的调用各是一个接点处，各自选接点；值的位置不读上一步的输出。
 
-```
+```tenon
 5 |> (1, inc, (add 10), inc * 2)    # (1, 6, 15, 12)
 l |> (1, inc)                       # (1, [2, 3])：inc 这个位置自己选 map
 ```
 
 **接点的函数体由库写**（第 3.6 节）：Result 的错误往下传，后面的步不调用。
 
-```
+```tenon
 5 |> pos |> inc            # (ok 6)：pos 给 Result 走 then（更具体），inc 走 lift
 5 |> pos |> pos            # (ok 5)
 0 |> pos |> inc            # (err not positive)
@@ -1114,7 +1129,7 @@ l |> (1, inc)                       # (1, [2, 3])：inc 这个位置自己选 ma
 
 **函数类型的位置**（第 4 节）：单独写的名字原样给，写出的步可以转换结果，常量是给出它的值的一步。
 
-```
+```tenon
 (ap inc)                 # 错误：ap takes f:num->[num]; inc is num->num
 (ap (inc |> id))          # [3]：结果经 one
 (ap two)                 # [2]
@@ -1122,19 +1137,19 @@ l |> (1, inc)                       # (1, [2, 3])：inc 这个位置自己选 ma
 
 **没写类型的参数等别的约束**（第 3.5 节）：`inc2` 的 `n` 由 `+` 定成 `num`，之后再选接点。
 
-```
+```tenon
 l |> inc2                 # [2, 3]
 ```
 
 **`X?` 给要 `X` 的地方**（第 3.3 节）：按类型定义上的 `@default` 提示。
 
-```
+```tenon
 (inc (list.index 0 l))   # 错误：inc takes n:num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 ```
 
 **顶层**（第 6 节）：各项和管线的各步一样。
 
-```
+```tenon
 5
 inc
 x = (add 10)

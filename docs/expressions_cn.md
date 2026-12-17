@@ -2,9 +2,15 @@
 
 另见：表达式里没写最后一个参数的调用读什么值见《[求值](evaluation_cn.md#reading-expressions)》 第 3.4、5 节；`eq`、`ord`、`arith` 这些 trait 见《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节；std 的函数见《[语言的模块](std_cn.md)》。
 
-本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行：
+本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和其后几行之后运行：
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2
@@ -24,7 +30,7 @@ keep = 2
 
 **std 的运算符**都是模块 `num` 写的函数，声明是：
 
-```
+```text
 (infix left 1 ||)
 (infix left 2 &&)
 (prefix 3 !)
@@ -44,7 +50,7 @@ keep = 2
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 l |> (map (1 && (id > 1)))              # [0, 1]：id > 1 读每个元素，不读那个 1
 l |> (filter (id == 1 || id > 1))       # [1, 2]
 ```
@@ -178,17 +184,17 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - `(any C)`：有一个元素单独满足 `C`。`(all C)`：列表不空，且每个元素都单独满足。`C` 是 `a->num`；空列表上都得 0。
 - **变量作操作数**：读当前绑定的值：`l |> (filter (id <= keep))` 在 `keep = 1` 时是 `[1]`。
 
-```
+```tenon
 l |> inc                                      # [2, 3]
 l |> big                                      # [0, 0]
 (list.index 1 l) |> (case some inc none 0)    # 3
-(print (any (id > 1) l) (all (id > 1) l) (any 1 l))   # 写 1 0 1
+(print (any (id > 1) l) (all (id > 1) l) (any 1 l))   # 写出 1 0 1
 ```
 
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (else 7 (list.index 5 l))                         # 7
 l |> (index 0) |> (else 7)                        # 1
 (same (list.index 0 l) (list.index 0 l))          # 1
@@ -239,10 +245,10 @@ l |> (index 0) |> (else 7)                        # 1
 - 从上一步的输出开始运行；以值开头的 `(t |> inc |> inc)` 从那个值开始。在 `filter`、`any`、`all` 里对每个元素单独运行。
 - 各步是所在运行的步骤：读写所在运行的局部变量和参数（`((t = inc |> inc) > 0)` 之后 `t` 可读）。
 
-```
-3 |> ((t = inc |> inc) > 0) |> (print t)            # 写 4
-(print (3 |> big) "B" (3 |> (keep = 5 |> big)))     # 写 1 B 0
-3 |> n = (keep = 5 |> big) |> (print "B" n)         # 写 B 0
+```tenon
+3 |> ((t = inc |> inc) > 0) |> (print t)            # 写出 4，给出 1
+(print (3 |> big) "B" (3 |> (keep = 5 |> big)))     # 写出 1 B 0
+3 |> n = (keep = 5 |> big) |> (print "B" n)         # 写出 B 0，给出 3
 ```
 
 <details>

@@ -2,6 +2,18 @@
 
 另见：值怎样在步骤之间传，见《[求值](evaluation_cn.md)》；《[元组](tuples_cn.md)》；《[和类型、case 和类型定义](sums_cn.md)》。
 
+本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和一个函数之后运行：
+
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (add k:num n:num) n + k)
+```
+
 <a id="values"></a>
 ## 1. 值和类型
 
@@ -42,14 +54,12 @@
 <details>
 <summary>例子</summary>
 
-先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的接点定义：
-
-```
+```tenon
 l = (list.concat (list.one 3) (list.one 5))
-(print (list.index 0 l))                                    # 3
-(print (list.index 9 l))                                    # none
-(print (else 0 (list.index 9 l)))                           # 0
-(print ((list.index 1 l) |> (case (some v) v * 10 none 0)))  # 50
+(print (list.index 0 l))                                    # 写出 3
+(print (list.index 9 l))                                    # 写出 none
+(print (else 0 (list.index 9 l)))                           # 写出 0
+(print ((list.index 1 l) |> (case (some v) v * 10 none 0)))  # 写出 50
 ```
 
 </details>
@@ -135,7 +145,7 @@ l = (list.concat (list.one 3) (list.one 5))
 
 管线按次序执行各步；赋值给一个值起名字，供后面的步骤用。
 
-```
+```text
 f |> rest       ≡  先 f，再 rest                  （复合）
 x = e |> rest   ≡  在 x = e 之下运行 rest          （绑定）
 ```
@@ -147,11 +157,9 @@ x = e |> rest   ≡  在 x = e 之下运行 rest          （绑定）
 <details>
 <summary>例子</summary>
 
-先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的接点定义和 `(def (add k:num n:num) n + k)`：
-
-```
-(print (3 |> x = (add 1) |> x * 10))   # 40：(add 1) 取上一步的输出 3
-(print (3 |> x = 7 |> (add x)))        # 10：赋值把 3 传下去
+```tenon
+(print (3 |> x = (add 1) |> x * 10))   # 写出 40：(add 1) 取上一步的输出 3
+(print (3 |> x = 7 |> (add x)))        # 写出 10：赋值把 3 传下去
 ```
 
 </details>
