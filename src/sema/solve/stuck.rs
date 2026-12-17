@@ -195,7 +195,17 @@ impl Solver {
 
     pub(super) fn decide(&mut self, batch: Vec<Id>, reads: &mut dyn Reads) {
         match self.all[batch[0].0 as usize].rank {
-            Rank::Wanted | Rank::Given | Rank::Same | Rank::Function => self.assume(&batch),
+            Rank::Function => {
+                let (values, functions): (Vec<Id>, Vec<Id>) = batch.into_iter().partition(|id| match self.all[id.0 as usize].kind {
+                    Kind::Give { from, .. } => self.no_function(from),
+                    _ => false,
+                });
+                self.constants(values, reads);
+                if !functions.is_empty() {
+                    self.assume(&functions);
+                }
+            }
+            Rank::Wanted | Rank::Given | Rank::Same => self.assume(&batch),
             Rank::Free => {
                 let found: Vec<(Id, Result<usize, Fault>)> = batch.into_iter().map(|id| (id, self.free(id))).collect();
                 found.into_iter().for_each(|(id, f)| self.take(id, f, reads));
@@ -209,15 +219,7 @@ impl Solver {
                     self.fail(id, Fault::UntoldField { of: f.of, none: false });
                 }
             }
-            Rank::Constant => {
-                for id in batch {
-                    let Kind::Give { from, to, equal, .. } = self.all[id.0 as usize].kind else { unreachable!("a value given") };
-                    let (_, r) = one_param(&self.types, to).expect("a function of one parameter");
-                    let o = self.constant(id, from, r, equal);
-                    self.assumed.push(id);
-                    self.done(id, o, reads);
-                }
-            }
+            Rank::Constant => self.constants(batch, reads),
             Rank::Untold => {
                 let mut found: Vec<(Id, usize)> = batch.iter().flat_map(|id| self.by_place(*id)).collect();
                 found.sort_unstable();
@@ -232,6 +234,17 @@ impl Solver {
                     self.fail(id, if read { Fault::UntoldPlace { place: on } } else { Fault::Untold { given: on } });
                 }
             }
+        }
+    }
+
+    /// What `batch` gives where a function is taken is no function: the constant one.
+    fn constants(&mut self, batch: Vec<Id>, reads: &mut dyn Reads) {
+        for id in batch {
+            let Kind::Give { from, to, equal, .. } = self.all[id.0 as usize].kind else { unreachable!("a value given") };
+            let (_, r) = one_param(&self.types, to).expect("a function of one parameter");
+            let o = self.constant(id, from, r, equal);
+            self.assumed.push(id);
+            self.done(id, o, reads);
         }
     }
 

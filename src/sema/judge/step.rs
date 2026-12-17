@@ -480,10 +480,17 @@ impl<'a> Judge<'a> {
         let result = of(&sig.result);
         match f {
             Fun::Def(_) if vars.is_empty() => {}
-            Fun::Def(c) => self.need(cell, Need::Def(c, vars.clone())),
-            Fun::Builtin(b) if compares(b) => self.need(cell, Need::Compare(vars[0], Full::new(b.module, b.name))),
+            Fun::Def(c) => {
+                c.def.wheres.needs().into_iter().for_each(|k| s.has_trait(vars[k as usize]));
+                self.need(cell, Need::Def(c, vars.clone()));
+            }
+            Fun::Builtin(b) if compares(b) => {
+                s.has_trait(vars[0]);
+                self.need(cell, Need::Compare(vars[0], Full::new(b.module, b.name)));
+            }
             Fun::Builtin(b) => {
                 for (k, t) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) != b.sig.each()) {
+                    s.has_trait(vars[*k as usize]);
                     self.need(cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name)));
                 }
             }
@@ -621,7 +628,7 @@ impl<'a> Judge<'a> {
             if let Fun::Builtin(b) = f
                 && each
             {
-                self.each(b, args, inst.params[first], &mut inst.needs);
+                self.each(s, b, args, inst.params[first], &mut inst.needs);
             }
             let t = self.function_of(s, i, f, inst, all, arms, left);
             if let (true, Kind::Fn(f)) = (binds, &t.kind) {
@@ -632,7 +639,7 @@ impl<'a> Judge<'a> {
         if let Fun::Builtin(b) = f
             && each
         {
-            self.each(b, args, v.ty, &mut inst.needs);
+            self.each(s, b, args, v.ty, &mut inst.needs);
             all.push(read(v.var, v.ty));
             return gives(self.filled(i, f, &mut inst, all, arms), true, out);
         }
@@ -665,7 +672,7 @@ impl<'a> Judge<'a> {
             match f {
                 Fun::Builtin(b) if each.is_some_and(|e| n >= e) => {
                     let t = self.value(s, a, k, on);
-                    self.each(b, args, type_of(&t), &mut inst.needs);
+                    self.each(s, b, args, type_of(&t), &mut inst.needs);
                     ts.push(t);
                 }
                 Fun::Builtin(b) if n < branches => {
@@ -762,8 +769,9 @@ impl<'a> Judge<'a> {
     }
 
     /// A value for a `TYPE...` parameter whose values each have a type of their own.
-    fn each(&mut self, b: &'a BuiltinRef, args: &'a Args, t: T, needs: &mut Vec<DictSrc>) {
+    fn each(&mut self, s: &mut Solver, b: &'a BuiltinRef, args: &'a Args, t: T, needs: &mut Vec<DictSrc>) {
         for (_, tr) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) == b.sig.each()) {
+            s.has_trait(t);
             needs.push(DictSrc::Slot(self.needs.len() as u32));
             self.need(Some(&args.cell), Need::Trait(tr.clone(), t, Full::new(b.module, b.name)));
         }

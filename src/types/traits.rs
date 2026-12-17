@@ -183,11 +183,18 @@ mod sync_arc {
 pub(crate) struct Settled {
     list: RwLock<Wheres>,
     pending: std::sync::atomic::AtomicBool,
+    /// The variables its calls need a trait of themselves, not through an impl for a type made of them
+    /// (`own_needs`), known once its group is checked.
+    needs: RwLock<Vec<u32>>,
 }
 
 impl Settled {
     pub(crate) fn get(&self) -> Wheres {
         self.list.read().map(|w| w.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn needs(&self) -> Vec<u32> {
+        self.needs.read().map(|n| n.clone()).unwrap_or_default()
     }
 
     /// Whether its source has yet to settle it.
@@ -210,6 +217,18 @@ impl WhereCell {
     /// The same constraints, without the body of the definition, which may hold this.
     pub(crate) fn alone(&self) -> Arc<Settled> {
         self.0.clone()
+    }
+
+    pub(crate) fn needs(&self) -> Vec<u32> {
+        self.0.needs()
+    }
+
+    /// Sets `needs`; whether that changed it.
+    pub(crate) fn set_needs(&self, n: Vec<u32>) -> bool {
+        let Ok(mut had) = self.0.needs.write() else { return false };
+        let changed = *had != n;
+        *had = n;
+        changed
     }
 
     pub(crate) fn set_pending(&self, pending: bool) {
@@ -868,6 +887,28 @@ pub(crate) struct Ob {
     pub(crate) want: Want,
     pub(crate) args: Arc<[Ty]>,
     pub(crate) who: Who,
+}
+
+/// The variables of a signature, of the first `FREE`, that the needs `obs` ask a trait of themselves:
+/// those of its calls and operators, and those the `needs` of the functions it calls give them.
+pub(crate) fn own_needs(obs: &[Ob]) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut var = |t: Option<&Ty>| {
+        if let Some(Ty::Var(k)) = t
+            && *k < FREE
+        {
+            out.push(*k);
+        }
+    };
+    for ob in obs {
+        match &ob.want {
+            Want::Trait(_) | Want::Compare => var(ob.args.first()),
+            Want::Def(d) => d.needs().into_iter().for_each(|j| var(ob.args.get(j as usize))),
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// A function whose constraints a source settles: what it is for errors, its constraints, the

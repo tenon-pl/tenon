@@ -112,6 +112,8 @@ impl Solver {
             _ if self.types.is_wrong(from) || self.types.is_wrong(to) => return Look::Done(Outcome::Failed),
             _ if self.types.root(from) == self.types.root(to) => return Look::Done(Outcome::Equal),
             (true, _) | (_, true) if self.types.any_among() && let Some(l) = self.put_among(from, to) => return l,
+            // A place that needs a trait takes no function, so it tells first, as one of a known type.
+            (true, true) if self.no_function(from) || self.no_function(to) => Rank::Wanted,
             (true, true) => Rank::Same,
             (true, false) => Rank::Wanted,
             (false, true) => Rank::Given,

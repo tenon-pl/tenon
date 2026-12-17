@@ -646,6 +646,28 @@ ll |> (union id id)
 # expect warning: pair_up: variable fs is bound and never read
 
 # ---
+# 3.5 A place of a type variable that needs a trait takes no function: the name is a value.
+(import imports.flow)
+(def (le a b) a <= b)
+(def (le2 a b) (le b a))
+(def (big x y) (if (x < y) y x 0))
+(def (alike x y) (if (x == y) x y 0))
+(def (say x) (print x) |> (if 1 x x 0))
+(def (via x y) z = x |> (if (z < y) y z 0))
+(def (low x y) (if (le x y) x y 0))
+(def (high x y) (if (le2 x y) x y 0))
+(print (big 3 5) (big "b" "a") (alike 1 2) (say 4) (via 7 2) (low 2 1) (high 2 1))
+
+# expect stderr: 4
+# expect stderr: 5 b 2 4 7 1 2
+# expect signature big: (big x:a y:a) a where a: ord
+# expect signature alike: (alike x:a y:a) a where a: eq
+# expect signature say: (say x:a) a where a: show
+# expect signature via: (via x:a y:a) a where a: ord
+# expect signature low: (low x:a y:a) a where a: ord
+# expect signature high: (high x:a y:a) a where a: ord
+
+# ---
 # 3.5 Places of a value that take two types are an error still.
 (import imports.flow)
 (def (inc n:num) n + 1)

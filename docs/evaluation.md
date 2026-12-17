@@ -529,6 +529,13 @@ When a choice depends on a type not yet decided (which junction, which conversio
   ```
 
   - Where that place is of a type variable, a function goes there too, and the name is of the type of the function: in `(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))`, `f` goes to the `x:a` of `list.one`, and it is `num->num`.
+  - Where that type variable needs a trait, no function goes there, since function types have no impls ([Traits and impls](traits.md#builtin-traits) section 7): the name is a value of that type, and where a function is taken the function that always gives it. A type variable needs a trait there where an operator or an `extern` function needs one by its `where`, or a function defined before needs one in the same way, by its own calls; a trait needed only through an impl for a type made of the variable, or by a function of the same group, does not count. Here `x` and `y` go to the `a: ord` of `<`:
+
+    ```tenon
+    (def (big x y) (if (x < y) y x 0))   # (big x:a y:a) a where a: ord
+    (big 3 5)                            # 5
+    ```
+
   - Where it goes only where functions are taken, it is a function: `(def (pick c n m) (if c n m 0))` is `(pick c:num->num n:num->a m:num->a) a`.
 - A field that several types have waits for the type of the value it is read or changed of. The uses of what it holds tell that type only where nothing else does, after all of the above ([Sum types, case and type definitions](sums.md#fields) section 8).
 
