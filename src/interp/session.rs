@@ -113,7 +113,7 @@ impl Session {
             crate::interp::exec::reads_changed(p);
         }
         let names = || p.globals.clone();
-        let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), true)).map_err(Error::new)?;
+        let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), false)).map_err(Error::new)?;
         parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(Error::new)?;
         parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(Error::new)?;
         #[cfg(debug_assertions)]
@@ -169,7 +169,8 @@ impl Session {
     }
 
     /// The type of what the statement `expr` gives on its own, with no previous output, as the
-    /// check records it; it is not run.
+    /// check records it, with the constraints on its variables as a signature writes them; it is
+    /// not run.
     pub fn type_of(&self, expr: &str) -> Result<String, Error> {
         let items = items_of(expr).map_err(Error::new)?;
         let [(_, item)] = &items[..] else { return Err(Error::new(format!("expected one expression: {expr}"))) };
@@ -182,11 +183,14 @@ impl Session {
         let from = p.passes.program.len();
         p.read(expr.to_string())?;
         let c = &p.passes;
-        let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, false)).map_err(Error::new)?;
+        let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, true)).map_err(Error::new)?;
         let Some(ty) = checked.value else {
             return Err(Error::new(format!("{} gives no value", shown(item))));
         };
-        Ok(c.in_names(|| ty.to_string()))
+        Ok(c.in_names(|| {
+            let mut names = crate::types::Letters::default();
+            format!("{}{}", ty.shown(&mut names), crate::types::where_text(&checked.wheres, &mut names))
+        }))
     }
 
     /// What the name `name` is, each of its meanings here: for a function its module, the comment

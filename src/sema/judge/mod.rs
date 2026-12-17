@@ -308,6 +308,9 @@ struct Judge<'a> {
     /// The nodes written where a function that takes a function is taken, which read no value.
     whole: Vec<u32>,
     origin: Origin,
+    /// The variables of the type of the value the steps leave are those of a signature, whose
+    /// constraints stay open (`Last::Typed`).
+    typed: bool,
     /// What is wrong where it is that a parameter, at this place of a function of the group, has no type
     /// written.
     by_text: Option<faults::ByText>,

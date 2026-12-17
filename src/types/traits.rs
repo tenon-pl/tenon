@@ -1039,6 +1039,13 @@ fn needs(ob: &Ob, set: &mut Wheres) -> Result<(), String> {
     }
 }
 
+/// The constraints on the signature's variables the obligations `obs` need.
+pub(crate) fn wheres(obs: &[Ob]) -> Result<Wheres, String> {
+    let mut set = Vec::new();
+    obs.iter().try_for_each(|ob| needs(ob, &mut set))?;
+    Ok(sorted(set))
+}
+
 /// The error where `ob`, of the top level or of a checked function, needs what no implementation has.
 pub(crate) fn missing(ob: &Ob) -> Result<(), String> {
     needs(ob, &mut Vec::new())

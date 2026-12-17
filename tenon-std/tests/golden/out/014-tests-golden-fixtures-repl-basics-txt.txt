@@ -41,6 +41,14 @@ a->(num, a)
 (num, text)
 > :t "a"
 text
+> :t show
+a->text where a: show
+> :t (show 1)
+text
+> :t list.distinct
+[a]->[a] where a: eq
+> show
+"11"
 > "a"
 "a"
 > (pair "a" 2)

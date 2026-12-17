@@ -113,6 +113,9 @@ pub(crate) enum Last<'a> {
     Shown,
     /// It is a function variable, which is written by no `show`.
     Function(&'a Pipe),
+    /// Its type is asked and nothing runs: the constraints of the variables of that type stay open, as
+    /// those of a signature.
+    Typed,
 }
 
 /// The types of the functions `read`, which call each other, checked together: a call inside the group
@@ -163,6 +166,8 @@ pub(crate) struct Items<'a> {
     read: Vec<&'a Pipe>,
     /// A step before gave a value that none read.
     unread: bool,
+    /// The constraints of the variables of `top.previous` where the last item is `Last::Typed`.
+    pub(crate) wheres: crate::types::traits::Wheres,
 }
 
 /// What the items of a top level so far leave to the later ones.
@@ -178,7 +183,7 @@ pub(crate) struct TopTypes {
 
 impl<'a> Items<'a> {
     pub(crate) fn new(origin: Origin, top: TopTypes) -> Items<'a> {
-        Items { origin, top, gave: false, read: Vec::new(), unread: false }
+        Items { origin, top, gave: false, read: Vec::new(), unread: false, wheres: Vec::new() }
     }
 
     /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
@@ -192,8 +197,9 @@ impl<'a> Items<'a> {
             }
         }
         let n = items.len();
+        let to = (last != Last::Typed).then_some(to);
         for (k, ps) in items.iter().enumerate() {
-            self.item(ps, if k + 1 == n && last == Last::Shown { last } else { Last::Dropped }, Some(to), true)?;
+            self.item(ps, if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped }, to, true)?;
         }
         match last {
             Last::Function(_) => self.item(&[], last, None, true).map(|_| ()),
@@ -224,11 +230,13 @@ impl<'a> Items<'a> {
         let before = if ps.is_empty() { &self.read[..] } else { &[] };
         let mut j = steps(&mut s, self.origin, &locals, self.top.previous.as_ref(), before, ps);
         j.written = std::mem::take(&mut self.top.known.places);
+        j.typed = last == Last::Typed;
         j.shows(last);
         let mut r = judged(&mut j, &mut s, &scope, last);
         if r.is_err() && !self.read.is_empty() {
             let mut s = Solver::new(scope.roles.clone());
             let mut j = steps(&mut s, self.origin, &locals, self.top.previous.as_ref(), &self.read, ps);
+            j.typed = last == Last::Typed;
             j.shows(last);
             r = judged(&mut j, &mut s, &scope, last).and(r);
         }
@@ -263,6 +271,11 @@ impl<'a> Items<'a> {
         self.gave |= j.left.map(|v| v.var) != j.steps.value;
         if leaves {
             self.top.previous = j.left.map(|v| w.ty(v.ty));
+        }
+        if j.typed
+            && let Some((t, wheres)) = j.typed(&s)?
+        {
+            (self.top.previous, self.wheres) = (Some(t), wheres);
         }
         self.read.extend(ps);
         if let Some(to) = to {

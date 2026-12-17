@@ -89,10 +89,12 @@ impl Judge<'_> {
     }
 
     /// The type variables of the signature of the function `k` of the group, as `Written` numbers
-    /// them.
+    /// them; of the top level, those of the value it leaves where they stay open (`typed`).
     pub(super) fn order(&self, s: &Solver, k: usize) -> Vec<T> {
-        let o = &self.own[k];
-        let all: Vec<T> = o.params.iter().copied().chain(o.last).chain([o.result]).collect();
+        let all: Vec<T> = match self.own.get(k) {
+            Some(o) => o.params.iter().copied().chain(o.last).chain([o.result]).collect(),
+            None => self.left.filter(|_| self.typed).map(|v| v.ty).into_iter().collect(),
+        };
         let mut out = Vec::new();
         s.types.variables(&all, &mut out);
         out
@@ -115,10 +117,19 @@ impl Judge<'_> {
     /// What the body of the function `k` of the group, or the top level, needs of the
     /// implementations, in the variables of its signature.
     pub(super) fn obligations(&self, s: &Solver, k: usize) -> Vec<Ob> {
-        let order = if self.own.is_empty() { Vec::new() } else { self.order(s, k) };
+        let order = self.order(s, k);
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
         self.codes[k].asked.iter().map(|n| self.obligation(s, &mut w, order.len() as u32, &self.needs[*n].1)).collect()
+    }
+
+    /// The type of the value the top level leaves and the constraints its variables need, written
+    /// as a signature writes them (`typed`).
+    pub(super) fn typed(&self, s: &Solver) -> Result<Option<(Ty, crate::types::traits::Wheres)>, String> {
+        let Some(v) = self.left else { return Ok(None) };
+        let mut w = s.written(0);
+        self.order(s, 0).iter().for_each(|t| _ = w.ty(*t));
+        Ok(Some((w.ty(v.ty), crate::types::traits::wheres(&self.obligations(s, 0))?)))
     }
 
     /// The nodes read later that turned out to be where a function is taken, in order.

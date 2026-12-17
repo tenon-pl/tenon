@@ -291,6 +291,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 <summary>细节</summary>
 
 - 程序的顶层语句不推广：每一项的类型由它自己定下（《[求值](evaluation_cn.md#top-level)》 第 6 节），约束在检查整个程序时定下。
+- `tenon repl` 的 `:t EXPR` 什么都不执行：它写出的类型的类型变量要的实现，作为这个类型的约束写出，`:t show` 写 `a->text where a: show`（《[交互会话](repl_cn.md#commands)》 第 2 节）。
 
 **报错**
 

@@ -138,11 +138,11 @@ impl Compiled {
 
     /// The check of the top-level steps from `from` on and of the functions at `changed` in
     /// `defs`, which a session read last: the program's own steps continue the statements
-    /// before, whose local variables and value `top` gives; where `write`, the value they give
-    /// last is written by its type's `show`. Its warnings are those of
+    /// before, whose local variables and value `top` gives; the value they give last is written by
+    /// its type's `show`, or where `typed` only its type is asked (`Last::Typed`). Its warnings are those of
     /// `Program::finish` but for variables defined and never read and steps that drop the value
     /// of the program's own steps before.
-    pub(crate) fn check_new(&self, from: usize, changed: &[usize], top: &super::elab::TopNames, write: bool) -> Result<Checked, String> {
+    pub(crate) fn check_new(&self, from: usize, changed: &[usize], top: &super::elab::TopNames, typed: bool) -> Result<Checked, String> {
         let tops = self.seqs.len() + 1;
         let mut all = self.top_uses_from(from, Some(top));
         let defs = changed.iter().map(|&k| &self.defs[k]).filter(|d| d.role.is_none());
@@ -150,20 +150,22 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, write))?;
+        let (value, wheres, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, typed))?;
         let warnings = self.warnings_new(from, &all[..tops], &all[tops..]);
-        Ok(Checked { warnings, value, shows, by_type })
+        Ok(Checked { warnings, value, wheres, shows, by_type })
     }
 
     /// Checks the items of the program's own top level from `from` on (`check_new`): the type of the value
-    /// they give last, and the cell of its dictionary of `show`, where `write` and that value has one, or
-    /// holds no function value.
-    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, write: bool) -> Result<(Option<crate::types::Ty>, super::ast::Cell, bool), String> {
+    /// they give last, the constraints it keeps open where `typed`, and the cell of its dictionary of
+    /// `show`, where not `typed` and that value has one, or holds no function value.
+    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, typed: bool) -> Result<(Option<crate::types::Ty>, crate::types::traits::Wheres, super::ast::Cell, bool), String> {
         use crate::types::traits::{Core, core, has};
         let origin = super::judge::Origin { module: None, session: true };
         let mut items = super::judge::Items::new(origin, top.types.clone());
         let tops = || self.program[from..].iter().filter(|t| t.seq == 0);
-        items.tops(&mut tops(), super::judge::Last::Dropped, &self.drafts)?;
+        let last = if typed { super::judge::Last::Typed } else { super::judge::Last::Dropped };
+        items.tops(&mut tops(), last, &self.drafts)?;
+        let write = !typed;
         let value = match tops().next_back().map(|t| (&*t.pipe, t.gives)) {
             Some((Pipe::Var(Slot::Local(n, _)), Gives::Fn)) => items.top.locals.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()),
             _ => items.top.previous.filter(|_| items.gave),
@@ -176,7 +178,7 @@ impl Compiled {
             let p = tops().rfind(|t| t.gives != Gives::Nothing).map(|t| &*t.pipe);
             shown(free, &shows, who).map_err(|e| p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p)))?;
         }
-        Ok((value, shows, by_type))
+        Ok((value, items.wheres, shows, by_type))
     }
 
     /// What the top-level steps use, named by the empty name, then each function's body by
@@ -232,6 +234,8 @@ fn unsaved_in_defs(defs: &[(String, Uses)]) -> Result<(), String> {
 pub(crate) struct Checked {
     pub(crate) warnings: Vec<String>,
     pub(crate) value: Option<crate::types::Ty>,
+    /// The constraints of the variables of `value` where only its type is asked.
+    pub(crate) wheres: crate::types::traits::Wheres,
     pub(crate) shows: super::ast::Cell,
     /// Whether the value is written as its type: it holds a function value and has no `show`.
     pub(crate) by_type: bool,
