@@ -80,7 +80,7 @@ program.o:num?
 > o
 6
 > u:num
-> u:[num
+> u:[num) = 1
 > :show
 # @junction (apply step:a->b x:a) b
 (def @junction (apply step x) (step x))
@@ -123,4 +123,4 @@ warning: variable w is bound again before its value is read
 5
 error: w holds num?, so it cannot be bound to text: "a" gives text
 error: expected = after u:num, found the end
-error: expected ] after a type, found the end
+error: expected ] after a type, found )

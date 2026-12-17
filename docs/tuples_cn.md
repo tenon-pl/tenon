@@ -30,6 +30,7 @@
 - 每个位置的读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）。位置的类型是检查给那个值的类型，不看写在那里的函数返回什么。
 - **单独写在位置上的函数**由上一步的值填入，各位置用同一个值（《[求值](evaluation_cn.md#tuples)》 第 7 节）：`3 |> (inc, dbl)` 给出 `(4, 6)`。
 - **含 `|>` 的管线**要加括号：`(a |> b, 1)` 报错。
+- 写出的列表 `[a, b]` 的元素也按这些规则读，都属于同一个类型（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - **在要元组类型的地方写出的元组，每个位置各是一个地方**，同实参一样：照要的类型在那个位置上的类型读，它的值原样或经一个 `@convert` 给过去（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。`(def (f t:(num?, num)) t)` 之后，`(f (2, 1))` 给出 `(num?, num)` 类型的 `(2, 1)`。
 
 <details>
@@ -37,7 +38,7 @@
 
 ```tenon
 3 |> (inc, dbl)                                          # (4, 6)
-(list.concat (list.one 1) (list.one 2)) |> (inc, dbl)    # ([2, 3], [2, 4])：各自对每个元素运行
+[1, 2] |> (inc, dbl)                                     # ([2, 3], [2, 4])：各自对每个元素运行
 (def (twin n) (n, n + 1))
 (twin 4)                                                 # (4, 5)
 (def (score fs:(num->num, num) n) (h:num->num, k) = fs |> (h n) + k)
@@ -188,8 +189,8 @@
 
 (def (pair n:num g:[num]) (g, n))
 (def (fst t:([num], num)) (g, n) = t |> g)
-(list.one 7) |> (pair 3)                # ([7], 3)：列表填 pair 的最后一个参数
-(list.one 7) |> (pair 3) |> fst         # [7]
+[7] |> (pair 3)                         # ([7], 3)：列表填 pair 的最后一个参数
+[7] |> (pair 3) |> fst                  # [7]
 
 (def (all_of l:[(num, num)]) l)
 (mk 1) |> all_of                        # [(2, 1)]：元组经 @convert one 成为列表
@@ -228,7 +229,7 @@
 `print` 把元组写成 `(v1, v2, ...)`，每个值照 `print` 的写法。
 
 ```tenon
-(print (1, (list.one 2), "a"))     # 写出 (1, [2], a)
+(print (1, [2], "a"))              # 写出 (1, [2], a)
 ```
 
 - 里面的列表写成 `[a, b, ...]`。

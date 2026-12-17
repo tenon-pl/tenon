@@ -27,7 +27,7 @@
   | `\|>` | 分开管线的步骤 |
   | `=` | 定义和赋值 |
   | `:` | 写类型 |
-  | `,` | 隔开元组的位置 |
+  | `,` | 隔开元组的位置和括号字面量的元素 |
   | `@` | 写属性 |
   | `->` | 写函数类型 |
   | `...` | 写取多个实参的参数 |
@@ -45,7 +45,8 @@
 - **数**（整数字面量）：十进制的数字，或 `0x` 之后的十六进制数字（`0x1f`）。紧接着数字的字母或 `_` 开头的部分是**后缀**：`3u8`；以 `a`–`f` 开头的要用 `_` 隔开。不带后缀的数是 `num`（一个 `u64`）。
 - **浮点数**（浮点字面量）：十进制的数字、`.`、十进制的数字，小数点两边都要有数字，可以接指数：`1.5`、`2.0e-3`、`1.5_f32`。不带后缀的浮点数是 `f64`。没有负的字面量：`-1.5`、`-1` 是前缀的 `-` 作用上去（第 5 节）。
 - **字符串**写在双引号里：`"n is at most 6"`。只认两种转义：`\"` 是引号，`\\` 是反斜杠。字符串不跨行；std 给它类型 `text`。
-- `inf`、`nan` 是模块 `num` 的 `extern`，空列表是 `empty`；没有列表的字面量。
+- `inf`、`nan` 是模块 `num` 的 `extern`。
+- **括号字面量**在 `[ ]` 或 `{ }` 里写出一个值的各个元素，用逗号隔开：`[1, 2, 3]`、`[]`。它造出什么由它那一对括号的 `(literal ...)` 项给（第 8 节）：std 让 `[...]` 是列表，`[]` 是空列表 `empty`；std 没给 `{...}` 意义。
 
 <details>
 <summary>例子</summary>
@@ -135,11 +136,11 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
   - 参数不能叫 `inf`（看得见的全局名字）；
   - 程序在自己的模块里定义 `inf` 之后，不带模块写 `inf` 有歧义。
 - `print` 和消息都把它写成 `inf`，写成 `num.inf` 的也是。
-- 空列表同样是模块 `list` 的没有参数的函数 `empty` 给出的值（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）。
+- 空列表同样是模块 `list` 的没有参数的函数 `empty` 给出的值（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）；也写作 `[]`。
 
 **其他记号**
 
-- `( )`，和定界符 `[ ] { }`：它们自身没有意义，只有类型的写法用到它们（第 4 节）。
+- `( )`；和定界符 `[ ] { }`：在类型里括起类型的写法（第 4 节），在表达式里括起括号字面量（第 8 节）。
 - 类型的写法只写在类型里：std 的 `[X]` 和 `X?`（第 4 节）；表达式里同样的符号是运算符名。
 - `(type NAME ...)` 的右边 `<` `>` 括起和类型，`|` 隔开它的选项，`:` 写选项带的值的类型（`(type (opt a) <none | some: a>)`，《[和类型、case 和类型定义](sums_cn.md#sum-types)》 第 1 节）；别处 `<`、`>` 和 `|` 是运算符名，单独的 `:` 写类型（上表）。
 - 别的字符（如 `;`）是错误。
@@ -171,9 +172,10 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 程序按行读：顶层的一项写到行尾为止，项和项之间靠换行分开。
 
 - 一项要跨行只有两种办法：
-  - 括号还没收尾：`(def ...)` 写成多行，读到和开头的 `(` 配对的 `)` 为止；
+  - 圆括号或方括号、花括号还没收尾：`(def ...)` 写成多行，读到和开头的 `(` 配对的 `)` 为止，`[1,` 读到它的 `]`；
   - 用 `|>` 接：行尾是 `|>`，或下一行以 `|>` 开头，都接着读下一行；两种都跳过中间的空行和注释。
 - `;` 不分项（是错误）。
+- 只按圆括号就能收尾每一项时，没收尾的方括号、花括号在写它的地方报错：`(def (f g:[num) g)` 报 `expected ] after a type, found )`，不报没收尾的项。
 
 ```text
 3
@@ -192,7 +194,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 source  := item*                           # 程序（《[程序](program_cn.md#program)》 第 1 节），每项到行尾为止（第 2 节）
 item    := def | NAME (':' TYPE)? '=' arg | '(' 'import' '@qualified'? MODULE ')' | literal | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
 MODULE  := NAME ('.' NAME)*                # 模块的名字（《[名字和模块](modules_cn.md#modules)》 第 2 节）
-literal := '(' 'literal' ('integer' | 'float') NAME FN? ')' | '(' 'literal' 'string' NAME FN ')'   # 绑定字面量（第 8 节）：一个类型，或一个后缀；FN 是转换的函数，全名 MODULE.FN
+literal := '(' 'literal' ('integer' | 'float') NAME FN? ')' | '(' 'literal' 'string' NAME FN ')' | '(' 'literal' ('"[_]"' | '"{_}"') FN FN ')'   # 绑定字面量（第 8 节）：一个类型，或一个后缀；FN 是转换的函数，全名 MODULE.FN；一对括号的是造出它的值的函数
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # 运算符的声明（第 7 节）
 typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # 类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # trait（《[trait 和实现](traits_cn.md#trait)》 第 1 节）；PARAM 是不带模块的名字，一个头的参数各不相同
@@ -216,11 +218,13 @@ operand := OP* atom                        # 紧挨着操作数的运算符是�
 atom    := NUM | STRING                    # 字面量
          | arg                             # 操作数：值参数的实参，类型由检查给
 arg     := NAME | NUM | STRING | TUPLE     # 实参：名字、字面量、元组（《[元组](tuples_cn.md)》）
+         | BRACKET                         # 括号字面量（第 8 节）
          | '(' FUNC arg* last? ')'         # 调用
          | READ                            # 函数值，同函数的名字
          | CHANGE                          # 函数值，或前一步的值换了字段的值
          | '(' TAG '(' FIELD '=' arg (',' FIELD '=' arg)* ')' ')'   # 有这些字段的标签的调用（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | '(' program ')'                 # 括号里的管线：一条序列，给出最后一步的值
+BRACKET := '[' (arg (',' arg)*)? ']' | '{' (arg (',' arg)*)? '}'   # 每个元素是一项，按元组的位置读（第 8 节）
 FIELD   := '.' NAME                        # 一个记号，'.' 后面没有空白（第 1 节）
 READ    := FIELD | '.' TYPENAME FIELD      # 一个记号；TYPENAME 是类型定义的名字，可以带模块 M.NAME；FUNC 可以是 READ
 CHANGE  := '(' READ '=' arg (',' READ '=' arg)* ')'
@@ -567,7 +571,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 <a id="literals"></a>
 ## 8. 字面量的绑定
 
-`(literal ...)` 项给数、浮点数和字符串定类型和值。
+`(literal ...)` 项给数、浮点数、字符串和括号字面量定类型和值。
 
 ```text
 (literal integer TYPE)               # 不带后缀的整数的类型：TYPE 的载体是 word
@@ -575,13 +579,15 @@ f:_->num = (id + 1)                                            # f 是 num->num
 (literal float TYPE)                 # 不带后缀的浮点数的类型：TYPE 的载体是 float
 (literal float SUFFIX MODULE.FN)     # 带后缀 SUFFIX 的浮点数：FN 转换，类型是 FN 的结果类型
 (literal string TYPE MODULE.FN)      # 字符串：FN 转换，FN 的结果类型是 TYPE
+(literal "[_]" MODULE.EMPTY MODULE.PUSH)   # [a, b, ...]：EMPTY 给出空的值，PUSH 把一个元素放到一个值的最后；"{_}" 对应 {a, b, ...}
 ```
 
-- 核心只认三种字面量：数和浮点数（第 1 节）和字符串。它们的类型和值由库或程序的 `(literal ...)` 项给。
+- 核心只认四种字面量：数和浮点数（第 1 节）、字符串和括号字面量。它们的类型和值由库或程序的 `(literal ...)` 项给。
 - std 写（模块 `num`，《[语言的模块（std）](std_cn.md#num)》 第 5 节；和模块 `io`）：
   - `(literal integer num)`、`(literal float f64)`；
   - `(literal integer u8 num.u8_literal)` 等七个整数类型的后缀，和 `(literal float f32 num.f32_literal)`；
-  - `(literal string text io.of_literal)`。
+  - `(literal string text io.of_literal)`；
+  - `(literal "[_]" list.empty list.push)`（模块 `list`，《[语言的模块（std）](std_cn.md#list)》 第 3 节），所以 `[1, 2]` 是列表；它不绑定 `"{_}"`。
 - 不带后缀的数和浮点数的值是核心读出的 `u64`、`f64`，直接用，不转换（编译时的常数）。
 - **带后缀的整数、浮点数和字符串**经 `FN` 转换，`FN` 是登记的源里的 `@pure` 的 `extern`，恰好一个参数，参数标 `@literal`、不写类型：`(extern @pure (of_literal @literal s) text)`。
 - 范围由 `FN` 自己查；它给出的错误是读入错误，写在字面量处（`256u8: number too large; u8 literals are at most 255`）。
@@ -596,6 +602,8 @@ f:_->num = (id + 1)                                            # f 是 num->num
 (print 255u8 (-1i8))    # 写出 255 -1
 (print 256u8)           # 错误：256u8: number too large; u8 literals are at most 255
 (print 3u7)             # 错误：unknown literal suffix u7 in 3u7
+(print [1, 2] ([] + [3]))   # 写出 [1, 2] [3]
+{1, 2}                  # 错误：no (literal "{_}" ...) is visible: {1, 2} has no type
 ```
 
 </details>
@@ -646,15 +654,34 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `@inline` 的体按定义处的绑定。
 - `tenon repl` 的 `:browse` 在每个模块的声明项里按源的次序列出它的 `(literal ...)` 项。
 
+**括号字面量**
+
+- `[a, b, c]` 是写它的地方看得见的 `(literal "[_]" EMPTY PUSH)` 项造出的值 `(PUSH c (PUSH b (PUSH a EMPTY)))`，元素按次序求值；`[]` 是 `EMPTY`。`{a, b, c}` 一样，用 `"{_}"` 的项。每一对括号都按同样的规则读；核心不认识其中任何一种的类型。
+- `EMPTY` 和 `PUSH` 是 `extern`，写成 `MODULE.FN`。`EMPTY` 没有参数，给出某个类型 `T` 的空的值；`PUSH` 是 `(PUSH x:E l:T) T`，元素 `E` 是 `T` 的一个类型变量：std 的 `(push x:a l:[a]) [a]`。它们带的约束同任何调用一样要满足。
+- 元素按元组的位置读（《[元组](tuples_cn.md#syntax)》 第 1 节、《[求值](evaluation_cn.md#tuples)》 第 7 节），只是都属于同一个类型 `E`：
+  - 每个元素是一项，按赋值的右边读；管线要加括号：`[(x |> f), 1]`；
+  - 单写的函数由前一步的值填上，每个元素是同一个值：`3 |> [inc, dbl]` 给出 `[4, 6]`；那个值是列表时，每个元素经接点作用在它上面，所以 `[inc, dbl]` 作用在 `[1, 2]` 上给出 `[[2, 3], [2, 4]]`；
+  - 要 `T` 的地方（实参、写了类型的变量、元组类型的一个位置……），每个元素同元组的位置一样，是那个 `T` 的 `E` 的一个位置：值原样或经一个 `@convert` 放进去（《[求值](evaluation_cn.md#convert)》 第 3.3 节），`E` 是函数类型时，按这种位置读函数的方式读。用《[求值](evaluation_cn.md#choosing)》 第 3.2 节的转换，`x:[num?] = [1, none]` 存的是 `[num?]` 类型的 `[1, none]`；
+  - 没有东西给出 `T` 时，元素一起说出 `E`，按《[求值](evaluation_cn.md#pending-types)》 第 3.5 节的规则：`(def (pair x) [x, 1])` 是 `(pair x:num) [num]`。
+- 别的方式给出的值是一个整体：`xs = [1]` 之后，把 `xs` 给要 `[num?]` 的地方是错误，同元组。
+- `:show` 和报错按写法写出括号字面量。
+- 程序可以写自己的 `(literal "{_}" ...)` 项，用它读入的模块的 `extern`。
+
 **项的报错**
 
-- `expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN) or (literal string TYPE MODULE.FN), found (literal real f64)`：别的写法
+- `expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN), (literal string TYPE MODULE.FN) or (literal "[_]" MODULE.EMPTY MODULE.PUSH), found (literal real f64)`：别的写法
 - `(literal integer text): text is not carried by word, as integer literals without a suffix are`
 - `(literal float num): num is not carried by float, as float literals without a suffix are`
 - `of_literal: the function that converts literals is written MODULE.FN`（`(literal integer w of_literal)`）
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
 - `of_literal converts literals; a program does not call it`：名字查找查到这种函数
+- `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
+- `push: the functions that build a bracket literal are written MODULE.FN`
+- `(literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs`
+- `(literal "{_}" list.one list.push): list.one is (one x:a) [a]: it takes no parameters and gives the empty value`
+- `(literal "{_}" list.empty list.concat): list.concat is (concat x:[a] y:[a]) [a]: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]`
+- `(literal "{_}" opt.none list.push): opt.none gives a?, where list.push takes and gives [a]`
 
 **写在字面量处的报错**
 
@@ -665,6 +692,11 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `1.5: float literals are bound twice here: num (literal float f64) and floats2 (literal float f64)`；`string literals are bound twice here`
 - `(literal integer w num.u16_literal): the literal suffix w is bound again in module program, and differently: before as (literal integer w num.u8_literal)`：一个模块把一种字面量换个样子再绑定一次；照原样再绑定时，这一项就是已有的那一项（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）
 - `unknown literal suffix u7 in 3u7`：后缀没有看得见的绑定；只有整数的写法绑定 `t` 时也报 `unknown literal suffix t in 1.5_t`
-- `no (literal integer ...) is visible: 3 has no type`；浮点数、字符串同样：`no (literal float ...) is visible: 1.5 has no type`、`no (literal string ...) is visible: "abc" has no type`
+- `no (literal integer ...) is visible: 3 has no type`；浮点数、字符串、括号字面量同样：`no (literal float ...) is visible: 1.5 has no type`、`no (literal string ...) is visible: "abc" has no type`、`no (literal "{_}" ...) is visible: {1, 2} has no type`
+- `[1]: "[_]" literals are bound twice here: list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)`
+- `element 1 of [...] is a text, where element 0 makes it a [num]`：`[1, "a"]`，别的东西没给出元素的类型
+- `element 0 of [...] takes [num?]; 1 gives num`：`x:[[num?]] = [1]`，要两次转换
+- `an element of [...] is a value, not an assignment: x = ...`；`an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`
+- `expected , or ] in [...], found 2`：`[1 2]`
 
 </details>

@@ -111,7 +111,7 @@ impl PartialEq for Serial {
 pub(crate) fn node(p: &Pipe, place: Option<(u64, usize)>) -> Option<u64> {
     match p {
         Pipe::App(_, args) => Some(args.cell.serial()),
-        Pipe::Tuple(_, c, _) | Pipe::Bind(_, _, c, _) => Some(c.serial()),
+        Pipe::Tuple(_, c, _) | Pipe::Bracket(_, c, _) | Pipe::Bind(_, _, c, _) => Some(c.serial()),
         _ => place.filter(|(_, i)| (*i as u64) < STEP - FIRST_PLACE).map(|(s, i)| (s & !(STEP - 1)) + FIRST_PLACE + i as u64),
     }
 }

@@ -41,5 +41,11 @@
 # The elements of x, then those of y.
 (extern @pure (concat x:[a] y:[a]) [a])
 
+# The elements of l, then x.
+(extern @pure (push x:a l:[a]) [a])
+
+# [a, b, c] is (push c (push b (push a empty))), its elements evaluated in order.
+(literal "[_]" list.empty list.push)
+
 # The elements of x, then those of y, as concat.
 (impl (plus [a]) (extern @rust tenon_std::list::concat @pure (+ x:[a] y:[a]) [a]))

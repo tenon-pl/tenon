@@ -506,7 +506,8 @@ pub(crate) fn fixity_item(toks: &[Token<'_>]) -> Result<(super::names::Fixity, V
 }
 
 /// A `(literal ...)` item: the type of the literals it binds, written as a name, and for a
-/// suffix or a string the function that converts them, written `MODULE.FN`; and its text.
+/// suffix or a string the function that converts them, written `MODULE.FN`, for a bracket pair the
+/// functions that build them; and its text.
 pub(crate) struct LiteralItem {
     pub(crate) binds: Literals,
     pub(crate) written: super::source::Written,
@@ -520,11 +521,13 @@ pub(crate) enum Literals {
     Suffix(NumForm, Sym, Full),
     /// `(literal string TYPE MODULE.FN)`.
     Strings(Sym, Full),
+    /// `(literal "[_]" MODULE.EMPTY MODULE.PUSH)` and `(literal "{_}" ...)`, by the opening delimiter.
+    Brackets(u8, Full, Full),
 }
 
 /// The `(literal ...)` item `toks` hold, lexed from `item`.
 pub(crate) fn literal_item(toks: &[Token<'_>], item: &str) -> Result<LiteralItem, String> {
-    let shape = "(literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN) or (literal string TYPE MODULE.FN)";
+    let shape = "(literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN), (literal string TYPE MODULE.FN) or (literal \"[_]\" MODULE.EMPTY MODULE.PUSH)";
     let names: Option<Vec<&str>> = match toks {
         [first, inner @ .., last] if matches!(first.tok, Tok::Open) && matches!(last.tok, Tok::Close) => inner
             .iter()
@@ -547,6 +550,20 @@ pub(crate) fn literal_item(toks: &[Token<'_>], item: &str) -> Result<LiteralItem
         true => Ok(Sym::of(w)),
         false => Err(format!("{w}: {what} is a name without a module")),
     };
+    if let [Token { tok: Tok::Open, .. }, Token { tok: Tok::Name("literal"), .. }, Token { tok: Tok::Str(w), .. }, e, p, Token { tok: Tok::Close, .. }] = toks
+        && let (Tok::Name(e), Tok::Name(p)) = (e.tok, p.tok)
+    {
+        let open = match &*super::lexer::string_text(w) {
+            "[_]" => b'[',
+            "{_}" => b'{',
+            _ => return Err(format!("(literal {w} ...): a bracket literal is written \"[_]\" or \"{{_}}\"")),
+        };
+        let built = |f: &str| match super::names::qualified(f) {
+            Some(_) => Ok(Full::of_text(f)),
+            None => Err(format!("{f}: the functions that build a bracket literal are written MODULE.FN")),
+        };
+        return Ok(LiteralItem { binds: Literals::Brackets(open, built(e)?, built(p)?), written: super::source::written(item) });
+    }
     let binds = match names.as_deref() {
         Some(["literal", n @ ("integer" | "float"), t]) => Literals::Numbers(form(n), Sym::of(t)),
         Some(["literal", n @ ("integer" | "float"), s, f]) => Literals::Suffix(form(n), plain(s, "a suffix")?, full(f)?),
@@ -771,7 +788,7 @@ fn last_operand(x: &Syn) -> usize {
 }
 
 fn starts_item(t: Option<&Tok<'_>>) -> bool {
-    matches!(t, Some(Tok::Num(_) | Tok::Str(_) | Tok::Name(_) | Tok::Field(_) | Tok::Sym(..) | Tok::Open))
+    matches!(t, Some(Tok::Num(_) | Tok::Str(_) | Tok::Name(_) | Tok::Field(_) | Tok::Sym(..) | Tok::Open | Tok::OpenDelim(_)))
 }
 
 /// The length of the run of a notation's symbols `run` starts with, not taking the `-` of `->`.
@@ -1047,8 +1064,12 @@ impl<'t> Reader<'t> {
     fn apart(&self) -> Result<(), String> {
         let Some(Token { tok: Tok::Field(f), start, .. }) = self.toks.get(self.at) else { return Ok(()) };
         match self.at.checked_sub(1).map(|i| &self.toks[i]) {
-            Some(Token { tok: t @ (Tok::Close | Tok::Num(_) | Tok::Str(_)), end, .. }) if end == start => {
-                let x = if *t == Tok::Close { "(...)".into() } else { show_tok(Some(t)) };
+            Some(Token { tok: t @ (Tok::Close | Tok::CloseDelim(_) | Tok::Num(_) | Tok::Str(_)), end, .. }) if end == start => {
+                let x = match t {
+                    Tok::Close => "(...)".into(),
+                    Tok::CloseDelim(c) => format!("{}...{}", char::from(super::lexer::opening(*c)), char::from(*c)),
+                    t => show_tok(Some(t)),
+                };
                 Err(format!("{x}.{f} reads no field: write (.{f} {x}) or {x} |> .{f}"))
             }
             _ => Ok(()),
@@ -1237,6 +1258,7 @@ impl<'t> Reader<'t> {
             Some(Tok::Field("_")) => return Err(blank("a field after .")),
             Some(Tok::Field(n)) => Node::Field(Sym::of(n)),
             Some(Tok::Open) => return crate::interp::eval::deep(|| self.paren()),
+            Some(&Tok::OpenDelim(open)) => return crate::interp::eval::deep(|| self.bracket(open)),
             _ => return Err(format!("expected an expression, found {}", self.found())),
         };
         self.bump();
@@ -1274,6 +1296,27 @@ impl<'t> Reader<'t> {
         };
         self.bump();
         Ok(Syn { node, at, start, end: self.end_pos() as u32 })
+    }
+
+    /// `[a, b, ...]` or `{a, b, ...}`, opened by `open`; `[]` and `{}` have no elements.
+    fn bracket(&mut self, open: u8) -> Result<Syn<'t>, String> {
+        let at = self.at;
+        let start = self.pos() as u32;
+        let close = Tok::CloseDelim(super::lexer::closing(open));
+        self.bump();
+        let mut ps = Vec::new();
+        if self.peek() != Some(&close) {
+            ps.push(self.pipeline()?);
+            while matches!(self.peek(), Some(Tok::Comma)) {
+                self.bump();
+                ps.push(self.pipeline()?);
+            }
+            if self.peek() != Some(&close) {
+                return Err(format!("expected , or {} in {}...{}, found {}", show_tok(Some(&close)), char::from(open), show_tok(Some(&close)), self.found()));
+            }
+        }
+        self.bump();
+        Ok(Syn { node: Node::Bracket(open, ps), at, start, end: self.end_pos() as u32 })
     }
 
     /// Where the reader is in `src`: where the token at it, or what is left of it, starts.
@@ -2134,6 +2177,7 @@ mod tests {
         Call(Vec<Shape>),
         Steps(Vec<Shape>),
         Tuple(Vec<Shape>),
+        List(Vec<Shape>),
         Assign(String, Box<Shape>),
     }
 
@@ -2144,7 +2188,7 @@ mod tests {
             }
             match (self, o) {
                 (Shape::Leaf(a), Shape::Leaf(b)) => a == b,
-                (Shape::Call(a), Shape::Call(b)) | (Shape::Steps(a), Shape::Steps(b)) | (Shape::Tuple(a), Shape::Tuple(b)) => a == b,
+                (Shape::Call(a), Shape::Call(b)) | (Shape::Steps(a), Shape::Steps(b)) | (Shape::Tuple(a), Shape::Tuple(b)) | (Shape::List(a), Shape::List(b)) => a == b,
                 (Shape::Assign(a, x), Shape::Assign(b, y)) => a == b && x == y,
                 _ => false,
             }
@@ -2210,6 +2254,7 @@ mod tests {
             Node::Paren(_) if x.head_stage().is_some_and(|s| matches!(&s.items[0].node, Node::Name(n) if *n == "case")) => leaf("case"),
             Node::Paren(p) => written(p),
             Node::Tuple(ps) => Shape::Tuple(ps.iter().map(written).collect()),
+            Node::Bracket(_, ps) => Shape::List(ps.iter().map(written).collect()),
             Node::Assign(lhs, rhs) => {
                 let n = match lhs {
                     Lhs::Name(n) | Lhs::Typed(n, _) => full_name(n),
@@ -2270,6 +2315,7 @@ mod tests {
                 if all.len() == 1 { all.swap_remove(0) } else { Shape::Tuple(all) }
             }
             Pipe::Tuple(ps, ..) => Shape::Tuple(ps.iter().map(built).collect()),
+            Pipe::Bracket(ps, ..) => Shape::List(ps.iter().map(built).collect()),
             Pipe::Unpack(ss, q, _) => Shape::Assign(ss.iter().map(slot).collect::<Vec<_>>().join(","), Box::new(built(q))),
             Pipe::Apply(x, args) => applied(&slot(x), args),
         }

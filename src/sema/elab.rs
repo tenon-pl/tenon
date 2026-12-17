@@ -530,6 +530,7 @@ impl<'a> Elab<'a> {
     fn stage_of(&mut self, x: &Syn) -> Result<Pipe, String> {
         match &x.node {
             Node::Tuple(_) => self.tuple_literal(x),
+            Node::Bracket(open, ps) => self.bracket_literal(x, *open, ps),
             Node::Name(n) => self.name_step(*n),
             Node::Paren(_) => self.inside(|e| e.paren_step(x)),
             Node::Ops(parts) => self.stage(&*arranged(parts, self.toks, &|at| crate::parse::reader::item_text(self.toks, self.src, at))?),

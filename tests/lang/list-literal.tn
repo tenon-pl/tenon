@@ -1,0 +1,187 @@
+# A list written out: [] is the empty list, its elements are read in order.
+xs = [1, 2, 3]
+(print xs [[1, 2], [3]] ["a"])
+ys:[num] = []
+(print ys)
+
+# expect stderr: [1, 2, 3] [[1, 2], [3]] [a]
+# expect stderr: []
+
+# ---
+# As an argument, a step, an assignment and an operand.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(print (list.map inc [1, 2]))
+[1, 2] |> (list.map inc) |> print
+xs = [1] + [2, 3]
+(print xs ([0] + xs))
+
+# expect stderr: [2, 3]
+# expect stderr: [2, 3]
+# expect stderr: [1, 2, 3] [0, 1, 2, 3]
+# expect value: [2, 3]
+
+# ---
+# It spans lines as parentheses do.
+(import imports.flow)
+xs = [
+  1,
+  ([2, 3] |> (list.index 0) |> (opt.else 0))
+]
+(print xs)
+
+# expect stderr: [1, 2]
+
+# ---
+# Its elements are evaluated in order.
+(def (say n:num) (print n) |> n)
+xs = [(say 1), (say 2), (say 3)]
+(print xs)
+
+# expect stderr: 1
+# expect stderr: 2
+# expect stderr: 3
+# expect stderr: [1, 2, 3]
+
+# ---
+# A function written alone is filled by the value before the literal, the same for each element.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+3 |> [inc, dbl, (id + 10)] |> print
+
+# expect stderr: [4, 6, 13]
+# expect value: [4, 6, 13]
+
+# ---
+# On a list before it, each element runs through a junction, as positions of a tuple do.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+[1, 2] |> [inc, dbl] |> print
+[1, 2] |> (inc, dbl) |> print
+
+# expect stderr: [[2, 3], [2, 4]]
+# expect stderr: ([2, 3], [2, 4])
+# expect value: ([2, 3], [2, 4])
+
+# ---
+# Where a list type is taken each element is a place of the element type: it goes there as it is
+# or through one @convert.
+(import imports.flow)
+x:[num?] = [1, none]
+(def (g l:[num?]) l)
+(def (h t:([num?], num)) t)
+(print x (g [none, 2]) (h ([3], 4)))
+
+# expect stderr: [1, none] [none, 2] ([3], 4)
+
+# ---
+# One @convert, not two.
+(import imports.flow)
+x:[[num?]] = [1]
+
+# expect error: x:[[num?]] = [1]: element 0 of [...] takes [num?]; 1 gives num
+
+# ---
+# A list given some other way is one value, whose elements are not converted.
+(import imports.flow)
+(def (g l:[num?]) l)
+xs = [1]
+(g xs)
+
+# expect error: g takes l:[num?]; xs is [num]
+
+# ---
+# Where a function type is taken an element is read as a function is at such a place.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (first_on fs:[num->num] n:num) (list.index 0 fs) |> (case (some f:num->num) (f n) none 0))
+(print (first_on [inc, (id * 2)] 5) (first_on [(id * 2), inc] 5))
+fs:[num->num] = [(id + 1), (id * 3)]
+(print (first_on fs 5))
+
+# expect stderr: 6 10
+# expect stderr: 6
+
+# ---
+# Where nothing gives the element type, the elements tell it together.
+(import imports.flow)
+(def (pair x) [x, 1])
+(def (opts x) [none, x])
+(print (pair 2) (opts (opt.some 3)))
+
+# expect stderr: [2, 1] [none, 3]
+# expect signature pair: (pair x:num) [num]
+# expect signature opts: (opts x:a?) [a?]
+
+# ---
+# Uses after it tell the element type of an element that does not.
+(import imports.flow)
+(def (firsts x) xs = [x] |> (list.index 0 xs) |> (opt.else 0))
+(print (firsts 4))
+
+# expect stderr: 4
+# expect signature firsts: (firsts x:num) num
+
+# ---
+[1, "a"]
+
+# expect error: element 1 of [...] is a text, where element 0 makes it a [num]
+
+# ---
+(import imports.flow)
+[(opt.some 1), 2, 3]
+
+# expect error: element 1 of [...] is a num, where element 0 makes it a [num?]
+
+# ---
+x:num = [1]
+
+# expect error: x:num = [1]: x holds num, so it cannot be bound to [a]: [1] gives [a]
+
+# ---
+# push puts an element after the others.
+(import imports.flow)
+(print (list.push 4 [1, 2, 3]))
+[1] |> (list.push 2) |> (list.push 3) |> print
+
+# expect stderr: [1, 2, 3, 4]
+# expect stderr: [1, 2, 3]
+# expect value: [1, 2, 3]
+
+# ---
+[x = 1]
+
+# expect error: an element of [...] is a value, not an assignment: x = ...
+
+# ---
+[1 |> (id + 1)]
+
+# expect error: an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]
+
+# ---
+[1 2]
+
+# expect error: expected , or ] in [...], found 2
+
+# ---
+[1, 2
+
+# expect error: expected , or ] in [...], found the end
+
+# ---
+[1].a
+
+# expect error: [...].a reads no field: write (.a [...]) or [...] |> .a
+
+# ---
+[1, 2] = 3
+
+# expect error: an assignment is a step; compare with ==
+
+# ---
+# A type with an unclosed bracket is read as the type it is.
+(def (f g:[num) g)
+
+# expect error: expected ] after a type, found )

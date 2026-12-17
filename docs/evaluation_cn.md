@@ -17,9 +17,9 @@
 (def @convert (one x) (list.one x))
 (def (inc n:num) n + 1)
 (def (add k n:num) n + k)
-(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (dup n:num) [n, n])
 (def (times n:num p:num->num x:num) (p x) * n)
-xs = (list.concat (list.one 1) (list.one 2))
+xs = [1, 2]
 ```
 
 <a id="model"></a>
@@ -136,7 +136,7 @@ t = 3
 - 对所有类型、内置函数和 `def` 都一样：
 
 ```tenon
-r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
+r = [1, 2, 3]
 5 |> (list.index (id - 4) r)    # 2：id 读 5
 ```
 
@@ -396,13 +396,13 @@ t |> show                         # "7"
 - 要 `X?` 的接点的程序可以写 `(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))` 和 `(def @junction (bind step o) (case (some v) (step v) none none o))`（`tests/lang/eval-junction-bodies.tn`）。
 
 ```tenon
-(def (big n:num) (list.index 0 (filter (id > 1) (list.one n))))
-1 |> (union id (list.one 1) (list.one 2)) |> inc              # [2, 2, 3]
-1 |> (union id (list.one 1) (list.one 2)) |> inc |> distinct   # [2, 3]
-0 |> (union id (list.one 2)) |> big                           # [2]：0 没有结果（none）
-1 |> (union id (list.one 2)) |> dup                           # [1, 1, 2, 2]：dup 给出列表，接起来
+(def (big n:num) (list.index 0 (filter (id > 1) [n])))
+1 |> (union id [1] [2]) |> inc                                # [2, 2, 3]
+1 |> (union id [1] [2]) |> inc |> distinct                     # [2, 3]
+0 |> (union id [2]) |> big                                    # [2]：0 没有结果（none）
+1 |> (union id [2]) |> dup                                    # [1, 1, 2, 2]：dup 给出列表，接起来
 3 |> inc                                                     # 4
-3 |> (union id (list.one 1)) |> inc                           # [4, 2]
+3 |> (union id [1]) |> inc                                    # [4, 2]
 ```
 
 - 没有隐式的"取第一个元素"：要第一个元素写 `(list.index 0 r)`，它给出 `X?`。
@@ -468,15 +468,13 @@ t |> show                         # "7"
 
 管线里一步是表达式（`id * 2`、`inc <= k`）而不是缺参数的调用时，整个表达式是一个参数的 `step`。
 
-没有列表字面量：`[5, 7]` 只是列表打印出来的样子，所以下面的例子用 `list.one` 和 `list.concat` 造列表。
-
 - 表达式里没写最后一个参数、不在函数类型位置上的调用（`id`、`inc`）读这一步的参数，各自不作接点处。
 - 这一步的参数就是接点交给它的值；每个读值的调用照第 3.3 节各自填入，合不上才转换。
 - 没有读值的调用时（`n + 1`）这一步不读上一步的输出，单独求值。
 
 ```tenon
 (def (hd l:[num]) (else 0 (list.index 0 l)))
-l = (list.concat (list.one 5) (list.one 7))    # [5, 7]
+l = [5, 7]                                     # [5, 7]
 3 |> (hd + 1)         # 4：apply 交给它 3，hd 经 one 读 [3]
 l |> (hd + 1)         # 6：apply 交给它整个列表
 (def (double n:num) n * 2)
@@ -685,7 +683,7 @@ inc              # num->num：会话把函数值写成它的类型
 - 实参按写出的顺序全部求值之后，每个值才照检查为它的类型定下的 `show` 的实现写出。
 
 ```tenon
-t = (list.concat (list.one 1) (list.one 2))
+t = [1, 2]
 (print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # 写出 inner，再写出 [2, 3] 1 7
 ```
 
@@ -861,6 +859,7 @@ inc                   # 得到 7，给出 8
 - 元组和数、文本一样在步骤之间传：没有值的步骤把它原样传下；`|>` 后面不读上一步输出的一步丢掉前一步的值，同第 2 节。
 - 给出元组的一步后面，最后一个参数取同一种元组的函数由元组填入它，缺几个参数、它们合成同一种元组的调用也一样（第 3.1 节：`(3, 4) |> add`）。
 - 元组的写法、类型、`index`、拆开绑定和取元组的函数见《[元组](tuples_cn.md)》。
+- 写出的列表 `[a, b]` 按元组读位置的方式读元素，都属于同一个类型（《[词法和语法](syntax_cn.md#literals)》 第 8 节）：`3 |> [inc, dbl]` 给出 `[4, 6]`，作用在 `[1, 2]` 上给出 `[[2, 3], [2, 4]]`。
 
 ```tenon
 (def (mk n) (n + 1, n))
@@ -870,7 +869,7 @@ inc                   # 得到 7，给出 8
 (def (fst t:([num], num)) (g, n) = t |> g)
 (print (3 |> (inc, dup)))                              # 写出 (4, [3, 3])
 (print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # 写出 a，再写出 (2, 3) 7
-(list.one 5) |> (pair 4) |> fst                         # [5]
+[5] |> (pair 4) |> fst                                  # [5]
 ```
 
 <details>
@@ -885,7 +884,7 @@ inc                   # 得到 7，给出 8
 ```tenon
 (def (pair n:num g:[num]) (g, n))
 # 没有接点接得上
-(list.one 5) |> (pair 3) |> inc               # 错误：inc takes n:num; here it gets ([num], num): (inc n:num) num
+[5] |> (pair 3) |> inc                        # 错误：inc takes n:num; here it gets ([num], num): (inc n:num) num
 (list.one 5) |> (pair 3) |> (list.index 0)    # ([5], 3)：index 取 l:[a]，元组经 @convert one 成为只含它的列表（第 3.3 节）
 ```
 
@@ -979,7 +978,7 @@ f:num->num->num = (add3 1)    # 写了 a，剩下 b、c
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
 (def (h x) (f1 x))
 (def (f2 g:[num]) g)
-(list.one 1) |> (f1 3) |> f2     # 错误：f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
+[1] |> (f1 3) |> f2              # 错误：f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
 w:num->([num]->[num])->[num]->[num] = h   # 错误：w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num]): write w:num->(([num]->[num])->[num]->[num])
 ```
 
@@ -1038,7 +1037,7 @@ inc |> (mix 1 (2, 3))    # 错误：mix takes t:(num, num); inc is num->num (the
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 (def (pair a:num b:num) a * 10 + b)
-(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (dup n:num) [n, n])
 (def (twice l:[num]) (list.concat l l))
 (def (head l:[num]) (else 0 (list.index 0 l)))
 (def (okp n:num) (ok n))
@@ -1047,7 +1046,7 @@ inc |> (mix 1 (2, 3))    # 错误：mix takes t:(num, num); inc is num->num (the
 (def (ap f:num->[num]) (f 2))
 (def (two) 2)
 (def (inc2 n) n + 1)
-l = (list.concat (list.one 1) (list.one 2))
+l = [1, 2]
 ```
 
 **没有接点定义**（原则 3，只有 `inc`、`add` 两个定义）：管线只是分步求值，读前一步的值的一步是错误。这一块只是展示，不运行：本页的例子都带着上面的接点运行。

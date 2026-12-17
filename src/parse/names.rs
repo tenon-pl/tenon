@@ -120,6 +120,9 @@ pub(crate) enum Binds {
     Numbers(NumForm, crate::types::Ty),
     Suffix(NumForm, Sym, Full, crate::types::Ty),
     Strings(crate::types::Ty, Full),
+    /// What `[...]` or `{...}`, by its opening delimiter, builds: the empty value, and the function
+    /// that puts an element after a value.
+    Brackets(u8, Full, Full),
 }
 
 /// The kind of literal written: an integer or a float without a suffix, one with this suffix,
@@ -129,6 +132,8 @@ pub(crate) enum LitKind<'a> {
     Number(NumForm),
     Suffix(NumForm, &'a str),
     Str,
+    /// `[...]` or `{...}`, by its opening delimiter.
+    Bracket(u8),
 }
 
 impl LitKind<'_> {
@@ -138,6 +143,7 @@ impl LitKind<'_> {
             LitKind::Number(f) => format!("{} literals", f.word()),
             LitKind::Suffix(_, x) => format!("the literal suffix {x}"),
             LitKind::Str => "string literals".to_string(),
+            LitKind::Bracket(o) => format!("{} literals", bracket(o)),
         }
     }
 }
@@ -148,9 +154,15 @@ impl Binds {
             (Binds::Numbers(f, _), LitKind::Number(g)) => *f == g,
             (Binds::Strings(..), LitKind::Str) => true,
             (Binds::Suffix(f, s, ..), LitKind::Suffix(g, x)) => *f == g && *s == x,
+            (Binds::Brackets(o, ..), LitKind::Bracket(p)) => *o == p,
             _ => false,
         }
     }
+}
+
+/// The pattern `"[_]"` or `"{_}"` of the bracket opened by `open`, as a `(literal ...)` item writes it.
+pub(crate) fn bracket(open: u8) -> String {
+    format!("\"{}_{}\"", char::from(open), char::from(super::lexer::closing(open)))
 }
 
 /// Aliases by full name, and for each field those with it in some tag, in the order read.
@@ -225,6 +237,7 @@ impl Space {
                     LitKind::Number(f) => format!("{} literals are", f.word()),
                     LitKind::Suffix(_, x) => format!("the literal suffix {x} is"),
                     LitKind::Str => "string literals are".to_string(),
+                    LitKind::Bracket(o) => format!("{} literals are", bracket(o)),
                 };
                 let shown = |b: &LitBinding| super::source::shown(b.written.as_str());
                 Err(format!("{written}: {what} bound twice here: {} {} and {} {}", a.module, shown(a), b.module, shown(b)))
@@ -249,6 +262,7 @@ impl Space {
             Binds::Numbers(f, _) => LitKind::Number(*f),
             Binds::Suffix(f, s, ..) => LitKind::Suffix(*f, s.as_str()),
             Binds::Strings(..) => LitKind::Str,
+            Binds::Brackets(o, ..) => LitKind::Bracket(*o),
         };
         let shown = |w: &super::source::Written| super::source::shown(w.as_str());
         if let Some(b) = self.literals.iter().find(|b| b.module == self.own && b.binds.binds(kind) && b.at < self.at) {

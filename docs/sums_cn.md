@@ -200,7 +200,7 @@
 
 ```tenon
 (type rule <rule: (text, num->num)>)
-rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("add one", (id + 1)))))
+rules = [(rule ("double", (id * 2))), (rule ("add one", (id + 1)))]
 (def (apply_rule n:num r:rule) r |> (case (rule (name, f:num->num)) (name, (f n))))
 rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
@@ -208,7 +208,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 (def (evens n:num) (more (n, (id + 2 |> evens))))
 (def (take k:num s:stream)
   (case
-    (more (n, next:num->stream)) (if (k > 0) (list.concat (list.one n) (take (k - 1) (next n))) empty 0)
+    (more (n, next:num->stream)) (if (k > 0) (list.concat [n] (take (k - 1) (next n))) empty 0)
     done empty
     s))
 (take 4 (evens 0))                    # [0, 2, 4, 6]
@@ -222,7 +222,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 (def (take k:num l)
   (if (k == 0)
     empty
-    (case nil empty (cons (x, next:num->_)) (list.concat (list.one x) (take (k - 1) (next 0))) l)
+    (case nil empty (cons (x, next:num->_)) (list.concat [x] (take (k - 1) (next 0))) l)
     0))                                                                                              # (take k:num l:(lz a)) [a]
 (def (each f l) (case nil nil (cons (x, next:_->_)) (cons ((f x), (next |> (each f)))) l))           # (each f:a->b l:(lz a)) (lz b)
 (def (keep p l)
@@ -302,7 +302,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 (ok 3) |> (case ok inc _ 0)                # 4：_ 管 err
 f:num?->num = (case (some v) v none 7)     # 没有 X，也没有上一步的输出：函数值
 (f none)                                   # 7
-l = (list.concat (list.one 1) (list.one 2))
+l = [1, 2]
 l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，经 @convert some 作成 some
 ```
 
@@ -500,7 +500,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (.name = ann, .balance = 0))
 (.balance ann)                                                             # 0
 (def (rich a) (.balance a) > 100)                                          # (rich a:account) num
-((list.one ann) |> .name)                                                  # [ann]
+([ann] |> .name)                                                           # [ann]
 (def (deposit n:num a) a |> (.balance = .balance + n))                     # (deposit n:num a:account) account
 (ann |> (deposit 5))                                                       # (acc (.name = ann, .balance = 5))
 (ann |> (.name = "bob", .balance = 7))                                     # (acc (.name = bob, .balance = 7))
@@ -556,7 +556,7 @@ p = (per ("ann", 30))
 (def (held b) (.v b))                                                      # (held b:(box a)) a
 (.at (stop ("done", 7)))                                                   # 7
 age_of:person->num = .age
-(list.map age_of (list.one p))                                             # [30]
+(list.map age_of [p])                                                      # [30]
 ```
 
 ```tenon
@@ -568,7 +568,7 @@ age_of:person->num = .age
 rex = (dog ("rex", (per ("ann", 30))))
 (rex |> (.name = "max"))                                                   # (dog (.name = max, .owner = (per (.name = ann, .age = 30))))
 (rex |> (.owner = (.owner |> (.age = .age + 1))))                          # (dog (.name = rex, .owner = (per (.name = ann, .age = 31))))：字段里的字段
-((list.one (per ("ann", 30))) |> (.age = 0))                               # [(per (.name = ann, .age = 0))]
+([(per ("ann", 30))] |> (.age = 0))                                        # [(per (.name = ann, .age = 0))]
 (def (put x b) b |> (.v = x))                                              # (put x:a b:(box a)) (box a)
 ((stop ("done", 7)) |> (.at = .at + 1))                                    # (stop (.why = done, .at = 8))
 older:person->person = (.age = .age + 1)

@@ -460,6 +460,11 @@ pub fn one<T>(x: T) -> List<T> {
     List(vec![x])
 }
 
+pub fn push<T>(x: T, mut l: List<T>) -> List<T> {
+    l.push(x);
+    l
+}
+
 pub fn concat<T>(mut x: List<T>, y: List<T>) -> List<T> {
     x.extend(y);
     x

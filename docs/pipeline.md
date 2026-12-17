@@ -38,6 +38,7 @@ A list is an ordered sequence of values of one type.
 
 - Elements may repeat (no dedup); the first element comes first.
 - The empty list is the value `empty`, of type `[a]`; it passes on like any other list.
+- A list is written by its elements: `[1, 2, 3]`, `[]` the empty list, `[[1], []]` a list of lists ([Lexical structure and syntax](syntax.md#literals) section 8). Its elements are read as the positions of a tuple, all of one type ([Tuples](tuples.md#syntax) section 1): `3 |> [inc, dbl]` gives `[4, 6]`, and `x:[num?] = [1, none]` takes each element through a `@convert` where one is defined.
 - `[X]` is how the foreign type `(array X)` of module `list` is written: both forms are the same type, and a list type prints as `[X]`.
 - What each function does with an empty list: [Expressions](expressions.md#numeric-functions) section 3 and [The language's modules (std)](std.md#list) sections 3 and 4.
 
@@ -55,7 +56,7 @@ A list is an ordered sequence of values of one type.
 <summary>Examples</summary>
 
 ```tenon
-l = (list.concat (list.one 3) (list.one 5))
+l = [3, 5]
 (print (list.index 0 l))                                    # writes 3
 (print (list.index 9 l))                                    # writes none
 (print (else 0 (list.index 9 l)))                           # writes 0

@@ -27,7 +27,7 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   | `\|>` | separates the steps of a pipeline |
   | `=` | definition and assignment |
   | `:` | writes a type |
-  | `,` | separates the positions of a tuple |
+  | `,` | separates the positions of a tuple and the elements of a bracket literal |
   | `@` | writes an attribute |
   | `->` | writes a function type |
   | `...` | writes a parameter that takes several arguments |
@@ -45,7 +45,8 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 - **Numbers** (integer literals): decimal digits, or hex digits after `0x` (`0x1f`). A part that follows the digits directly and starts with a letter or `_` is a **suffix**: `3u8`; one that starts with `a`–`f` must be separated by `_`. A number without a suffix is a `num` (a `u64`).
 - **Floats** (float literals): decimal digits, `.`, decimal digits, with digits needed on both sides of the point, and an optional exponent: `1.5`, `2.0e-3`, `1.5_f32`. A float without a suffix is an `f64`. There are no negative literals: `-1.5` and `-1` are the prefix `-` applied (section 5).
 - A **string** is written in double quotes: `"n is at most 6"`. Only two escapes are known: `\"` is a quote and `\\` is a backslash. Strings do not span lines; std gives them the type `text`.
-- `inf` and `nan` are `extern`s of module `num`, and the empty list is `empty`; there are no list literals.
+- `inf` and `nan` are `extern`s of module `num`.
+- A **bracket literal** writes a value by its elements, separated by commas, between `[ ]` or `{ }`: `[1, 2, 3]`, `[]`. What it builds is given by the `(literal ...)` item of its pair (section 8): std makes `[...]` a list, `[]` the empty list `empty`; std gives `{...}` no meaning.
 
 <details>
 <summary>Examples</summary>
@@ -135,11 +136,11 @@ x = 1_000                               # error: 1_000: a suffix is a name after
   - a parameter cannot be named `inf` (a visible global name);
   - after the program defines `inf` in its own module, `inf` without a module is ambiguous.
 - `print` and messages write it `inf`, also where it is written `num.inf`.
-- The empty list is likewise the value given by `empty`, a function without parameters of module `list` ([Values, types and pipelines](pipeline.md#lists) section 2).
+- The empty list is likewise the value given by `empty`, a function without parameters of module `list` ([Values, types and pipelines](pipeline.md#lists) section 2); `[]` writes it too.
 
 **Other tokens**
 
-- `( )`, and the delimiters `[ ] { }`, which mean nothing of their own: only a type's notation writes them (section 4).
+- `( )`; and the delimiters `[ ] { }`, which in a type enclose a type's notation (section 4) and in an expression a bracket literal (section 8).
 - A type's notation is written only in types: std's `[X]` and `X?` (section 4); in an expression the same symbols are operator names.
 - On the right side of `(type NAME ...)`, `<` `>` enclose a sum type, `|` separates its options, and `:` writes the type of the value an option carries (`(type (opt a) <none | some: a>)`, [Sum types, case and type definitions](sums.md#sum-types) section 1). Elsewhere `<`, `>` and `|` are operator names; `:` alone writes a type (the table above).
 - Any other character (such as `;`) is an error.
@@ -171,9 +172,10 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 A program is read by lines: a top-level item runs to the end of the line, and newlines separate items.
 
 - An item can span lines in only two ways:
-  - a parenthesis not yet closed: `(def ...)` written over several lines is read up to the `)` that matches the opening `(`;
+  - a parenthesis or a bracket not yet closed: `(def ...)` written over several lines is read up to the `)` that matches the opening `(`, `[1,` on to its `]`;
   - continuing with `|>`: when a line ends with `|>`, or the next line starts with `|>`, the next line is read on; blank lines and comments between are skipped either way.
 - `;` does not separate items (it is an error).
+- A bracket left open where the parentheses alone close every item is read where it is written: `(def (f g:[num) g)` is the error `expected ] after a type, found )`, not an unclosed item.
 
 ```text
 3
@@ -192,7 +194,7 @@ The grammar of items, steps, expressions and types.
 source  := item*                           # a program ([Programs](program.md#program) section 1), each item to the end of its line (section 2)
 item    := def | NAME (':' TYPE)? '=' arg | '(' 'import' '@qualified'? MODULE ')' | literal | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
 MODULE  := NAME ('.' NAME)*                # a module's name ([Names and modules](modules.md#modules) section 2)
-literal := '(' 'literal' ('integer' | 'float') NAME FN? ')' | '(' 'literal' 'string' NAME FN ')'   # binding literals (section 8): a type, or a suffix; FN the function that converts, a full name MODULE.FN
+literal := '(' 'literal' ('integer' | 'float') NAME FN? ')' | '(' 'literal' 'string' NAME FN ')' | '(' 'literal' ('"[_]"' | '"{_}"') FN FN ')'   # binding literals (section 8): a type, or a suffix; FN the function that converts, a full name MODULE.FN; for a bracket pair the functions that build its values
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # operator declarations (section 7)
 typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # type definitions ([Sum types, case and type definitions](sums.md#type-definitions) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # traits ([Traits and impls](traits.md#trait) section 1); PARAM is a name without a module, the parameters of a head distinct
@@ -216,11 +218,13 @@ operand := OP* atom                        # an operator right next to its opera
 atom    := NUM | STRING                    # literals
          | arg                             # an operand: the argument of a value parameter, its type given by the check
 arg     := NAME | NUM | STRING | TUPLE     # an argument: a name, a literal, a tuple ([Tuples](tuples.md))
+         | BRACKET                         # a bracket literal (section 8)
          | '(' FUNC arg* last? ')'         # a call
          | READ                            # a function value, as a function's name
          | CHANGE                          # a function value, or the value before it changed
          | '(' TAG '(' FIELD '=' arg (',' FIELD '=' arg)* ')' ')'   # the call of a tag that has these fields ([Sum types, case and type definitions](sums.md#fields) section 8)
          | '(' program ')'                 # a pipeline in parentheses: a sequence, giving the value of its last step
+BRACKET := '[' (arg (',' arg)*)? ']' | '{' (arg (',' arg)*)? '}'   # each element one item, read as a position of a tuple is (section 8)
 FIELD   := '.' NAME                        # one token, no white space after the '.' (section 1)
 READ    := FIELD | '.' TYPENAME FIELD      # one token; TYPENAME a type definition's name, may have a module M.NAME; FUNC may be a READ
 CHANGE  := '(' READ '=' arg (',' READ '=' arg)* ')'
@@ -567,7 +571,7 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 <a id="literals"></a>
 ## 8. Binding literals
 
-`(literal ...)` items give numbers, floats and strings their types and values.
+`(literal ...)` items give numbers, floats, strings and bracket literals their types and values.
 
 ```text
 (literal integer TYPE)               # the type of integers without a suffix: TYPE's carrier is word
@@ -575,13 +579,15 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 (literal float TYPE)                 # the type of floats without a suffix: TYPE's carrier is float
 (literal float SUFFIX MODULE.FN)     # floats with suffix SUFFIX: FN converts, and the type is FN's result type
 (literal string TYPE MODULE.FN)      # strings: FN converts, and FN's result type is TYPE
+(literal "[_]" MODULE.EMPTY MODULE.PUSH)   # [a, b, ...]: EMPTY gives the empty value, PUSH puts an element after a value; "{_}" for {a, b, ...}
 ```
 
-- The core knows only three kinds of literals: numbers and floats (section 1), and strings. Their types and values are given by `(literal ...)` items of a library or program.
+- The core knows only four kinds of literals: numbers and floats (section 1), strings, and bracket literals. Their types and values are given by `(literal ...)` items of a library or program.
 - std writes (module `num`, [The language's modules (std)](std.md#num) section 5, and module `io`):
   - `(literal integer num)` and `(literal float f64)`;
   - the suffixes of seven integer types, such as `(literal integer u8 num.u8_literal)`, and `(literal float f32 num.f32_literal)`;
-  - `(literal string text io.of_literal)`.
+  - `(literal string text io.of_literal)`;
+  - `(literal "[_]" list.empty list.push)` (module `list`, [The language's modules (std)](std.md#list) section 3), so `[1, 2]` is a list; it binds no `"{_}"`.
 - The value of a number or float without a suffix is the `u64` or `f64` the core reads, used directly without conversion (a compile-time constant).
 - **Integers and floats with a suffix, and strings,** are converted by `FN`, a `@pure` `extern` in a registered source with exactly one parameter, marked `@literal` and with no type written: `(extern @pure (of_literal @literal s) text)`.
 - `FN` checks the range itself; an error it gives is a read error, written at the literal (`256u8: number too large; u8 literals are at most 255`).
@@ -596,6 +602,8 @@ With std, each line run on its own:
 (print 255u8 (-1i8))    # writes 255 -1
 (print 256u8)           # error: 256u8: number too large; u8 literals are at most 255
 (print 3u7)             # error: unknown literal suffix u7 in 3u7
+(print [1, 2] ([] + [3]))   # writes [1, 2] [3]
+{1, 2}                  # error: no (literal "{_}" ...) is visible: {1, 2} has no type
 ```
 
 </details>
@@ -646,15 +654,34 @@ With std, each line run on its own:
 - The body of an `@inline` follows the bindings at the definition.
 - `:browse` of `tenon repl` lists each module's `(literal ...)` items among its declaration items, in source order.
 
+**Bracket literals**
+
+- `[a, b, c]` is the value `(PUSH c (PUSH b (PUSH a EMPTY)))` of the `(literal "[_]" EMPTY PUSH)` item seen where it is written, its elements evaluated in order; `[]` is `EMPTY`. `{a, b, c}` is the same with the `"{_}"` item. Every pair is read by the same rules; the core knows the type of none.
+- `EMPTY` and `PUSH` are `extern`s, written `MODULE.FN`. `EMPTY` has no parameters and gives the empty value of a type `T`; `PUSH` is `(PUSH x:E l:T) T`, its element `E` a type variable of `T`: std's `(push x:a l:[a]) [a]`. The constraints they have are needed as at any call.
+- The elements are read as the positions of a tuple ([Tuples](tuples.md#syntax) section 1, [Evaluation](evaluation.md#tuples) section 7), all of the one type `E`:
+  - each is one item, read as the right side of an assignment; a pipeline needs parentheses: `[(x |> f), 1]`;
+  - a function written alone is filled by the previous step's value, the same for every element: `3 |> [inc, dbl]` gives `[4, 6]`; where that value is a list, each element runs on it through a junction, so `[inc, dbl]` on `[1, 2]` gives `[[2, 3], [2, 4]]`;
+  - where a `T` is taken (an argument, a variable with its type written, a position of a tuple type, ...), each element is a place of the `E` of that `T`, as a position of a tuple is: it goes there as it is or through one `@convert` ([Evaluation](evaluation.md#convert) section 3.3), and where `E` is a function type it is read as a function is at such a place. With the conversions of [Evaluation](evaluation.md#choosing) section 3.2, `x:[num?] = [1, none]` holds `[1, none]` of type `[num?]`;
+  - where nothing gives `T`, the elements tell `E` together, by the rules of [Evaluation](evaluation.md#pending-types) section 3.5: `(def (pair x) [x, 1])` is `(pair x:num) [num]`.
+- A value given some other way is one value: after `xs = [1]`, `xs` given where a `[num?]` is taken is an error, as for tuples.
+- `:show` and messages write a bracket literal as it is written.
+- A program may write a `(literal "{_}" ...)` item of its own, with `extern`s of the modules it reads.
+
 **Errors in the items**
 
-- `expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN) or (literal string TYPE MODULE.FN), found (literal real f64)`: any other form
+- `expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN), (literal string TYPE MODULE.FN) or (literal "[_]" MODULE.EMPTY MODULE.PUSH), found (literal real f64)`: any other form
 - `(literal integer text): text is not carried by word, as integer literals without a suffix are`
 - `(literal float num): num is not carried by float, as float literals without a suffix are`
 - `of_literal: the function that converts literals is written MODULE.FN` (`(literal integer w of_literal)`)
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
 - `of_literal converts literals; a program does not call it`: when name lookup finds such a function
+- `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
+- `push: the functions that build a bracket literal are written MODULE.FN`
+- `(literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs`
+- `(literal "{_}" list.one list.push): list.one is (one x:a) [a]: it takes no parameters and gives the empty value`
+- `(literal "{_}" list.empty list.concat): list.concat is (concat x:[a] y:[a]) [a]: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]`
+- `(literal "{_}" opt.none list.push): opt.none gives a?, where list.push takes and gives [a]`
 
 **Errors at the literal**
 
@@ -665,6 +692,11 @@ These are written at the literal, like the "reported only when used" of name loo
 - `1.5: float literals are bound twice here: num (literal float f64) and floats2 (literal float f64)`; `string literals are bound twice here`
 - `(literal integer w num.u16_literal): the literal suffix w is bound again in module program, and differently: before as (literal integer w num.u8_literal)`: a module binds a kind of literal again otherwise; bound again alike, the item is the one it has ([Names and modules](modules.md#define-in-module) section 5)
 - `unknown literal suffix u7 in 3u7`: a suffix with no visible binding; also `unknown literal suffix t in 1.5_t` when only the integer form binds `t`
-- `no (literal integer ...) is visible: 3 has no type`; likewise `no (literal float ...) is visible: 1.5 has no type`, `no (literal string ...) is visible: "abc" has no type`
+- `no (literal integer ...) is visible: 3 has no type`; likewise `no (literal float ...) is visible: 1.5 has no type`, `no (literal string ...) is visible: "abc" has no type`, `no (literal "{_}" ...) is visible: {1, 2} has no type`
+- `[1]: "[_]" literals are bound twice here: list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)`
+- `element 1 of [...] is a text, where element 0 makes it a [num]`: `[1, "a"]`, where nothing else gives the element type
+- `element 0 of [...] takes [num?]; 1 gives num`: `x:[[num?]] = [1]`, which takes two conversions
+- `an element of [...] is a value, not an assignment: x = ...`; `an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`
+- `expected , or ] in [...], found 2`: `[1 2]`
 
 </details>

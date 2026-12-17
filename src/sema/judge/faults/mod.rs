@@ -427,6 +427,28 @@ impl<'t, 'a> Faults<'t, 'a> {
         format!("{takes}; {} lacks {} parameters, and nothing tells whether it is given {} or {one}: {write}", what, all.len(), Ty::Tuple(all.iter().cloned().collect()))
     }
 
+    /// Where the nodes `at` are the elements of one bracket literal, whose types `ts` differ: the
+    /// first that differs from the first element.
+    fn elements(&self, at: &[u32], ts: &[Ty]) -> Option<String> {
+        let mut of: Option<(u32, &crate::sema::ast::Builds, Vec<usize>)> = None;
+        for i in at {
+            let (_, e) = self.text.place(&self.text.node(*i));
+            let Some((j, Pipe::Bracket(_, _, b), k)) = e.up.last().copied() else { return None };
+            match of {
+                Some((o, ..)) if o != j => return None,
+                None => of = Some((j, b, Vec::new())),
+                _ => {}
+            }
+            of.as_mut()?.2.push(k);
+        }
+        let (_, b, ks) = of?;
+        let n = ts.iter().position(|t| *t != ts[0])?;
+        let element = b.element_var();
+        let whole = b.push.sig.result.map_vars(&mut |v| if v == element { ts[0].clone() } else { Ty::Var(v) });
+        let brackets = words::brackets(b.open);
+        Some(format!("element {} of {brackets} is {}, where element {} makes it {}", ks[n], what(&ts[n]), ks[0], crate::types::with_article(&whole.to_string())))
+    }
+
     /// The type `of` is told differently by `uses`.
     fn uses(&mut self, of: T, uses: &[(Id, T)]) -> String {
         let nodes: Vec<Node> = uses.iter().map(|(id, _)| self.text.node(node_at(self.s.source(*id).1))).collect();
@@ -455,6 +477,9 @@ impl<'t, 'a> Faults<'t, 'a> {
         let mut at: Vec<(At, u32, Id, T)> = uses.iter().map(|(id, t)| (self.s.source(*id).1, *id, *t)).map(|(at, id, t)| (at, node_at(at), id, t)).collect();
         at.sort_unstable_by_key(|(at, _, id, _)| (*at, *id));
         let ts: Vec<Ty> = at.iter().map(|(.., t)| self.ty(*t)).collect();
+        if let Some(e) = self.elements(&at.iter().map(|(_, i, ..)| *i).collect::<Vec<_>>(), &ts) {
+            return e;
+        }
         let mut places = Vec::with_capacity(at.len());
         for ((_, i, id, _), t) in at.iter().zip(&ts) {
             let (n, (.., asks)) = (self.text.node(*i), self.s.source(*id));

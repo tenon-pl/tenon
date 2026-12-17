@@ -180,7 +180,7 @@ fn reader(j: &Judge, s: &Solver, k: usize) -> u32 {
             let m = j.mark(i);
             match p {
                 Pipe::Seq(_) => m.reads.any(),
-                Pipe::Tuple(_, _, None) if matches!(q, Pipe::Var(_)) => false,
+                Pipe::Tuple(_, _, None) | Pipe::Bracket(..) if matches!(q, Pipe::Var(_)) => false,
                 _ => (m.reads.any() || !m.gives) && !takes_function(j, s, k, p, n) && !j.whole.contains(&i) && !j.places.iter().any(|(at, _)| *at == i),
             }
         };

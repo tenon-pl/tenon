@@ -47,15 +47,15 @@ l |> (index 1) |> pos
 # A state machine: the flow is a state and the events, a call lacking two parameters takes
 # a state and one event, and machine folds the events.
 (type @derive show gate <locked | open>)
-(type ev <coin | push>)
+(type ev <coin | press>)
 (def @junction (apply step x) (step x))
 (def (turn st:gate e:ev)
-  (case locked (case coin open push locked e)
-        open   (case coin open push locked e) st))
+  (case locked (case coin open press locked e)
+        open   (case coin open press locked e) st))
 (def (fold_from f st es i) (case (some e) (fold_from f (f (st, e)) es (i + 1)) none st (index i es)))
 (def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))
-events = (list.concat (list.one coin) (list.concat (list.one push) (list.concat (list.one push) (list.one coin))))
-(print ((locked, coin) |> turn) ((open, push) |> turn))
+events = (list.concat (list.one coin) (list.concat (list.one press) (list.concat (list.one press) (list.one coin))))
+(print ((locked, coin) |> turn) ((open, press) |> turn))
 (locked, events) |> turn
 
 # expect stderr: open locked

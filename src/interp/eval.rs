@@ -717,7 +717,7 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Na
             }
         }
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => reads_in(q, names, seen, params),
-        Pipe::Tuple(ps, ..) => ps.iter().for_each(|q| reads_in(q, names, seen, params)),
+        Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.iter().for_each(|q| reads_in(q, names, seen, params)),
         Pipe::Apply(x, args) => {
             reads_in(&Pipe::Var(x.clone()), names, seen, params);
             args.iter().for_each(|q| reads_in(q, names, seen, params));

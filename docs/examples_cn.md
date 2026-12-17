@@ -23,13 +23,13 @@ hello, world
 <a id="lists"></a>
 ## 2. 过滤、变换、求和一个列表
 
-头两行说一步的值怎样交给下一步。Tenon 没有内置这样的定义，程序自己写要用的：`apply` 把值原样交给一步，`map` 把列表逐个元素交给只要一个元素的步骤。所以 `|> square` 给每个元素求平方，而 `|> (sum 0)` 拿到整个列表，因为 `sum` 要的是列表。没有列表字面量，也没有循环：`upto` 和 `sum` 调用自己。
+头两行说一步的值怎样交给下一步。Tenon 没有内置这样的定义，程序自己写要用的：`apply` 把值原样交给一步，`map` 把列表逐个元素交给只要一个元素的步骤。所以 `|> square` 给每个元素求平方，而 `|> (sum 0)` 拿到整个列表，因为 `sum` 要的是列表。没有循环：`upto` 和 `sum` 调用自己。
 
 ```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
-(def (upto n:num) (list.one n) |> (if (n <= 1) id (list.concat (upto (n - 1)))))
+(def (upto n:num) [n] |> (if (n <= 1) id (list.concat (upto (n - 1)))))
 (def (odd n:num) n - n / 2 * 2 == 1)
 (def (square n:num) n * n)
 (def (sum i:num l:[num]) (case (some v) v + (sum (i + 1) l) none 0 (list.index i l)))
@@ -61,7 +61,7 @@ xs |> (list.filter odd) |> square |> (sum 0)
 (def (first_over k:num l:[num]) (list.index 0 (list.filter (id > k) l)))
 (def (say o:num?) (case (some v) (print "found" v) none (print "nothing found") o))
 
-xs = (list.concat (list.one 3) (list.concat (list.one 8) (list.one 12)))
+xs = [3, 8, 12]
 (print (first_over 5 xs) (first_over 50 xs))
 (print (else 0 (first_over 5 xs)) (else 0 (first_over 50 xs)))
 (say (first_over 5 xs))
@@ -91,7 +91,7 @@ nothing found
 (def (area s:shape) (case (circle r) 3 * r * r (rect (w, h)) w * h dot 0 s))
 (def (corners s:shape) (case rect 4 _ 0 s))
 
-shapes = (list.concat (list.one (circle 2)) (list.concat (list.one (rect (3, 4))) (list.one dot)))
+shapes = [(circle 2), (rect (3, 4)), dot]
 (print shapes)
 (print (shapes |> area))
 (print (shapes |> corners))
@@ -123,7 +123,7 @@ ann = (acc (.name = "ann", .balance = 10))
 (print (.name ann) (.balance ann))
 (print (ann |> (deposit 5)))
 (print (ann |> (.name = "bob", .balance = 0)))
-both = (list.concat (list.one ann) (list.one (acc ("cy", 70))))
+both = [ann, (acc ("cy", 70))]
 (print (both |> (deposit 1) |> .balance))
 (print (both |> (list.filter (.balance > 50)) |> .name))
 ```
@@ -205,7 +205,7 @@ ann 10
 
 add10:num->num = (add 10)
 (print (add10 1) (twice add10 1) (twice (twice (add 1)) 0))
-xs = (list.concat (list.one 2) (list.concat (list.one 7) (list.one 4)))
+xs = [2, 7, 4]
 (print (list.filter (between 3 8) xs))
 (print (list.filter (id * 2 < 10) xs))
 (print (xs |> (add 100)))
@@ -242,7 +242,7 @@ trait 给一个操作起名字，每个 `impl` 为一种类型写出它。`@deri
 
 (def (total acc l i) (case (some v) (total (acc + (points v)) l (i + 1)) none acc (list.index i l)))
 
-hand = (list.concat (list.one (card (3, hearts))) (list.concat (list.one (card (12, spades))) (list.one (card (7, hearts)))))
+hand = [(card (3, hearts)), (card (12, spades)), (card (7, hearts))]
 (print hearts (hearts == spades) (clubs < hearts))
 (print (hand |> .suit |> list.distinct))
 (print (points hand))
@@ -313,7 +313,7 @@ origin = (pt (0, 0))
 
 p = (origin |> (moved 3 4))
 (print p (dist2 p))
-ps = (list.concat (list.one p) (list.one origin))
+ps = [p, origin]
 (print (ps |> (moved 1 1) |> dist2))
 ```
 
@@ -335,9 +335,9 @@ ps = (list.concat (list.one p) (list.one origin))
 (def @junction (each step l) (list.flat_map step l))
 (def @junction (keep_some step l) (list.filter_map step l))
 
-(def (upto n:num) (list.one n) |> (if (n <= 1) id (list.concat (upto (n - 1)))))
+(def (upto n:num) [n] |> (if (n <= 1) id (list.concat (upto (n - 1)))))
 (def (square n:num) n * n)
-(def (twice n:num) (list.concat (list.one n) (list.one n)))
+(def (twice n:num) [n, n])
 (def (half n:num) (if (n - n / 2 * 2 == 0) (some (n / 2)) none n))
 
 (print (4 |> square))
@@ -430,7 +430,7 @@ ps = (list.concat (list.one p) (list.one origin))
 sq = (square 3)
 (print (.name sq) (.area sq))
 (print (sq |> (scale 2) |> .area))
-shapes = (list.concat (list.one sq) (list.one (rect 2 5)))
+shapes = [sq, (rect 2 5)]
 (print (shapes |> .name) (shapes |> .area))
 (print (shapes |> (scale 10) |> .area))
 ```
@@ -467,7 +467,7 @@ square 9
 (def (<.> a:vec b:vec) (.x a) * (.x b) + (.y a) * (.y b))
 
 (infix none 4 ..)
-(def (.. a:num b:num) (list.one b) |> (if (b <= a) id (list.concat (a .. b - 1))))
+(def (.. a:num b:num) [b] |> (if (b <= a) id (list.concat (a .. b - 1))))
 (def (square n:num) n * n)
 
 p = (v (1, 2))
@@ -501,11 +501,11 @@ q = (v (3, 4))
 
 (def (items t)
   (case leaf empty
-        (node (l, v, r)) (list.concat (items l) (list.concat (list.one v) (items r))) t))
+        (node (l, v, r)) (list.concat (items l) (list.concat [v] (items r))) t))
 
 (def (add_all l i t) (case (some x) (add_all l (i + 1) (insert x t)) none t (list.index i l)))
 
-nums = (list.concat (list.one 5) (list.concat (list.one 2) (list.concat (list.one 8) (list.one 2))))
+nums = [5, 2, 8, 2]
 (print (items (add_all nums 0 leaf)))
 (print (leaf |> (insert "pear") |> (insert "apple") |> (insert "fig") |> items))
 (print (leaf |> (insert 3) |> (insert 1)))
@@ -561,7 +561,7 @@ f = (add ((mul (var, var)), (mul ((lit 3), var))))
 <a id="state-machine"></a>
 ## 19. 让状态机跑过一串事件
 
-`next` 拿一个状态和一个事件。接点 `run` 让整串事件依次经过它，所以 `(opened, push)` 和 `(opened, events)` 交给的是同一个步骤。
+`next` 拿一个状态和一个事件。接点 `run` 让整串事件依次经过它，所以 `(opened, press)` 和 `(opened, events)` 交给的是同一个步骤。
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -569,15 +569,15 @@ f = (add ((mul (var, var)), (mul ((lit 3), var))))
 (def (fold f st es i) (case (some e) (fold f (f (st, e)) es (i + 1)) none st (list.index i es)))
 
 (type @derive show door <opened | closed | locked>)
-(type @derive show event <push | pull | lock | unlock>)
+(type @derive show event <press | pull | lock | unlock>)
 
 (def (next d:door e:event)
-  (case opened (case push closed _ opened e)
+  (case opened (case press closed _ opened e)
         closed (case pull opened lock locked _ closed e)
         locked (case unlock closed _ locked e) d))
 
-(print ((opened, push) |> next))
-events = (list.concat (list.one push) (list.concat (list.one lock) (list.concat (list.one pull) (list.one unlock))))
+(print ((opened, press) |> next))
+events = [press, lock, pull, unlock]
 (print ((opened, events) |> next))
 ```
 

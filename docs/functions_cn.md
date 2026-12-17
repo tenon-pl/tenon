@@ -17,7 +17,7 @@
 (def (add k:num n:num) n + k)                 # (add k:num n:num) num
 (def (grow g:[num]) g |> (union id id))        # (grow g:[num]) [num]：列表接上它自己
 (def (head l:[num]) (else 0 (index 0 l)))     # (head l:[num]) num：第一个元素，列表为空时 0
-xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
+xs = [3, 5]                                   # [3, 5]
 ```
 
 <a id="def"></a>

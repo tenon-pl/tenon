@@ -182,6 +182,7 @@ pub fn library() -> Library {
     l.typed("list.filter_map", named!(list::filter_map::<Value, Value, RunStep<Value, Option<Value>>>));
     l.typed("list.one", named!(list::one::<Value>));
     l.typed("list.concat", named!(list::concat::<Value>));
+    l.typed("list.push", named!(list::push::<Value>));
     l.typed("list.(plus [a]).+", named!(list::concat::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));
     l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<List<Value>, List<Value>>>));

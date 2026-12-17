@@ -83,10 +83,11 @@ PRELUDE = """\
 (def (og p:num->(num?, num)) (op (p 3)))
 (def @inline (oi t:(num?, num)) (op t))
 (def (oh t:(num->num?, num)) (f:num->num?, n) = t |> (else 0 (f n)))
-xs = (list.concat (list.one 1) (list.one 2))
+xs = [1, 2]
 ox = (opt.some 4)
 fo = (opt.some inc)
 el:[num] = (list.empty)
+(def (opn l:[num?]) (list.filter_map id l))
 (def (tr n:num p:(num, num)) (if (n < 1) p (tr (n - 1) ((a, b) = p |> (b, a + 1))) 0))
 (def (tz p:(num, num)) (a, b) = p |> (a, b, a + b))
 (def (ck c:num x:num) (print "ck" c) |> (assert c "zero") |> x)
@@ -308,6 +309,12 @@ BY_TYPE = {
 (each_of <f> <list>)
 (filter <f> <list>)
 (list.one <num>)
+[<num>]
+[<num>, <num>, <num>]
+[(<list> |> (list.index 0) |> (else <num>)), <num>]
+(<num> |> [inc, (add <num>)])
+([<num>] + <list>)
+(opn [<num>, <opt>, none])
 (list.concat <list> <list>)
 (distinct <list>)
 (lw <f> <list> 2)

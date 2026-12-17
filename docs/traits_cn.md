@@ -243,7 +243,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 ```tenon
 (show_it 3)                              # "a number"
 (show_it (some (some 3)))                # "a number"：a? 的实现对它带的值调用 pretty，两层
-(show_it (list.index 5 (list.one 3)))    # "none"
+(show_it (list.index 5 [3]))             # "none"
 (show_it "a")                            # 错误：show_it: text has no pretty: write (impl (pretty text) ...)
 ```
 
@@ -383,7 +383,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 <summary>例子</summary>
 
 ```tenon
-l = (list.concat (list.one 1) (list.one 2))
+l = [1, 2]
 (def (txt n:num) (show n))
 (show l)                   # "[1, 2]"：一段文本
 l |> txt                   # [1, 2]：两段文本的列表

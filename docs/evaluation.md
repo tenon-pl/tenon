@@ -17,9 +17,9 @@ See also: [Values, types and pipelines](pipeline.md); [Function definitions](fun
 (def @convert (one x) (list.one x))
 (def (inc n:num) n + 1)
 (def (add k n:num) n + k)
-(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (dup n:num) [n, n])
 (def (times n:num p:num->num x:num) (p x) * n)
-xs = (list.concat (list.one 1) (list.one 2))
+xs = [1, 2]
 ```
 
 <a id="model"></a>
@@ -136,7 +136,7 @@ t = 3
 - This is the same for all types, builtin functions and `def`:
 
 ```tenon
-r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
+r = [1, 2, 3]
 5 |> (list.index (id - 4) r)    # 2: id reads 5
 ```
 
@@ -396,13 +396,13 @@ From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` 
 - A program that wants junctions for `X?` can write `(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))` and `(def @junction (bind step o) (case (some v) (step v) none none o))` (`tests/lang/eval-junction-bodies.tn`).
 
 ```tenon
-(def (big n:num) (list.index 0 (filter (id > 1) (list.one n))))
-1 |> (union id (list.one 1) (list.one 2)) |> inc              # [2, 2, 3]
-1 |> (union id (list.one 1) (list.one 2)) |> inc |> distinct   # [2, 3]
-0 |> (union id (list.one 2)) |> big                           # [2]: 0 has no result (none)
-1 |> (union id (list.one 2)) |> dup                           # [1, 1, 2, 2]: dup gives lists, concatenated
+(def (big n:num) (list.index 0 (filter (id > 1) [n])))
+1 |> (union id [1] [2]) |> inc                                # [2, 2, 3]
+1 |> (union id [1] [2]) |> inc |> distinct                     # [2, 3]
+0 |> (union id [2]) |> big                                    # [2]: 0 has no result (none)
+1 |> (union id [2]) |> dup                                    # [1, 1, 2, 2]: dup gives lists, concatenated
 3 |> inc                                                     # 4
-3 |> (union id (list.one 1)) |> inc                           # [4, 2]
+3 |> (union id [1]) |> inc                                    # [4, 2]
 ```
 
 - There is no implicit "take the first element": to get the first element write `(list.index 0 r)`, which gives `X?`.
@@ -468,15 +468,13 @@ When a value is put into a place whose type is known and the types do not fit, i
 
 When a step in a pipeline is an expression (`id * 2`, `inc <= k`) rather than a call with missing parameters, the whole expression is one `step` with one parameter.
 
-There are no list literals: `[5, 7]` is only how a list prints, so the examples below make their lists with `list.one` and `list.concat`.
-
 - The calls in the expression without their last argument and not in a function-type position (`id`, `inc`) read the step's parameter; none of them is a junction site of its own.
 - The step's parameter is the value the junction hands it; each reading call is filled on its own by section 3.3, converting only when the types do not fit.
 - When there is no reading call (`n + 1`), the step does not read the previous step's output and is evaluated on its own.
 
 ```tenon
 (def (hd l:[num]) (else 0 (list.index 0 l)))
-l = (list.concat (list.one 5) (list.one 7))    # [5, 7]
+l = [5, 7]                                     # [5, 7]
 3 |> (hd + 1)         # 4: apply hands it 3, and hd reads [3] through one
 l |> (hd + 1)         # 6: apply hands it the whole list
 (def (double n:num) n * 2)
@@ -685,7 +683,7 @@ inc              # num->num: a session writes a function value as its type
 - Only after all arguments are evaluated in the written order is each value written, with the `show` implementation the check decided for its type.
 
 ```tenon
-t = (list.concat (list.one 1) (list.one 2))
+t = [1, 2]
 (print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # writes inner, then [2, 3] 1 7
 ```
 
@@ -861,6 +859,7 @@ Tuples pass between steps like other values, and each position of a tuple is rea
 - Tuples pass between steps like numbers and text: a step with no value passes them on as they are; a step after `|>` that does not read the previous step's output drops the value of the step before, as in section 2.
 - After a step that gives a tuple, a function whose last parameter takes the same kind of tuple is filled by the tuple, and so is a call missing several parameters that together form the same kind of tuple (section 3.1: `(3, 4) |> add`).
 - For how tuples are written, their types, `index`, destructuring binds and functions that take tuples, see [Tuples](tuples.md).
+- A list written out, `[a, b]`, reads its elements as a tuple reads its positions, all of one type ([Lexical structure and syntax](syntax.md#literals) section 8): `3 |> [inc, dbl]` gives `[4, 6]`, and on `[1, 2]` it gives `[[2, 3], [2, 4]]`.
 
 ```tenon
 (def (mk n) (n + 1, n))
@@ -870,7 +869,7 @@ Tuples pass between steps like other values, and each position of a tuple is rea
 (def (fst t:([num], num)) (g, n) = t |> g)
 (print (3 |> (inc, dup)))                              # writes (4, [3, 3])
 (print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # writes a, then (2, 3) 7
-(list.one 5) |> (pair 4) |> fst                         # [5]
+[5] |> (pair 4) |> fst                                  # [5]
 ```
 
 <details>
@@ -885,7 +884,7 @@ Tuples pass between steps like other values, and each position of a tuple is rea
 ```tenon
 (def (pair n:num g:[num]) (g, n))
 # no junction fits
-(list.one 5) |> (pair 3) |> inc               # error: inc takes n:num; here it gets ([num], num): (inc n:num) num
+[5] |> (pair 3) |> inc                        # error: inc takes n:num; here it gets ([num], num): (inc n:num) num
 (list.one 5) |> (pair 3) |> (list.index 0)    # ([5], 3): index takes l:[a], the tuple becomes a list holding only it through @convert one (section 3.3)
 ```
 
@@ -979,7 +978,7 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 (def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
 (def (h x) (f1 x))
 (def (f2 g:[num]) g)
-(list.one 1) |> (f1 3) |> f2     # error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
+[1] |> (f1 3) |> f2              # error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
 w:num->([num]->[num])->[num]->[num] = h   # error: w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num]): write w:num->(([num]->[num])->[num]->[num])
 ```
 
@@ -1038,7 +1037,7 @@ This section takes one set of definitions through each rule of sections 0–8.
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 (def (pair a:num b:num) a * 10 + b)
-(def (dup n:num) (list.concat (list.one n) (list.one n)))
+(def (dup n:num) [n, n])
 (def (twice l:[num]) (list.concat l l))
 (def (head l:[num]) (else 0 (list.index 0 l)))
 (def (okp n:num) (ok n))
@@ -1047,7 +1046,7 @@ This section takes one set of definitions through each rule of sections 0–8.
 (def (ap f:num->[num]) (f 2))
 (def (two) 2)
 (def (inc2 n) n + 1)
-l = (list.concat (list.one 1) (list.one 2))
+l = [1, 2]
 ```
 
 **No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step that reads the value before it is an error. This block is shown, not run: the examples of this page run with the junctions above.

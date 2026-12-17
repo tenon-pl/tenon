@@ -29,15 +29,15 @@ x = 3 # a comment
 # expect error: expected ), found .
 
 # ---
-# There are no list literals: [ ] and { } mean nothing in an expression.
+# [...] is a list: std binds "[_]"; it binds no "{_}".
 (print [1, 2])
 
-# expect error: expected ), found [
+# expect stderr: [1, 2]
 
 # ---
 {1}
 
-# expect error: expected a name or (, found {
+# expect error: no (literal "{_}" ...) is visible: {1} has no type
 
 # ---
 # Names have no symbol characters: x/2 is x / 2 and x-1 is x - 1.

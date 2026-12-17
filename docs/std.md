@@ -20,8 +20,8 @@ The examples run after the set of junction definitions from [Evaluation](evaluat
 (def @convert (some x) (opt.some x))                          # (some x:a) a?
 (def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
-(def (dup n:num) (list.concat (list.one n) (list.one n)))
-l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
+(def (dup n:num) [n, n])
+l = [1, 2]                                      # [1, 2]
 ```
 
 <a id="declarations"></a>
@@ -534,6 +534,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 
 ```text
 (foreign @written "[_]" (array a) obj)
+(literal "[_]" list.empty list.push)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
 (extern @pure (list.all c:a->num l:[a]) num)
@@ -545,6 +546,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.filter_map f:a->b? l:[a]) [b])
 (extern @pure (list.one x:a) [a])
 (extern @pure (list.concat x:[a] y:[a]) [a])
+(extern @pure (list.push x:a l:[a]) [a])
 (impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
 ```
 
@@ -552,7 +554,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 |---|---|---|
 | `(filter C)` | Evaluates `C` on each element alone and keeps only those where it holds | Keeps the original order; an empty list gives an empty list |
 | `(any C)`, `(all C)` | Some element alone satisfies `C`; the list is not empty and every element alone satisfies it ([Expressions](expressions.md#numeric-functions) section 3) | Both give 0 on an empty list; `(any 1)` means "the list is not empty" |
-| `empty` | The empty list, a value; its type `[a]` is settled by where it is used | — |
+| `empty` | The empty list, a value, also written `[]`; its type `[a]` is settled by where it is used | — |
 | `(index I R)` | The `I`th (from 0) element of `R`, giving `a?` ([Expressions](expressions.md#numeric-functions) section 3) | none when `I` is out of range |
 | `distinct` | Removes repeated elements, keeping the first occurrence of each (equality by the `eq` of the element type, [Values, types and pipelines](pipeline.md#equality-printing) section 5). No other function in the language dedups | Keeps the order of first occurrence |
 | `(map f)` | Calls `f` on each element, results in the original order; when `f` gives a list, that list is one element of the result, not joined. An ordinary function: `map` itself calls `f` on each element, not through a junction | An empty list gives an empty list |
@@ -560,7 +562,9 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `(filter_map f)` | Calls `f` on each element and keeps the values carried by the results that have one, in the original order, dropping none | An empty list gives an empty list |
 | `one` | The list holding only `x`; when `x` is a list it gives the list holding only that list | — |
 | `(concat X)` | The elements of `x`, followed by the elements of `y` (`g \|> (concat X)` puts `X` first). `x + y` is the same: the impl of `plus` for lists | When one side is empty, the other side |
+| `(push X)` | The elements of `l`, then `x` (`xs \|> (push 4)` puts 4 last); `[a, b, c]` is `(push c (push b (push a empty)))` | An empty list gives the list of `x` alone |
 
+- `[a, b, c]` writes a list and `[]` the empty list: the item `(literal "[_]" list.empty list.push)` ([Lexical structure and syntax](syntax.md#literals) section 8).
 - `C` is a condition (`a->num`, non-0 is true).
 - `f` is a function parameter; the step written there reads each element ([Evaluation](evaluation.md#operator-reading) section 5).
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
@@ -569,9 +573,9 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 ```tenon
 l |> (filter (id > 1))                         # [2]
 (print (any (id > 1) l) (all (id > 1) l))     # writes 1 0
-l |> (concat (list.one 1)) |> distinct          # [1, 2]
+l |> (concat [1]) |> distinct                 # [1, 2]
 (print (l |> (flat_map dup)) (l |> (map dup)))  # writes [1, 1, 2, 2] [[1, 1], [2, 2]]
-(list.filter_map (index 1) (list.one l))      # [2]
+(list.filter_map (index 1) [l])               # [2]
 ```
 
 <a id="pipe"></a>

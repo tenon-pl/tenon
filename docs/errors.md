@@ -14,7 +14,7 @@ See also: [Evaluation](evaluation.md); [Variables and scope](variables.md); [Fun
 (def @convert (some x) (opt.some x))                          # (some x:a) a?
 (def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
-l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
+l = [1, 2]                                      # [1, 2]
 keep = 2
 s = "y"
 o = (list.index 5 l)                            # num?, none
@@ -111,7 +111,7 @@ The type of a function without a result (`print`, `assert`, a `def` whose body g
 
 - It writes the place first, then what is written there: `PLACE; E gives G`, or `E is G` where `E` is a name alone.
   - an argument: `inc takes n:num; ...`; `s2 takes y:num? here, for y:a; ...` where the declared type has type variables
-  - a position of a tuple: `position 0 of the tuple takes num; ...`; a field: `the field balance takes num; ...`; a function variable: `h holds num->num; ...`; an operand: `+ needs a num; ...`
+  - a position of a tuple: `position 0 of the tuple takes num; ...`; an element of a list written out: `element 0 of [...] takes num?; ...`; a field: `the field balance takes num; ...`; a function variable: `h holds num->num; ...`; an operand: `+ needs a num; ...`
 - A variable: `x holds T, so it cannot be bound to G: E gives G`.
 - Two operands of one type: `E has operands of two types: A and B`, and for `==` and `!=` `E compares A and B`.
 - A step that does not take the value before it: `inc takes n:num; here it gets a text: ` and the signature.
@@ -144,6 +144,7 @@ Types are checked against signatures, and the signature is attached to the error
   - `f takes r:[text]; 3 gives num`
   - where the place takes one value of a type without parameters, that is said once more: `inc takes n:num; "a" gives text, not a num`, and a name alone `is` its type: `inc takes n:num; l is [num], not a num`
   - tuples: `position 0 of the tuple takes num; "a" gives text, not a num` (`(f ("a", 1))`, `f` taking `t:(num, num)`)
+  - lists written out: `element 0 of [...] takes [num?]; 1 gives num` (`x:[[num?]] = [1]`); where nothing else gives the element type, elements of two types: `element 1 of [...] is a text, where element 0 makes it a [num]` (`[1, "a"]`, [Lexical structure and syntax](syntax.md#literals) section 8)
 - A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `position 0 of the tuple takes num->num; show is a->text`
   - also when what it gives would fit only after a conversion: `position 0 of the tuple takes num->[num]; id is a->a`
 - A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`; `l |> (filter under)`, where `under` takes two numbers, reports `filter takes c:num->num here, for c:a->num; under is num->num->num`
@@ -387,8 +388,9 @@ A local variable must be bound by an assignment that **surely** runs before it i
 
 An item that does not read as the grammar writes it ([Lexical structure and syntax](syntax.md#grammar) section 3) is reported where reading stops. The lexical errors and those of numbers and literals are listed in [Lexical structure and syntax](syntax.md#lexical) sections 1 and 8.
 
-- What follows an item or its end: `unexpected ( after the pipeline` (two items on one line), `expected ), found .`, `expected a name or (, found {`, `line 1: unclosed form: (print (1`
+- What follows an item or its end: `unexpected ( after the pipeline` (two items on one line), `expected ), found .`, `expected a name or (, found ]`, `line 1: unclosed form: (print (1`
 - Steps and tuples: `expected = after x:num, found 3`, `expected , or ) in a tuple, found 3`, `expected an expression, found )`
+- Bracket literals ([Lexical structure and syntax](syntax.md#literals) section 8): `expected , or ] in [...], found 2`, `an element of [...] is a value, not an assignment: x = ...`, `an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`, `no (literal "{_}" ...) is visible: {1, 2} has no type`; the items: `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` and the others listed there
 - `def`: `expected (NAME) after def, found )`, `expected an attribute after @, found 3`, `unknown attribute @foo of def; known: @inline @prefix @junction @convert`, `expected a name after (def (, found 3`, `expected a parameter name or ) in (def (f ...), found 3`, `expected a type after :, found )`
 - `trait`: `expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`, `expected a trait name after (trait (, found 3`, `expected a parameter or ) in (trait (t ...), found 3`, `expected ( of a signature after (trait, found m`, `expected a parameter NAME:TYPE or ) in (m ...), found 3`, `expected : after x, found )`, `m: @tail: the parameters of a method take no attributes`, `method @prefix (m ...): only an operator's name is written before its operand`
 - `impl`: `expected (impl (TRAIT TYPE) (def ...) ...), found num`, `expected a trait name after (impl (, found 3`, `expected a type after the trait, found )`, `expected a type, found 3`

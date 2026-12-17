@@ -195,6 +195,16 @@ pub(crate) fn symbol_char(c: char) -> bool {
     class(c) & SYMBOL != 0
 }
 
+/// The closing delimiter of the opening one `open`.
+pub(crate) fn closing(open: u8) -> u8 {
+    if open == b'[' { b']' } else { b'}' }
+}
+
+/// The opening delimiter of the closing one `close`.
+pub(crate) fn opening(close: u8) -> u8 {
+    if close == b']' { b'[' } else { b'{' }
+}
+
 /// The token of the symbol run `s`: a reserved one, else an operator's name.
 pub(crate) fn sym_tok(s: &str, spacing: Spacing) -> Tok<'_> {
     match s {
@@ -559,7 +569,7 @@ pub(crate) fn newlines(b: &[u8]) -> usize {
 }
 
 /// `text.lines().map(code_depth)` in one pass over the bytes: each line's code and the
-/// parentheses it opens less those it closes.
+/// parentheses and brackets it opens less those it closes.
 pub(crate) fn line_codes(text: &str) -> Vec<(&str, i32)> {
     let b = text.as_bytes();
     let mut out = Vec::with_capacity(b.len() / 32 + 1);
@@ -574,8 +584,8 @@ pub(crate) fn line_codes(text: &str) -> Vec<(&str, i32)> {
                     i = line_end(b, i);
                     break;
                 }
-                b'(' => d += 1,
-                b')' => d -= 1,
+                b'(' | b'[' | b'{' => d += 1,
+                b')' | b']' | b'}' => d -= 1,
                 b'"' => string = true,
                 _ => {}
             }
@@ -602,8 +612,8 @@ pub fn code_depth(s: &str) -> (&str, i32) {
     let mut d = 0;
     for (i, c) in s.bytes().enumerate() {
         match c {
-            b'(' => d += 1,
-            b')' => d -= 1,
+            b'(' | b'[' | b'{' => d += 1,
+            b')' | b']' | b'}' => d -= 1,
             b'#' => return (&s[..i], d),
             b'"' => {
                 let code = code_part(s);
@@ -615,11 +625,8 @@ pub fn code_depth(s: &str) -> (&str, i32) {
     (s, d)
 }
 
-/// The parentheses opened less those closed in `s`, outside string literals.
-pub fn depth_of(s: &str) -> i32 {
-    if !s.as_bytes().contains(&b'"') {
-        return s.bytes().fold(0, |d, c| d + (c == b'(') as i32 - (c == b')') as i32);
-    }
+/// The parentheses alone opened less those closed in `s`, outside string literals.
+pub(crate) fn paren_depth(s: &str) -> i32 {
     let (mut d, mut in_str, mut esc) = (0, false, false);
     for c in s.bytes() {
         match c {
@@ -628,6 +635,25 @@ pub fn depth_of(s: &str) -> i32 {
             b'"' => in_str = !in_str,
             b'(' if !in_str => d += 1,
             b')' if !in_str => d -= 1,
+            _ => {}
+        }
+    }
+    d
+}
+
+/// The parentheses and brackets opened less those closed in `s`, outside string literals.
+pub fn depth_of(s: &str) -> i32 {
+    if !s.as_bytes().contains(&b'"') {
+        return s.bytes().fold(0, |d, c| d + matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32);
+    }
+    let (mut d, mut in_str, mut esc) = (0, false, false);
+    for c in s.bytes() {
+        match c {
+            _ if esc => esc = false,
+            b'\\' if in_str => esc = true,
+            b'"' => in_str = !in_str,
+            b'(' | b'[' | b'{' if !in_str => d += 1,
+            b')' | b']' | b'}' if !in_str => d -= 1,
             _ => {}
         }
     }
