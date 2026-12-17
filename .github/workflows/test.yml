@@ -31,8 +31,14 @@ jobs:
       matrix:
         # The arm64 machines of macos-latest are often not to be had; wheels.yml tests on one.
         os: [ubuntu-latest, windows-latest, macos-15-intel]
+        # The tests of COMPILED_1 and COMPILED_2 take two thirds of the time; `rest` is every other one.
+        part: [compiled-1, compiled-2, rest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # Of tenon-rust's tests/differential.rs.
+      COMPILED_1: compiled_programs_give_what_the_closure_compilation_gives programs_cut_everywhere_give_the_same
+      COMPILED_2: programs_cut_in_small_parts_give_the_same programs_with_every_closure_erased_give_the_same
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -40,10 +46,25 @@ jobs:
           python-version: "3.12"
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Build
-        run: cargo test --workspace --no-run 2>&1 | tee test.log
-      - name: Test
-        run: cargo test --workspace --no-fail-fast 2>&1 | tee test.log
+        with:
+          key: ${{ matrix.part }}
+      - name: Test compiled programs
+        if: matrix.part != 'rest'
+        run: |
+          names="$COMPILED_1"
+          [ "$PART" = compiled-1 ] || names="$COMPILED_2"
+          cargo test -p tenon-rust --test differential -- --exact $names 2>&1 | tee test.log
+          grep -q "^test result: ok. 2 passed" test.log
+        env:
+          PART: ${{ matrix.part }}
+      # The runner of tests/lang_files.rs knows no --skip, so tenon-rust is tested on its own.
+      - name: Test the rest
+        if: matrix.part == 'rest'
+        run: |
+          failed=0
+          cargo test --workspace --exclude tenon-rust --no-fail-fast 2>&1 | tee test.log || failed=1
+          cargo test -p tenon-rust --no-fail-fast -- $(printf -- '--skip %s ' $COMPILED_1 $COMPILED_2) 2>&1 | tee -a test.log || failed=1
+          exit $failed
       - name: Show what failed
         if: failure()
         run: python -I scripts/ci-failures.py test.log
