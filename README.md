@@ -2,6 +2,8 @@
 
 Tenon is a general-purpose functional language.
 
+The documents of [docs/](docs/README.md) can be read as a site: <https://tenon-pl.github.io/tenon/> (English and Chinese).
+
 - Programs are pipelines: each step takes a value and gives one, and `|>` hands it to the next
   ([pipelines](docs/pipeline.md#pipeline), [evaluation](docs/evaluation.md#model)).
 - The program decides how values flow between steps, by the `@junction` definitions it writes
