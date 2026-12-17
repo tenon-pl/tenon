@@ -65,3 +65,38 @@ var TenonIcons = {
     return b;
   }
 };
+
+// The reply of the worker to a "session" (setup, NUL, block): records split by NULs, what the
+// setup wrote, then for each item `FIRST END\n` and what it wrote; one record is an error that
+// started no session.
+var TenonSession = {
+  // The code of a line without its comment.
+  code: function (line) {
+    var inString = false, escaped = false;
+    for (var i = 0; i < line.length; i++) {
+      var c = line[i];
+      if (escaped) escaped = false;
+      else if (c === "\\" && inString) escaped = true;
+      else if (c === "\"") inString = !inString;
+      else if (c === "#" && !inString) return line.slice(0, i).replace(/\s+$/, "");
+    }
+    return line.replace(/\s+$/, "");
+  },
+  // What the session wrote for the block `text`, as parts {text, echo}: what the setup wrote,
+  // then each item that wrote something, as typed after the prompt (echo), and what it wrote.
+  parts: function (text, reply) {
+    var records = reply.split("\0");
+    var lines = text.split("\n");
+    var parts = [{ text: records[0] }];
+    records.slice(1).forEach(function (r) {
+      var nl = r.indexOf("\n");
+      var range = r.slice(0, nl).split(" ");
+      var wrote = r.slice(nl + 1);
+      if (!wrote) return;
+      var item = lines.slice(+range[0], +range[1]).map(TenonSession.code).filter(function (l) { return l.trim(); });
+      parts.push({ text: item.map(function (l, i) { return (i ? "  .. " : "> ") + l; }).join("\n") + "\n", echo: true });
+      parts.push({ text: wrote });
+    });
+    return parts;
+  }
+};

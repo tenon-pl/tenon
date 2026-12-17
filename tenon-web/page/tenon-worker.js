@@ -1,7 +1,8 @@
 // Runs Tenon in a Web Worker with tenon.wasm, which lies beside this file. The page posts
-// {id, kind, text}, kind one of "run", "start" (a new session) and "line" (a line of the session);
-// it gets {id, text, prompt} back, or {id, trap} where the WebAssembly failed: the worker is then
-// done with and the page starts another.
+// {id, kind, text}, kind one of "run", "session" (a block run in a new session after its setup:
+// the setup, a NUL, the block), "start" (a new session) and "line" (a line of the session); it
+// gets {id, text} back, with the prompt for "start" and "line", or {id, trap} where the
+// WebAssembly failed: the worker is then done with and the page starts another.
 "use strict";
 
 var tenon = null;
@@ -30,6 +31,11 @@ function answer(m) {
   if (m.kind === "run") {
     give(m.text);
     tenon.run();
+    return { id: m.id, text: taken() };
+  }
+  if (m.kind === "session") {
+    give(m.text);
+    tenon.session();
     return { id: m.id, text: taken() };
   }
   if (m.kind === "start") tenon.repl_start();

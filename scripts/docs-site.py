@@ -4,7 +4,7 @@ python -I scripts/docs-site.py [OUT] [--wasm WASM]      OUT defaults to target/d
 The chapters and their order come from the file table of docs/README.md and docs/README_cn.md.
 With --wasm, the WebAssembly of tenon-web
 (cargo build --profile web --target wasm32-unknown-unknown -p tenon-web, which writes
-target/wasm32-unknown-unknown/web/tenon_web.wasm), the ```tenon blocks get Run buttons and each
+target/wasm32-unknown-unknown/web/tenon_web.wasm), the ```tenon blocks but setup blocks get Run buttons and each
 book a REPL chapter (try.md), from the scripts in tenon-web/page/.
 """
 

@@ -7,7 +7,7 @@ Each example is a whole program that runs on its own with `tenon FILE.tn`. The b
 
 `print` writes its values on one line, separated by spaces. The program's value is the value of its last statement, written after everything `print` writes.
 
-```tenon
+```tenon program
 (print "hello," "world")
 n = 6
 n * 7
@@ -25,7 +25,7 @@ Rules: [Programs](program.md#command) section 4, [Evaluation](evaluation.md#top-
 
 The first two lines say how a step's value goes to the next step. Tenon has none of these built in, so a program writes the ones it uses: `apply` hands a value to a step as it is, and `map` hands a list to a step that takes one element, element by element. So `|> square` squares each element, and `|> (sum 0)` gets the whole list, since `sum` takes a list. There are no list literals and no loops: `upto` and `sum` call themselves.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -55,7 +55,7 @@ Rules: [Evaluation](evaluation.md#choosing) section 3.2, [The language's modules
 
 `list.index` gives a `num?`: a number, or `none` when there is no such element. A `num?` does not go where a `num` is needed; `else` gives a default, and `case` takes it apart.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 
 (def (first_over k:num l:[num]) (list.index 0 (list.filter (id > k) l)))
@@ -82,7 +82,7 @@ Rules: [Values, types and pipelines](pipeline.md#opt) section 3, [Expressions](e
 
 A sum type lists its tags, each carrying a value or nothing. `case` runs the branch of the value's tag, and `_` covers the tags not written. `@derive show` lets `print` write the values.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -110,7 +110,7 @@ Rules: [Sum types, case and type definitions](sums.md#sum-types) sections 1 and 
 
 A tag can name the positions of what it carries. `.balance` reads a field, and `(.balance = ...)` gives a copy with that field changed; on a list, both work on each element.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -144,7 +144,7 @@ Rules: [Sum types, case and type definitions](sums.md#fields) section 8
 
 A tuple puts a few values of any types together. `(q, r) = ...` takes it apart, and a tuple given to a call that lacks two parameters fills both.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 
 (def (divmod a:num b:num) (a / b, a - a / b * b))
@@ -171,7 +171,7 @@ Rules: [Tuples](tuples.md#binding) sections 3 and 4, [Evaluation](evaluation.md#
 
 A loop is a function that calls itself. `(if C A B x)` runs `C` on `x`, then `A` or `B` on `x`; a branch that is a value just gives it. A call that is the last thing a function does adds no level, so `count_down` runs a million rounds.
 
-```tenon
+```tenon program
 (def (fact n:num) (if (n <= 1) 1 (n * (fact (n - 1))) n))
 (def (fib n:num a:num b:num) (if (n == 0) a (fib (n - 1) b (a + b)) n))
 (def (count_down n:num steps:num) (if (n == 0) steps (count_down (n - 1) (steps + 1)) n))
@@ -194,7 +194,7 @@ Rules: [Function definitions](functions.md#redefinition-recursion) section 6, [T
 
 A call that leaves out its last parameters is a function value: `(add 10)` adds 10, `(between 3 8)` tests a number. An expression written where a function is taken, such as `(id * 2 < 10)`, is a function of the value it is given. `adder` gives a function that keeps its `k`.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -228,7 +228,7 @@ Rules: [Evaluation](evaluation.md#partial) section 8, [Function definitions](fun
 
 A trait names an operation, and each `impl` writes it for one type. `@derive` writes `eq`, `ord` and `show` for a type. `total` works for a list of anything with `points`; its constraint `where a: points` is inferred, not written.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -261,7 +261,7 @@ Rules: [Traits and impls](traits.md#trait) sections 1–3 and [8](traits.md#deri
 
 A variable defined at the top level is global, and a function reads the value its callers last gave it. An assignment inside parentheses or inside a function lasts only to their end. A number used as a switch is on when it is not 0.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 
 tax = 20
@@ -291,13 +291,13 @@ Rules: [Variables and scope](variables.md#global-scope) sections 1 and [4](varia
 
 `(import geometry)` reads `geometry.tn` from the program's directory and makes its names visible. Junctions are no exception: each file uses only the junctions it defines or imports, so both files import `flow.tn`. Save the three blocks as `flow.tn`, `geometry.tn` and a program file beside them.
 
-```tenon
+```tenon program
 # flow.tn
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 ```
 
-```tenon
+```tenon program
 # geometry.tn
 (import flow)
 
@@ -307,7 +307,7 @@ origin = (pt (0, 0))
 (def (dist2 p:point) (.x p) * (.x p) + (.y p) * (.y p))
 ```
 
-```tenon
+```tenon program
 (import flow)
 (import geometry)
 
@@ -329,7 +329,7 @@ Rules: [Names and modules](modules.md#import) section 3
 
 A program can hand values on in more ways than `apply` and `map`. With these four junctions a number goes to a step as it is; a list goes element by element, and the results are collected (`map`), joined where the step gives a list (`each`), or kept only where the step gives a value (`keep_some`). For each step the most specific junction that fits is chosen before the program runs.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 (def @junction (each step l) (list.flat_map step l))
@@ -362,7 +362,7 @@ Rules: [Evaluation](evaluation.md#junctions) section 3, [Function definitions](f
 
 A junction is ordinary code that runs between two steps, so it can do more than call the step. This `apply` prints each value before handing it on.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (print "  gets" x) |> (step x))
 
 (def (inc n:num) n + 1)
@@ -385,7 +385,7 @@ Rules: [Function definitions](functions.md#junction-defs) section 10, [Evaluatio
 
 Here each check gives a `result`. The junction `then` hands the value inside an `ok` to the next check, and `lift` does the same for steps that give a plain number. An `err` is passed on as it is, and the steps after it are not run. `check` itself is a plain pipeline.
 
-```tenon
+```tenon program
 (type @derive show (result a) <ok: a | err: text>)
 
 (def @junction (apply step x) (step x))
@@ -417,7 +417,7 @@ Rules: [Evaluation](evaluation.md#examples) section 9, [Function definitions](fu
 
 A field can hold a function, so a value can carry its own methods, like an object. `square` and `rect` each fill `scale` with a function that remembers their sizes and builds a new shape of their own kind. The code that uses a shape does not know which kind it has. For the same with a trait, see [section 9](#traits).
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -449,7 +449,7 @@ Rules: [Sum types, case and type definitions](sums.md#fields) section 8, [Functi
 
 An `impl` of `arith` gives `+ - * /` to a new type. An `(infix ...)` declaration makes a new operator, with its associativity and level: `<.>` binds tighter than `+`, and `..` builds a range.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
@@ -489,7 +489,7 @@ Rules: [Lexical structure and syntax](syntax.md#fixity) section 7, [Traits and i
 
 A type can take a type parameter and refer to itself. No types are written in `insert`: the check infers `(insert x:a t:(tree a)) (tree a) where a: ord`, so one tree holds numbers and another text.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 
 (type @derive show (tree a) <leaf | node: ((tree a), a, (tree a))>)
@@ -523,7 +523,7 @@ Rules: [Sum types, case and type definitions](sums.md#type-definitions) section 
 
 An expression is a tree of a recursive sum type. `eval` computes it for a value of `var`, and `deriv` gives its derivative, with `plus` and `times` dropping the terms that are 0 and the factors that are 1.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 
 (type @derive eq @derive show expr <lit: num | var | add: (expr, expr) | mul: (expr, expr)>)
@@ -562,7 +562,7 @@ Rules: [Sum types, case and type definitions](sums.md#case) section 4, [Traits a
 
 `next` takes a state and one event. The junction `run` folds a whole list of events through it, so `(opened, push)` and `(opened, events)` go to the same step.
 
-```tenon
+```tenon program
 (def @junction (apply step x) (step x))
 (def @junction (run step t) (st, es) = t |> (fold step st es 0))
 (def (fold f st es i) (case (some e) (fold f (f (st, e)) es (i + 1)) none st (list.index i es)))

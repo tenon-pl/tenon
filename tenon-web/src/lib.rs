@@ -74,16 +74,49 @@ pub fn run(text: &str) -> String {
 pub struct Repl {
     session: Session,
     typed: Typed,
-    written: Written,
+    printed: Written,
+}
+
+/// What a session writes after a line, in the order written: the output of `print`, then the
+/// warnings and errors, then the value or the output of a command.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reply {
+    pub printed: String,
+    pub notes: String,
+    pub value: String,
+}
+
+impl Reply {
+    /// The reply as `tenon repl` writes it, stdout and stderr together.
+    pub fn text(&self) -> String {
+        format!("{}{}{}", self.printed, self.notes, self.value)
+    }
+
+    fn add(&mut self, r: Reply) {
+        self.printed += &r.printed;
+        self.notes += &r.notes;
+        self.value += &r.value;
+    }
+}
+
+/// An item of a text fed to a session (`Repl::items`): the lines it takes, counted from 0, and
+/// what the session wrote for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub lines: std::ops::Range<usize>,
+    pub reply: Reply,
+    /// False for an item the text ends before: a parenthesis still open, or a last line that
+    /// ends in `|>`; the session was not fed it.
+    pub finished: bool,
 }
 
 impl Repl {
     /// A new session, or the error that started none, as `tenon repl` writes it.
     pub fn new() -> Result<Repl, String> {
         let mut session = Session::new(libraries()).map_err(|e| format!("error: {e}\n"))?;
-        let written = Written::default();
-        session.set_options(written.options());
-        Ok(Repl { session, typed: Typed::default(), written })
+        let printed = Written::default();
+        session.set_options(printed.options());
+        Ok(Repl { session, typed: Typed::default(), printed })
     }
 
     /// The prompt of the next line.
@@ -94,7 +127,12 @@ impl Repl {
     /// What `tenon repl` writes after the line `line`, stdout and stderr together in the order
     /// written.
     pub fn line(&mut self, line: &str) -> String {
-        let (mut out, mut err) = (self.written.clone(), self.written.clone());
+        self.answer(line).text()
+    }
+
+    /// What the session writes after the line `line`.
+    pub fn answer(&mut self, line: &str) -> Reply {
+        let (mut out, mut err) = (Written::default(), Written::default());
         let refused = match self.typed.line(&mut self.session, line, false, &mut out, &mut err) {
             Asks::Nothing | Asks::Fed => None,
             Asks::Quit => Some(":q"),
@@ -105,14 +143,59 @@ impl Repl {
             Asks::Time(_) => Some(":set time"),
         };
         if let Some(c) = refused {
-            self.written.put(&format!("error: {c} is not available in the browser; tenon repl has it\n"));
+            err.put(&format!("error: {c} is not available in the browser; tenon repl has it\n"));
         }
-        self.written.take()
+        Reply { printed: self.printed.take(), notes: err.take(), value: out.take() }
+    }
+
+    /// The lines of `text` fed a line at a time, as typed, grouped by the items and commands they
+    /// make; lines that are blank or only comments make none.
+    pub fn items(&mut self, text: &str) -> Vec<Item> {
+        let mut items = Vec::new();
+        let (mut start, mut reply) = (0, Reply::default());
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if self.typed.prompt() == PROMPT && is_blank(line) {
+                start = i + 1;
+                continue;
+            }
+            reply.add(self.answer(line));
+            if self.typed.prompt() == PROMPT {
+                items.push(Item { lines: start..i + 1, reply: std::mem::take(&mut reply), finished: true });
+                start = i + 1;
+            }
+        }
+        if self.typed.prompt() != PROMPT {
+            self.typed.cancel();
+            items.push(Item { lines: start..lines.len(), reply, finished: false });
+        }
+        items
     }
 }
 
+const PROMPT: &str = "> ";
+
+fn is_blank(line: &str) -> bool {
+    let l = line.trim_start();
+    l.is_empty() || l.starts_with('#')
+}
+
+/// A run of a block of a page in a new session: the page's setup, then the block, each fed an
+/// item at a time (`Repl::items`).
+pub struct Run {
+    pub setup: Vec<Item>,
+    pub items: Vec<Item>,
+}
+
+/// `Run` of the setup `setup` and the block `text`, or the error that started no session.
+pub fn session(setup: &str, text: &str) -> Result<Run, String> {
+    let mut r = Repl::new()?;
+    let setup = r.items(setup);
+    Ok(Run { setup, items: r.items(text) })
+}
+
 /// The exports of the WebAssembly build. The page writes an input of `len` bytes at the address
-/// `input(len)` gives, calls `run`, `repl_start`, `repl_line` or `repl_prompt`, and reads the
+/// `input(len)` gives, calls `run`, `session`, `repl_start`, `repl_line` or `repl_prompt`, and reads the
 /// text they leave at `output_ptr()`, `output_len()` bytes of UTF-8. Where a call traps, the
 /// instance is done with; `panic_message` leaves the message of the panic that trapped, if any.
 #[cfg(target_arch = "wasm32")]
@@ -166,6 +249,26 @@ pub mod wasm {
     pub extern "C" fn run() {
         keep_panics();
         OUTPUT.set(super::run(&input_text()));
+    }
+
+    /// `super::session` of the input, the setup and the block separated by a NUL. The output is
+    /// records separated by NULs: what the setup wrote, then for each item of the block
+    /// `FIRST END\n` (its lines, counted from 0, the end not included) and what it wrote. Where no
+    /// session started, it is that error alone.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn session() {
+        keep_panics();
+        let input = input_text();
+        let (setup, text) = input.split_once('\0').unwrap_or(("", &input));
+        let out = match super::session(setup, text) {
+            Err(e) => e,
+            Ok(run) => {
+                let mut records = vec![run.setup.iter().map(|i| i.reply.text()).collect::<String>()];
+                records.extend(run.items.iter().map(|i| format!("{} {}\n{}", i.lines.start, i.lines.end, i.reply.text())));
+                records.join("\0")
+            }
+        };
+        OUTPUT.set(out);
     }
 
     /// Starts a new session; the output is the error that started none, else empty.

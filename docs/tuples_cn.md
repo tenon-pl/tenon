@@ -7,7 +7,18 @@
 - 列表是一种类型的元素的有序序列，可以重复。
 - 元组按位置存值，各位置可以是任何类型：数、文本、列表、外部值、`X?`、函数值或别的元组。
 
-本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`、`(def (dbl n:num) n * 2)`。
+本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和两个函数之后运行：
+
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (inc n:num) n + 1)
+(def (dbl n:num) n * 2)
+```
 
 <a id="syntax"></a>
 ## 1. 元组的写法和类型
@@ -24,7 +35,7 @@
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 3 |> (inc, dbl)                                          # (4, 6)
 (list.concat (list.one 1) (list.one 2)) |> (inc, dbl)    # ([2, 3], [2, 4])：各自对每个元素运行
 (def (twin n) (n, n + 1))
@@ -99,11 +110,14 @@
 <details>
 <summary>细节</summary>
 
-- 同一组的函数（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）的结果也一样，整组一起检查。下面两个不管谁先写：
+- 同一组的函数（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）的结果也一样，整组一起检查。下面两个不管谁先写（会话里写在 `:{` 和 `:}` 之间，一起读入，见《[交互式会话](repl_cn.md)》）：
 
-  ```
+  ```tenon
+  :{
   (def (f2 n:num) (if (n > 0) (n, (g2 (n - 1))) (n, 0) n))   # (f2 n:num) (num, num)
-  (def (g2 n:num) (a, b) = (f2 n) |> a)                      # g2 给出数
+  (def (g2 n:num) (a, _) = (f2 n) |> a)                      # g2 给出数
+  :}
+  (f2 3)                                                     # (3, 2)
   ```
 
 - 所以多态函数给出的元组也能读：`(def (wrap u) (u, 1))` 之后 `(a, b) = (wrap 3)` 的 `a` 是数。
@@ -133,7 +147,7 @@
 - 它说 `t` 是位置个数同名字个数的元组。`t` 的类型还没定下时（没写类型的参数），检查把它定成这么多个位置的元组。
 - 各位置的类型同别的类型一样由写出的类型和名字的用法推出，推不出的是类型变量：
 
-  ```
+  ```tenon
   (def (f fs) (h:num->num, k) = fs |> k)     # (f fs:(num->num, a)) a
   (def (run fs) (h:_->_, k) = fs |> (h k))   # (run fs:(a->b, a)) b
   (def (sw fs) (a, b) = fs |> (b, a))        # (sw fs:(a, b)) (b, a)
@@ -164,7 +178,7 @@
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
@@ -213,8 +227,8 @@
 
 `print` 把元组写成 `(v1, v2, ...)`，每个值照 `print` 的写法。
 
-```
-(print (1, (list.one 2), "a"))     # 打印 (1, [2], a)
+```tenon
+(print (1, (list.one 2), "a"))     # 写出 (1, [2], a)
 ```
 
 - 里面的列表写成 `[a, b, ...]`。
