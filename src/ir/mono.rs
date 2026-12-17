@@ -5,10 +5,14 @@
 use super::*;
 use crate::hash::FastMap;
 
-/// The instances a function may have before its calls are taken as polymorphic recursion.
-const MAX_INSTANCES: usize = 256;
-/// The nesting of a type past which a function's instances are taken as polymorphic recursion.
-const MAX_DEPTH: usize = 24;
+/// The nesting of a type, and the instances of a function, past which each new one is looked at for
+/// polymorphic recursion (`Insts::growth`).
+const DEEP: usize = 24;
+const MANY: usize = 256;
+/// How often the types of a function may have grown on the way to a call of it: a deep one, and one of a
+/// function of many instances.
+const GROWN: usize = 24;
+const GROWN_MANY: usize = 4;
 
 /// The number of an instance: a function of a monomorphic program.
 pub(crate) type InstId = FnId;
@@ -38,6 +42,8 @@ struct Inst {
     poly: FnId,
     key: Arc<InstKey>,
     body: Option<FnDef>,
+    /// The instance it was first needed in; none for the top level.
+    from: Option<InstId>,
 }
 
 /// The types and dictionaries an instance is made for.
@@ -54,6 +60,8 @@ pub(crate) struct Insts {
     queue: std::collections::VecDeque<InstId>,
     /// The implementations whose dictionaries `need` has followed, by the type of each.
     needed: rustc_hash::FxHashSet<(ImplId, Ty)>,
+    /// The instance being made.
+    making: Option<InstId>,
 }
 
 impl Insts {
@@ -68,15 +76,43 @@ impl Insts {
             self.count.resize(f as usize + 1, 0);
         }
         self.count[f as usize] += 1;
-        if self.count[f as usize] > MAX_INSTANCES || types.iter().any(|t| depth(t) > MAX_DEPTH) {
-            let shown = types.iter().map(super::dump::ty_text).collect::<Vec<_>>().join(",");
-            return Err(format!("{} is called with ever larger types ({shown}): a function that calls itself with other types is not made monomorphic", src.name(f)));
+        let (many, deep) = (self.count[f as usize] > MANY, depth(&types) > DEEP);
+        if many || deep {
+            let grown = self.growth(f, &types);
+            if grown.len() > if many { GROWN_MANY } else { GROWN } {
+                let shown = |id: &InstId| self.insts[*id as usize].key.0.iter().map(super::dump::ty_text).collect::<Vec<_>>().join(", ");
+                let shown = grown.iter().take(3).map(shown).collect::<Vec<_>>().join(", then ");
+                return Err(format!("{} is called with ever larger types ({shown}, ...): a function that calls itself with other types is not made monomorphic", src.name(f)));
+            }
         }
         let id = self.insts.len() as InstId;
-        self.insts.push(Inst { poly: f, key: Arc::new((types.clone(), dicts)), body: None });
+        self.insts.push(Inst { poly: f, key: Arc::new((types.clone(), dicts)), body: None, from: self.making });
         self.keys.insert((f, types), id);
         self.queue.push_back(id);
         Ok(id)
+    }
+
+    /// The instances of `f` on the way from the top level to a call of it for `types` in the instance being
+    /// made, each of types nested deeper than those before; none where `types` are not nested deeper than
+    /// all. A function has no end of instances only where these have none.
+    fn growth(&self, f: FnId, types: &[Ty]) -> Vec<InstId> {
+        let (mut way, mut at) = (Vec::new(), self.making);
+        while let Some(id) = at {
+            let i = &self.insts[id as usize];
+            if i.poly == f {
+                way.push(id);
+            }
+            at = i.from;
+        }
+        let (mut most, mut out) = (None, Vec::new());
+        for id in way.into_iter().rev() {
+            let d = Some(depth(&self.insts[id as usize].key.0));
+            if d > most {
+                most = d;
+                out.push(id);
+            }
+        }
+        if Some(depth(types)) > most { out } else { Vec::new() }
     }
 
     /// Makes the instance `id` where it is not made yet, the functions it calls only reserved.
@@ -89,7 +125,10 @@ impl Insts {
         let (types, dicts) = &*key;
         src.ready(f)?;
         let mut g = src.take(f).unwrap_or_else(|| src.poly(f).clone());
-        self.instantiate(src, &mut g, types, dicts)?;
+        let outer = self.making.replace(id);
+        let made = self.instantiate(src, &mut g, types, dicts);
+        self.making = outer;
+        made?;
         g.inst = types.clone();
         self.insts[id as usize].body = Some(g);
         Ok(())
@@ -364,14 +403,33 @@ pub(super) fn put_dicts(d: &DictExpr, given: &[DictExpr]) -> DictExpr {
     }
 }
 
-fn depth(t: &Ty) -> usize {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| depth(t));
+/// The nesting of the deepest of `ts`.
+fn depth(ts: &[Ty]) -> usize {
+    fn list(ts: &[Ty], met: &mut FastMap<usize, usize>) -> usize {
+        ts.iter().map(|t| of(t, met)).max().unwrap_or(0)
     }
-    match t {
-        Ty::Fn(ps, r) => 1 + ps.iter().map(depth).fold(depth(r), usize::max),
-        Ty::Tuple(ts) | Ty::Foreign(_, ts) => 1 + ts.iter().map(depth).max().unwrap_or(0),
-        Ty::Sum(s) | Ty::Rec(s) => 1 + s.args.iter().map(depth).max().unwrap_or(0),
-        _ => 0,
+    fn of(t: &Ty, met: &mut FastMap<usize, usize>) -> usize {
+        crate::interp::eval::deep(|| {
+            let (at, parts): (usize, [&[Ty]; 2]) = match t {
+                Ty::Fn(ps, r) => (ps.as_ptr() as usize, [ps, std::slice::from_ref(r)]),
+                Ty::Tuple(ts) | Ty::Foreign(_, ts) => (ts.as_ptr() as usize, [ts, &[]]),
+                Ty::Sum(s) | Ty::Rec(s) => (s.args.as_ptr() as usize, [&s.args, &[]]),
+                _ => return 0,
+            };
+            if parts.iter().all(|p| p.is_empty()) {
+                return 1;
+            }
+            // A function type shares its parameters with others of another result.
+            let shared = !matches!(t, Ty::Fn(..));
+            if let Some(d) = met.get(&at).filter(|_| shared) {
+                return *d;
+            }
+            let d = 1 + parts.iter().map(|p| list(p, met)).max().unwrap_or(0);
+            if shared {
+                met.insert(at, d);
+            }
+            d
+        })
     }
+    list(ts, &mut FastMap::default())
 }

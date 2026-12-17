@@ -278,3 +278,23 @@ fn what_is_read_in_place_is_not_assigned_before_the_read() {
     let again = changed(&global, |b| read_again(b, 0, 0));
     assert!(again.contains("a global variable may be bound, or its borrow left, while"), "{again}");
 }
+
+#[test]
+fn a_function_called_with_ever_larger_types_is_an_error() {
+    install();
+    let program = |grown: &str| {
+        let src = format!(
+            "(type (pair a b) <pr: (a, b)>)\n(trait (grow a) (grow n:num x:a) num)\n\
+             (def (next n x) (if (n == 0) 0 (grow (n - 1) x) n))\n(impl (grow num) (def (grow n x) (next n {grown})))\n\
+             (impl (grow (pair a b)) (def (grow n x) (next n {grown})) where a: grow, b: grow)\n(next 3 1)"
+        );
+        let mut prog = Program::new();
+        let (c, _) = prog.read(src).and_then(|_| prog.finish()).unwrap_or_else(|e| panic!("{e}"));
+        ir::compile(&c).map(|_| ()).map_err(|e| e.to_string())
+    };
+    let two = "(program.pair num num)";
+    for (grown, three) in [("(pr (x, 1))", format!("(program.pair {two} num)")), ("(pr (x, x))", format!("(program.pair {two} {two})"))] {
+        let e = program(grown).unwrap_err();
+        assert!(e.contains(&format!("is called with ever larger types ({two}, then {three}, then")), "{e}");
+    }
+}
