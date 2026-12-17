@@ -37,7 +37,7 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 (some 3) |> pretty                         # "a number": same as above
 ```
 
-- The language's own traits `eq` (`==` is its method), `ord` (`<`, `<=`), `arith` (`+ - * /` and prefix `-`) and `show` (`print` writes values by it): section 7. `@derive`: section 8.
+- The language's own traits `eq` (`==` is its method), `ord` (`<`, `<=`), `plus` (`+`), `arith` (`- * / %` and prefix `-`) and `show` (`print` writes values by it): section 7. `@derive`: section 8.
 - The examples run in `tests/lang/traits-doc.tn`, `parse-trait.tn`, `infer-trait.tn`, `eval-eq.tn`, `eval-ord-arith.tn` and `eval-trait.tn`.
 
 <a id="trait"></a>
@@ -204,7 +204,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 **Errors**
 
 - `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)`
-- `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`; for a missing prefix method, `(impl (arith money)) has no -: write (def @prefix (- x) ...)`
+- `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`; for a missing prefix method, `(impl (arith money)) has no -: write (def @prefix (- x) ...)`; for a method the trait does not have, `+ is no method of arith; its methods: - * / % @prefix -`
 - `k is no method of pretty; its methods: pretty`
 - `(impl (pretty (opt a))) writes pretty twice`
 - `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`
@@ -357,23 +357,24 @@ All errors about traits and impls are reported at check time; evaluation does no
 | program writes constraints | `a program writes no constraints: the check gives them` |
 
 <a id="builtin-traits"></a>
-## 7. The language's traits: `eq`, `ord`, `arith` and `show`
+## 7. The language's traits: `eq`, `ord`, `plus`, `arith` and `show`
 
-The language's sources declare five traits, for equality, order, arithmetic, writing out and what the conversions of numbers read, visible to every program (modules `num` and `io` are both open). This section is about the first four; `number` is in [The language's modules (std)](std.md#num) section 5.
+The language's sources declare six traits, for equality, order, adding up, arithmetic, writing out and what the conversions of numbers read, visible to every program (modules `num` and `io` are both open). This section is about the first five; `number` is in [The language's modules (std)](std.md#num) section 5.
 
 ```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # module num: 1 when x equals y
 (trait @order (ord a)                       # module num: 1 when x is before y, when x is before or equal to y
   @pure (< x:a y:a) num @pure (<= x:a y:a) num)
-(trait (arith a)                            # module num: x plus, minus, times, divided by y; 0 minus x
-  @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
+(trait (plus a) @pure (+ x:a y:a) a)        # module num: x plus y; texts and lists joined, x first
+(trait (arith a)                            # module num: x minus, times, divided by y, what x / y leaves; 0 minus x
+  @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
 (trait @display (show a) @pure (show x:a) text)   # module io: the text x is written as
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # module num: the bits of x, the nearest f64, its kind
 ```
 
-- `==`, `<`, `<=`, `+ - * /` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
+- `==`, `<`, `<=`, `+ - * / %` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
 - Both sides of `eq` must be the same type, with no exception: `X?` on one side and `X` on the other are different types.
-- Numbers and text have `eq`, `ord` and `show`, and the number types also `arith`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type definition has them by `@derive` or a written `impl` (section 8); function types have none (table below).
+- Numbers and text have `eq`, `ord`, `plus` and `show`, and the number types also `arith`; lists have `plus`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type definition has them by `@derive` or a written `impl` (section 8); function types have none (table below).
 - The method `show` is an ordinary function: `(show x)`, `x |> show`. For the text of a whole list write `(show l)`; `[num] |> show` is an error.
 - `print` writes each argument by its type's `show`, separated by spaces, and **the program's value** is written the same way, so their types must have `show`: function values cannot be written out.
 - When the type cannot be fixed, it is the ambiguity of section 4, also for `print`'s arguments, the program's value and comparison: `(print none)`, `empty == empty`.
@@ -404,7 +405,8 @@ The sources also write `@rust` for each (section 1):
 |---|---|---|
 | `eq` | `tenon_std::num::Eq` | `eq` |
 | `ord` | `tenon_std::num::Ord` | `lt le` |
-| `arith` | `tenon_std::num::Arith` | `add sub mul div neg` |
+| `plus` | `tenon_std::num::Plus` | `add` |
+| `arith` | `tenon_std::num::Arith` | `sub mul div rem neg` |
 | `show` | `tenon_std::io::Show` | `show` |
 
 **Role attributes**
@@ -439,28 +441,29 @@ The sources also write `@rust` for each (section 1):
 
 **Impls**
 
-| type | `eq` | `ord` | `arith` | `show` | written in |
-|---|---|---|---|---|---|
-| `num` | the same number | from small to large | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `tenon-std/src/num.tn`, `tenon-std/src/io.tn` |
-| `f64` | IEEE 754 `==` (`nan` equals no value, `0.0` equals `-0.0`) | from `-inf` to `inf`; `nan` has no order with anything (`<` and `<=` are both 0) | IEEE 754 | the shortest text that reads back as the same value ([The language's modules (std)](std.md#io) section 6) | same as above |
-| `u8 u16 u32 i8 i16 i32 i64` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n; `/` truncates toward 0, dividing by 0 gives all ones | decimal, negative numbers with `-` | same as above |
-| `f32` | as `f64` | as `f64` | IEEE 754, rounded to single precision | the shortest text that reads back as the same `f32` | same as above |
-| `text` | the same text | byte-by-byte lexicographic order, prefixes first | none | as is | same as above |
-| `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | none | `[x, y, ...]`; needs `a: show` | same as above |
-| `a?` (the type definition of `opt`) | equal when both are none, not equal when one is none, otherwise by `a`'s; needs `a: eq` | none | none | values written as `a`'s, none written `none`; needs `a: show` | same as above |
-| tuples | the language's rule: present when every position's type has `eq`; compared position by position | the language's rule: present when every position's type has `ord`; looked at position by position: a position where `<` holds gives 1, one where `<=` does not hold (after, or no order, as with `nan`) gives 0, otherwise go to the next; at the end `<` gives 0 and `<=` gives 1 (`(nan, 1) < (nan, 2)` is 0, as with Rust tuples) | none | the same, written `(a, b, ...)` | none |
-| host foreign types | the impls the source registering it writes (there may be none) | as left | as left | as left | the source registering it |
-| type definitions | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type definition |
-| function types | none, and none can be written | none | none | none | — |
+| type | `eq` | `ord` | `plus` | `arith` | `show` | written in |
+|---|---|---|---|---|---|---|
+| `num` | the same number | from small to large | adds, wrapping | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `tenon-std/src/num.tn`, `tenon-std/src/io.tn` |
+| `f64` | IEEE 754 `==` (`nan` equals no value, `0.0` equals `-0.0`) | from `-inf` to `inf`; `nan` has no order with anything (`<` and `<=` are both 0) | IEEE 754 | IEEE 754 | the shortest text that reads back as the same value ([The language's modules (std)](std.md#io) section 6) | same as above |
+| `u8 u16 u32 i8 i16 i32 i64` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n | wrapping modulo 2^n; `/` truncates toward 0, dividing by 0 gives all ones | decimal, negative numbers with `-` | same as above |
+| `f32` | as `f64` | as `f64` | IEEE 754, rounded to single precision | IEEE 754, rounded to single precision | the shortest text that reads back as the same `f32` | same as above |
+| `text` | the same text | byte-by-byte lexicographic order, prefixes first | joins, `x` first | none | as is | same as above |
+| `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | joins, `x` first, as `list.concat` | none | `[x, y, ...]`; needs `a: show` | same as above |
+| `a?` (the type definition of `opt`) | equal when both are none, not equal when one is none, otherwise by `a`'s; needs `a: eq` | none | none | none | values written as `a`'s, none written `none`; needs `a: show` | same as above |
+| tuples | the language's rule: present when every position's type has `eq`; compared position by position | the language's rule: present when every position's type has `ord`; looked at position by position: a position where `<` holds gives 1, one where `<=` does not hold (after, or no order, as with `nan`) gives 0, otherwise go to the next; at the end `<` gives 0 and `<=` gives 1 (`(nan, 1) < (nan, 2)` is 0, as with Rust tuples) | none | none | the same, written `(a, b, ...)` | none |
+| host foreign types | the impls the source registering it writes (there may be none) | as left | as left | as left | as left | the source registering it |
+| type definitions | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type definition |
+| function types | none, and none can be written | none | none | none | none | — |
 
 - Tuples have any number of positions, so no finite set of `impl` items covers them: the tuple impls are a rule of the language. It applies only to `eq`, `ord` and `show`; a program's traits still have no tuple impls (`a tuple has no impls`). `tenon-std/src/num.tn` and `tenon-std/src/io.tn` each have a comment on it.
 - The language gives lists and `X?` no `ord`.
-- `arith` has impls for the ten number types. A program can write it for its own types (`(impl (arith money) (def (+ x y) ...) ...)`), writing all five methods.
+- `plus` has impls for the ten number types, `text` and lists; `arith` for the ten number types. A program can write them for its own types (`(impl (plus money) (def (+ x y) ...))`, `(impl (arith money) (def (- x y) ...) ...)`), writing all the methods: one of `plus`, five of `arith`.
+- `+` alone needs only `plus`: `(def (twice x) x + x)` is `(twice x:a) a where a: plus`, and takes texts and lists too.
 - An `ord` impl writes `<` and `<=`.
 
 **No impl**
 
-- Comparing or computing on a type without the impl is a check error: after `(type t <a: num>)`, `(a 1) < (a 1)`, and likewise `>`, `<=`, `>=`; `"a" + "b"`.
+- Comparing or computing on a type without the impl is a check error: after `(type t <a: num>)`, `(a 1) < (a 1)`, and likewise `>`, `<=`, `>=`; `"a" - "b"`.
 - When one operand is `X?` or a list, and the other is `X` or the needed impl exists on `X`, the hint says to write `X`: `(o < 3)`, or a call that maps over a list to give `[num]` (`((l |> inc) < 3)`).
 
 **Constraints**
@@ -469,7 +472,8 @@ The sources also write `@rust` for each (section 1):
 
   ```tenon
   (def (lt m n) m < n)     # (lt m:a n:a) num where a: ord
-  (def (add m n) m + n)    # (add m:a n:a) a where a: arith
+  (def (add m n) m + n)    # (add m:a n:a) a where a: plus
+  (def (sub m n) m - n)    # (sub m:a n:a) a where a: arith
   (def (inc n) n + 1)      # (inc n:num) num
   ```
 
@@ -519,7 +523,7 @@ The sources also write `@rust` for each (section 1):
 - `"x" == 3 compares text and num`; `o == 3 compares num? and num: write (else D o)`; `(some (some 1)) == (some 1)` reports that the two sides have different types
 - `show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]` (`[num] |> show`)
 - `(impl (ord money)) has no <=: write (def (<= x y) ...)`
-- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)` (likewise `>`, `<=`, `>=`); `"a" + "b": text has no arith: write (impl (arith text) ...)`
+- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)` (likewise `>`, `<=`, `>=`); `"a" - "b": text has no arith: write (impl (arith text) ...)`
 - `o < 3 has operands of two types: num? and num: write (else D o)` (`(o < 3)`); `(l |> inc) < 3 has operands of two types: [num] and num: write (inc X), X one num of [num]` (`((l |> inc) < 3)`)
 - `print writes inc: num->num has no show: function values have no impls` (`(print inc)`); `print writes (inc, 1): num->num has no show: function values have no impls` (`(print (inc, 1))`)
 - `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show` (a program whose last step gives `inc`)

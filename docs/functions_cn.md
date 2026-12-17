@@ -298,9 +298,9 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - 这条规则说的是全部一起写出。只写出一部分时，别的参数可能找出别的类型：别的都说不出的类型，取值去的地方的类型或给那里的值的类型（同一节），而写出的类型更早说出它。有把一个值作成它的 some 的 `@convert` 时（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：
 
   ```tenon
-  (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: arith
+  (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: plus
   (def (g x:num? y:num) (g (opt.some 1) 2) + (g y 3))   # 同上
-  (def (g2 x:num? y) (g2 (opt.some 1) 2) + (g2 y 3))    # (g2 x:num? y:num?) a where a: arith
+  (def (g2 x:num? y) (g2 (opt.some 1) 2) + (g2 y 3))    # (g2 x:num? y:num?) a where a: plus
   ```
 
 - 检查对打印的程序写出的类型也守住这条规则（第 1 节）：不是 `@inline`、`@junction`、`@convert` 的函数里，没写类型的参数找到的、不含类型变量的类型。只写出这些就会改变程序怎么读时，同上是错误。
@@ -317,10 +317,12 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 (def (f n) n + 1)            # (f n:num) num
 (def (ap p g) g |> p)        # (ap p:a->b g:a) b：p 在步骤的位置上，所以是函数
 (def (both x y) (x, y))      # (both x:a y:b) (a, b)：没有什么定下类型
-(def (add2 m n) m + n)       # (add2 m:a n:a) a where a: arith
+(def (add2 m n) m + n)       # (add2 m:a n:a) a where a: plus
+(def (sub2 m n) m - n)       # (sub2 m:a n:a) a where a: arith
 (ap sq 4)                    # 16
 (both 1 "a")                 # (1, a)
-(add2 "a" "b")               # 错误：add2: text has no arith: write (impl (arith text) ...)
+(add2 "a" "b")               # "ab"：文本有 plus
+(sub2 "a" "b")               # 错误：sub2: text has no arith: write (impl (arith text) ...)
 ```
 
 </details>
@@ -338,7 +340,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - 值参数同值变量，类型由接点定：
   - 交给 `assert` 的 `msg` 是 `text`；
   - 交给运算符 `+`、`<` 这些方法时同另一个操作数的类型；
-  - 没有什么定下时签名带约束：`(def (add m n) m + n)` 是 `(add m:a n:a) a where a: arith`。
+  - 没有什么定下时签名带约束：`(def (add m n) m + n)` 是 `(add m:a n:a) a where a: plus`，`(def (sub m n) m - n)` 是 `(sub m:a n:a) a where a: arith`。
 - 作为参数传给另一个函数的函数参数时，就是那个参数的类型：`(list.map f l)` 的 `f` 是 `a->b`，`(filter c)` 的 `c` 是 `a->num`，`(use4 h xs)` 的 `h` 是 `num->[num]->([num]->[num])->[num]`。
 - 写在步骤位置时是一个函数：它的最后一个参数是前一步给出的值的类型，它的结果是下一步要的类型。
 - 取它或换它的字段，`(.name a)`、`a |> (.age = 1)`，说出它是有这个字段的类型。几个类型都有时，由它别的用法定出是哪个（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。
@@ -364,7 +366,8 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
   |---|---|
   | `==`、`same`、`distinct`、`first` | `eq` |
   | `<`、`>`、`<=`、`>=` | `ord` |
-  | `+`、`-`、`*`、`/` | `arith` |
+  | `+` | `plus` |
+  | `-`、`*`、`/`、`%` | `arith` |
   | `print` | `show` |
 
   ```tenon

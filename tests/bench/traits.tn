@@ -19,7 +19,7 @@ shapes = (list.map (if (id / 2 * 2 == id) square (rect (id, 3)) id) xs)
 (def (rounds n:num) (if (n < 1) id ((round n) + (rounds (n - 1))) 0))
 (rounds scale)
 
-# expect signature sum: (sum acc:a l:[a] i:num) a where a: arith
+# expect signature sum: (sum acc:a l:[a] i:num) a where a: plus
 # expect signature top: (top m:a l:[a] i:num) a where a: ord
 # expect signature measured: (measured acc:num l:[a] i:num) num where a: measure
 # expect value: 32108004018

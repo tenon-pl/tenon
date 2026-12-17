@@ -48,6 +48,15 @@ macro_rules! int_module {
                 }
             }
 
+            /// With `div`: `x` for a 0 divisor, and 0 for the least value divided by -1.
+            #[inline]
+            pub fn rem(x: $t, y: $t) -> $t {
+                match y {
+                    0 => x,
+                    _ => x.wrapping_rem(y),
+                }
+            }
+
             #[inline]
             pub fn neg(x: $t) -> $t {
                 x.wrapping_neg()

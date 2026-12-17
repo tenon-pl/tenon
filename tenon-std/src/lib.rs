@@ -1,7 +1,7 @@
 //! The language's own modules (`std/*.tn`) as a library (`library`): their sources, the
 //! Rust code of the built-in functions they declare and of the implementations of their traits,
 //! by full name, typed host functions generic in their dictionaries (`RunDict` in process, which
-//! the Rust traits of `eq`, `ord`, `show`, `arith` and `number` are implemented for), and the Rust types of
+//! the Rust traits of `eq`, `ord`, `show`, `plus`, `arith` and `number` are implemented for), and the Rust types of
 //! their foreign types. The `tenon` command (`src/bin/tenon.rs`) runs programs with it alone.
 
 pub mod float;
@@ -51,11 +51,14 @@ tenon_lang::run_dict! {
         fn lt(x: &A, y: &A) -> u64;
         fn le(x: &A, y: &A) -> u64;
     }
-    impl<A> num::Arith<A> {
+    impl<A> num::Plus<A> {
         fn add(x: &A, y: &A) -> A;
+    }
+    impl<A> num::Arith<A> {
         fn sub(x: &A, y: &A) -> A;
         fn mul(x: &A, y: &A) -> A;
         fn div(x: &A, y: &A) -> A;
+        fn rem(x: &A, y: &A) -> A;
         fn neg(x: &A) -> A;
     }
     impl<A> io::Show<A> {
@@ -76,10 +79,11 @@ macro_rules! int_type {
         $l.typed(concat!("num.(eq ", stringify!($t), ").=="), named!(int::$t::eq));
         $l.typed(concat!("num.(ord ", stringify!($t), ").<"), named!(int::$t::lt));
         $l.typed(concat!("num.(ord ", stringify!($t), ").<="), named!(int::$t::le));
-        $l.typed(concat!("num.(arith ", stringify!($t), ").+"), named!(int::$t::add));
+        $l.typed(concat!("num.(plus ", stringify!($t), ").+"), named!(int::$t::add));
         $l.typed(concat!("num.(arith ", stringify!($t), ").-"), named!(int::$t::sub));
         $l.typed(concat!("num.(arith ", stringify!($t), ").*"), named!(int::$t::mul));
         $l.typed(concat!("num.(arith ", stringify!($t), ")./"), named!(int::$t::div));
+        $l.typed(concat!("num.(arith ", stringify!($t), ").%"), named!(int::$t::rem));
         $l.typed(concat!("@prefix num.(arith ", stringify!($t), ").-"), named!(int::$t::neg));
         $l.typed(concat!("io.(show ", stringify!($t), ").show"), named!(int::$t::show));
         $l.typed(concat!("num.", stringify!($t), "_literal"), named!(int::$t::literal));
@@ -106,19 +110,21 @@ pub fn library() -> Library {
     l.typed("num.(eq num).==", named!(num::eq_num));
     l.typed("num.(ord num).<", named!(num::less_num));
     l.typed("num.(ord num).<=", named!(num::le_num));
-    l.typed("num.(arith num).+", named!(num::add));
+    l.typed("num.(plus num).+", named!(num::add));
     l.typed("num.(arith num).-", named!(num::sub));
     l.typed("num.(arith num).*", named!(num::mul));
     l.typed("num.(arith num)./", named!(num::div));
+    l.typed("num.(arith num).%", named!(num::rem));
     l.typed("@prefix num.(arith num).-", named!(num::neg));
     l.typed("@prefix num.!", named!(num::not));
     l.typed("num.(eq f64).==", named!(float::eq));
     l.typed("num.(ord f64).<", named!(float::less));
     l.typed("num.(ord f64).<=", named!(float::le));
-    l.typed("num.(arith f64).+", named!(float::add));
+    l.typed("num.(plus f64).+", named!(float::add));
     l.typed("num.(arith f64).-", named!(float::sub));
     l.typed("num.(arith f64).*", named!(float::mul));
     l.typed("num.(arith f64)./", named!(float::div));
+    l.typed("num.(arith f64).%", named!(float::rem));
     l.typed("@prefix num.(arith f64).-", named!(float::neg));
     l.typed("io.(show f64).show", named!(float::show));
     l.typed("num.inf", named!(float::inf));
@@ -136,10 +142,11 @@ pub fn library() -> Library {
     l.typed("num.(eq f32).==", named!(float::f32::eq));
     l.typed("num.(ord f32).<", named!(float::f32::less));
     l.typed("num.(ord f32).<=", named!(float::f32::le));
-    l.typed("num.(arith f32).+", named!(float::f32::add));
+    l.typed("num.(plus f32).+", named!(float::f32::add));
     l.typed("num.(arith f32).-", named!(float::f32::sub));
     l.typed("num.(arith f32).*", named!(float::f32::mul));
     l.typed("num.(arith f32)./", named!(float::f32::div));
+    l.typed("num.(arith f32).%", named!(float::f32::rem));
     l.typed("@prefix num.(arith f32).-", named!(float::f32::neg));
     l.typed("io.(show f32).show", named!(float::f32::show));
     l.typed("num.f32_literal", named!(float::f32::literal));
@@ -154,6 +161,7 @@ pub fn library() -> Library {
     l.typed("io.(eq text).==", named!(num::eq_text));
     l.typed("num.(eq [a]).==", named!(num::eq_list::<Value, RunDict>));
     l.typed("num.(eq a?).==", named!(num::eq_opt::<Value, RunDict>));
+    l.typed("io.(plus text).+", named!(num::concat_text));
     l.typed("io.(ord text).<", named!(num::less_text));
     l.typed("io.(ord text).<=", named!(num::le_text));
     l.typed("io.(show num).show", named!(io::show_num));
@@ -174,6 +182,7 @@ pub fn library() -> Library {
     l.typed("list.filter_map", named!(list::filter_map::<Value, Value, RunStep<Value, Option<Value>>>));
     l.typed("list.one", named!(list::one::<Value>));
     l.typed("list.concat", named!(list::concat::<Value>));
+    l.typed("list.(plus [a]).+", named!(list::concat::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));
     l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<List<Value>, List<Value>>>));
     l.typed("pipe.first", named!(pipe::first::<Value, RunDict, RunStep<List<Value>, List<Value>>>));

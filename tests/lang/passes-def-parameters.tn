@@ -317,9 +317,9 @@
 (def (k x:num? y) (k (opt.some 1) 2) + (k y 3))
 1
 
-# expect signature g: (g x:num? y:num) a where a: arith
-# expect signature h: (h x:num? y:num) a where a: arith
-# expect signature k: (k x:num? y:num?) a where a: arith
+# expect signature g: (g x:num? y:num) a where a: plus
+# expect signature h: (h x:num? y:num) a where a: plus
+# expect signature k: (k x:num? y:num?) a where a: plus
 # expect warning: def (g x y): parameter x is never used in the body
 # expect warning: def (h x y): parameter x is never used in the body
 # expect warning: def (k x y): parameter x is never used in the body

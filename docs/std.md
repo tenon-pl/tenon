@@ -184,7 +184,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 **Constraints**
 
 - An `impl` `extern` method may carry them too: `(extern @pure (== x:[a] y:[a]) num where a: eq)`.
-- Traits are declared by registered sources (the language's `eq`, `ord`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
+- Traits are declared by registered sources (the language's `eq`, `ord`, `plus`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
 - Write a trait name of this module or of a module the source imports, or a full name.
 - A call passes impls according to the constraints. The Rust implementation takes the dictionaries of these impls as generic type parameters: one `&E` for each, in the order the signature writes the constraints; a trait's `@rust` gives the Rust trait `E` must implement ([How a host registers](host.md#dictionaries) section 3).
 
@@ -239,7 +239,7 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 **`@pure`**
 
-- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty index distinct map flat_map filter_map one concat`; `pipe`'s `id union same`; all of `f64`.
+- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty index distinct map flat_map filter_map one concat`; `pipe`'s `id union same`; all of `f64`.
 - `first`, `if`, `print` and `assert` do not.
 - The check infers from it whether an expression is pure ([Evaluation](evaluation.md#model) section 0):
   - literals, variable reads, tuples, operators, and calls of `@pure` builtin functions and of `def`s whose body is pure are pure, when their arguments are all pure too;
@@ -331,7 +331,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 - An operator call is an ordinary builtin function call:
   - `!` calls its `extern`;
   - `&&` and `||` expand into calls of `if`;
-  - `== < <= + - * /` and prefix `-` call the impl the check settled for the method; when the dictionary is known and the impl is an `extern` that takes no dictionary, it is called directly, not through the dictionary.
+  - `== < <= + - * / %` and prefix `-` call the impl the check settled for the method; when the dictionary is known and the impl is an `extern` that takes no dictionary, it is called directly, not through the dictionary.
 - Their code is typed host functions (section 1.2); for how the process runs them on words, see [How a host registers](host.md) section 3.
 
 **Errors**
@@ -487,12 +487,13 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 
 **Traits**
 
-- The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Arith`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
+- The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Plus`, `Arith`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
 - Structural impls are marked `@structural` in the source (`num.tn`, `io.tn`); std's Rust does not mark them again.
 
 **Operators**
 
-- The impls of `num`'s `== < <= + - * /` and prefix `-` are `tenon_std::num::eq_num`, `less_num`, `le_num`, `add`, `sub`, `mul`, `div` and `neg`: ordinary functions on `u64`, with wrapping arithmetic.
+- The impls of `num`'s `== < <= + - * / %` and prefix `-` are `tenon_std::num::eq_num`, `less_num`, `le_num`, `add`, `sub`, `mul`, `div`, `rem` and `neg`: ordinary functions on `u64`, with wrapping arithmetic.
+- `+` of texts is `tenon_std::num::concat_text`, and `+` of lists is `tenon_std::list::concat`, the same function as `list.concat`.
 - `!` is `tenon_std::num::not`.
 - `&&` and `||` are `@inline` definitions on `if` (`tenon_std::pipe::if_then`) and have no Rust function of their own.
 
@@ -544,6 +545,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.filter_map f:a->b? l:[a]) [b])
 (extern @pure (list.one x:a) [a])
 (extern @pure (list.concat x:[a] y:[a]) [a])
+(impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
 ```
 
 | Function | Meaning | Empty list, order |
@@ -557,7 +559,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `(flat_map f)` | Calls `f` on each element and joins the lists it gives in the original order | An empty list gives an empty list |
 | `(filter_map f)` | Calls `f` on each element and keeps the values carried by the results that have one, in the original order, dropping none | An empty list gives an empty list |
 | `one` | The list holding only `x`; when `x` is a list it gives the list holding only that list | — |
-| `(concat X)` | The elements of `x`, followed by the elements of `y` (`g \|> (concat X)` puts `X` first). std has no operator such as `++` | When one side is empty, the other side |
+| `(concat X)` | The elements of `x`, followed by the elements of `y` (`g \|> (concat X)` puts `X` first). `x + y` is the same: the impl of `plus` for lists | When one side is empty, the other side |
 
 - `C` is a condition (`a->num`, non-0 is true).
 - `f` is a function parameter; the step written there reads each element ([Evaluation](evaluation.md#operator-reading) section 5).
@@ -630,14 +632,15 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
 (infix left 5 + -)
-(infix left 6 * /)
+(infix left 6 * / %)
 (prefix 7 -)
 (extern @pure (num.inf) f64)
 (extern @pure (num.nan) f64)
 (extern @prefix @pure (num.! a:num) num)
 (trait @equality (eq a) @pure (== x:a y:a) num)
 (trait @order (ord a) @pure (< x:a y:a) num @pure (<= x:a y:a) num)
-(trait (arith a) @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
+(trait (plus a) @pure (+ x:a y:a) a)
+(trait (arith a) @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
 (impl @structural (eq num) (extern @pure (== x:num y:num) num))
 (impl @structural (eq f64) (extern @pure (== x:f64 y:f64) num))
@@ -645,19 +648,21 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (impl @structural (eq a?) (extern @pure (== x:a? y:a?) num where a: eq))
 (impl (ord num) (extern @pure (< x:num y:num) num) (extern @pure (<= x:num y:num) num))
 (impl (ord f64) (extern @pure (< x:f64 y:f64) num) (extern @pure (<= x:f64 y:f64) num))
+(impl (plus num) (extern @pure (+ x:num y:num) num))
+(impl (plus f64) (extern @pure (+ x:f64 y:f64) f64))
 (impl (arith num)
-  (extern @pure (+ x:num y:num) num)
   (extern @pure (- x:num y:num) num)
   (extern @pure (* x:num y:num) num)
   (extern @pure (/ x:num y:num) num)
+  (extern @pure (% x:num y:num) num)
   (extern @prefix @pure (- x:num) num))
 (impl (arith f64)
-  (extern @pure (+ x:f64 y:f64) f64)
   (extern @pure (- x:f64 y:f64) f64)
   (extern @pure (* x:f64 y:f64) f64)
   (extern @pure (/ x:f64 y:f64) f64)
+  (extern @pure (% x:f64 y:f64) f64)
   (extern @prefix @pure (- x:f64) f64))
-(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (arith T) ...)   # T is u8 u16 u32 i8 i16 i32 i64 f32
+(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T is u8 u16 u32 i8 i16 i32 i64 f32
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T is each of the ten number types
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T is u8 u16 u32 i8 i16 i32 i64 f64 f32
@@ -710,7 +715,7 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 
 **Operators**
 
-- Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* /` 6, all left-associative, `-` 7 (prefix). `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
+- Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* / %` 6, all left-associative, `-` 7 (prefix). `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - `inf` and `nan` are `extern`s with no parameters: `inf` is the +∞ of `f64`, greater than every other `f64`; `-inf` is −∞; `nan` is NaN, equal to nothing, not even itself.
 - `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
 - `(if C a b)` evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position. It is num's, as the conditions `&&` and `||` written by it are.
@@ -749,6 +754,7 @@ l |> (id != 1)                                   # [0, 1]
 - `(literal float f64)` makes it the type of float literals without a suffix; the value is the `f64` the core reads, used directly.
 - Operations follow IEEE 754:
   - `+ - * /` round by IEEE; dividing by 0 gives `inf` or `-inf`, and `0.0 / 0.0` gives `nan`, none of them errors;
+  - `%` is the remainder of the division rounded toward 0, as IEEE 754's `fmod`, with the sign of `x`; `x % 0.0` is `nan`;
   - prefix `-` flips the sign (`-0.0` is negative zero);
   - `==` compares by IEEE: `nan` equals nothing (not even itself), and `0.0 == -0.0` is 1;
   - `<` and `<=` give 0 when there is a `nan`, so comparing with `nan` gives 0 for `== < <= > >=` and 1 for `!=`, as in IEEE.
@@ -799,10 +805,10 @@ l |> (id != 1)                                   # [0, 1]
 
 - A program sees these precedence declarations from its start, a registered source that imports `num` from the import on; another visible declaration for the same symbol (both infix or both prefix) is an error.
 - `inf` and `nan` are `tenon_std::float::inf` and `nan`; `0.0 / 0.0` is also `nan`.
-- The code of `!` and of the `num` and `text` impls of `eq`, `ord` and `arith` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of `u8` ... `i64` in `tenon_std::int::u8` ... `int::i64`.
+- The code of `!` and of the `num` and `text` impls of `eq`, `ord`, `plus` and `arith` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of `u8` ... `i64` in `tenon_std::int::u8` ... `int::i64`.
 - `&&` and `||` are `@inline` definitions on `if`: `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`, `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`. `b` reads the value of the step it is in, not the `a` that `if` gives it ([Evaluation](evaluation.md#operator-reading) section 5).
 - `!= > >=` are `@inline` definitions: `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)`, `(def @inline (>= x y) y <= x)`.
-- The traits `eq`, `ord` and `arith` and their impls, and the `eq` and `ord` of tuples, are given by the language's rules: [Traits and impls](traits.md#builtin-traits) section 7.
+- The traits `eq`, `ord`, `plus` and `arith` and their impls, and the `eq` and `ord` of tuples, are given by the language's rules: [Traits and impls](traits.md#builtin-traits) section 7.
 - `@equality` and `@order` mark the two traits the core uses: `==`, `distinct`, `same` and `first` use `eq`; `<` and `<=` use `ord`.
 
 **Errors**
@@ -832,6 +838,7 @@ Text, and what a program writes out and checks.
 (impl (show f64) (extern @pure (show x:f64) text))
 (impl (show T) (extern @pure (show x:T) text))   # T is u8 u16 u32 i8 i16 i32 i64 f32
 (impl @structural (eq text) (extern @pure (== x:text y:text) num))
+(impl (plus text) (extern @pure (+ x:text y:text) text))
 (impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
 (impl @structural (show text) (extern @pure (show x:text) text))
 (impl (show [a]) (extern @pure (show x:[a]) text where a: show))
@@ -840,7 +847,7 @@ Text, and what a program writes out and checks.
 
 | Function | Meaning |
 |---|---|
-| `text` | Text; `(literal string text io.of_literal)` makes it the type of string literals |
+| `text` | Text; `(literal string text io.of_literal)` makes it the type of string literals. `x + y` joins two texts, `x` first (the impl of `plus`) |
 | `of_literal` | The conversion of string literals: when the program starts, it turns the content of each string literal, with escapes removed, into text (`tenon_std::io::of_literal`, taking `&str`); its parameter is marked `@literal`, and a program cannot call it ([Lexical structure and syntax](syntax.md#literals) section 8) |
 | `(print X ...)` | No return value: writes each value by the `show` of its type, separated by spaces and ending with a newline, and passes on the value it got unchanged (below) |
 | `(assert C "MSG")` | No return value: evaluates `C` once; when not 0 it passes on the value it got unchanged; when 0 this run ends with the error `MSG` (a runtime error, returned like other errors, not a panic, [Checks and warnings](errors.md#runtime)) |

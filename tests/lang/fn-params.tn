@@ -189,14 +189,14 @@ xs = (list.concat (list.one 3) (list.one 5))
 # expect signature f: (f n:num) num
 # expect signature ap: (ap p:a->b g:a) b
 # expect signature both: (both x:a y:b) (a, b)
-# expect signature add2: (add2 m:a n:a) a where a: arith
+# expect signature add2: (add2 m:a n:a) a where a: plus
 
 # ---
 (import imports.flow)
-(def (add2 m n) m + n)
-(add2 "a" "b")
+(def (sub2 m n) m - n)
+(sub2 "a" "b")
 
-# expect error: add2: text has no arith: write (impl (arith text) ...)
+# expect error: sub2: text has no arith: write (impl (arith text) ...)
 
 # ---
 # Value parameter uses: alone on the right side of an assignment, an operator's operand, a tuple

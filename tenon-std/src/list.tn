@@ -40,3 +40,6 @@
 
 # The elements of x, then those of y.
 (extern @pure (concat x:[a] y:[a]) [a])
+
+# The elements of x, then those of y, as concat.
+(impl (plus [a]) (extern @rust tenon_std::list::concat @pure (+ x:[a] y:[a]) [a]))

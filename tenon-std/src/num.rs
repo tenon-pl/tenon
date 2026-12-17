@@ -1,5 +1,6 @@
 //! The Rust of the module `num`.
 
+use std::sync::Arc;
 use tenon_lang::{Cx, Error};
 
 /// The Rust trait of `eq` (`num.tn`): `eq` is `==`.
@@ -13,12 +14,17 @@ pub trait Ord<A> {
     fn le(&self, cx: &Cx, x: &A, y: &A) -> Result<u64, Error>;
 }
 
-/// The Rust trait of `arith`: `+ - * /` and the prefix `-`.
-pub trait Arith<A> {
+/// The Rust trait of `plus`: `add` is `+`.
+pub trait Plus<A> {
     fn add(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
+}
+
+/// The Rust trait of `arith`: `- * / %` and the prefix `-`.
+pub trait Arith<A> {
     fn sub(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
     fn mul(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
     fn div(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
+    fn rem(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
     fn neg(&self, cx: &Cx, x: &A) -> Result<A, Error>;
 }
 
@@ -113,6 +119,12 @@ pub fn div(a: u64, b: u64) -> u64 {
     a.checked_div(b).unwrap_or(u64::MAX)
 }
 
+/// With `div`: `a` for a 0 divisor.
+#[inline]
+pub fn rem(a: u64, b: u64) -> u64 {
+    a.checked_rem(b).unwrap_or(a)
+}
+
 #[inline]
 pub fn neg(a: u64) -> u64 {
     a.wrapping_neg()
@@ -125,6 +137,13 @@ pub fn not(a: u64) -> bool {
 
 pub fn eq_text(x: &str, y: &str) -> bool {
     x == y
+}
+
+pub fn concat_text(x: &str, y: &str) -> Arc<str> {
+    let mut s = String::with_capacity(x.len() + y.len());
+    s.push_str(x);
+    s.push_str(y);
+    s.into()
 }
 
 pub fn less_text(x: &str, y: &str) -> bool {

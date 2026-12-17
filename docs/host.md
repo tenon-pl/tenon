@@ -189,7 +189,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 - `has_code(full)`, `has_type(name)`: whether this library has already registered the code of the item with full name `full`, or the Rust type of foreign type `name`. Generated registration code registers only what the host has not registered yet (section 10.2).
 - `typed`:
   - `full` is a `&'static str` (a literal or `concat!`) and is not copied when interned.
-  - This and `glue` are the only ways to register code. std uses `typed` too, and so does operator code (the implementations of `eq`, `ord`, `arith` for `num`, and `!`).
+  - This and `glue` are the only ways to register code. std uses `typed` too, and so does operator code (the implementations of `eq`, `ord`, `plus`, `arith` for `num`, and `!`).
 - `on_start`:
   - It runs for programs run in process (`execute`, each item of a `Session`, section 6), and for programs compiled to Rust in a process where this library is installed (the generated `run_with`, section 10).
   - One per library: a second call replaces the first.

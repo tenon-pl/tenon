@@ -189,7 +189,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 - `has_code(full)`、`has_type(name)`：这个库是否已登记了全名 `full` 的项的代码、外部类型 `name` 的 Rust 类型。生成的登记代码只登记宿主还没登记的（第 10.2 节）。
 - `typed`：
   - `full` 是 `&'static str`（字面量或 `concat!`），驻留时不复制。
-  - 登记代码只有这个和 `glue` 两种方法。std 也用 `typed`，运算符的代码也是（`num` 的 `eq`、`ord`、`arith` 的实现和 `!`）。
+  - 登记代码只有这个和 `glue` 两种方法。std 也用 `typed`，运算符的代码也是（`num` 的 `eq`、`ord`、`plus`、`arith` 的实现和 `!`）。
 - `on_start`：
   - 进程里运行的（`execute`、`Session` 的每一项，第 6 节），和装了这个库的进程里编译成 Rust 的程序（生成的 `run_with`，第 10 节）都调用。
   - 每个库一个：再调一次就换掉前一个。

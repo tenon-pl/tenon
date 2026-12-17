@@ -447,7 +447,7 @@ Rules: [Sum types, case and type definitions](sums.md#fields) section 8, [Functi
 <a id="operators"></a>
 ## 16. Define your own operators
 
-An `impl` of `arith` gives `+ - * /` to a new type. An `(infix ...)` declaration makes a new operator, with its associativity and level: `<.>` binds tighter than `+`, and `..` builds a range.
+An `impl` of `plus` gives `+` to a new type, and one of `arith` gives `- * / %`. An `(infix ...)` declaration makes a new operator, with its associativity and level: `<.>` binds tighter than `+`, and `..` builds a range.
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -455,11 +455,12 @@ An `impl` of `arith` gives `+ - * /` to a new type. An `(infix ...)` declaration
 
 (type @derive eq @derive show vec <v: (x: num, y: num)>)
 
+(impl (plus vec) (def (+ a b) (v ((.x a) + (.x b), (.y a) + (.y b)))))
 (impl (arith vec)
-  (def (+ a b) (v ((.x a) + (.x b), (.y a) + (.y b))))
   (def (- a b) (v ((.x a) - (.x b), (.y a) - (.y b))))
   (def (* a b) (v ((.x a) * (.x b), (.y a) * (.y b))))
   (def (/ a b) (v ((.x a) / (.x b), (.y a) / (.y b))))
+  (def (% a b) (v ((.x a) % (.x b), (.y a) % (.y b))))
   (def @prefix (- a) (v (-(.x a), -(.y a)))))
 
 (infix left 6 <.>)

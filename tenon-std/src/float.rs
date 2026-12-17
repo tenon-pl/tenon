@@ -44,6 +44,12 @@ pub fn div(x: f64, y: f64) -> f64 {
     x / y
 }
 
+/// The sign of `x`, as IEEE 754's `fmod`: `NaN` for a 0 divisor.
+#[inline]
+pub fn rem(x: f64, y: f64) -> f64 {
+    x % y
+}
+
 #[inline]
 pub fn neg(x: f64) -> f64 {
     -x
@@ -152,6 +158,11 @@ pub mod f32 {
     #[inline]
     pub fn div(x: f32, y: f32) -> f32 {
         x / y
+    }
+
+    #[inline]
+    pub fn rem(x: f32, y: f32) -> f32 {
+        x % y
     }
 
     #[inline]

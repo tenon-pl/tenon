@@ -90,7 +90,7 @@ fn host_functions_are_called_by_their_paths() {
             "rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D",
             ".ok(\"list.distinct\")?",
             "rt::wrap(crate::toy::upper(",
-            "rt::wrap(tenon_std::num::add(rt::Pass::pass(&1u64, &mut Default::default()), rt::Pass::pass(&2u64, &mut Default::default()))).ok(\"num.(arith num).+\")?",
+            "rt::wrap(tenon_std::num::add(rt::Pass::pass(&1u64, &mut Default::default()), rt::Pass::pass(&2u64, &mut Default::default()))).ok(\"num.(plus num).+\")?",
             "impl tenon_std::num::Eq<u64> for D",
             "Ok(rt::Back::back(eq_",
             "rt::Same::same(",

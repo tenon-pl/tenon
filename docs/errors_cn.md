@@ -276,7 +276,7 @@ o = (list.index 5 l)                            # num?，none
 <a id="traits"></a>
 ### 1.7 trait 和实现
 
-trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`show` 的错误（《[trait 和实现](traits_cn.md#errors)》 第 6 节）。
+trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`plus`、`arith`、`show` 的错误（《[trait 和实现](traits_cn.md#errors)》 第 6 节）。
 
 **trait**
 
@@ -303,13 +303,14 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`arith`、`
 - 要的实现落在定不下的类型上（歧义，没有例外）。
 - 重新定义的 `def` 多要约束。
 
-**语言的 `eq`、`ord`、`arith`、`show`**（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）
+**语言的 `eq`、`ord`、`plus`、`arith`、`show`**（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）
 
 | 在哪里 | 类型要有 |
 |---|---|
 | 比较的值：`==`、`!=`、`distinct`、`same`、`first` | `eq` |
 | `< > <= >=` 的操作数 | `ord` |
-| `+ - * /` 的操作数 | `arith` |
+| `+` 的操作数 | `plus` |
+| `- * / %` 的操作数 | `arith` |
 | `print` 的参数、程序的值 | `show` |
 
 - 函数值和含函数值的值都没有这些（《[函数定义](functions_cn.md#function-values)》 第 8 节）；经过类型变量的 `(f inc)` 也报。

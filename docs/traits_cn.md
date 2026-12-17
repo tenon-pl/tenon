@@ -37,7 +37,7 @@
 (some 3) |> pretty                         # "a number"：同上
 ```
 
-- 语言自己的 trait `eq`（`==` 是它的方法）、`ord`（`<`、`<=`）、`arith`（`+ - * /` 和前缀的 `-`）和 `show`（`print` 照它写出值）：第 7 节。`@derive`：第 8 节。
+- 语言自己的 trait `eq`（`==` 是它的方法）、`ord`（`<`、`<=`）、`plus`（`+`）、`arith`（`- * / %` 和前缀的 `-`）和 `show`（`print` 照它写出值）：第 7 节。`@derive`：第 8 节。
 - 例子在 `tests/lang/traits-doc.tn`、`parse-trait.tn`、`infer-trait.tn`、`eval-eq.tn`、`eval-ord-arith.tn` 和 `eval-trait.tn` 里运行。
 
 <a id="trait"></a>
@@ -204,7 +204,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 **报错**
 
 - `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)`
-- `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`；缺前缀的方法时 `(impl (arith money)) has no -: write (def @prefix (- x) ...)`
+- `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`；缺前缀的方法时 `(impl (arith money)) has no -: write (def @prefix (- x) ...)`；写了 trait 没有的方法时 `+ is no method of arith; its methods: - * / % @prefix -`
 - `k is no method of pretty; its methods: pretty`
 - `(impl (pretty (opt a))) writes pretty twice`
 - `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`
@@ -357,23 +357,24 @@ trait 和实现的错误都在检查时报，求值不出错。
 | 程序写约束 | `a program writes no constraints: the check gives them` |
 
 <a id="builtin-traits"></a>
-## 7. 语言的 trait：`eq`、`ord`、`arith` 和 `show`
+## 7. 语言的 trait：`eq`、`ord`、`plus`、`arith` 和 `show`
 
-语言的源声明五个 trait，管相等、先后、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前四个；`number` 见《[语言的模块](std_cn.md#num)》 第 5 节。
+语言的源声明六个 trait，管相等、先后、相加、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前五个；`number` 见《[语言的模块](std_cn.md#num)》 第 5 节。
 
 ```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 num：x 等于 y 时为 1
 (trait @order (ord a)                       # 模块 num：x 在 y 之前、x 在 y 之前或等于 y 时为 1
   @pure (< x:a y:a) num @pure (<= x:a y:a) num)
-(trait (arith a)                            # 模块 num：x 加、减、乘、除 y，0 减 x
-  @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
+(trait (plus a) @pure (+ x:a y:a) a)        # 模块 num：x 加 y；文本、列表接起来，x 在前
+(trait (arith a)                            # 模块 num：x 减、乘、除 y，x / y 剩下的；0 减 x
+  @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
 (trait @display (show a) @pure (show x:a) text)   # 模块 io：x 写成的文本
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # 模块 num：x 的位、最近的 f64、它的种类
 ```
 
-- `==`、`<`、`<=`、`+ - * /` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
+- `==`、`<`、`<=`、`+ - * / %` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
 - `eq` 的两边要是同一类型，没有例外：一边是 `X?`、另一边是 `X` 也是类型不同。
-- 数和文本有 `eq`、`ord`、`show`，数类型还有 `arith`；列表、`X?`、元组在它们带的值有时有 `eq`、`show`，元组还有 `ord`；类型定义经 `@derive` 或写出的 `impl` 有（第 8 节）；函数类型都没有（见下面的表）。
+- 数和文本有 `eq`、`ord`、`plus`、`show`，数类型还有 `arith`；列表有 `plus`；列表、`X?`、元组在它们带的值有时有 `eq`、`show`，元组还有 `ord`；类型定义经 `@derive` 或写出的 `impl` 有（第 8 节）；函数类型都没有（见下面的表）。
 - 方法 `show` 是普通的函数：`(show x)`、`x |> show`。整个列表的文本写 `(show l)`；`[num] |> show` 报错。
 - `print` 照每个实参的类型的 `show` 写出，用空格隔开；**程序的值**也一样写出，所以它们的类型要有 `show`：函数值不能写出。
 - 类型定不下时同第 4 节的歧义，`print` 的参数、程序的值、比较也一样：`(print none)`、`empty == empty`。
@@ -404,7 +405,8 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 |---|---|---|
 | `eq` | `tenon_std::num::Eq` | `eq` |
 | `ord` | `tenon_std::num::Ord` | `lt le` |
-| `arith` | `tenon_std::num::Arith` | `add sub mul div neg` |
+| `plus` | `tenon_std::num::Plus` | `add` |
+| `arith` | `tenon_std::num::Arith` | `sub mul div rem neg` |
 | `show` | `tenon_std::io::Show` | `show` |
 
 **角色的属性**
@@ -439,28 +441,29 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 
 **实现**
 
-| 类型 | `eq` | `ord` | `arith` | `show` | 写在 |
-|---|---|---|---|---|---|
-| `num` | 同一个数 | 从小到大 | 《[表达式](expressions_cn.md#arithmetic)》 第 2 节的回绕算术 | 十进制 | `tenon-std/src/num.tn`、`tenon-std/src/io.tn` |
-| `f64` | IEEE 754 的 `==`（`nan` 不等于任何值，`0.0` 等于 `-0.0`） | 从 `-inf` 到 `inf`，`nan` 和谁都比不出先后（`<`、`<=` 都是 0） | IEEE 754 | 能读回同一个值的最短的文本（《[语言的模块](std_cn.md#io)》 第 6 节） | 同上 |
-| `u8 u16 u32 i8 i16 i32 i64` | 同一个数 | 从最小的值（有符号的从最负的）起 | 模 2^n 回绕，`/` 向 0 截断、除以 0 得全 1 | 十进制，负数带 `-` | 同上 |
-| `f32` | 同 `f64` | 同 `f64` | IEEE 754，单精度舍入 | 能读回同一个 `f32` 的最短的文本 | 同上 |
-| `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 没有 | 原样 | 同上 |
-| `[a]` | 长度相同、逐个位置按 `a` 的相等，要 `a: eq` | 没有 | 没有 | `[x, y, ...]`，要 `a: show` | 同上 |
-| `a?`（`opt` 的类型定义） | 都是 none 为相等，一个是 none 不等，否则按 `a` 的，要 `a: eq` | 没有 | 没有 | 值照 `a` 的写，none 写 `none`，要 `a: show` | 同上 |
-| 元组 | 语言的规则：每个位置的类型有 `eq` 时有，逐个位置比 | 语言的规则：每个位置的类型有 `ord` 时有，逐个位置看：`<` 成立的位置给出 1，`<=` 不成立的（在后，或比不出先后，如 `nan`）给出 0，否则看下一个；到头时 `<` 给出 0、`<=` 给出 1（`(nan, 1) < (nan, 2)` 是 0，同 Rust 的元组） | 没有 | 同样，写成 `(a, b, ...)` | 无 |
-| 宿主的外部类型 | 登记它的源写的实现（可以没有） | 同左 | 同左 | 同左 | 登记它的源 |
-| 类型定义 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 类型定义所在的模块 |
-| 函数类型 | 没有，也写不出 | 没有 | 没有 | 没有 | — |
+| 类型 | `eq` | `ord` | `plus` | `arith` | `show` | 写在 |
+|---|---|---|---|---|---|---|
+| `num` | 同一个数 | 从小到大 | 加，回绕 | 《[表达式](expressions_cn.md#arithmetic)》 第 2 节的回绕算术 | 十进制 | `tenon-std/src/num.tn`、`tenon-std/src/io.tn` |
+| `f64` | IEEE 754 的 `==`（`nan` 不等于任何值，`0.0` 等于 `-0.0`） | 从 `-inf` 到 `inf`，`nan` 和谁都比不出先后（`<`、`<=` 都是 0） | IEEE 754 | IEEE 754 | 能读回同一个值的最短的文本（《[语言的模块](std_cn.md#io)》 第 6 节） | 同上 |
+| `u8 u16 u32 i8 i16 i32 i64` | 同一个数 | 从最小的值（有符号的从最负的）起 | 模 2^n 回绕 | 模 2^n 回绕，`/` 向 0 截断、除以 0 得全 1 | 十进制，负数带 `-` | 同上 |
+| `f32` | 同 `f64` | 同 `f64` | IEEE 754，单精度舍入 | IEEE 754，单精度舍入 | 能读回同一个 `f32` 的最短的文本 | 同上 |
+| `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 接起来，`x` 在前 | 没有 | 原样 | 同上 |
+| `[a]` | 长度相同、逐个位置按 `a` 的相等，要 `a: eq` | 没有 | 接起来，`x` 在前，同 `list.concat` | 没有 | `[x, y, ...]`，要 `a: show` | 同上 |
+| `a?`（`opt` 的类型定义） | 都是 none 为相等，一个是 none 不等，否则按 `a` 的，要 `a: eq` | 没有 | 没有 | 没有 | 值照 `a` 的写，none 写 `none`，要 `a: show` | 同上 |
+| 元组 | 语言的规则：每个位置的类型有 `eq` 时有，逐个位置比 | 语言的规则：每个位置的类型有 `ord` 时有，逐个位置看：`<` 成立的位置给出 1，`<=` 不成立的（在后，或比不出先后，如 `nan`）给出 0，否则看下一个；到头时 `<` 给出 0、`<=` 给出 1（`(nan, 1) < (nan, 2)` 是 0，同 Rust 的元组） | 没有 | 没有 | 同样，写成 `(a, b, ...)` | 无 |
+| 宿主的外部类型 | 登记它的源写的实现（可以没有） | 同左 | 同左 | 同左 | 同左 | 登记它的源 |
+| 类型定义 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 类型定义所在的模块 |
+| 函数类型 | 没有，也写不出 | 没有 | 没有 | 没有 | 没有 | — |
 
 - 元组的位置个数不定，写不成有限个 `impl` 项，所以元组的实现是语言的一条规则。只对 `eq`、`ord`、`show`；程序的 trait 照旧没有元组的实现（`a tuple has no impls`）。`tenon-std/src/num.tn`、`tenon-std/src/io.tn` 各写注释说明它。
 - 语言不给列表、`X?` `ord`。
-- `arith` 有十个数类型的实现。程序可以给自己的类型写（`(impl (arith money) (def (+ x y) ...) ...)`），要写出全部五个方法。
+- `plus` 有十个数类型、`text` 和列表的实现；`arith` 有十个数类型的实现。程序可以给自己的类型写（`(impl (plus money) (def (+ x y) ...))`、`(impl (arith money) (def (- x y) ...) ...)`），要写出全部方法：`plus` 一个，`arith` 五个。
+- 只用 `+` 只要 `plus`：`(def (twice x) x + x)` 是 `(twice x:a) a where a: plus`，也收文本和列表。
 - `ord` 的实现写出 `<` 和 `<=`。
 
 **没有实现**
 
-- 在没有实现的类型上比较、计算是检查错误：`(type t <a: num>)` 之后的 `(a 1) < (a 1)`，`>`、`<=`、`>=` 同样；`"a" + "b"`。
+- 在没有实现的类型上比较、计算是检查错误：`(type t <a: num>)` 之后的 `(a 1) < (a 1)`，`>`、`<=`、`>=` 同样；`"a" - "b"`。
 - 一个操作数是 `X?` 或列表、而另一个是 `X` 或要的实现在 `X` 上有时，提示写出 `X`：`(o < 3)`，或在列表上 map 出 `[num]` 的调用（`((l |> inc) < 3)`）。
 
 **约束**
@@ -469,7 +472,8 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 
   ```tenon
   (def (lt m n) m < n)     # (lt m:a n:a) num where a: ord
-  (def (add m n) m + n)    # (add m:a n:a) a where a: arith
+  (def (add m n) m + n)    # (add m:a n:a) a where a: plus
+  (def (sub m n) m - n)    # (sub m:a n:a) a where a: arith
   (def (inc n) n + 1)      # (inc n:num) num
   ```
 
@@ -519,7 +523,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 - `"x" == 3 compares text and num`；`o == 3 compares num? and num: write (else D o)`；`(some (some 1)) == (some 1)` 报两边的类型不同
 - `show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]`（`[num] |> show`）
 - `(impl (ord money)) has no <=: write (def (<= x y) ...)`
-- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`（`>`、`<=`、`>=` 同样）；`"a" + "b": text has no arith: write (impl (arith text) ...)`
+- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`（`>`、`<=`、`>=` 同样）；`"a" - "b": text has no arith: write (impl (arith text) ...)`
 - `o < 3 has operands of two types: num? and num: write (else D o)`（`(o < 3)`）；`(l |> inc) < 3 has operands of two types: [num] and num: write (inc X), X one num of [num]`（`((l |> inc) < 3)`）
 - `print writes inc: num->num has no show: function values have no impls`（`(print inc)`）；`print writes (inc, 1): num->num has no show: function values have no impls`（`(print (inc, 1))`）
 - `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`（最后一步给出 `inc` 的程序）

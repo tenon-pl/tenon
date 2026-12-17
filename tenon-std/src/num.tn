@@ -97,13 +97,13 @@
 (extern @rust tenon_std::float::f32::literal @pure (f32_literal @literal digits) f32)
 
 # How the operators group: a higher level binds tighter, so a + b * c is a + (b * c), !a < b
-# is !(a < b), and -a * b is (-a) * b; + - * / group from the left, a comparison takes no row.
+# is !(a < b), and -a * b is (-a) * b; + - * / % group from the left, a comparison takes no row.
 (infix left 1 ||)
 (infix left 2 &&)
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
 (infix left 5 + -)
-(infix left 6 * /)
+(infix left 6 * / %)
 (prefix 7 -)
 
 # +infinity, greater than every other f64; -inf is -infinity.
@@ -234,97 +234,134 @@
 # 1 when x comes after y or equals it.
 (def @inline (>= x y) y <= x)
 
-# Values with arithmetic: + - * / and the prefix -.
-(trait @rust tenon_std::num::Arith (arith a)
+# Values that add up: x + y. Numbers add, and texts and lists are joined, x first.
+(trait @rust tenon_std::num::Plus (plus a)
   # x plus y.
-  @pure @rust add (+ x:a y:a) a
+  @pure @rust add (+ x:a y:a) a)
+
+# Values with arithmetic: - * / % and the prefix -. x % y is what x / y leaves: for whole numbers
+# x equals (x / y) * y + x % y, and x % 0 is x, as x / 0 gives all ones; for floats it is IEEE 754's
+# remainder of the division rounded toward 0, NaN for a 0 divisor.
+(trait @rust tenon_std::num::Arith (arith a)
   # x minus y.
   @pure @rust sub (- x:a y:a) a
   # x times y.
   @pure @rust mul (* x:a y:a) a
   # x divided by y.
   @pure @rust div (/ x:a y:a) a
+  # What x divided by y leaves.
+  @pure @rust rem (% x:a y:a) a
   # 0 minus x.
   @prefix @pure @rust neg (- x:a) a)
 
+# Numbers modulo 2^64.
+(impl (plus num) (extern @rust tenon_std::num::add @pure (+ x:num y:num) num))
+
 # Numbers modulo 2^64: / rounds down and gives the largest number for a 0 divisor.
 (impl (arith num)
-  (extern @rust tenon_std::num::add @pure (+ x:num y:num) num)
   (extern @rust tenon_std::num::sub @pure (- x:num y:num) num)
   (extern @rust tenon_std::num::mul @pure (* x:num y:num) num)
   (extern @rust tenon_std::num::div @pure (/ x:num y:num) num)
+  (extern @rust tenon_std::num::rem @pure (% x:num y:num) num)
   (extern @prefix @rust tenon_std::num::neg @pure (- x:num) num))
 
 # Floats as IEEE 754 rounds.
+(impl (plus f64) (extern @rust tenon_std::float::add @pure (+ x:f64 y:f64) f64))
+
+# Floats as IEEE 754 rounds.
 (impl (arith f64)
-  (extern @rust tenon_std::float::add @pure (+ x:f64 y:f64) f64)
   (extern @rust tenon_std::float::sub @pure (- x:f64 y:f64) f64)
   (extern @rust tenon_std::float::mul @pure (* x:f64 y:f64) f64)
   (extern @rust tenon_std::float::div @pure (/ x:f64 y:f64) f64)
+  (extern @rust tenon_std::float::rem @pure (% x:f64 y:f64) f64)
   (extern @prefix @rust tenon_std::float::neg @pure (- x:f64) f64))
+
+# u8 values modulo 2^8.
+(impl (plus u8) (extern @rust tenon_std::int::u8::add @pure (+ x:u8 y:u8) u8))
 
 # u8 values modulo 2^8: / rounds toward 0 and gives the largest value for a 0 divisor.
 (impl (arith u8)
-  (extern @rust tenon_std::int::u8::add @pure (+ x:u8 y:u8) u8)
   (extern @rust tenon_std::int::u8::sub @pure (- x:u8 y:u8) u8)
   (extern @rust tenon_std::int::u8::mul @pure (* x:u8 y:u8) u8)
   (extern @rust tenon_std::int::u8::div @pure (/ x:u8 y:u8) u8)
+  (extern @rust tenon_std::int::u8::rem @pure (% x:u8 y:u8) u8)
   (extern @prefix @rust tenon_std::int::u8::neg @pure (- x:u8) u8))
+
+# u16 values modulo 2^16.
+(impl (plus u16) (extern @rust tenon_std::int::u16::add @pure (+ x:u16 y:u16) u16))
 
 # u16 values modulo 2^16: / rounds toward 0 and gives the largest value for a 0 divisor.
 (impl (arith u16)
-  (extern @rust tenon_std::int::u16::add @pure (+ x:u16 y:u16) u16)
   (extern @rust tenon_std::int::u16::sub @pure (- x:u16 y:u16) u16)
   (extern @rust tenon_std::int::u16::mul @pure (* x:u16 y:u16) u16)
   (extern @rust tenon_std::int::u16::div @pure (/ x:u16 y:u16) u16)
+  (extern @rust tenon_std::int::u16::rem @pure (% x:u16 y:u16) u16)
   (extern @prefix @rust tenon_std::int::u16::neg @pure (- x:u16) u16))
+
+# u32 values modulo 2^32.
+(impl (plus u32) (extern @rust tenon_std::int::u32::add @pure (+ x:u32 y:u32) u32))
 
 # u32 values modulo 2^32: / rounds toward 0 and gives the largest value for a 0 divisor.
 (impl (arith u32)
-  (extern @rust tenon_std::int::u32::add @pure (+ x:u32 y:u32) u32)
   (extern @rust tenon_std::int::u32::sub @pure (- x:u32 y:u32) u32)
   (extern @rust tenon_std::int::u32::mul @pure (* x:u32 y:u32) u32)
   (extern @rust tenon_std::int::u32::div @pure (/ x:u32 y:u32) u32)
+  (extern @rust tenon_std::int::u32::rem @pure (% x:u32 y:u32) u32)
   (extern @prefix @rust tenon_std::int::u32::neg @pure (- x:u32) u32))
+
+# i8 values modulo 2^8.
+(impl (plus i8) (extern @rust tenon_std::int::i8::add @pure (+ x:i8 y:i8) i8))
 
 # i8 values modulo 2^8: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i8)
-  (extern @rust tenon_std::int::i8::add @pure (+ x:i8 y:i8) i8)
   (extern @rust tenon_std::int::i8::sub @pure (- x:i8 y:i8) i8)
   (extern @rust tenon_std::int::i8::mul @pure (* x:i8 y:i8) i8)
   (extern @rust tenon_std::int::i8::div @pure (/ x:i8 y:i8) i8)
+  (extern @rust tenon_std::int::i8::rem @pure (% x:i8 y:i8) i8)
   (extern @prefix @rust tenon_std::int::i8::neg @pure (- x:i8) i8))
+
+# i16 values modulo 2^16.
+(impl (plus i16) (extern @rust tenon_std::int::i16::add @pure (+ x:i16 y:i16) i16))
 
 # i16 values modulo 2^16: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i16)
-  (extern @rust tenon_std::int::i16::add @pure (+ x:i16 y:i16) i16)
   (extern @rust tenon_std::int::i16::sub @pure (- x:i16 y:i16) i16)
   (extern @rust tenon_std::int::i16::mul @pure (* x:i16 y:i16) i16)
   (extern @rust tenon_std::int::i16::div @pure (/ x:i16 y:i16) i16)
+  (extern @rust tenon_std::int::i16::rem @pure (% x:i16 y:i16) i16)
   (extern @prefix @rust tenon_std::int::i16::neg @pure (- x:i16) i16))
+
+# i32 values modulo 2^32.
+(impl (plus i32) (extern @rust tenon_std::int::i32::add @pure (+ x:i32 y:i32) i32))
 
 # i32 values modulo 2^32: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i32)
-  (extern @rust tenon_std::int::i32::add @pure (+ x:i32 y:i32) i32)
   (extern @rust tenon_std::int::i32::sub @pure (- x:i32 y:i32) i32)
   (extern @rust tenon_std::int::i32::mul @pure (* x:i32 y:i32) i32)
   (extern @rust tenon_std::int::i32::div @pure (/ x:i32 y:i32) i32)
+  (extern @rust tenon_std::int::i32::rem @pure (% x:i32 y:i32) i32)
   (extern @prefix @rust tenon_std::int::i32::neg @pure (- x:i32) i32))
+
+# i64 values modulo 2^64.
+(impl (plus i64) (extern @rust tenon_std::int::i64::add @pure (+ x:i64 y:i64) i64))
 
 # i64 values modulo 2^64: / rounds toward 0 and gives -1 for a 0 divisor, and the least value divided by -1 is itself.
 (impl (arith i64)
-  (extern @rust tenon_std::int::i64::add @pure (+ x:i64 y:i64) i64)
   (extern @rust tenon_std::int::i64::sub @pure (- x:i64 y:i64) i64)
   (extern @rust tenon_std::int::i64::mul @pure (* x:i64 y:i64) i64)
   (extern @rust tenon_std::int::i64::div @pure (/ x:i64 y:i64) i64)
+  (extern @rust tenon_std::int::i64::rem @pure (% x:i64 y:i64) i64)
   (extern @prefix @rust tenon_std::int::i64::neg @pure (- x:i64) i64))
 
 # f32 values as IEEE 754 rounds in single precision.
+(impl (plus f32) (extern @rust tenon_std::float::f32::add @pure (+ x:f32 y:f32) f32))
+
+# f32 values as IEEE 754 rounds in single precision.
 (impl (arith f32)
-  (extern @rust tenon_std::float::f32::add @pure (+ x:f32 y:f32) f32)
   (extern @rust tenon_std::float::f32::sub @pure (- x:f32 y:f32) f32)
   (extern @rust tenon_std::float::f32::mul @pure (* x:f32 y:f32) f32)
   (extern @rust tenon_std::float::f32::div @pure (/ x:f32 y:f32) f32)
+  (extern @rust tenon_std::float::f32::rem @pure (% x:f32 y:f32) f32)
   (extern @prefix @rust tenon_std::float::f32::neg @pure (- x:f32) f32))
 
 # Numbers, which the conversions read.

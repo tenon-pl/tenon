@@ -332,7 +332,7 @@ f:num->num = (from 5)
 (def @inline (from k) (add k))
 3 |> from
 
-# expect error: from takes (k:a, g:a); here it gets a num: (from k:a g:a) a where a: arith
+# expect error: from takes (k:a, g:a); here it gets a num: (from k:a g:a) a where a: plus
 
 # ---
 # An argument of a function parameter is read once, at the definition: a function where its type

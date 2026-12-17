@@ -38,7 +38,7 @@ Each file covers one topic.
 | [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
 | [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
 | [Sum types, case and type definitions](sums.md) | sum types; type definitions (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
-| [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, the language's `eq`, `ord`, `arith`, `show`, `@derive` |
+| [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, the language's `eq`, `ord`, `plus`, `arith`, `show`, `@derive` |
 | [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
 | [The language's modules (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `opt`, `list`, `pipe`, `num`, `io`, `f64` |
@@ -163,7 +163,7 @@ The file and section where each topic is written.
 | constraints `where` | [traits.md #constraints](traits.md#constraints) |
 | ambiguity of impls | [traits.md #when](traits.md#when) |
 | `@pure` methods | [traits.md #pure](traits.md#pure) |
-| `eq`, `ord`, `arith`, `show`, function values cannot be written | [traits.md #builtin-traits](traits.md#builtin-traits) |
+| `eq`, `ord`, `plus`, `arith`, `show`, function values cannot be written | [traits.md #builtin-traits](traits.md#builtin-traits) |
 | `@derive` | [traits.md #derive](traits.md#derive) |
 | operators, operator expressions | [expressions.md #operators](expressions.md#operators) |
 | arithmetic (wrapping), comparison, logic | [expressions.md #arithmetic](expressions.md#arithmetic) |
@@ -181,7 +181,7 @@ The file and section where each topic is written.
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
 | `list`: `filter`, `any`, `all`, `empty`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat` | [std.md #list](std.md#list) |
 | `pipe`: `id`, `union`, `first`, `same` | [std.md #pipe](std.md#pipe) |
-| `num`: the number types and their literals, `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `arith`, `number` and impls, conversions between numbers | [std.md #num](std.md#num) |
+| `num`: the number types and their literals, `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `plus`, `arith`, `number` and impls, conversions between numbers | [std.md #num](std.md#num) |
 | `io`: `text`, `print`, `assert`, `show` | [std.md #io](std.md#io) |
 | `f64`: `round`, `floor`, `ceil` | [std.md #f64](std.md#f64) |
 | calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |

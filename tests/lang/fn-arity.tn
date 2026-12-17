@@ -259,4 +259,4 @@ g:num->num = (f 1)
 (print (u add 2) (v add 2))
 
 # expect stderr: 6 6
-# expect signature u: (u f:num->num->a x:num) a where a: arith
+# expect signature u: (u f:num->num->a x:num) a where a: plus

@@ -297,9 +297,9 @@ A parameter with no written type gets its kind from its type, which the check in
 - The rule is for all of them written together. With only some written, the others may be found of other types: a type that nothing else tells is that of the place a value goes to or of the value given there (the same section), and a type written tells it sooner. With the `@convert` that makes a value the some of it ([Evaluation](evaluation.md#convert) section 3.3):
 
   ```tenon
-  (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: arith
+  (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: plus
   (def (g x:num? y:num) (g (opt.some 1) 2) + (g y 3))   # the same
-  (def (g2 x:num? y) (g2 (opt.some 1) 2) + (g2 y 3))    # (g2 x:num? y:num?) a where a: arith
+  (def (g2 x:num? y) (g2 (opt.some 1) 2) + (g2 y 3))    # (g2 x:num? y:num?) a where a: plus
   ```
 
 - The check also holds the rule for the types a printed program writes (section 1): of the functions that are no `@inline`, `@junction` or `@convert`, the types found without type variables for the parameters with none written. Where writing only those would change how a program is read, it is an error as above.
@@ -316,10 +316,12 @@ A parameter with no written type gets its kind from its type, which the check in
 (def (f n) n + 1)            # (f n:num) num
 (def (ap p g) g |> p)        # (ap p:a->b g:a) b: p is in step position, so it is a function
 (def (both x y) (x, y))      # (both x:a y:b) (a, b): nothing fixes the types
-(def (add2 m n) m + n)       # (add2 m:a n:a) a where a: arith
+(def (add2 m n) m + n)       # (add2 m:a n:a) a where a: plus
+(def (sub2 m n) m - n)       # (sub2 m:a n:a) a where a: arith
 (ap sq 4)                    # 16
 (both 1 "a")                 # (1, a)
-(add2 "a" "b")               # error: add2: text has no arith: write (impl (arith text) ...)
+(add2 "a" "b")               # "ab": texts have plus
+(sub2 "a" "b")               # error: sub2: text has no arith: write (impl (arith text) ...)
 ```
 
 </details>
@@ -337,7 +339,7 @@ A parameter with no written type gets its kind from its type, which the check in
 - A value parameter is like a value variable, its type decided by junctions:
   - passed to `assert`'s `msg` it is `text`;
   - passed to methods such as the operators `+` and `<`, it has the other operand's type;
-  - when nothing fixes it, the signature carries a constraint: `(def (add m n) m + n)` is `(add m:a n:a) a where a: arith`.
+  - when nothing fixes it, the signature carries a constraint: `(def (add m n) m + n)` is `(add m:a n:a) a where a: plus`, and `(def (sub m n) m - n)` is `(sub m:a n:a) a where a: arith`.
 - Passed as an argument to another function's function parameter, it has that parameter's type: `f` in `(list.map f l)` is `a->b`, `c` in `(filter c)` is `a->num`, `h` in `(use4 h xs)` is `num->[num]->([num]->[num])->[num]`.
 - Written in step position it is a function: its last parameter is the type of the value the step before gives, and its result is the type the next step wants.
 - A field read or changed of it, `(.name a)` or `a |> (.age = 1)`, says that it is of a type that has the field. Where several have it, its other uses tell which ([Sum types, case and type definitions](sums.md#fields) section 8).
@@ -363,7 +365,8 @@ A parameter with no written type gets its kind from its type, which the check in
   |---|---|
   | `==`, `same`, `distinct`, `first` | `eq` |
   | `<`, `>`, `<=`, `>=` | `ord` |
-  | `+`, `-`, `*`, `/` | `arith` |
+  | `+` | `plus` |
+  | `-`, `*`, `/`, `%` | `arith` |
   | `print` | `show` |
 
   ```tenon
