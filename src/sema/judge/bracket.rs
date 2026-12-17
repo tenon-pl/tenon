@@ -75,6 +75,9 @@ impl<'a> Judge<'a> {
                 Pipe::Var(x) => self.slot(s, x).from(k),
                 _ => self.value(s, q, k, v),
             };
+            if n == 0 {
+                self.elements.push((inst.element, type_of(&t)));
+            }
             let to = Place { at: Some((cell, n)), ..Place::of(inst.element) };
             all.push(self.goes(s, k, t, to, self.alone(q), q));
             k = self.mark(k).end;

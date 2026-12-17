@@ -138,7 +138,19 @@ fs:[num->num] = [(id + 1), (id * 3)]
 # ---
 x:num = [1]
 
-# expect error: x:num = [1]: x holds num, so it cannot be bound to [a]: [1] gives [a]
+# expect error: x:num = [1]: x holds num, so it cannot be bound to [num]: [1] gives [num]
+
+# ---
+# An error writes the type of a literal by its first element where the elements have not told it yet.
+(def (f n:num) n)
+(f [1, 2])
+
+# expect error: f takes n:num; [1, 2] gives [num], not a num
+
+# ---
+x:num = []
+
+# expect error: x:num = []: x holds num, so it cannot be bound to [a]: [] gives [a]
 
 # ---
 # push puts an element after the others.

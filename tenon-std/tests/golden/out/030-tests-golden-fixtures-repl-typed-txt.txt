@@ -103,7 +103,7 @@ n
 1 |> n:num = 7 |> n
 n
 1 |> l:[num] = (one 4) |> (print l)
-# @convert (program.some x:a) a?
+# @convert (some x:a) a?
 (def @convert (some x) (opt.some x))
 1 |> w:num? = none |> w = id |> (print w)
 5 |> w = id |> (print w)

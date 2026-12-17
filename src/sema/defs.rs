@@ -451,7 +451,12 @@ pub fn sig_comment(d: &Def, full: bool) -> String {
         Some(r) => (r.role.attr(), r.sig()),
         None => (if d.inline { "@inline" } else { "" }, sig_of(d)),
     };
-    let s = if full { s.full_written() } else { s.to_string() };
+    let s = match (full, &d.role) {
+        (true, _) => s.full_written(),
+        // Junctions and conversions are not looked up by name, so no other name is mistaken for one.
+        (false, Some(_)) => s.written(crate::parse::lexer::written_name(&s.name)),
+        (false, None) => s.to_string(),
+    };
     format!("{attr} {s}").trim_start().to_string()
 }
 

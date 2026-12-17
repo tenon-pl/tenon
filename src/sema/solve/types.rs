@@ -1000,11 +1000,21 @@ pub(crate) struct Written<'s> {
     first: u32,
     vars: FastMap<T, u32>,
     done: FastMap<T, Ty>,
+    /// Unknowns written as another type.
+    as_of: FastMap<T, T>,
 }
 
 impl<'s> Written<'s> {
     pub(super) fn new(types: &'s Types, first: u32) -> Written<'s> {
-        Written { types, first, vars: FastMap::default(), done: FastMap::default() }
+        Written { types, first, vars: FastMap::default(), done: FastMap::default(), as_of: FastMap::default() }
+    }
+
+    /// Writes `t`, while it is not known, as `u`.
+    pub(crate) fn write_as(&mut self, t: T, u: T) {
+        let (t, u) = (self.types.root(t), self.types.root(u));
+        if t != u && self.types.head(t).is_none() {
+            self.as_of.insert(t, u);
+        }
     }
 
     /// The number of type variables so far: those of a signature where only it was written out.
@@ -1018,6 +1028,11 @@ impl<'s> Written<'s> {
         }
         let r = self.types.root(t);
         let Some(head) = self.types.head(r) else {
+            if let Some(u) = self.as_of.remove(&r) {
+                let out = self.ty(u);
+                self.as_of.insert(r, u);
+                return out;
+            }
             let next = self.vars();
             return Ty::Var(*self.vars.entry(r).or_insert(next));
         };

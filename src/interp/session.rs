@@ -216,6 +216,7 @@ impl Session {
             let (kind, item) = p.in_names(|| declared(full));
             out += &format!("{name} is a {kind} of module {}\n{}{item}\n", full.module, self.comment(full, Defines::Type));
         }
+        out += &self.roles(name);
         if p.globals.space.is_loaded_text(&w) {
             out += &self.module(name, w);
         }
@@ -243,6 +244,27 @@ impl Session {
             return Ok(format!("{name} is a variable of the statements so far\n{name}:{t} = {v}\n"));
         }
         Ok(String::new())
+    }
+
+    /// `info` of the `@junction` and `@convert` definitions named `name`, which calls do not name.
+    fn roles(&self, name: &str) -> String {
+        let p = &self.prog.passes;
+        let asked = crate::sym::Full::of_text(name);
+        let is = |n: crate::sym::Full| n == asked || asked.module().is_empty() && n.name() == asked.name();
+        let mut fulls: Vec<crate::sym::Full> = Vec::new();
+        for d in p.defs.iter().filter(|d| d.role.is_some() && is(d.full())) {
+            if !fulls.contains(&d.full()) {
+                fulls.push(d.full());
+            }
+        }
+        let mut out = String::new();
+        for full in fulls {
+            let d = p.defs.iter().rev().find(|d| d.role.is_some() && d.full() == full).expect("a definition");
+            let attr = d.role.as_ref().expect("a role").role.attr();
+            let (sig, def) = p.in_names(|| (crate::sema::defs::sig_comment(d, false), crate::sema::defs::pretty_def(d)));
+            out += &format!("{name} is a {attr} definition of module {}\n{}# {sig}\n{def}\n", full.module, self.comment(full, Defines::Def));
+        }
+        out
     }
 
     /// `info` of the function, tag, method or global variable `full`.

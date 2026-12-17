@@ -31,3 +31,9 @@
 :i no.such
 (import f64)
 :i f64
+# A value as the list of it alone.
+(def @convert (one x) (list.one x))
+:i apply
+:i one
+:i program.one
+:show
