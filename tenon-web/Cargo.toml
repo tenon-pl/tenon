@@ -1,0 +1,19 @@
+[package]
+name = "tenon-web"
+description = "Tenon programs and sessions run in a web page through WebAssembly, for the documents' site"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "tenon_web"
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+tenon-lang = { path = "..", default-features = false }
+tenon-std = { path = "../tenon-std", default-features = false }

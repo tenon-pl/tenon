@@ -29,7 +29,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 | Signatures | `Sig`, `Param`, `Ty`, `Operator` |
 | Names | `Sym`, `Full` |
 | Text | `quoted` |
-| Command line and tests | `shell::main`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
+| Command line and tests | `shell::main`, `shell::{Typed, Asks}`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
 
 **Macros**: `rust_path!`, `typed!` and `run_dict!` are placed at the crate root by `#[macro_export]` (a host writes `tenon_lang::typed!`).
 
@@ -895,7 +895,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 - It reads and writes nothing itself; the caller reads lines and writes output.
 - On error, `feed` gives an `Error`, and the session goes back to before this item.
 - `load(module)` is `feed` of an `(import MODULE)`; a file already read is read again.
-- `set_output(out)` sets the output sink for items read after it, as `Options::output`.
+- `set_options(options)` sets how the items read after it run, as `Options` does for `execute`: the deepest nesting of calls and the output sink.
 - A `Session` holds `Value`s and does not cross threads. Its global variables' values are its own and do not affect other runs on the same thread.
 
 Queries that do not change the session:
@@ -914,6 +914,7 @@ Queries that do not change the session:
 - `repl` reads lines and writes output on a `Session` ([Interactive sessions](repl.md)); with feature `repl` on there is line editing in the terminal.
 - The program is in module `program`. The imports of `FILE` are searched from its directory, the others from the current directory.
 - Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`. Closed streams and failed writes follow [Programs](program.md#command) section 4; `shell::end`, which the generated `main.rs` calls too, does this with what a run gave.
+- `shell::Typed` takes the lines of a session one at a time as `repl` does (`line`, `prompt`): it answers the commands the session answers and feeds the items, and gives back as `Asks` what needs the loop (`:q`, `:load`, `:reload`, `:save`, `:replay`, `:set time`). The site's REPL page (`tenon-web`) uses it and refuses those.
 
 **Python**: `tenon_py::module(m, libs)` in crate `tenon-py` makes these entry points into the host's Python module ([Python bindings](python.md)).
 

@@ -339,14 +339,14 @@ struct State {
 }
 
 fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, err: &mut dyn Write, st: &mut State) {
-    let (mut text, mut block) = (String::new(), false);
+    let mut typed = Typed::default();
     while out.flush().is_ok() {
-        let prompt = if block || !text.is_empty() { MORE } else { PROMPT };
+        let prompt = typed.prompt();
         let line = match input.read(prompt) {
             Input::Line(l) => l,
             #[cfg(any(feature = "repl", test))]
             Input::Cancel => {
-                (text, block) = (String::new(), false);
+                typed.cancel();
                 continue;
             }
             Input::End => break,
@@ -354,54 +354,104 @@ fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, 
         if input.echo() {
             let _ = writeln!(out, "{prompt}{line}");
         }
-        let command = line.trim();
-        if block {
-            match command == ":}" {
-                true => block = false,
-                false => {
-                    text += &line;
-                    text.push('\n');
-                    continue;
+        match typed.line(session, &line, st.time, out, err) {
+            Asks::Nothing => continue,
+            Asks::Fed => {}
+            Asks::Quit => break,
+            Asks::Save(f) => {
+                if let Err(e) = std::fs::write(f, session.history()) {
+                    let _ = writeln!(err, "error: cannot write {f}: {}", e.kind());
+                }
+                continue;
+            }
+            Asks::Time(on) => {
+                st.time = on;
+                continue;
+            }
+            Asks::Load(m) => {
+                if timed(st.time, out, err, || session.load(m)) && !st.loaded.iter().any(|l| l == m) {
+                    st.loaded.push(m.to_string());
                 }
             }
-        } else if text.is_empty() && command.starts_with(':') {
+            Asks::Reload => {
+                for m in &st.loaded {
+                    timed(st.time, out, err, || session.load(m));
+                }
+            }
+            Asks::Replay(f) => replay(session, f, out, err, st),
+        }
+        input.names(&|| session.complete(""));
+    }
+}
+
+/// The lines typed into a session that end no item yet: an item under way, or a `:{` block.
+#[derive(Default)]
+pub struct Typed {
+    text: String,
+    block: bool,
+}
+
+/// What a line typed asks of the loop that reads the lines, beyond what `Typed::line` does.
+pub enum Asks<'a> {
+    /// Nothing more.
+    Nothing,
+    /// The session was fed an item, so the names it sees may have changed.
+    Fed,
+    /// `:q` or `:quit`.
+    Quit,
+    /// `:load MODULE`.
+    Load(&'a str),
+    /// `:reload`.
+    Reload,
+    /// `:save FILE`.
+    Save(&'a str),
+    /// `:replay FILE`.
+    Replay(&'a str),
+    /// `:set time on` or `:set time off`.
+    Time(bool),
+}
+
+impl Typed {
+    /// The prompt of the next line: `> `, or `  .. ` within an item or a block.
+    pub fn prompt(&self) -> &'static str {
+        if self.block || !self.text.is_empty() { MORE } else { PROMPT }
+    }
+
+    /// Drops the lines of the item under way.
+    pub fn cancel(&mut self) {
+        *self = Typed::default();
+    }
+
+    /// Takes the next line as `tenon repl` does: answers the commands the session answers and feeds
+    /// `session` the item the line ends, with its time where `time`; values and the output of
+    /// commands go to `out`, warnings and errors to `err`.
+    pub fn line<'a>(&mut self, session: &mut Session, line: &'a str, time: bool, out: &mut dyn Write, err: &mut dyn Write) -> Asks<'a> {
+        let command = line.trim();
+        if self.block {
+            if command != ":}" {
+                self.text += line;
+                self.text.push('\n');
+                return Asks::Nothing;
+            }
+            self.block = false;
+        } else if self.text.is_empty() && command.starts_with(':') {
             let (name, arg) = command.split_once(char::is_whitespace).map_or((command, ""), |(n, a)| (n, a.trim()));
             let r = match (name, arg) {
-                (":q" | ":quit", _) => break,
+                (":q" | ":quit", _) => return Asks::Quit,
                 (":help", _) => Ok(HELP.to_string()),
                 (":{", "") => {
-                    block = true;
-                    continue;
+                    self.block = true;
+                    return Asks::Nothing;
                 }
                 (":t", e) if !e.is_empty() => session.type_of(e).map(|t| format!("{t}\n")),
                 (":i", n) if !n.is_empty() => session.info(n),
                 (":browse", m) => session.browse(Some(m).filter(|m| !m.is_empty())),
                 (":show", "") => Ok(session.show()),
-                (":save", f) if !f.is_empty() => std::fs::write(f, session.history()).map(|_| String::new()).map_err(|e| crate::Error::new(format!("cannot write {f}: {}", e.kind()))),
-                (":set", "time on") | (":set", "time off") => {
-                    st.time = arg.ends_with("on");
-                    Ok(String::new())
-                }
-                (":load", m) if !m.is_empty() => {
-                    let r = timed(st.time, out, err, || session.load(m));
-                    if r && !st.loaded.iter().any(|l| l == m) {
-                        st.loaded.push(m.to_string());
-                    }
-                    input.names(&|| session.complete(""));
-                    continue;
-                }
-                (":reload", "") => {
-                    for m in &st.loaded {
-                        timed(st.time, out, err, || session.load(m));
-                    }
-                    input.names(&|| session.complete(""));
-                    continue;
-                }
-                (":replay", f) if !f.is_empty() => {
-                    replay(session, f, out, err, st);
-                    input.names(&|| session.complete(""));
-                    continue;
-                }
+                (":save", f) if !f.is_empty() => return Asks::Save(f),
+                (":set", "time on" | "time off") => return Asks::Time(arg.ends_with("on")),
+                (":load", m) if !m.is_empty() => return Asks::Load(m),
+                (":reload", "") => return Asks::Reload,
+                (":replay", f) if !f.is_empty() => return Asks::Replay(f),
                 _ => Err(crate::Error::new(format!("unknown command or missing argument: {command}; :help lists the commands"))),
             };
             let _ = match r {
@@ -409,19 +459,20 @@ fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, 
                 Err(e) => writeln!(err, "error: {e}"),
             };
             let _ = out.flush();
-            continue;
+            return Asks::Nothing;
         } else {
-            text += &line;
-            text.push('\n');
-            if open(&text) {
-                continue;
+            self.text += line;
+            self.text.push('\n');
+            if open(&self.text) {
+                return Asks::Nothing;
             }
         }
-        let items = std::mem::take(&mut text);
-        if !items.trim().is_empty() {
-            timed(st.time, out, err, || session.feed(items));
-            input.names(&|| session.complete(""));
+        let items = std::mem::take(&mut self.text);
+        if items.trim().is_empty() {
+            return Asks::Nothing;
         }
+        timed(time, out, err, || session.feed(items));
+        Asks::Fed
     }
 }
 
@@ -449,9 +500,9 @@ fn replay(session: &mut Session, f: &str, out: &mut dyn Write, err: &mut dyn Wri
 /// Runs `f`, an item fed to the session, and writes what it gave, and its time where `time`;
 /// whether it was read.
 fn timed(time: bool, out: &mut dyn Write, err: &mut dyn Write, f: impl FnOnce() -> Result<crate::Reply, crate::Error>) -> bool {
-    let start = std::time::Instant::now();
+    let start = time.then(std::time::Instant::now);
     let r = f();
-    let took = start.elapsed();
+    let took = start.map(|s| s.elapsed());
     let ok = match r {
         Ok(reply) => {
             for w in &reply.warnings {
@@ -467,7 +518,7 @@ fn timed(time: bool, out: &mut dyn Write, err: &mut dyn Write, f: impl FnOnce() 
             false
         }
     };
-    if time {
+    if let Some(took) = took {
         let _ = writeln!(out, "time: {:.4}s", took.as_secs_f64());
     }
     let _ = out.flush();
