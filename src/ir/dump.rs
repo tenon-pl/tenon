@@ -370,6 +370,7 @@ fn local(f: &FnDef, l: LocalId) -> String {
 
 fn atom(f: &FnDef, a: &Atom) -> String {
     match a {
+        Atom::Word(n, t) if crate::host::registry::int_kind(t).is_some_and(|(_, signed)| signed) => (*n as i64).to_string(),
         Atom::Word(n, _) => n.to_string(),
         Atom::Float(x, _) => format!("{x:?}"),
         Atom::Lit(i) => format!("lit{i}"),

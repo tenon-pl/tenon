@@ -266,8 +266,8 @@ pub(crate) struct Extern {
     pub(crate) muts: Vec<usize>,
     /// The parameters written `@rust TYPE`, each with the Rust type.
     pub(crate) rusts: Vec<(usize, Sym)>,
-    /// The parameters written `@literal NAME`, without a type.
-    pub(crate) literals: Vec<usize>,
+    /// The parameters written `@literal NAME`, without a type, `@signed` or `@nonzero`.
+    pub(crate) literals: Vec<(usize, crate::types::OfLiteral)>,
     pub(crate) result: Option<Sym>,
     /// The constraints after `where`: each type variable and the trait names it needs.
     pub(crate) wheres: Vec<(Sym, Vec<Sym>)>,
@@ -1808,7 +1808,8 @@ impl<'t> Reader<'t> {
             attrs.remove(i);
             name = prefixed_sym(name, "extern")?;
         }
-        let (mut tails, mut closures, mut muts, mut literals) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut tails, mut closures, mut muts) = (Vec::new(), Vec::new(), Vec::new());
+        let mut literals: Vec<(usize, crate::types::OfLiteral)> = Vec::new();
         for (i, a) in param_attrs {
             match a.as_str() {
                 "tail" => tails.push(i),
@@ -1816,8 +1817,15 @@ impl<'t> Reader<'t> {
                 "mut" => muts.push(i),
                 "rust" => {}
                 "literal" if !params[i].1.is_empty() => return Err(format!("{name}: @literal {}: a @literal parameter has no type; the host reads the literal's text", params[i].0)),
-                "literal" => literals.push(i),
-                a => return Err(format!("{name}: unknown attribute @{a} of a parameter; known: @tail @closure @mut @rust @literal")),
+                a => {
+                    let Some((_, l)) = crate::types::OfLiteral::NAMES.iter().find(|(n, _)| *n == a) else {
+                        return Err(format!("{name}: unknown attribute @{a} of a parameter; known: @tail @closure @mut @rust @literal @signed @nonzero"));
+                    };
+                    if let Some((_, b)) = literals.last().filter(|(k, _)| *k == i) {
+                        return Err(format!("{name}: @{} @{a} {}: a parameter has one of them", b.name(), params[i].0));
+                    }
+                    literals.push((i, *l));
+                }
             }
         }
         let result = match self.peek() {
@@ -2334,6 +2342,7 @@ mod tests {
         let applied = |f: &str, args: &[Pipe]| call(std::iter::once(leaf(f)).chain(args.iter().map(built)).collect());
         match p {
             Pipe::Lit(l) if l.written().starts_with('"') => leaf("S"),
+            Pipe::Lit(l) if !l.sign().is_empty() => leaf("E"),
             Pipe::Lit(_) => leaf("N"),
             Pipe::Name(n) => leaf(&n.to_string()),
             Pipe::Var(s) => leaf(&slot(s)),

@@ -10,7 +10,7 @@ use crate::host::rep::Carrier;
 use crate::interp::eval::{Run, Last, Steps, Value};
 use crate::parse::source::{Written, shown};
 use crate::sym::{Full, Sym};
-use crate::types::{Param, Rep, Sig, Ty};
+use crate::types::{OfLiteral, Param, Rep, Sig, Ty};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -1369,7 +1369,7 @@ fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::rea
                 return Err(format!("{}: a method's parameter is written once, not {n}:{t}...", m.name));
             }
             let ty = Ty::parse_sym(*t, Some(&mut vars)).map_err(|e| known_in(e, item))?;
-            params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+            params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
         }
         let result = match &m.result {
             Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|e| known_in(e, item))?,
@@ -1867,14 +1867,24 @@ fn instance(s: &Sig, head: &Ty) -> Sig {
 #[allow(clippy::too_many_arguments)]
 fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, trait_sig: &Sig, head_ty: &Ty, letters: &[Sym], tr: &Trait, head: Sym, own: &str, at: (u64, usize)) -> Result<Method, String> {
     let e = &crate::parse::reader::extern_item(toks, src)?;
-    if !e.tails.is_empty() || !e.closures.is_empty() || !e.muts.is_empty() || !e.rusts.is_empty() {
-        let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else if !e.muts.is_empty() { "@mut" } else { "@rust" };
-        return Err(format!("{}: {a}: the parameters of a method take no attributes", e.name));
+    let text = e.literals.iter().any(|(_, l)| *l == OfLiteral::Text);
+    if !e.tails.is_empty() || !e.closures.is_empty() || !e.muts.is_empty() || !e.rusts.is_empty() || text {
+        let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else if !e.muts.is_empty() { "@mut" } else if text { "@literal" } else { "@rust" };
+        return Err(format!("{}: {a}: the parameters of a method take no attributes but @signed and @nonzero", e.name));
     }
     let mut vars: Vec<Sym> = letters.to_vec();
     let mut params = Vec::new();
-    for (n, t, many) in &e.params {
-        params.push(Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal: false, closure: false, mutable: false, rust: None });
+    for (i, (n, t, many)) in e.params.iter().enumerate() {
+        let literal = e.literals.iter().find(|(k, _)| *k == i).map(|(_, l)| *l);
+        let p = Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal, closure: false, mutable: false, rust: None };
+        // A literal has the type it is written with, which tells the implementation only there.
+        if let Some(l) = literal
+            && let Some(q) = trait_sig.param(i).filter(|q| q.ty != Ty::Var(0))
+        {
+            return Err(format!("{}: @{} {n}: trait {} writes {} for this parameter, and a literal tells the implementation only where it writes {}", e.name, l.name(), tr.name, q.ty, tr.param));
+        }
+        crate::host::builtins::literal_fits(&e.name, &p, trait_sig.op)?;
+        params.push(p);
     }
     let result = match &e.result {
         Some(r) => Ty::parse_sym(*r, Some(&mut vars))?,

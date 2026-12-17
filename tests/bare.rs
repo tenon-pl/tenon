@@ -50,6 +50,43 @@ const HALFS: &str = "\
 (extern (note_h x:h))
 ";
 
+const SHORTS: &str = "\
+# The module shorts: 16-bit numbers with a sign, the integer literals among them, and the prefix
+# operators neg and ~, of which only neg's sign is read with the digits.
+
+(rust crate::lib)
+
+# Numbers of 16 bits with a sign.
+(foreign @rust i16 s word)
+
+(literal integer s)
+(prefix 7 - ~)
+
+# 0 less x.
+(extern @prefix @rust crate::lib::neg @pure (- @signed x:s) s)
+
+# 0 less x.
+(extern @prefix @rust crate::lib::neg @pure (~ x:s) s)
+
+# x written to the output in decimal, on a line of its own.
+(extern (note_s x:s))
+# a over b.
+(extern @pure (over a:s @nonzero b:s) s)
+";
+
+/// A library of its source alone, whose literals the Rust path of their type tells.
+const DECLARED: &str = "\
+# The module declared: numbers of 8 bits with a sign.
+
+# Numbers of 8 bits with a sign.
+(foreign @rust i8 d word)
+
+(literal integer d)
+
+# x.
+(extern (note_d x:d))
+";
+
 mod lib {
     use tenon_lang::Cx;
 
@@ -69,6 +106,18 @@ mod lib {
         cx.output(&format!("{x}\n"));
     }
 
+    pub fn neg(x: i16) -> i16 {
+        x.wrapping_neg()
+    }
+
+    pub fn note_s(cx: &Cx, x: i16) {
+        cx.output(&format!("{x}\n"));
+    }
+
+    pub fn over(a: i16, b: i16) -> i16 {
+        a / b
+    }
+
     pub fn maybe(x: u64) -> Option<u64> {
         (x != 0).then_some(x)
     }
@@ -76,18 +125,29 @@ mod lib {
 
 fn library() -> Library {
     let mut l = Library::new("bare");
-    l.source("bare", BARE, "words").source("lits", LITS, "integer literals").source("halfs", HALFS, "32-bit words").opens("bare");
+    l.source("bare", BARE, "words").source("lits", LITS, "integer literals").source("halfs", HALFS, "32-bit words").source("shorts", SHORTS, "16-bit numbers").opens("bare");
     l.word::<u64>("w", "u64");
     l.word::<u32>("h", "u32");
+    l.word::<i16>("s", "i16");
     l.typed("bare.+", typed!(lib::add));
     l.typed("bare.one", typed!(lib::one));
     l.typed("bare.note", typed!(lib::note));
     l.typed("halfs.note_h", typed!(lib::note_h));
+    l.typed("@prefix shorts.-", typed!(lib::neg));
+    l.typed("@prefix shorts.~", typed!(lib::neg));
+    l.typed("shorts.note_s", typed!(lib::note_s));
+    l.typed("shorts.over", typed!(lib::over));
     l
 }
 
+fn libraries() -> Vec<Library> {
+    let mut declared = Library::declared("declared");
+    declared.source("declared", DECLARED, "8-bit numbers");
+    vec![library(), declared]
+}
+
 fn install() {
-    tenon_lang::install(vec![library()]).unwrap_or_else(|e| panic!("{e}"));
+    tenon_lang::install(libraries()).unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// What the program `source` writes to the output and the value it gives, as its `show` writes it.
@@ -121,6 +181,33 @@ fn a_literal_of_a_narrower_word_type_is_cut_to_its_width() {
 }
 
 #[test]
+fn a_literal_of_a_word_type_with_a_sign_is_a_number_of_it_or_its_bits() {
+    let source = "(import shorts)\n(note_s 32767)\n(note_s -32768)\n(note_s 0xffff)\n(note_s -(5))\n(note_s ~5)\n(note_s (over -6 2))";
+    assert_eq!(run(source), Ok(("32767\n-32768\n-1\n-5\n-5\n-3\n".into(), None)));
+    for (literal, e) in [
+        ("32768", "32768: number too large; s literals are at most 32767"),
+        ("-32769", "-32769: number too small; s literals are at least -32768"),
+        ("~32768", "32768: number too large; s literals are at most 32767"),
+        ("0x10000", "0x10000: number too large; s literals are at most 0xffff in hexadecimal"),
+        ("99999999999999999999", "99999999999999999999: number too large; s literals are at most 32767"),
+        ("(over 1 0)", "(over 1 0): over takes no literal 0 as its b"),
+        ("(over 1 -0)", "(over 1 -0): over takes no literal 0 as its b"),
+    ] {
+        assert_eq!(error(&format!("(import shorts)\n(note_s {literal})")), e);
+    }
+    assert_eq!(error("(import lits)\n(note 18446744073709551616)"), "18446744073709551616: number too large; w literals are at most 18446744073709551615");
+}
+
+#[test]
+fn a_library_without_code_has_the_width_of_the_rust_path_of_its_type() {
+    for (literal, e) in [("128", "128: number too large; d literals are at most 127"), ("0x100", "0x100: number too large; d literals are at most 0xff in hexadecimal")] {
+        assert_eq!(error(&format!("(import declared)\n(note_d {literal})")), e);
+    }
+    let e = error("(import declared)\n(note_d 0xff)");
+    assert_eq!(e, "note_d is declared without code, which a program read to be lowered does not run");
+}
+
+#[test]
 fn a_type_carried_by_word_is_registered_by_word() {
     install();
     let mut l = Library::new("c");
@@ -149,7 +236,7 @@ fn notations_are_those_the_library_declares() {
 #[test]
 fn the_program_value_needs_a_trait_display() {
     assert_eq!(error("(one)"), "the program writes its value one: no installed source declares a trait @display");
-    let mut s = tenon_lang::Session::new(vec![library()]).unwrap_or_else(|e| panic!("{e}"));
+    let mut s = tenon_lang::Session::new(libraries()).unwrap_or_else(|e| panic!("{e}"));
     let e = s.feed("(one)").err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.starts_with("the session writes its value: "), "{e}");
 }

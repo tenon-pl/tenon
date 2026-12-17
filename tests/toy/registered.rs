@@ -68,6 +68,9 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.drop_first") {
         l.typed("toy.drop_first", tenon_lang::Named { f: crate::toy::drop_first, path: "crate::toy::drop_first" });
     }
+    if !l.has_code("toy.every") {
+        l.typed("toy.every", tenon_lang::Named { f: crate::toy::every, path: "crate::toy::every" });
+    }
     if !l.has_code("toy.chars") {
         l.typed("toy.chars", tenon_lang::Named { f: crate::toy::chars, path: "crate::toy::chars" });
     }

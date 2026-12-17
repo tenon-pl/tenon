@@ -113,6 +113,38 @@ macro_rules! int_words {
 
 int_words!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64);
 
+/// The word of the integer literal of the digits `digits` as one of the type `name`, held by a Rust
+/// integer of `bits` bits, with a sign where `signed`: decimal digits, with a `-` before them where
+/// it is written so (`@signed`), are a number of the type, and hexadecimal ones after `0x` its bits.
+/// The error of one that is neither.
+pub fn int_literal(digits: &str, bits: u32, signed: bool, name: &str) -> Result<u64, Error> {
+    let ones = u64::MAX >> (64 - bits);
+    let greatest = if signed { ones >> 1 } else { ones };
+    let error = |size: &str, end: &str, bound: String| Err(Error::new(format!("number too {size}; {name} literals are at {end} {bound}")));
+    if let Some(h) = digits.strip_prefix("0x") {
+        let past = 64 - bits;
+        return match u64::from_str_radix(h, 16) {
+            Ok(v) if v <= ones && signed => Ok((((v << past) as i64) >> past) as u64),
+            Ok(v) if v <= ones => Ok(v),
+            _ if signed => error("large", "most", format!("{ones:#x} in hexadecimal")),
+            _ => error("large", "most", ones.to_string()),
+        };
+    }
+    match digits.strip_prefix('-') {
+        Some(d) => {
+            let least = if signed { greatest + 1 } else { 0 };
+            match d.parse::<u64>() {
+                Ok(v) if v <= least => Ok(v.wrapping_neg()),
+                _ => error("small", "least", if signed { format!("-{least}") } else { "0".into() }),
+            }
+        }
+        None => match digits.parse::<u64>() {
+            Ok(v) if v <= greatest => Ok(v),
+            _ => error("large", "most", greatest.to_string()),
+        },
+    }
+}
+
 /// A Rust type a float is passed as.
 pub trait Float: Sized {
     fn from_float(x: f64) -> Self;

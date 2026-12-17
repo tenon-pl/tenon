@@ -126,6 +126,9 @@ time_limit:num = unlimited
 # The symbol without its first character; none for an empty one.
 (extern (drop_first s:sym) sym?)
 
+# Each n-th element of g from the first; none where n is not above 0.
+(extern (every @nonzero n:num g:[sym]) [sym])
+
 # Each character as a symbol.
 (extern (chars s:sym) [sym])
 

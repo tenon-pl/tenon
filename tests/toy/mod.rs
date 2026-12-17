@@ -237,6 +237,13 @@ pub fn chars(s: &Sym) -> List<Sym> {
     each_char(s)
 }
 
+pub fn every(n: usize, g: List<Sym>) -> List<Sym> {
+    match n {
+        0 => List::default(),
+        n => g.into_iter().step_by(n).collect(),
+    }
+}
+
 pub fn new_tally(n: u64) -> Tally {
     Tally(Rc::new(Node { left: Cell::new(n), from: None }))
 }

@@ -525,7 +525,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
         }
         None => unknown(),
     };
-    let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
+    let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }).collect();
     let (module, name) = crate::parse::names::split_sym(h.name).unwrap_or((crate::parse::names::own(), h.name));
     let op = operator(Full::new(module, name), h.params.len()).map_err(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params)))?;
     let last = params.pop_if(|_| op.is_none() && starts_from(item, false).is_some());
@@ -888,7 +888,7 @@ impl<'a> Read<'a> {
     if last.is_some() {
         params.pop();
     }
-    let params: Vec<Param> = params.into_iter().map(|(name, ty)| Param { name, ty: ty.expect("the check gives every parameter its type"), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }).collect();
+    let params: Vec<Param> = params.into_iter().map(|(name, ty)| Param { name, ty: ty.expect("the check gives every parameter its type"), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }).collect();
     let in_ty = if step { types.last } else { Ty::Nothing };
     used.extend(p.used);
     let (module, name) = (full.module, full.name);
@@ -938,7 +938,7 @@ pub fn def_sig(name: Sym, params: &[Param]) -> Sig {
         name,
         module: Sym::EMPTY,
         params: params.to_vec(),
-        last: Some(Param { name: Sym::G, ty: Ty::Var(0), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }),
+        last: Some(Param { name: Sym::G, ty: Ty::Var(0), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }),
         result: Ty::Var(1),
         pure: false,
         doc: crate::types::no_doc(),

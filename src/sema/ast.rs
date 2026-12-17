@@ -274,6 +274,21 @@ impl Lit {
         }
     }
 
+    /// The prefix operator written before the digits of a number read with it (`OfLiteral::Signed`).
+    pub(crate) fn sign(&self) -> &str {
+        let w = self.written();
+        match w.starts_with(|c: char| c == '"' || c.is_ascii_digit()) {
+            true => "",
+            false => w.trim_end_matches(crate::parse::lexer::name_char),
+        }
+    }
+
+    /// Whether it is a number, the number 0.
+    pub(crate) fn is_zero(&self) -> bool {
+        let w = &self.written()[self.sign().len()..];
+        matches!(crate::parse::lexer::lex(w).as_deref(), Ok([t]) if matches!(t.tok, crate::parse::lexer::Tok::Num(n) if n.is_zero()))
+    }
+
     pub fn written_as(&self) -> &crate::parse::source::Written {
         match self {
             Lit::Word(_, _, w) | Lit::Float(_, _, w) | Lit::Conv(_, _, w) => w,
@@ -850,7 +865,11 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
     }
     use crate::parse::names::Assoc;
     let op = match e {
-        Pipe::Lit(_) => None,
+        Pipe::Lit(l) if l.sign().is_empty() => None,
+        Pipe::Lit(l) => {
+            let f = crate::parse::names::with(|s| s.fixity_here(Sym::of(l.sign()), true)).ok().flatten();
+            Some((String::new(), Assoc::Prefix, f.map_or(0, |f| f.level), &[][..]))
+        }
         _ => op_of(e).map(|(m, n, k, args)| {
             let prefix = k == crate::types::Operator::Prefix;
             let fixity = crate::parse::names::with(|s| s.fixity(m, &n, prefix));
@@ -955,6 +974,9 @@ fn w_arg(o: &mut Out, e: &Pipe) {
     }
     if o.elided(e) {
         return;
+    }
+    if let Pipe::Lit(l) = e {
+        return o.s.push_str(l.written());
     }
     match op_of(e) {
         Some((m, n, crate::types::Operator::Prefix, [x])) => {

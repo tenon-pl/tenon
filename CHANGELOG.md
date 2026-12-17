@@ -14,6 +14,8 @@
   module, the next item of a session) may define it again as before.
 - A `def` of the name of a function variable or another local variable that the top level of its module bound
   in an earlier source text is an error; it was read, and calls went on using the variable.
+- A library's `extern` may refuse a literal 0 (`@nonzero`) and take the `-` right before a decimal literal as part of
+  it (`@signed`). Integer literals without a suffix of a type held by a signed Rust integer are in its range.
 
 ## 0.1.0
 

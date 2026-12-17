@@ -226,13 +226,15 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 
 #### Attributes
 
-The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@rust PATH` (above); a parameter may carry `@tail`, `@closure`, `@mut`, `@rust RTYPE` or `@literal` ([Lexical structure and syntax](syntax.md#literals) section 8).
+The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@rust PATH` (above); a parameter may carry `@tail`, `@closure`, `@mut`, `@rust RTYPE`, `@nonzero`, `@signed` or `@literal` ([Lexical structure and syntax](syntax.md#literals) section 8).
 
 - **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
 - **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - **`@closure`** on a function parameter: the Rust function takes a Rust closure (`impl Fn`), which compiled code and `tenonc tenon` pass it in place of a `Step` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 - **`@mut`** on value parameters, any number of them: the Rust function takes `&mut` of a Rust value made of each argument, and the call gives those values after the call, in parameter order: as the whole result `(T1, ..., Tn)` where the declared result is that (the Rust function gives `()`; `T` alone for one parameter), else after the Rust function's own result `R` in `(R, T1, ..., Tn)`. The argument itself does not change ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 - **`@rust RTYPE`** on a value parameter: the Rust type the argument is converted to, for a Rust function whose parameter type rustc cannot infer (`impl Trait`, a type parameter): `(extern @rust lib::chars (chars @rust &str s:text) num)`. `RTYPE` is a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`; with `@mut` it is the type inside `&mut` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- **`@nonzero`** on a value parameter: a call that writes the literal 0 as that argument is an error of the check, of any number type and however the 0 is written (`0`, `0x0`, `0.0`, `(0)`): `(extern (every @nonzero n:num g:[sym]) [sym])` refuses `(every 0 g)`. A 0 that is no literal there (a variable, a call, the value before the call) is passed as any other number.
+- **`@signed`** on the operand of a prefix operator: a decimal integer literal of the parameter's type right after the operator is one literal with a `-` before its digits, and the operator is not called ([Lexical structure and syntax](syntax.md#literals) section 8).
 
 <details>
 <summary>Details</summary>
@@ -261,7 +263,7 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 - `f: @tail n: only a function parameter is @tail, and n is a value`
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
-- `f: unknown attribute @tails of a parameter; known: @tail @closure @mut @rust @literal`
+- `f: unknown attribute @tails of a parameter; known: @tail @closure @mut @rust @literal @signed @nonzero`
 
 **`@closure`**
 
@@ -292,7 +294,12 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 - Only on a value parameter not written `...` and not `@literal`, of a function without `@tail` parameters, in a library declared by its source alone: a host function written for the language takes the language's values, so `install` rejects `@rust` on a parameter of an item whose code is not registered by `Library::glue` ([How a host registers](host.md) section 2.2).
 - Written once per parameter; `&mut` is not written in `RTYPE` (`@mut` is).
-- The parameters of trait methods take no attributes.
+- The parameters of trait methods take no attributes, and those of an impl's `extern`s only `@nonzero` and `@signed`.
+
+**`@nonzero`, `@signed`**
+
+- On the method of an impl they hold for calls of the method with that impl. The trait must write its type variable as the parameter's type (`y:a`): the type of the literal written there tells the impl.
+- A parameter has one of `@literal`, `@nonzero` and `@signed`.
 
 **Errors**
 
@@ -301,6 +308,12 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 - `f: @rust x: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter`
 - `f: @rust s: a @literal parameter is not @rust`
 - `f: @rust is written once on a parameter`
+- `(every 0 g): every takes no literal 0 as its n`
+- `f: @nonzero p: only a value parameter is @nonzero, and p is a function`
+- `f: @signed a: only the operand of a prefix operator, of a foreign type, is @signed`
+- `f: @nonzero @signed x: a parameter has one of them`
+- `show: @tail: the parameters of a method take no attributes but @signed and @nonzero`
+- `cut: @nonzero n: trait cut writes num for this parameter, and a literal tells the implementation only where it writes a`
 - `&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows`
 - `(extern (M.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone` (at `install`)
 

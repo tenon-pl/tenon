@@ -71,6 +71,11 @@ fn declarations() {
         ("(infix left 5 -)\n# a\n(extern @prefix (- a:num b:num) num)", "@prefix -: no (prefix ...) of module m declares - before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
         ("(infix left 5 -)\n# a\n(extern (- a:num) num)", "-: an infix operator takes two operands; one written before its operand is @prefix"),
         ("(prefix 7 -)\n# a\n(extern @prefix (- a:num b:num) num)", "@prefix -: a prefix operator takes one operand"),
+        ("(prefix 7 -)\n# a\n(extern @prefix @pure (- @signed a:b) num)", "@signed a: only the operand of a prefix operator, of a foreign type, is @signed"),
+        ("# a\n(extern @pure (f @signed a:num) num)", "f: @signed a: only the operand of a prefix operator, of a foreign type, is @signed"),
+        ("(infix left 5 -)\n# a\n(extern @pure (- a:num @signed b:num) num)", "-: @signed b: only the operand of a prefix operator, of a foreign type, is @signed"),
+        ("# a\n(extern (f @nonzero p:num->num x:num) num)", "f: @nonzero p: only a value parameter is @nonzero, and p is a function"),
+        ("# a\n(extern (f @nonzero @signed x:num) num)", "f: @nonzero @signed x: a parameter has one of them"),
         ("(prefix 7 -)\n# a\n(extern @prefix @pure (- @literal a) num)", "a function with a @literal parameter is @pure, takes that one parameter and gives a value"),
     ] {
         let e = parse(bad, "m").unwrap_err();

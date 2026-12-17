@@ -52,6 +52,17 @@ pub(crate) fn in_width(ty: &Ty, n: u64) -> u64 {
     }
 }
 
+/// The width in bits of the Rust integer type that holds the values of `ty`, and whether it has a
+/// sign; `None` where that is no integer type of Rust's own. A library declared without code has
+/// the Rust path of the type's `foreign` item alone.
+pub(crate) fn int_kind(ty: &Ty) -> Option<(u32, bool)> {
+    let Ty::Foreign(e, _) = ty else { return None };
+    match installed().rust_type(*e) {
+        Some(r) => super::rep::int_kind(|id, _| id == r.id),
+        None => installed().paths().foreign(e.full()).and_then(|p| super::rep::int_kind(|_, name| name == p)),
+    }
+}
+
 /// What a host registers with the language: its sources, the Rust code of each `extern` item
 /// they declare, by full name, the Rust types of the foreign types they declare, the modules
 /// every program opens, and what it does when a program starts.
@@ -1324,7 +1335,7 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl, paths: &Paths) -> Re
 /// dictionaries.
 fn fits_param(s: &Shape, p: &crate::types::Param, each: Option<u32>) -> bool {
     match (s, p.rep, &p.ty) {
-        _ if p.literal => match s {
+        _ if p.literal == Some(crate::types::OfLiteral::Text) => match s {
             Shape::Ref(s) => matches!(**s, Shape::Str(..)),
             Shape::Str(id, _) => of_carrier(*id),
             _ => false,

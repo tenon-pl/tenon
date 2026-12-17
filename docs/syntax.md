@@ -153,7 +153,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `write 12_f32: a suffix that starts with a-f is separated by _`; for floats `write 1.5_f32: ...`, and `write 1_e3: ...`, `write 1.5_e: ...`
 - `1_000: a suffix is a name after the digits, and _ does not group digits`
 - `0x: 0x is followed by hex digits`: `0x` with no hex digits after it
-- `number too large: 18446744073709551616; a number past 18446744073709551615 has the suffix of a wider type`
+- `18446744073709551616: number too large; num literals are at most 18446744073709551615`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline` (`1.`); `expected a name or (, found .` (`.5`)
 - `unknown escape \q in a string: only \" and \\ are read`: any `\` other than `\"` and `\\`

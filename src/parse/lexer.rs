@@ -35,8 +35,7 @@ pub(crate) enum Tok<'s> {
 
 /// A number as written: decimal digits, or hex ones after `0x`, an integer, or decimal digits,
 /// `.`, decimal digits and maybe an exponent `e`/`E`, a sign and decimal digits, a float; then
-/// maybe a suffix, a name that `_` may set apart; its value where it is an integer without a
-/// suffix.
+/// maybe a suffix, a name that `_` may set apart.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Number<'s> {
     pub(crate) written: &'s str,
@@ -75,7 +74,14 @@ impl<'s> Number<'s> {
         digits_form(self.written).1
     }
 
-    /// The value of an integer without a suffix, which the lexer checked fits.
+    /// Whether it is the number 0: every digit before the exponent is 0.
+    pub(crate) fn is_zero(&self) -> bool {
+        let digits = self.digits();
+        let digits = digits.strip_prefix("0x").unwrap_or_else(|| digits.split(['e', 'E']).next().unwrap_or(digits));
+        digits.bytes().all(|c| matches!(c, b'0' | b'.'))
+    }
+
+    /// The value of an integer without a suffix; `None` past the largest `u64`.
     pub(crate) fn value(&self) -> Option<u64> {
         match (self.form(), self.suffix()) {
             (NumForm::Integer, None) => match self.written.strip_prefix("0x") {
@@ -136,10 +142,7 @@ fn number_at(s: &str) -> Result<(Number<'_>, usize), String> {
         };
     }
     if rest.is_empty() {
-        return match n.value() {
-            Some(_) => Ok((n, len)),
-            None => Err(format!("number too large: {written}; a number past 18446744073709551615 has the suffix of a wider type")),
-        };
+        return Ok((n, len));
     }
     let suffix = rest.strip_prefix('_').unwrap_or(rest);
     if !rest.starts_with('_') && rest.starts_with(|c: char| c.is_ascii_hexdigit()) {

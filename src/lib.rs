@@ -42,6 +42,6 @@ pub use interp::run::{Options, Outcome, Ran, execute, execute_then, run};
 pub use interp::session::{Reply, Session};
 pub use parse::source::{LibraryFile, Program, Text, library_files};
 pub use sym::{Full, Sym};
-pub use types::{Operator, Param, Sig, Ty};
+pub use types::{OfLiteral, Operator, Param, Sig, Ty};
 pub use host::value::{Foreign, Obj};
 pub use sema::view::{Expr, Module};

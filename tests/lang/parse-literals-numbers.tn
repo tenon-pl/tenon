@@ -14,12 +14,12 @@
 # A number without a suffix past u64 is a read error.
 18446744073709551616
 
-# expect error: number too large: 18446744073709551616; a number past 18446744073709551615 has the suffix of a wider type
+# expect error: 18446744073709551616: number too large; num literals are at most 18446744073709551615
 
 # ---
 0x10000000000000000
 
-# expect error: number too large: 0x10000000000000000; a number past 18446744073709551615 has the suffix of a wider type
+# expect error: 0x10000000000000000: number too large; num literals are at most 18446744073709551615
 
 # ---
 # Letters right after the digits are a suffix; one that starts with a-f is set apart by _, so a

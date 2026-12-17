@@ -6,14 +6,14 @@
 use super::ast::Lit;
 use super::ast::{Cell, Fun, Holds, Pipe, Slot, stage};
 use crate::host::builtins::names;
-use crate::parse::names::{get, step as resolve};
+use crate::parse::names::{Binds, LitKind, get, step as resolve};
 use super::defs::{Call, Defs};
 use crate::parse::lexer::{NO_EXTERN, Token, lex, show_tok};
 use crate::parse::reader::NO_ASSIGN;
 use crate::sym::{Full, Name, Sym};
 use crate::interp::run::{Gives, Top};
 use crate::parse::syntax::{Bound, Lhs, Node, Pipeline, Stage, Syn};
-use crate::types::{Rep, Sig, Ty};
+use crate::types::{OfLiteral, Rep, Sig, Ty};
 use crate::interp::vars::var_index;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -552,8 +552,14 @@ impl<'a> Elab<'a> {
             Node::Paren(_) => self.inside(|e| e.paren_step(x)),
             Node::Ops(parts) => self.stage(&*arranged(parts, self.toks, &|at| crate::parse::reader::item_text(self.toks, self.src, at))?),
             Node::Applied { sym, prefix: false, operands } => self.infix(*sym, operands),
-            Node::Applied { sym, prefix: true, operands } => self.infix(crate::parse::lexer::prefix_sym(*sym), operands),
-            Node::Num(n) => Ok(Pipe::Lit(number(n)?)),
+            Node::Applied { sym, prefix: true, operands } => {
+                let o = crate::parse::lexer::prefix_sym(*sym);
+                match &operands[0].node {
+                    Node::Num(n) if self.reads_signed(o, n)? => Ok(Pipe::Lit(number(n, &self.src[x.start as usize..x.end as usize], true)?)),
+                    _ => self.infix(o, operands),
+                }
+            }
+            Node::Num(n) => Ok(Pipe::Lit(number(n, n.written, false)?)),
             Node::Str(t) => Ok(Pipe::Lit(string(t)?)),
             Node::Field(n) => self.field_call(*n, &[]),
             Node::Typed(n, t) => Err(format!("expected = after {n}:{}: a type is written after a name where it binds a variable", t.text())),
@@ -753,7 +759,23 @@ impl<'a> Elab<'a> {
     /// The call of the built-in `s` with the arguments `xs`.
     fn call(&mut self, s: &Sig, xs: &[Syn]) -> Result<Pipe, String> {
         let args = self.args(s.name, s, s, xs)?;
-        built(s, args)
+        let p = built(s, args)?;
+        no_zero(&p)?;
+        Ok(p)
+    }
+
+    /// Whether the prefix operator `o` right before the number `n` is the `-` of one literal with
+    /// it (`@signed`).
+    fn reads_signed(&self, o: Sym, n: &crate::parse::lexer::Number<'_>) -> Result<bool, String> {
+        if n.form() != crate::parse::lexer::NumForm::Integer || n.digits().starts_with("0x") || self.defs.contains_key(o) {
+            return Ok(false);
+        }
+        let Some(b) = crate::parse::names::builtin(o) else { return Ok(false) };
+        let ty = match number_binding(n)? {
+            Some(Binds::Numbers(_, ty) | Binds::Suffix(.., ty)) => ty,
+            _ => return Ok(false),
+        };
+        Ok(of_literal(&b, 0, &ty).is_some_and(|p| p.literal == Some(OfLiteral::Signed) && p.ty == ty))
     }
 
     /// The call of the function the operator `o` names, with the operands `xs`.
@@ -763,7 +785,9 @@ impl<'a> Elab<'a> {
             return Ok(self.call_of(o, args));
         }
         let b = crate::parse::names::builtin(o).ok_or_else(|| format!("unknown name {o}"))?;
-        Ok(Pipe::App(Fun::Builtin(b), args.into()))
+        let p = Pipe::App(Fun::Builtin(b), args.into());
+        no_zero(&p)?;
+        Ok(p)
     }
 
     /// The call of the function `n` defined with the arguments `xs`.
@@ -788,22 +812,60 @@ fn built(s: &Sig, args: Vec<Pipe>) -> Result<Pipe, String> {
     Ok(Pipe::App(Fun::Builtin(b.ok_or_else(|| unimplemented(s))?), args.into()))
 }
 
-/// The literal the number `n` is, as the `(literal integer ...)` and `(literal float ...)` items
-/// seen here bind it; one with a suffix that its function refuses is an error here.
-fn number(n: &crate::parse::lexer::Number<'_>) -> Result<Lit, String> {
-    use crate::parse::names::{Binds, LitKind};
+/// The parameter `i` of the function `b`, of the method of the implementation for `t` where `b` is
+/// a method: the parameter a literal of type `t` is written for. An attribute `OfLiteral` of a
+/// method's is on one of the type the trait is for (`traits::extern_method`).
+fn of_literal(b: &crate::host::builtins::Builtin, i: usize, t: &crate::types::Ty) -> Option<crate::types::Param> {
+    let crate::host::builtins::Impl::Method(k) = b.imp else { return b.sig.param(i).cloned() };
+    let (imp, _) = crate::types::traits::find(&b.sig.wheres.first()?.1, t)?;
+    match &imp.methods()[k] {
+        crate::types::traits::Method::Extern { sig, .. } => sig.param(i).cloned(),
+        _ => None,
+    }
+}
+
+/// The error where the call `p` of a built-in writes the literal 0 for a `@nonzero` parameter.
+fn no_zero(p: &Pipe) -> Result<(), String> {
+    let Pipe::App(Fun::Builtin(b), args) = p else { return Ok(()) };
+    for (i, a) in args.iter().enumerate() {
+        if let Pipe::Lit(l) = a
+            && l.is_zero()
+            && let Some(q) = of_literal(b, i, l.ty()).filter(|q| q.literal == Some(OfLiteral::Nonzero))
+        {
+            return Err(format!("{}: {} takes no literal 0 as its {}", super::ast::show(p), crate::parse::lexer::written_name(&b.name), q.name));
+        }
+    }
+    Ok(())
+}
+
+/// What the `(literal integer ...)` and `(literal float ...)` items seen here bind the number `n` to.
+fn number_binding(n: &crate::parse::lexer::Number<'_>) -> Result<Option<Binds>, String> {
     let form = n.form();
     let kind = n.suffix().map_or(LitKind::Number(form), |x| LitKind::Suffix(form, x));
-    let bound = crate::parse::names::with(|s| s.literal_binding(kind, n.written).map(|b| b.map(|b| b.binds.clone())))?;
-    match (bound, n.value(), n.float()) {
-        (Some(Binds::Numbers(_, ty)), Some(v), _) => Ok(Lit::Word(crate::host::registry::in_width(&ty, v), ty, crate::parse::source::written(n.written))),
-        (Some(Binds::Numbers(_, ty)), _, Some(x)) => Ok(Lit::Float(x, ty, crate::parse::source::written(n.written))),
-        (Some(Binds::Suffix(_, _, f, ty)), ..) => match crate::interp::exec::convert_now(f, n.digits()) {
-            Some(Err(e)) => Err(format!("{}: {}", n.written, e.message())),
-            _ => Ok(converted(n.digits(), f, ty, n.written)),
+    crate::parse::names::with(|s| s.literal_binding(kind, n.written).map(|b| b.map(|b| b.binds.clone())))
+}
+
+/// The literal the number `n` is (`number_binding`), written `written`, with a `-` before its digits
+/// where `minus`; one its type does not hold, or the function of its suffix refuses, is an error here.
+fn number(n: &crate::parse::lexer::Number<'_>, written: &str, minus: bool) -> Result<Lit, String> {
+    let digits: std::borrow::Cow<str> = if minus { format!("-{}", n.digits()).into() } else { n.digits().into() };
+    let w = || crate::parse::source::written(written);
+    match (number_binding(n)?, n.float()) {
+        (Some(Binds::Numbers(crate::parse::lexer::NumForm::Integer, ty)), _) => {
+            // A type without a sign takes its width of any number written without a suffix.
+            let (bits, signed) = crate::host::registry::int_kind(&ty).filter(|(_, signed)| *signed).unwrap_or((64, false));
+            let v = crate::rt::int_literal(&digits, bits, signed, &ty.to_string()).map_err(|e| format!("{written}: {}", e.message()))?;
+            Ok(Lit::Word(crate::host::registry::in_width(&ty, v), ty, w()))
+        }
+        (Some(Binds::Numbers(_, ty)), Some(x)) => Ok(Lit::Float(x, ty, w())),
+        (Some(Binds::Suffix(_, _, f, ty)), _) => match crate::interp::exec::convert_now(f, &digits) {
+            Some(Err(e)) => Err(format!("{written}: {}", e.message())),
+            _ => Ok(converted(&digits, f, ty, written)),
         },
-        (_, None, None) => Err(format!("unknown literal suffix {} in {}", n.suffix().unwrap_or_default(), n.written)),
-        _ => Err(format!("no (literal {} ...) is visible: {} has no type", form.word(), n.written)),
+        _ => Err(match n.suffix() {
+            Some(s) => format!("unknown literal suffix {s} in {}", n.written),
+            None => format!("no (literal {} ...) is visible: {} has no type", n.form().word(), n.written),
+        }),
     }
 }
 

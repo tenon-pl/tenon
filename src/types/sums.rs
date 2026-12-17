@@ -398,7 +398,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}"));
         }
         let carries = ty.carried(t);
-        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
+        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
         let id = tag;
         let (some, positions) = (carries.is_some(), matches!(carries, Some(Ty::Tuple(_))));
         let ctor = crate::host::builtins::made(crate::host::builtins::Maker::Tag(tag), sig, || match some {
@@ -495,7 +495,7 @@ impl std::fmt::Debug for OpenField {
 impl OpenField {
     /// `(.FIELD = VALUE, ...)` of the fields `fields`, or `.FIELD` of the one, of one of `aliases`.
     fn made(fields: &[Sym], change: bool, aliases: Vec<Arc<Alias>>) -> crate::host::builtins::BuiltinRef {
-        let param = |name, k: usize| Param { name, ty: Ty::Var(k as u32), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
+        let param = |name, k: usize| Param { name, ty: Ty::Var(k as u32), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None };
         let params = if change { fields.iter().enumerate().map(|(k, f)| param(*f, k + 1)).collect() } else { Vec::new() };
         let sig = Sig {
             name: Sym::of_fmt(format_args!(".{}", fields[0])), module: Sym::EMPTY, params, last: Some(param(Sym::X, 0)), result: Ty::Var(if change { 0 } else { 1 }),
@@ -926,7 +926,7 @@ impl Alias {
             return Ok(b.clone());
         }
         let ty = self.field_type(f, "read")?.clone();
-        let last = Some(Param { name: Sym::X, ty: self.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+        let last = Some(Param { name: Sym::X, ty: self.ty.clone(), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
         let sig = Sig { name: self.getter_name(f), module: self.module, params: Vec::new(), last, result: ty, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
         let places: Places = self.tags.iter().map(|t| t.place_of(f).expect("a field of every tag")).collect();
         let b = crate::host::builtins::made(crate::host::builtins::Maker::Field(places.clone()), sig, || Impl::Field(places), false);
@@ -1032,10 +1032,10 @@ type FieldPlaces = crate::hash::FastMap<Sym, usize>;
 fn change_of(alias: Arc<Alias>, fields: Vec<Sym>) -> Result<crate::host::builtins::BuiltinRef, String> {
     let mut params = Vec::with_capacity(fields.len());
     for f in &fields {
-        params.push(Param { name: *f, ty: alias.field_type(*f, "change")?.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+        params.push(Param { name: *f, ty: alias.field_type(*f, "change")?.clone(), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
     }
     let places = fields.iter().map(|f| alias.tags.iter().map(|t| t.place_of(*f).expect("a field of every tag")).collect()).collect();
-    let last = Some(Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None });
+    let last = Some(Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
     let name = alias.getter_name(Sym::UNDERSCORE);
     let sig = Sig { name, module: alias.module, params, last, result: alias.ty.clone(), pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
     let maker = crate::host::builtins::Maker::Change(alias.seq, fields.clone());
@@ -1416,7 +1416,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
 /// type of what it runs on and its body, applied to `value` where one is written.
 fn case_on(of: Ty, vars: u32, branches: Vec<(Branch, Option<Ty>, Pipe)>, nothing: bool, idle: bool, value: Option<Pipe>) -> Pipe {
     let r = Ty::Var(vars);
-    let param = |name, ty| Param { name, ty, rep: Rep::One, tail: false, literal: false, closure: false, mutable: false, rust: None };
+    let param = |name, ty| Param { name, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None };
     let (mut params, mut shape, mut out) = (Vec::with_capacity(branches.len() + 1), Vec::with_capacity(branches.len()), Vec::with_capacity(branches.len() + 1));
     for (b, on, body) in branches {
         params.push(param(b.shape.tag().unwrap_or(Sym::UNDERSCORE), on.map_or(r.clone(), |t| Ty::func(t, r.clone()))));

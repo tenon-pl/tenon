@@ -1049,14 +1049,35 @@ pub struct Param {
     /// `@rust TYPE` on a value parameter of an `extern` of a library declared by its source
     /// alone: the Rust type the argument is converted to.
     pub rust: Option<Sym>,
+    /// What a literal written there is to an `extern`.
+    pub literal: Option<OfLiteral>,
+}
+
+/// An attribute of a parameter of an `extern` about a literal written there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OfLiteral {
     /// `@literal` on the one parameter of an `extern` that converts literals: it has no type,
     /// and the host reads the literal's text.
-    pub literal: bool,
+    Text,
+    /// `@signed` on the operand of a prefix operator: a decimal integer literal of its type right
+    /// after the operator is one literal with a `-` before its digits, and the operator is not called.
+    Signed,
+    /// `@nonzero`: the literal 0 written there is an error of the check.
+    Nonzero,
+}
+
+impl OfLiteral {
+    pub(crate) const NAMES: [(&'static str, OfLiteral); 3] = [("literal", OfLiteral::Text), ("signed", OfLiteral::Signed), ("nonzero", OfLiteral::Nonzero)];
+
+    /// The attribute as written, without its `@`.
+    pub(crate) fn name(self) -> &'static str {
+        OfLiteral::NAMES.iter().find(|(_, a)| *a == self).expect("every attribute has a name").0
+    }
 }
 
 impl Param {
     fn shown(&self, names: &mut Letters) -> String {
-        if self.literal {
+        if self.literal == Some(OfLiteral::Text) {
             return format!("@literal {}", self.name);
         }
         let suffix = match self.rep {
@@ -1192,7 +1213,7 @@ pub(crate) fn settled_text(msg: String) -> String {
 impl Sig {
     /// Whether it converts literals: its one parameter is `@literal`, which no program calls.
     pub fn converts_literals(&self) -> bool {
-        self.last.as_ref().is_some_and(|p| p.literal)
+        self.last.as_ref().is_some_and(|p| p.literal == Some(OfLiteral::Text))
     }
 
     /// Whether a call written for `self` fits `o`: the same parameter and last parameter types and

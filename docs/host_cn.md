@@ -26,7 +26,7 @@
 | 值和 Rust 类型 | `Foreign`、`Obj`、`Inner`、`Fields`、`Carrier`、`Rep`、`RepRef`、`Arg`、`Ret` |
 | 运行 | `Program`、`Text`、`Compiled`、`run`、`execute`、`execute_then`、`Options`、`Outcome`、`Ran`；交互式会话 `Session`、`Reply`；文件导入的库的源 `library_files`、`LibraryFile` |
 | 视图 | `Expr`、`Module` |
-| 签名 | `Sig`、`Param`、`Ty`、`Operator` |
+| 签名 | `Sig`、`Param`、`OfLiteral`、`Ty`、`Operator` |
 | 名字 | `Sym`、`Full` |
 | 文本 | `quoted` |
 | 命令行和测试 | `shell::main`、`shell::{Typed, Asks}`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
@@ -128,7 +128,9 @@ pub fn library() -> Library {
 - `FN` 是 `@pure` 的 `extern`，唯一的参数写 `@literal NAME`、不写类型。
 - 它的代码收 `&str`（`Shape::Str`，`install` 核对），给出 `TYPE` 的值或 `Result`。
 - 玩具宿主的：`(literal integer s toy.sym_of)`、`(extern @pure (sym_of @literal digits) sym)`、`fn sym_of(digits: &str) -> Result<Sym, Error>`。
-- 数字串照写的样子给（`"0x1f"`），范围由它查。
+- 数字串照写的样子给（`"0x1f"`），范围由它查。`rt::int_literal(digits, bits, signed, name)` 照 std 的整数类型那样读它：给出那个数的字，或错误 `number too large; i8 literals are at most 127`。
+- **带负号的字面量**：一个类型的字面量要把 `-` 当作自己的一部分时，库在这个类型的前缀运算符的操作数前写 `@signed`：`(extern @prefix @pure (- @signed x:i8) i8)`，实现的方法也可以。转换函数这时收到 `"-128"`，这样的字面量不调用运算符。
+- **拒绝字面量 0**：`extern`（包括实现的方法）的值参数前写 `@nonzero`，调用在那里写字面量 0 就是检查错误（《[标准库](std_cn.md#declarations)》 第 1 节）。
 
 **外部类型**
 
@@ -136,7 +138,7 @@ pub fn library() -> Library {
   - `float`、`str`、`obj` 都可以。
   - `word` 的由下面的 `word` 登记；`carried` 给 `word` 是 `install` 的错误（第 5 节）。
 - `word::<T>(name, path)`：载体 `word` 的外部类型 `name` 的值由整数类型 `T`（`T: rt::Word`）存。
-  - 不带后缀的整数字面量（`(literal integer name)`）的值是它截到 `T` 的位宽的位模式（`as`，有符号的符号扩展：`T` 是 `u32` 时 `0x100000005` 是 5）。
+  - 不带后缀的整数字面量（`(literal integer name)`）按 `T` 的位宽和符号：`T` 是 Rust 的有符号整数类型时，十进制的是 `T` 的一个数，连同 `@signed` 的操作数的 `-`，十六进制的是它的各位，否则是读入错误；`T` 无符号或是宿主自己的类型时，各位截到 `T`（`as`：`T` 是 `u32` 时 `0x100000005` 是 5）。
   - 进程里和编译后一样。
 - `TypeId` 只对 `obj` 的类型核对（第 5 节）。
 - 核心自己没有值的序列：带参数的类型，列表也是，是 `obj` 的类型，它的库按自己的方式存元素。std 的 `List<T>`（`tenon_std::List`）存列表的元素；进程内运行把 `List<Value>` 存在对象里，宿主函数收自己元素类型的 `List`（`List<Sym>`、`List<u64>`），std 每个列表每次调用转换一次。

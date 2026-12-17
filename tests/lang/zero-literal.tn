@@ -1,0 +1,20 @@
+# A function of a library that takes no literal 0 says so of its parameter; a 0 that is no literal
+# there is taken.
+(import toy)
+xs = (list.map sym ["a", "b", "c", "d", "e"])
+two = 2
+(print (every 2 xs) (every two xs) (every (two - 2) xs) (xs |> (every 3)))
+
+# expect stderr: [a, c, e] [a, c, e] [] [a, d]
+
+# ---
+(import toy)
+(every 0 [(sym "a")])
+
+# expect error: (every 0 [(sym "a")]): every takes no literal 0 as its n
+
+# ---
+(import toy)
+(every (0x00) [(sym "a")])
+
+# expect error: (every 0x00 [(sym "a")]): every takes no literal 0 as its n

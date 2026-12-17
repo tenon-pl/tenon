@@ -113,6 +113,17 @@ pub(crate) fn word_ends(id: std::any::TypeId) -> Option<[u64; 2]> {
     ends!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64).into_iter().find(|(t, _)| *t == id).map(|(_, e)| e)
 }
 
+/// The width in bits of the Rust integer type `is` picks by its id and name, and whether it has a
+/// sign.
+pub(crate) fn int_kind(is: impl Fn(std::any::TypeId, &str) -> bool) -> Option<(u32, bool)> {
+    macro_rules! kinds {
+        ($($t:ty),*) => {
+            [$((std::any::TypeId::of::<$t>(), stringify!($t), <$t>::BITS, <$t>::MIN != 0)),*]
+        };
+    }
+    kinds!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64).into_iter().find(|(id, name, ..)| is(*id, name)).map(|(.., bits, signed)| (bits, signed))
+}
+
 impl std::fmt::Display for Shape {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {

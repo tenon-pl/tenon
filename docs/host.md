@@ -26,7 +26,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 | Values and Rust types | `Foreign`, `Obj`, `Inner`, `Fields`, `Carrier`, `Rep`, `RepRef`, `Arg`, `Ret` |
 | Running | `Program`, `Text`, `Compiled`, `run`, `execute`, `execute_then`, `Options`, `Outcome`, `Ran`; interactive sessions `Session`, `Reply`; the library sources files import `library_files`, `LibraryFile` |
 | Views | `Expr`, `Module` |
-| Signatures | `Sig`, `Param`, `Ty`, `Operator` |
+| Signatures | `Sig`, `Param`, `OfLiteral`, `Ty`, `Operator` |
 | Names | `Sym`, `Full` |
 | Text | `quoted` |
 | Command line and tests | `shell::main`, `shell::{Typed, Asks}`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
@@ -128,7 +128,9 @@ pub fn library() -> Library {
 - `FN` is a `@pure` `extern` whose only parameter is written `@literal NAME` without a type.
 - Its code takes `&str` (`Shape::Str`, checked by `install`) and gives a value of `TYPE` or a `Result`.
 - The toy host's: `(literal integer s toy.sym_of)`, `(extern @pure (sym_of @literal digits) sym)`, `fn sym_of(digits: &str) -> Result<Sym, Error>`.
-- The digit string is given as written (`"0x1f"`), and the function checks the range.
+- The digit string is given as written (`"0x1f"`), and the function checks the range. `rt::int_literal(digits, bits, signed, name)` reads it as std's integer types do: it gives the word of the number, or the error `number too large; i8 literals are at most 127`.
+- **Signed literals**: a library whose type takes the `-` as a part of its literals writes `@signed` on the operand of its prefix operator for the type: `(extern @prefix @pure (- @signed x:i8) i8)`, also as the method of an impl. The conversion function is then given `"-128"`, and the operator is not called for such a literal.
+- **A literal 0 refused**: `@nonzero` on a value parameter of an `extern`, also of an impl's method, makes a call that writes the literal 0 there an error of the check ([The standard library (std)](std.md#declarations) section 1).
 
 **Foreign types**
 
@@ -136,7 +138,7 @@ pub fn library() -> Library {
   - `float`, `str` and `obj` are all allowed.
   - `word` types are registered with `word` below; `carried` with `word` is an `install` error (section 5).
 - `word::<T>(name, path)`: values of foreign type `name` with carrier `word` are held by the integer type `T` (`T: rt::Word`).
-  - The value of an integer literal without a suffix (`(literal integer name)`) is its bit pattern truncated to the width of `T` (`as`, sign-extended for signed types: when `T` is `u32`, `0x100000005` is 5).
+  - An integer literal without a suffix (`(literal integer name)`) has the width and sign of `T`: where `T` is a signed integer type of Rust, a decimal one is a number of `T`, with the `-` of a `@signed` operand, and a hexadecimal one its bits, else a read error; where `T` is unsigned or a type of the host's own, its bits are truncated to `T` (`as`: when `T` is `u32`, `0x100000005` is 5).
   - This is the same in process and compiled.
 - `TypeId` is checked only for `obj` types (section 5).
 - The core holds no sequence of values of its own: a type with parameters, lists too, is an `obj` type whose library holds its elements as it chooses. std's `List<T>` (`tenon_std::List`) holds a list's elements; a run in process holds a `List<Value>` in an object, and a host function takes the `List` of its own element type (`List<Sym>`, `List<u64>`), which std converts once per list and call.

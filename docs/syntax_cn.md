@@ -153,7 +153,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `write 12_f32: a suffix that starts with a-f is separated by _`；浮点数是 `write 1.5_f32: ...`，以及 `write 1_e3: ...`、`write 1.5_e: ...`
 - `1_000: a suffix is a name after the digits, and _ does not group digits`
 - `0x: 0x is followed by hex digits`：`0x` 后面没有十六进制数字
-- `number too large: 18446744073709551616; a number past 18446744073709551615 has the suffix of a wider type`
+- `18446744073709551616: number too large; num literals are at most 18446744073709551615`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline`（`1.`）；`expected a name or (, found .`（`.5`）
 - `unknown escape \q in a string: only \" and \\ are read`：`\"`、`\\` 以外的 `\`

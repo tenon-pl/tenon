@@ -10,7 +10,7 @@ use crate::error::Error;
 use crate::interp::eval::{Last, Value};
 use crate::hash::FastMap;
 use crate::sym::{Full, Sym};
-use crate::types::{Operator, Param, Rep, Sig, Ty};
+use crate::types::{OfLiteral, Operator, Param, Rep, Sig, Ty};
 use std::sync::{Arc, LazyLock};
 
 /// The declarations of the module `module` in its source `text`, in order: the items
@@ -81,6 +81,19 @@ fn parse_type(t: Sym, vars: &mut Vec<Sym>, types: &mut ReadTypes) -> Result<Ty, 
     Ok(ty.map_vars(&mut |k| Ty::Var(at[k as usize])))
 }
 
+/// The error where the parameter `p` of the function `name`, written as the operator `op`, cannot
+/// be `@signed` or `@nonzero` as it is.
+pub(crate) fn literal_fits(name: &Sym, p: &Param, op: Option<Operator>) -> Result<(), String> {
+    let n = &p.name;
+    match p.literal {
+        Some(OfLiteral::Signed) if op != Some(Operator::Prefix) || !matches!(p.ty, Ty::Foreign(..)) => {
+            Err(format!("{name}: @signed {n}: only the operand of a prefix operator, of a foreign type, is @signed"))
+        }
+        Some(OfLiteral::Nonzero) if matches!(p.ty, Ty::Fn(..)) => Err(format!("{name}: @nonzero {n}: only a value parameter is @nonzero, and {n} is a function")),
+        _ => Ok(()),
+    }
+}
+
 /// The most parameters and dictionaries a host function takes after its context
 /// (`rep::natives`, `rt::hosts`).
 const MAX_PARAMS: usize = 20;
@@ -101,12 +114,13 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
     let mut vars = Vec::new();
     let mut params = Vec::new();
     for (i, (n, t, many)) in e.params.iter().enumerate() {
-        if e.literals.contains(&i) {
-            params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: true, closure: false, mutable: false, rust: None });
+        let literal = e.literals.iter().find(|(k, _)| *k == i).map(|(_, l)| *l);
+        if literal == Some(OfLiteral::Text) {
+            params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: Some(OfLiteral::Text), closure: false, mutable: false, rust: None });
             continue;
         }
         let ty = parse_type(*t, &mut vars, types).map_err(|e| format!("{name}: {e}, in {n}:{t}"))?;
-        params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal: e.literals.contains(&i), closure: e.closures.contains(&i), mutable: e.muts.contains(&i), rust: e.rusts.iter().find(|(k, _)| *k == i).map(|(_, t)| *t) });
+        params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal, closure: e.closures.contains(&i), mutable: e.muts.contains(&i), rust: e.rusts.iter().find(|(k, _)| *k == i).map(|(_, t)| *t) });
     }
     let result = match &e.result {
         Some(r) => Some(parse_type(*r, &mut vars, types).map_err(|e| format!("{name}: {e}"))?),
@@ -125,9 +139,10 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
     if takes > MAX_PARAMS {
         return Err(format!("{name}: an extern takes at most {MAX_PARAMS} parameters, its constraints counted; found {takes}"));
     }
-    if params.iter().any(|p| p.literal) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
+    if params.iter().any(|p| p.literal == Some(OfLiteral::Text)) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
         return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
     }
+    params.iter().try_for_each(|p| literal_fits(&name, p, op))?;
     for p in params.iter().filter(|p| p.closure) {
         let n = &p.name;
         match &p.ty {
@@ -141,7 +156,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
         let p = &params[*i];
         let n = &p.name;
         match &p.ty {
-            _ if p.literal => return Err(format!("{name}: @rust {n}: a @literal parameter is not @rust")),
+            _ if p.literal == Some(OfLiteral::Text) => return Err(format!("{name}: @rust {n}: a @literal parameter is not @rust")),
             Ty::Fn(..) => return Err(format!("{name}: @rust {n}: only a value parameter is @rust, and {n} is a function")),
             _ if p.rep == Rep::Many => return Err(format!("{name}: @rust {n}: a parameter written ... is not @rust")),
             _ if params.iter().any(|p| p.tail) => return Err(format!("{name}: @rust {n}: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter")),

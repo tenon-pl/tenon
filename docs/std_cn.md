@@ -226,13 +226,15 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 #### 属性
 
-`extern` 的属性有 `@pure`、`@prefix`（见下面的"运算符"）和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure`、`@mut`、`@rust RTYPE` 或 `@literal`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
+`extern` 的属性有 `@pure`、`@prefix`（见下面的"运算符"）和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure`、`@mut`、`@rust RTYPE`、`@nonzero`、`@signed` 或 `@literal`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 
 - **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
 - **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - **函数参数前的 `@closure`**：Rust 函数收 Rust 闭包（`impl Fn`），编译后的代码和 `tenonc tenon` 交闭包而不交 `Step`（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 - **值参数前的 `@mut`**，几个都可以：Rust 函数收由每个实参做成的 Rust 值的 `&mut`，调用按参数的顺序给出调用之后的这些值：声明的结果就是 `(T1, ..., Tn)` 时（Rust 函数给出 `()`；只有一个参数时是 `T` 本身）作整个结果，否则排在 Rust 函数自己的结果 `R` 后面，作 `(R, T1, ..., Tn)`。实参本身不变（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 - **值参数前的 `@rust RTYPE`**：实参转换成的 Rust 类型，用于 rustc 推不出参数类型的 Rust 函数（`impl Trait`、类型参数）：`(extern @rust lib::chars (chars @rust &str s:text) num)`。`RTYPE` 是带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`；和 `@mut` 一起时是 `&mut` 里面的类型（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
+- **值参数前的 `@nonzero`**：调用把这个实参写成字面量 0 是检查错误，不论是哪个数类型、0 怎样写（`0`、`0x0`、`0.0`、`(0)`）：`(extern (every @nonzero n:num g:[sym]) [sym])` 拒绝 `(every 0 g)`。在那里不是字面量的 0（变量、调用、调用前的值）同别的数一样传。
+- **前缀运算符的操作数前的 `@signed`**：紧跟在运算符后面的、参数类型的十进制整数字面量，和它数字前的 `-` 是一个字面量，不调用运算符（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 
 <details>
 <summary>细节</summary>
@@ -261,7 +263,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `f: @tail n: only a function parameter is @tail, and n is a value`
 - `f: @tail p: a @tail parameter gives what the function gives, and p gives another type`
-- `f: unknown attribute @tails of a parameter; known: @tail @closure @mut @rust @literal`
+- `f: unknown attribute @tails of a parameter; known: @tail @closure @mut @rust @literal @signed @nonzero`
 
 **`@closure`**
 
@@ -292,7 +294,12 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - 只能写在不写成 `...`、不是 `@literal` 的值参数上，函数没有 `@tail` 参数，库只由源码声明：为语言写的宿主函数收语言的值，所以代码不是由 `Library::glue` 登记的项，参数带 `@rust` 时 `install` 拒绝（《[宿主怎样登记](host_cn.md)》 第 2.2 节）。
 - 一个参数写一次；`RTYPE` 里不写 `&mut`（写 `@mut`）。
-- trait 的方法的参数不带属性。
+- trait 的方法的参数不带属性，实现里的 `extern` 的参数只带 `@nonzero`、`@signed`。
+
+**`@nonzero`、`@signed`**
+
+- 写在实现的方法上时，只对用这个实现的调用起作用。trait 要把自己的类型变量写作这个参数的类型（`y:a`）：写在那里的字面量的类型决定用哪个实现。
+- 一个参数只有 `@literal`、`@nonzero`、`@signed` 中的一个。
 
 **报错**
 
@@ -301,6 +308,12 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `f: @rust x: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter`
 - `f: @rust s: a @literal parameter is not @rust`
 - `f: @rust is written once on a parameter`
+- `(every 0 g): every takes no literal 0 as its n`
+- `f: @nonzero p: only a value parameter is @nonzero, and p is a function`
+- `f: @signed a: only the operand of a prefix operator, of a foreign type, is @signed`
+- `f: @nonzero @signed x: a parameter has one of them`
+- `show: @tail: the parameters of a method take no attributes but @signed and @nonzero`
+- `cut: @nonzero n: trait cut writes num for this parameter, and a literal tells the implementation only where it writes a`
 - `&mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows`
 - `(extern (M.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`（`install` 时）
 
