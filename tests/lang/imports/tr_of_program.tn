@@ -1,0 +1,3 @@
+# A trait with an impl for the type t of the program that imports this module.
+(trait (tr a) (m x:a) num)
+(impl (tr program.t) (def (m x) 2))

@@ -239,7 +239,7 @@ impl<'a> Items<'a> {
         for (_, n, t) in bound {
             let t = w.ty(t);
             if t.has_vars() && !n.is_fresh() && open.is_none() {
-                open = Some(format!("{n} holds {t}: a variable the later items read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
+                open = Some(format!("{n} holds {t}: a variable later items can read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
             }
             let top = &mut self.top;
             match top.places.get(&n) {

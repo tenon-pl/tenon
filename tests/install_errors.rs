@@ -128,6 +128,7 @@ const CASES: &[Case] = &[
         error: "(f x:w1.tally) w1.tally",
     },
     case("a_foreign_type_and_an_alias_of_one_name", &[("w", "# A t.\n(foreign t obj)\n# Another t.\n(type t <z>)\n")], "the source of w: line 4: type t is a foreign type of module w"),
+    case("trait_named_after_a_foreign_type", &[("w", "# A t.\n(foreign t obj)\n# An eg.\n(trait (t a) (m x:a) num)\n")], "the source of w: line 4: trait t has the name of a type of module w"),
     Case {
         name: "a_type_named_a_in_full",
         sources: &[("w", "# A type named a.\n(foreign a obj)\n")],

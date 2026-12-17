@@ -7,7 +7,7 @@
 - **和类型**的值是几个选项之一：每个选项有一个**标签**，可以带一个值。
 - `case` 按标签把值拆开。
 - **类型定义** `(type NAME <...>)` 定义一个和类型：它的标签、标签的构造子，以及写这个类型、打印它用的名字。每个类型定义是一个自己的类型；递归的类型由它写出。
-- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`。
+- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`、`(def (add k:num n:num) n + k)`。
 
 ```
 (type (list a) <nil | cons: (a, (list a))>)
@@ -118,8 +118,8 @@
 
 - `(type cons ...)` 和标签 `cons` 不冲突。
 - 查找同函数名：不带模块的 `list` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.list`。
-- 程序可以定义自己的 `opt`；之后不带模块写 `opt` 报歧义。
-- 类型定义不能和外部类型（`num`、`text` ……）同名，不重新定义：在它的模块里再定义一次要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
+- 程序可以定义自己的 `opt`，也可以定义和 std 的外部类型同名的 `num`；之后不带模块写这个名字报歧义。
+- 类型定义不能和本模块的外部类型同名（外部类型只由登记的源码声明），不重新定义：在它的模块里再定义一次要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 
 **用在后面**
 
@@ -147,8 +147,8 @@
 - 登记的源里：`@rust Option is declared on opt and on maybe: one type has it`；`maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`；`maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)`（只写 `opt` 时 `found opt`）；`result has no type parameters; found (result num)`
-- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`
-- `type num is a foreign type`；`type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
+- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`；`num is ambiguous: num.num and program.num are both visible; write one of them`（`(type num <a>)` 之后写 `x:num`）
+- 在声明了 `(foreign t obj)` 的登记源码 `w` 里：`type t is a foreign type of module w`（`(type t <z>)`）；`type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
 - `unknown type u in (type t <x: u>)`（`(type t <x: u>)` 在 `(type u ...)` 之前）
 - `tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)`
 - `t refers to itself outside a sum: (type t t)`
@@ -462,7 +462,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 **`X` 是函数类型时**
 
 - `else` 照常用（`(else inc o)`，`o:(num->num)?`，给出 `num->num`）。
-- `else` 的 `d` 是类型变量的值参数，单独写在那里的函数名照《[求值](evaluation_cn.md#bare-names)》 第 4 节规则 2 读：没有上一步的输出时是它的函数值；有上一步的输出、又有接点接得上时由它填入（`1 |> (else inc o)` 里 `inc` 由 `1` 填入，于是 `case` 的分支给出不同的类型）。
+- `else` 的 `d` 是类型变量的值参数，单独写在那里的函数名照《[求值](evaluation_cn.md#bare-names)》 第 4 节规则 2 读：没有上一步的输出时是它的函数值；有上一步的输出、又有接点接得上时由它填入（`1 |> (else inc o)` 里 `inc` 由 `1` 填入，于是 `a` 是 `num`，`o` 不合）。
 - 要在那里给函数，先存进函数变量，或用 `case` 的函数变量拆它。
 
 **核心不带 `X?` 的接点**
@@ -475,7 +475,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - `maybe: @default pick is (pick d:num x:num) num; ...`（形状不对）
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)`（`(type @default else (two a b) ...)`）
 - `a type has @default once`
-- `the branches of case give num->num and num`（`1 |> (else inc o)`）
+- `else takes x:num? here, for x:a?; o is (num->num)?`（`1 |> (else inc o)`）
 
 </details>
 

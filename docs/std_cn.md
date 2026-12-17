@@ -7,7 +7,7 @@
 - 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64`，合称 **std**。
 - 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 什么都不导入，别的导入 `num`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 8 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
@@ -61,7 +61,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 ```
 
 - `PATH` 是 `NAME::NAME...`，以 crate 名开头；`crate::` 开头的是登记它的那个 crate。
-- std 的源各写 `(rust tenon_std::MODULE)`，函数在 crate `tenon_std` 里（第 1.2 节）。
+- std 里声明了 `extern` 或 `foreign` 的源各写 `(rust tenon_std::MODULE)`（`f64` 写 `(rust tenon_std::float)`），函数在 crate `tenon_std` 里（第 1.2 节）；`opt` 一个也不声明，不写 `(rust ...)`。
 
 <details>
 <summary>细节</summary>

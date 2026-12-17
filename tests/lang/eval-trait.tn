@@ -91,6 +91,15 @@ f:num->num = size_of
 # expect error: (impl (sized text)) is written in module program; an impl is written in the module of sized (imports.sized) or of text (io)
 
 # ---
+# The module of the trait and that of the type each write an impl, the trait's module naming
+# the program's type in full.
+(type t <a>)
+(import imports.tr_of_program)
+(impl (tr t) (def (m x) 1))
+
+# expect error: tr t is implemented in imports.tr_of_program and in program: one impl for a type
+
+# ---
 # Two modules' type definitions of one structure are two types, each with its own impl.
 (import imports.sized)
 (import @qualified imports.optsized)
@@ -179,3 +188,12 @@ xs = (list.concat (list.one (full 1)) (list.one (full 2)))
 (print (app (id + 1) 4) (app (id + 1) (list.one 4)))
 
 # expect stderr: 5 [5]
+
+# ---
+# A trait may have the name of a foreign type of another module: where a type is written, only types are looked up.
+(trait (num a) (m s:a) text)
+(impl (num text) (def (m s) s))
+y:num = 3
+(print y (m "hi"))
+
+# expect stderr: 3 hi

@@ -159,8 +159,9 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 - `Registry::rust_type(e)`：外部类型 `e`（`Elem`，`Ty::Foreign` 里的那个）登记的 `TypeId`、路径和载体。
 - `Registry::rust_path(sig)`：一个 `extern` 项声明的 Rust 路径。
 - `Registry::crates()`：各源的 `(crate ...)` 项（《[语言的模块](std_cn.md#crates)》 第 1 节），按源和项的次序。
-  - 每项是 `Crate { module, name, version, path }`。
+  - 每项是 `Crate { module, name, version, path, git, features, default_features }`。
   - `path` 是 `@path` 的目录，源读自文件时已接在文件的目录后面。
+  - `git` 是 `@git` 的仓库（`Git { url, reference }`；`reference` 是 `@branch`、`@tag` 或 `@rev` 的 `GitRef`，`None` 时取默认分支的最新提交）；`features` 是 `@feature` 的名字，按写的次序；有 `@no_default_features` 时 `default_features` 为 false。
 
 </details>
 
@@ -508,7 +509,7 @@ tenon_lang::run_dict! {
 - `eq`、`show` 的实现是不是结构化的由源里的 `impl` 项标出（`(impl @structural (eq sym) (extern ...))`，《[trait 和实现](traits_cn.md)》 第 2 节），和怎样登记代码无关。
 - 没标的都运行它的代码。
 - 玩具宿主的 `(eq sym)`、`(show sym)`、`(show tally)` 的代码就是 `Foreign::same`、`Foreign::show`，所以标了。
-- std 标了 `(eq num)`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show text)`。
+- std 标了 `(eq num)`、其他每个数类型 `T` 的 `(eq T)`（`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32`、`f64`）、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。
 
 **报错**
 
@@ -1062,7 +1063,7 @@ pub fn show_sym(s: &Sym) -> String {
 **值不跨线程**
 
 - 全局变量的值、状态栈和缓存都是每个线程各自的。
-- 代码要用线程的状态时放在 `thread_local!` 里（玩具宿主的 `TIME_LIMIT`、`MEMO`、`FAST_CALLS`）。
+- 代码要用线程的状态时放在 `thread_local!` 里（玩具宿主的 `TIME_LIMIT`、`MODE`、`BUDGET`、`MEMO`、`MEMO_HITS`、`COPIES`）。
 
 </details>
 
@@ -1316,10 +1317,13 @@ toy.and_then(|toy| {
 - 它不需要任何 crate 属性：不管闭包和调用嵌套多深、元组多长，生成的代码都在 rustc 默认的 `recursion_limit` 之内编得过（第 10.3、10.4 节）。
 - `tenon-rust/toy-build`（包 `tenon-rust-toy`）是玩具宿主的例子：`build.rs` 编 `programs/*.tn`，`src/lib.rs` 是玩具宿主的代码（`#[path] pub mod toy`）和 `include!`。
 
-**生成的模块**公开的只有这些（各个 `def` 的函数不公开）：
+**生成的模块**给宿主的是这些（各个 `def` 的函数不公开）：
 
 - `run(cx: &Cx) -> Result<Option<String>, Error>`：`run_with(cx, &Settings::default())`。
+- `run_with(cx, &settings)`：用 `settings` 的值的 `run`。
 - `Settings`：每个类型的载体是 `word`、`float` 或 `str` 的全局变量一个可以不给的值。
+- `GLOBALS`、`global(full)`：宿主读得到的全局变量。
+- 它为程序做的 Rust 类型（和类型 `S0`、...，类型名 `T0`、...，字典 `D0`、`P0`、...）也公开，但不是给宿主用的。
 
 **运行它**：`tenon_lang::rt::run(&options, |cx| m::run_with(cx, &settings))`。
 
@@ -1350,10 +1354,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - 项 `l.typed(FULL, Named { f: PATH, path: PATH })`。
 - 项的函数要是按语言的类型写的宿主函数（第 3 节）。
 - 收函数的、类型里有类型变量或多于 12 个位置的元组的、有约束的项在 Rust 里是泛型，实例化的类型只有宿主知道（`best::<RunStep<..>>`、`skip::<Value>`）。
-  - 生成的代码不登记它们，宿主在调 `register` 之前自己登记。
+  - 生成的代码不登记它们，宿主自己登记，在调 `register` 之前之后都可以。
   - 带类型参数的外部类型也是，带 `@mut` 或 `@rust TYPE` 参数的项也是：它们调用不认识语言的 Rust 函数。
 - 只在类型上泛型的函数可以在声明的路径上写出实例化（`@rust PATH::<crate::toy::Sym>`），编译后的代码也照这个路径调用。
-- 宿主在登记库的模块里 `include!(concat!(env!("OUT_DIR"), "/FILE"))`。`library()` 里先登记源、`opens`、泛型的项，再 `register(&mut l)`、`on_start`。
+- 宿主在登记库的模块里 `include!(concat!(env!("OUT_DIR"), "/FILE"))`。`library()` 里先登记源、`opens`，再 `register(&mut l)`，然后登记泛型的项和 `on_start`（玩具宿主的 `library()`，第 2 节）。代替 `register` 会登记的代码要在 `register` 之前登记，`register` 就跳过这一项；放在之后，这一项的代码就登记了两次，`install` 报错。
 - 玩具宿主没有 `build.rs`：它编进 `tenon-lang` 自己的测试，`tenon-lang` 不能依赖 `tenon-rust`。所以生成的 `tests/toy/registered.rs` 放在仓库里，`tenon-rust` 的测试 `registered` 核对它是生成的那份（`UPDATE_GOLDEN=1` 重写）。
 
 **宿主的 crate**
@@ -1536,7 +1540,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 每个内置函数（std 的和每个宿主的）都这样调用：`rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`。
 
 - `PATH` 是项声明的 Rust 路径。有声明就能生成调用，所以只有声明的库（`build.rs`）也生成得出。
-- 进程里有它的 `Typed`、知道它不取 `&Cx` 时直接调用 `rt::wrap(PATH(args)).ok("M.NAME")?`，调用它的函数就不为它要 `cx`（运算符的实现都是这样）。
+- 在函数体里的调用处和字面量的转换里，进程里有它的 `Typed`、知道它不取 `&Cx` 时直接调用 `rt::wrap(PATH(args)).ok("M.NAME")?`，调用它的函数就不为它要 `cx`（std 的运算符的实现都是这样）。
+- 生成的字典（`D0`、...）的方法要运行一个项的代码时，总是经 `rt::host` 调用它。
 
 **上下文和结果**
 

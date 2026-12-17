@@ -50,8 +50,7 @@ The check runs after the program is read; on an error it rejects the whole progr
 These are errors at check time, whether the step reads the name directly or in the body of a function it calls:
 
 - A step reads the name it defines itself: `n = n * 2 reads n, the name it defines`
-- A step reads a variable whose definition runs after it: `a = b * 2 reads b before it is defined`
-  - A replacing definition runs at the position of the one it replaces.
+- A step reads a variable whose definition runs after it: a replacing definition runs at the position of the one it replaces, so after `p = 1` and `q = 2`, `p = q * 2` reports `p = q * 2 reads q before it is defined`
 - A variable never defined is an unknown name: `(print keep2)` reports `unknown name keep2; did you mean keep?`
 - Two items that use each other through a global variable, as `x = (f 1)` after `(def (f n:num) n + x)`: `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other` ([Function definitions](functions.md#redefinition-recursion) section 6)
 
@@ -67,7 +66,7 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 - Names have no symbol characters:
   - `keep-whole` is the expression `keep - whole` and reports `unknown name whole`
   - `keep/half` reports `unknown name half`
-- A name written together with symbols is not one name: `a name is letters, digits and _, an operator name only symbols: add+`
+- The name a definition or declaration defines, written together with symbols, is not one name: `(def (add+ x:num) x)` reports `a name is letters, digits and _, an operator name only symbols: add+`
 
 **Operators** ([Lexical structure and syntax](syntax.md#precedence) sections 5 and 7)
 
@@ -141,12 +140,12 @@ Types are checked against signatures, and the signature is attached to the error
   - tuples: `position 0 of the tuple takes num; "a" gives text, not a num` (`(f ("a", 1))`, `f` taking `t:(num, num)`)
 - A step in a position of function type does not fit ([Tuples](tuples.md#syntax) section 1): `position 0 of the tuple takes num->num; show is a->text`
   - also when what it gives would fit only after a conversion: `position 0 of the tuple takes num->[num]; id is a->a`
-- A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`
+- A function value given to a parameter that takes a function value does not fit that function type ([Function definitions](functions.md#function-values) section 8): `ap takes f:(num->num)->num; inc is num->num`; `l |> (filter under)`, where `under` takes two numbers, reports `filter takes c:num->num here, for c:a->num; under is num->num->num`
 - What lacks no parameter gives a function that is not the one taken, also where that one's result is a function ([Function definitions](functions.md#three-cases) section 2.2): `if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))`
 - A parameter without a written type called with another number of arguments than its other use needs ([Function definitions](functions.md#untyped-params) section 2.3): `f is called with 1 argument and goes where num->num->num is taken: write f:TYPE`
 - A function of one parameter that gives a function where one of several is taken ([Function definitions](functions.md#function-values) section 8): `t2 takes g:num->num->num; mk is num->(num->num)`; `f holds num->num->num; (if 1 add add) gives a->b: write f:num->(num->num)`
 - A call that lacks several parameters, or a function of several alone, where a function of one is taken and nothing tells the type of the value it is given ([Function definitions](functions.md#several-lacking) section 2.2): `ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE`
-- What is written where a function of one parameter is taken reads the value that function is given, and a step of it that does not take the value is an error ([Function definitions](functions.md#three-cases) section 2.2): `l |> (filter under)` and `3 |> (two add)`, where `under` and `add` take two numbers, report `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num` and `add takes (k:num, n:num); here it gets a num: ...`
+- What is written where a function of one parameter is taken reads the value that function is given, and a step of it that does not take the value is an error ([Function definitions](functions.md#three-cases) section 2.2): `3 |> (print under)` and `3 |> (two add)`, where `under` and `add` take two numbers, report `under takes (k:num, n:num); here it gets a num: (under k:num n:num) num` and `add takes (k:num, n:num); here it gets a num: ...`
 - The type a pipeline gives does not fit its position:
   - the argument of value parameter `i:num`: `(list.index (l |> (union id)) l)` reports `index takes i:num; (l |> (union id)) gives [num], not a num`
   - a redefined function body ends with a number while the earlier one gives text: `the body gives num, where its definition before gives text`
@@ -192,7 +191,7 @@ Types are checked against signatures, and the signature is attached to the error
   - `(print (say 1))` reports `say gives no value, where print takes x:a...`
   - on the right side of a variable: `print gives no value, where y is bound`
 - A function value of a function without a result given to a parameter: `print is a function without a result, which is no value, where id takes x:a`
-- One bound to a variable, with `tell` of section 1.3: `t = (tell 1)` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`; a value parameter: `(id (assert 1))` reports `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
+- One bound to a variable, after `(def @inline (tell k) (print inc k))`: `t = (tell 1)` reports `t = (tell 1): (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound`; a position of a tuple: `(1, (tell 1))` reports `(tell 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value`; a value parameter: `(id (assert 1))` reports `(assert 1) gives a function without a result, which is no value (the program starts with no previous output), where id takes x:a`
 
 - A step without a value, such as an assignment with no previous output, written where a value is taken: `(print (x = 3))` reports `x = 3 gives no value, where print takes x:a...`; in a tuple, `x = 3 gives no value, where a position of the tuple takes a value`
 - A body without a value where the definition before gives one or the other way round: `def (g n): the body gives num, where its definition before gives no value`
@@ -225,7 +224,7 @@ What may be assigned, and what type the right side of an assignment must give ([
   - another type is written for it: `h:num->num = inc |> h:text->num = 3` reports `h holds num->num, so it cannot be bound to text->num`, and `x:num = 3 |> x:text = "a"` `x holds num, so it cannot be bound to text`; so for a global variable (`keep:text = "a"`)
   - a value variable and a function variable are swapped: `f is a function variable, so it cannot hold the value 3 gives`
 - The value is not of the type written for the name ([Variables and scope](variables.md#typed-names) section 8): `x:num = "a"` reports `x holds num, so it cannot be bound to text: "a" gives text`, `(a:num, b) = ("a", 1)` `position 0 of the tuple takes num; "a" gives text, not a num`, the branch `(some v:num)` on a `text?` `v holds num; the value it is bound to is text`; a name that is no type reports `x:foo = 3: unknown type foo; known: ...`
-- What is bound to a function variable is no function of its type: after `(def (mk n:num) (add n))`, `h:num->num = (mk id)` reports `h holds num->num; on the num it is given, (mk id) gives num->num, not a num` (a call in it lacks a parameter, so it is the body of `h`), and `h:text->num = (mk 2)` reports `h holds text->num; (mk 2) is num->num`
+- What is bound to a function variable is no function of its type: after `(def (mk n:num) (add n))`, `h:num->num = (mk id)` reports `h holds num->num; on the num it is given, (mk id) gives num->num, not a num` (a call in it lacks a parameter, so it is the body of `h`), and `h:text->num = (mk 2)` reports `h holds text->num; (mk 2) gives num->num`
 - The value of a function variable assigns to a local variable of the run it is in ([Function definitions](functions.md#function-values) section 8): `c = l |> g:[num]->[num] = (c = (union c id) |> id)` reports `the program binds g to a function value that assigns c, a variable of the run where g is bound: ...`
 - A value variable holds a function value: `h = inc` reports `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in h:num->num = ...`; `(h, k) = (f, 2)` reports `position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)`. A type variable in the type is written `_`, so that what the error writes can be written: `as in q:num->_ = ...` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4)
 - An `=` written in a condition (`(if (id = 3) ...)`): `an assignment is a step; compare with ==`
@@ -307,7 +306,7 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 | arguments of `print`, the program's value | `show` |
 
 - Function values, and values containing them, have none of these ([Function definitions](functions.md#function-values) section 8); `(f inc)` through a type variable reports too.
-- The type cannot be settled: `empty |> distinct`, `(print none)`.
+- The type cannot be settled: `(print (empty |> distinct))`, `(print none)`.
 
 Messages:
 

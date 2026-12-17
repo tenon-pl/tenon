@@ -21,7 +21,7 @@
 - 每个位置的读法同赋值的右边（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）。位置的类型是检查给那个值的类型，不看写在那里的函数返回什么。
 - **单独写在位置上的函数**由上一步的值填入，各位置用同一个值（《[求值](evaluation_cn.md#tuples)》 第 7 节）：`3 |> (inc, dbl)` 给出 `(4, 6)`。
 - **含 `|>` 的管线**要加括号：`(a |> b, 1)` 报错。
-- **在要元组类型的地方写出的元组，每个位置各是一个地方**，同实参一样：照要的类型在那个位置上的类型读，它的值原样或经一个 `@convert` 给过去（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。`(def (f t:(num?, num)) t)` 之后，`(f (2, 1))` 给出 `((some 2), 1)`。
+- **在要元组类型的地方写出的元组，每个位置各是一个地方**，同实参一样：照要的类型在那个位置上的类型读，它的值原样或经一个 `@convert` 给过去（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。`(def (f t:(num?, num)) t)` 之后，`(f (2, 1))` 给出 `(num?, num)` 类型的 `(2, 1)`。
 
 <details>
 <summary>例子</summary>
@@ -75,12 +75,14 @@
 - 被调函数的签名在读的时候已知时，立刻照这条读。
 - 被调的 `def` 和写调用的函数体在同一组里、那个参数在头里没写类型时，各位置照推出的类型读，同《[函数定义](functions_cn.md#function-params)》 第 2.2 节末的实参。例：`(def (score fs n g) g |> (h:num->num, k) = fs |> ...)` 和 `(def (again n g) g |> (score (inc, 2) n))` 同组，`fs` 推出 `(num->num, num)`，`inc` 是函数，和 `fs` 写了类型时一样。
 - 收元组的是参数、写了类型或前面绑定过的变量、结果已知的函数体，以及要的函数给出的结果。`(a:num?, y) = (2, 3)` 左边的名字也这样收右边写出的位置。
-- 别的元组是一个值：`t = (2, 1)` 之后 `(f t)` 是错误，`(f (3 |> (id, 1)))` 也是。要的是类型变量而不是元组类型时，写出的元组也是一个值（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
+- 写成括号里管线最后一步的元组也这样收：`(f (3 |> (id, 1)))` 给出 `(3, 1)`，位置 0 是 `num?`。
+- 别的元组是一个值：`t = (2, 1)` 之后 `(f t)` 是错误。要的是类型变量而不是元组类型时，写出的元组也是一个值（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
 - 函数类型的位置上写的照函数参数的实参读：一步或常量给出的值需要时经一个 `@convert`，单独写的函数原样给。`fs:(num->[num], num)` 的位置 0 写 `(id + 0)` 或 `list.one`，不写 `id`。
 
 **报错**
 
-- `position 0 of the tuple takes num; "a" gives text, not a num`：`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`，以及 `(a:num, b) = ("a", 1)`。
+- `position 0 of the tuple takes num; "a" gives text, not a num`：`f` 取 `t:(num, num)` 时的 `(f ("a", 1))`。
+- `a holds num, so it cannot be bound to text: "a" gives text`：`(a:num, b) = ("a", 1)`。
 - `position 0 of the tuple takes num->num; show is a->text`：函数类型的位置上那一步接不上。
 - `position 0 of the tuple takes num->[num]; id is a->a`：`fs:(num->[num], num)` 的位置 0 写 `id`。
 
@@ -201,7 +203,7 @@
 
 **在步骤之间传递**
 
-- 少写了别的参数时给出函数值：`(def (mix a:num b:num t:(num, num)) a)` 之后的 `(1, 2) |> (mix 5)` 是 `num->(num, num)->num`。
+- 还少写了别的参数时，元组要一起填满它们（《[求值](evaluation_cn.md#partial)》 第 8 节）：`(def (mix a:num b:num t:(num, num)) a)` 之后，`(3, (1, 2)) |> (mix 5)` 给出 5，`(1, 2) |> (mix 5)` 是错误 `mix takes (b:num, t:(num, num)); here it gets (num, num): (mix a:num b:num t:(num, num)) num`。
 - 原样传下元组的步骤（`print`、`assert`、赋值）的参数和右边里，没写最后一个参数的调用拿到这个元组，照接点的规则接。接不上时是错误：`p |> (pair 3) |> (print inc)` 报 `inc takes n:num; here it gets ([num], num): (inc n:num) num`。
 - 括号不特殊：括号里给出元组的管线也是元组，写在哪里都一样：`(a, b) = ((mk 8) |> (print "x"))`、`t = ((mk 1) |> k = 7)`、`((1, 2) |> (print "a"))`。
 - 打印程序时这样的管线照写下的样子：`(mk a) |> (print a) |> swap`。

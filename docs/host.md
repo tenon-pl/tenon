@@ -159,8 +159,9 @@ std registers through the same route (`word`, `carried`, `foreign`):
 - `Registry::rust_type(e)`: the `TypeId`, path and carrier registered for the foreign type `e` (an `Elem`, as `Ty::Foreign` holds it).
 - `Registry::rust_path(sig)`: the Rust path an `extern` item declares.
 - `Registry::crates()`: the `(crate ...)` items of the sources ([The language's modules (std)](std.md#crates) section 1), in order of source and item.
-  - Each is `Crate { module, name, version, path }`.
+  - Each is `Crate { module, name, version, path, git, features, default_features }`.
   - `path` is the directory of `@path`, already joined to the file's directory when the source was read from a file.
+  - `git` is the repository of `@git` (`Git { url, reference }`; `reference` is a `GitRef` of `@branch`, `@tag` or `@rev`, `None` for the default branch's head); `features` are the `@feature` names in written order; `default_features` is false with `@no_default_features`.
 
 </details>
 
@@ -508,7 +509,7 @@ Code made by `NativeFn::of` keeps a description of its Rust function, given by `
 - Whether an implementation of `eq` or `show` is structural is marked by the `impl` item in the source (`(impl @structural (eq sym) (extern ...))`, [Traits and impls](traits.md) section 2), independent of how the code is registered.
 - Unmarked ones always run their code.
 - The code of the toy host's `(eq sym)`, `(show sym)` and `(show tally)` is just `Foreign::same` and `Foreign::show`, so they are marked.
-- std marks `(eq num)`, `(eq text)`, `(eq [a])`, `(eq a?)` and `(show text)`.
+- std marks `(eq num)`, `(eq T)` for each other number type `T` (`u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64`, `f32`, `f64`), `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`.
 
 **Errors**
 
@@ -1062,7 +1063,7 @@ Types that implement `Rep`:
 **Values do not cross threads**
 
 - Global variable values, state stacks and caches are all per thread.
-- Code that needs thread state puts it in `thread_local!` (the toy host's `TIME_LIMIT`, `MEMO`, `FAST_CALLS`).
+- Code that needs thread state puts it in `thread_local!` (the toy host's `TIME_LIMIT`, `MODE`, `BUDGET`, `MEMO`, `MEMO_HITS`, `COPIES`).
 
 </details>
 
@@ -1316,10 +1317,13 @@ toy.and_then(|toy| {
 - It needs no crate attribute: the generated code builds within rustc's default `recursion_limit` however deep its closures and calls nest and however long its tuples are (sections 10.3 and 10.4).
 - `tenon-rust/toy-build` (package `tenon-rust-toy`) is the toy host's example: `build.rs` compiles `programs/*.tn`, and `src/lib.rs` is the toy host's code (`#[path] pub mod toy`) and the `include!`.
 
-**The generated module** makes only these public (the functions of the individual `def`s are not):
+**The generated module** gives the host these (the functions of the individual `def`s are not public):
 
 - `run(cx: &Cx) -> Result<Option<String>, Error>`: `run_with(cx, &Settings::default())`.
+- `run_with(cx, &settings)`: `run` with the values of `settings`.
 - `Settings`: an optional value for each global variable whose type's carrier is `word`, `float` or `str`.
+- `GLOBALS`, `global(full)`: the global variables a host can read.
+- The Rust types it makes for the program (sums `S0`, ..., type names `T0`, ..., dictionaries `D0`, `P0`, ...) are public too, but are not meant for the host.
 
 **Running it**: `tenon_lang::rt::run(&options, |cx| m::run_with(cx, &settings))`.
 
@@ -1350,10 +1354,10 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
   - `l.typed(FULL, Named { f: PATH, path: PATH })` for items.
 - The item's function must be a host function written by the language's types (section 3).
 - Items that take functions, have type variables in their types or a tuple of more than 12 positions, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
-  - The generated code does not register them; the host registers them itself before calling `register`.
+  - The generated code does not register them; the host registers them itself, before or after calling `register`.
   - The same holds for foreign types with type parameters, and for items with a `@mut` or `@rust TYPE` parameter, which call a Rust function that does not know the language.
 - A function generic only over types can write its instantiation on the declared path (`@rust PATH::<crate::toy::Sym>`), and compiled code calls it by this path too.
-- The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it first registers the sources, `opens` and the generic items, then calls `register(&mut l)` and `on_start`. 
+- The host writes `include!(concat!(env!("OUT_DIR"), "/FILE"))` in the module that registers the library. In `library()` it registers the sources and `opens`, calls `register(&mut l)`, then registers the generic items and `on_start` (the toy host's `library()`, section 2). Code it registers in place of what `register` would register goes before `register`, which then skips that item; after it, the item's code is registered twice, an error of `install`. 
 - The toy host has no `build.rs`: it is compiled into `tenon-lang`'s own tests, and `tenon-lang` cannot depend on `tenon-rust`. So the generated `tests/toy/registered.rs` is kept in the repository, and the `tenon-rust` test `registered` checks that it is the generated one (`UPDATE_GOLDEN=1` rewrites it).
 
 **The host's crate**
@@ -1536,7 +1540,8 @@ assert_eq!(got, "print: 5 5 -1\nmemo hits: 0\n");
 Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`.
 
 - `PATH` is the Rust path the item declares. A declaration is enough to generate the call, so a declaration-only library (`build.rs`) can generate it too.
-- When the process has its `Typed` and knows it does not take `&Cx`, it is called directly as `rt::wrap(PATH(args)).ok("M.NAME")?`, and the function that calls it does not need `cx` for it (all operator implementations are like this).
+- At a call in a function's body and in the conversion of a literal, when the process has its `Typed` and knows it does not take `&Cx`, it is called directly as `rt::wrap(PATH(args)).ok("M.NAME")?`, and the function that calls it does not need `cx` for it (std's operator implementations are like this).
+- A method of a generated dictionary (`D0`, ...) that runs an item's code always calls it through `rt::host`.
 
 **Context and result**
 

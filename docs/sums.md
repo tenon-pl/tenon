@@ -7,7 +7,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 - A value of a **sum type** is one of several options: each option has a **tag** and may carry a value.
 - `case` takes a value apart by tag.
 - A **type definition** `(type NAME <...>)` defines a sum type: its tags, their constructors, and the name the type is written and printed by. Each type definition is a type of its own; recursive types are written through it.
-- Each example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)`.
+- Each example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)` and `(def (add k:num n:num) n + k)`.
 
 ```
 (type (list a) <nil | cons: (a, (list a))>)
@@ -118,8 +118,8 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 
 - `(type cons ...)` does not clash with the tag `cons`.
 - It is looked up like a function name: `list` without a module is looked up in this module and in opened modules; when several modules have it, it is ambiguous: write `m.list`.
-- A program may define its own `opt`; after that, `opt` without a module is ambiguous.
-- A type definition may not have the name of a foreign type (`num`, `text`, ...), and is not redefined: defined again in its module it is written alike ([Names and modules](modules.md#define-in-module) section 5).
+- A program may define its own `opt`, or its own `num`, named like std's foreign type; after that, the name without a module is ambiguous.
+- A type definition may not have the name of a foreign type of its own module (only registered sources declare foreign types), and is not redefined: defined again in its module it is written alike ([Names and modules](modules.md#define-in-module) section 5).
 
 **Use after definition**
 
@@ -147,8 +147,8 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 - In a registered source: `@rust Option is declared on opt and on maybe: one type has it`; `maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`; `maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)` (`found opt` when only `opt` is written); `result has no type parameters; found (result num)`
-- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`
-- `type num is a foreign type`; `type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
+- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`; `num is ambiguous: num.num and program.num are both visible; write one of them` (`x:num` after `(type num <a>)`)
+- In a registered source `w` that declares `(foreign t obj)`: `type t is a foreign type of module w` (`(type t <z>)`); `type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
 - `unknown type u in (type t <x: u>)` (`(type t <x: u>)` before `(type u ...)`)
 - `tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)`
 - `t refers to itself outside a sum: (type t t)`
@@ -462,7 +462,7 @@ A value of a sum type is a tag and the value it carries.
 **When `X` is a function type**
 
 - `else` is used as usual (`(else inc o)`, `o:(num->num)?`, giving `num->num`).
-- The `d` of `else` is a value parameter of a type variable, and a function name written alone there is read by rule 2 of [Evaluation](evaluation.md#bare-names) section 4: with no previous step's output it is its function value; with a previous step's output and a junction that fits, it is filled in by it (in `1 |> (else inc o)`, `inc` is filled in by `1`, and the branches of `case` then give different types).
+- The `d` of `else` is a value parameter of a type variable, and a function name written alone there is read by rule 2 of [Evaluation](evaluation.md#bare-names) section 4: with no previous step's output it is its function value; with a previous step's output and a junction that fits, it is filled in by it (in `1 |> (else inc o)`, `inc` is filled in by `1`, so `a` is `num` and `o` does not fit).
 - To give a function there, first store it in a function variable, or take it apart with a function variable of `case`.
 
 **No `X?` junctions in the core**
@@ -475,7 +475,7 @@ A value of a sum type is a tag and the value it carries.
 - `maybe: @default pick is (pick d:num x:num) num; ...` (wrong shape)
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)` (`(type @default else (two a b) ...)`)
 - `a type has @default once`
-- `the branches of case give num->num and num` (`1 |> (else inc o)`)
+- `else takes x:num? here, for x:a?; o is (num->num)?` (`1 |> (else inc o)`)
 
 </details>
 

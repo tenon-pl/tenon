@@ -165,7 +165,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 **Errors**
 
-- `import cycle: a.tn -> b.tn -> a.tn` (it lists the files on the cycle; when a library is installed, `library NAME: import cycle: one -> two -> one`)
+- `a.tn: line 1: b.tn: line 1: import cycle: /p/a.tn -> /p/b.tn -> /p/a.tn`: a program in `/p` imports `a`, which imports `b`, which imports `a` (it lists the files on the cycle with their full paths, after the imports that lead to it; when a library is installed, `library NAME: import cycle: one -> two -> one`)
 - `import regexp: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a library source imported without being registered
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'` (also `3d starts with a digit`, `case is a word of the language`, `it has an empty part`)

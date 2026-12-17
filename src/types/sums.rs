@@ -417,7 +417,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         if derives[..i].contains(w) {
             return Err(format!("{written} derives {w} twice"));
         }
-        made.extend(super::traits::derive(*w, &written, &ty, &letters, &derived)?);
+        made.push(super::traits::derive(*w, &written, &ty, &letters, &derived)?);
     }
     Ok(made)
 }

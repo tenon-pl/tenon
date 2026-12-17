@@ -97,7 +97,7 @@
 # expect value: ([7], a)
 
 # ---
-# A call that leaves out other parameters besides the one the tuple fills gives a function value.
+# A call that leaves out other parameters besides the one the tuple fits takes the tuple for all of them together, so it is an error.
 (import imports.flow)
 (def (mix a:num b:num t:(num, num)) a)
 (1, 2) |> (mix 5)

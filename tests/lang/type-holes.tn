@@ -494,7 +494,7 @@ f:text->num = 3
 f:_->_ = id
 (print (f 1) (f "a"))
 
-# expect error: f holds a->a: a variable the later items read holds a value of one type, which the item that binds it decides: write f:TYPE
+# expect error: f holds a->a: a variable later items can read holds a value of one type, which the item that binds it decides: write f:TYPE
 
 # ---
 (import imports.flow)

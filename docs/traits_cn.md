@@ -87,7 +87,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 trait 名是类型名，每个方法是 trait 所在模块的函数。
 
-- trait 名是类型名，同类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同类型定义。
+- trait 名是类型名，同类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开；在写 trait 的地方（`impl`、`where`）查找同类型定义。写类型的地方只查找类型：程序定义了 trait `num` 后，`x:num` 是 std 的 `num`。
 - 方法是所在模块的函数：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
 - trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同类型定义。
 
@@ -98,7 +98,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 - 不带模块的 `pretty` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.pretty`。
 - 一个模块里 trait 和类型定义不同名，trait 在它的模块里再定义一次要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
-- trait 不能和外部类型、`num`、`text` 同名。
+- trait 不能和它自己模块的外部类型同名：一个模块里外部类型、类型定义和 trait 互不同名（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。别的模块的 trait 可以用这个名字，比如程序的 `num`。
 
 **方法名**
 
@@ -111,8 +111,8 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 - `pretty is defined in module program as a type and as a trait`
 - `trait pretty is defined again in module program, and differently: it adds the method pretty2`
-- `trait num has the name of a type`
-- `m is defined in module program as a method of other and as a method of eg`；`m is defined in module program as a tag of maybe and as a method of eg`
+- `trait t has the name of a type of module w`（登记的源 `w` 声明 `(foreign t obj)` 后又写 `(trait (t a) ...)`）
+- `m is defined in module program as a method of other and as a method of eg`（`(trait (eg a) (m x:a) text)` 之后写 `(trait (other a) (m x:a) text)`）；`m is defined in module program as a tag of maybe and as a method of eg`（它之后写 `(type maybe <m | n>)`），类型写在前面时是 `m is defined in module program as a method of eg and as a tag`
 - `def (m x): m is a method of eg; impls give it, not a definition`（`def` 用方法的名字）
 - `pretty is a method of pretty; impls give it, not a definition`（重新定义方法）
 
@@ -204,6 +204,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `extern declarations are only read from the sources the language and the host register`（登记的源以外写 `extern` 的方法）
 - `(impl (ord num)): @structural marks an implementation of a trait @equality or @display, ...`；`@structural marks an implementation whose method is an extern`；`unknown attribute @fast; known: @structural`
 - `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)`
+- `tr t is implemented in imports.tr_of_program and in program: one impl for a type`：程序定义 `(type t <a>)` 后导入 `imports.tr_of_program`，它定义 trait `tr`，用全名写 `(impl (tr program.t) ...)`；程序接着又写 `(impl (tr t) ...)`
 
 </details>
 
@@ -327,12 +328,12 @@ trait 和实现的错误都在检查时报，求值不出错。
 | trait 的头 | `eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)` |
 | 方法签名里的类型、没写结果 | `unknown type b in (trait (eg a) (m x:b) num)`、`m: a method gives a value: write its type after (m ...)` |
 | 方法的属性、重复、没有方法 | `a method takes the attributes @prefix and @pure; found @inline`、`eg has two methods named m`、`trait eg has no methods: ...` |
-| trait 名冲突、重复 | `maybe is defined in module program as a type and as a trait`、`trait eg is defined again in module program, and differently: it adds the method n`、`trait num has the name of a type` |
+| trait 名冲突、重复 | `maybe is defined in module program as a type and as a trait`、`trait eg is defined again in module program, and differently: it adds the method n`、`trait t has the name of a type of module w` |
 | 方法名冲突、重新定义 | `m is defined in module program as a method of other and as a method of eg`、`def (m x): m is a method of eg; impls give it, not a definition` |
 | 未知的 trait | `unknown trait egg; did you mean eg?` |
 | `impl` 的类型 | `the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)` |
 | `impl` 写的模块 | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
-| 一个类型两个实现 | `sized (maybe a) is implemented in optsized and in program: one impl for a type`, `(impl (show t)) is defined again in module program, and differently: it is @structural` |
+| 一个类型两个实现 | `tr t is implemented in imports.tr_of_program and in program: one impl for a type`、`show t is made by @derive and written again: one impl for a type`、`(impl (show t)) is defined again in module program, and differently: it is @structural` |
 | 方法缺、多、重复 | `(impl (eg num)) has no n: write (def (n x) ...)`、`k is no method of eg; its methods: m`、`(impl (eg num)) writes m twice` |
 | 方法的 `def` | `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`、`... parameter x:text is num in (impl (eg num))`、`... the def of a method has no attributes`、`def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?` |
 | `@pure` 的方法不纯 | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |
@@ -347,7 +348,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 <a id="builtin-traits"></a>
 ## 7. 语言的 trait：`eq`、`ord`、`arith` 和 `show`
 
-语言的源声明四个 trait，管相等、先后、算术和写出，每个程序都看得见（模块 `num`、`io` 都是打开的）。
+语言的源声明五个 trait，管相等、先后、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前四个；`number` 见《[语言的模块](std_cn.md#num)》 第 5 节。
 
 ```
 (trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 num：x 等于 y 时为 1
@@ -356,6 +357,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 (trait (arith a)                            # 模块 num：x 加、减、乘、除 y，0 减 x
   @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
 (trait @display (show a) @pure (show x:a) text)   # 模块 io：x 写成的文本
+(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # 模块 num：x 的位、最近的 f64、它的种类
 ```
 
 - `==`、`<`、`<=`、`+ - * /` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
@@ -485,7 +487,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 **歧义**
 
-- 别的情形：`empty |> distinct`；`(print none)` 里 `none` 是 `a?` 的标签。
+- 别的情形：`(print (empty |> distinct))`；`(print none)` 里 `none` 是 `a?` 的标签。
 - 写出类型的写法：给参数写类型的 `def`（`(def (unset x:(opt num)) x)`，`(print (unset none))`），或让别的步骤定下它（`l |> (filter 0)` 在 `l` 是 `[num]` 时是 `[num]`）。
 
 **结构化的实现**
@@ -511,7 +513,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - `print writes inc: num->num has no show: function values have no impls`（`(print inc)`）；`print writes (inc, 1): num->num has no show: function values have no impls`（`(print (inc, 1))`）
 - `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`（最后一步给出 `inc` 的程序）
 - `f: num->num has no show: function values have no impls`（上面的 `(f inc)`）
-- `distinct needs eq for a type nothing tells: ...`（`empty |> distinct`）；`empty == empty needs eq for a type nothing tells: ...`；`print writes none needs show for a type nothing tells: ...`（`(print none)`）
+- `distinct needs eq for a type nothing tells: ...`（`(print (empty |> distinct))`）；`empty == empty needs eq for a type nothing tells: ...`；`print writes none needs show for a type nothing tells: ...`（`(print none)`）
 
 </details>
 
@@ -558,6 +560,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - 带的值的类型的实现都是结构化的时，derive 的 `eq`、`show` 也是（第 7 节）；有标签带字段名的类型的 `show` 不是。
 - `show` 写出 `(just 3)`、`(cons (1, nil))`、`(acc (.name = ann, .balance = 0))`。
 - 递归的类型定义（`list`）带的值里的它自己用这个实现。
+- `@derive` 生成的实现不再写一遍：`(type @derive show t <a>)` 之后写 `(impl (show t) ...)` 报错。
 
 **上下文**
 
@@ -577,6 +580,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - `(maybe a) derives eq twice`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)`（`(type plain <p>)` 之后的 `(type @derive eq budget <b: plain>)`）
+- `show t is made by @derive and written again: one impl for a type`
 - `(a 1) == (a 1): t has no eq: write (impl (eq t) ...)`；`print writes (a 1): t has no show: write (impl (show t) ...)`
 
 </details>

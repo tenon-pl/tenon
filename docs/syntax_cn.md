@@ -150,7 +150,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `unclosed string`：行尾还没收尾的字符串
 - `line 1: unclosed form: (print (1`：到源的结尾还没收尾的括号
 - `1 + "x" has operands of two types: num and text`（`(1 + "x")`）
-- `filter takes c:a->num; "x" gives text, not a num`：函数类型的位置上的字符串（`(filter "x" l)`）
+- `filter takes c:a->num; "x" gives text, not a num`：函数类型的位置上的字符串（`(filter "x" empty)`）
 - `inf is ambiguous: program.inf and num.inf are both visible; write one of them`
 - `unexpected character ';' in pipeline`
 
@@ -181,7 +181,9 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 ```
 source  := item*                           # 程序（《[程序](program_cn.md#program)》 第 1 节），每项到行尾为止（第 2 节）
-item    := def | NAME (':' TYPE)? '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
+item    := def | NAME (':' TYPE)? '=' arg | '(' 'import' '@qualified'? MODULE ')' | literal | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
+MODULE  := NAME ('.' NAME)*                # 模块的名字（《[名字和模块](modules_cn.md#modules)》 第 2 节）
+literal := '(' 'literal' ('integer' | 'float') NAME FN? ')' | '(' 'literal' 'string' NAME FN ')'   # 绑定字面量（第 8 节）：一个类型，或一个后缀；FN 是转换的函数，全名 MODULE.FN
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # 运算符的声明（第 7 节）
 typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # 类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）；登记的源还可以写 '@written' STRING 和 '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # trait（《[trait 和实现](traits_cn.md#trait)》 第 1 节）；PARAM 是不带模块的名字，一个头的参数各不相同
@@ -194,25 +196,25 @@ step    := NAME                            # 不带参数的函数（包括 def 
          | READ                            # 取字段的函数（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | CHANGE                          # 给出前一步的值换了这些字段的值（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | expr                            # 写出的值：字面量或运算符表达式（《[表达式](expressions_cn.md#operators)》 第 1 节）
-         | NAME (':' TYPE)? '=' item       # 给全局变量赋值：右边是那个变量的类型的值参数的实参；绑定局部变量：右边是一步（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）；类型和值核对，函数类型绑定函数变量（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）
-         | '(' BIND (',' BIND)+ ')' '=' item   # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）
+         | NAME (':' TYPE)? '=' arg        # 给全局变量赋值：右边是那个变量的类型的值参数的实参；绑定局部变量：右边是一步（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）；类型和值核对，函数类型绑定函数变量（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）
+         | '(' BIND (',' BIND)+ ')' '=' arg    # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）
          | '(' FUNC arg* last? ')'         # 函数调用（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
          | '(' program ')'                 # 分组：一条嵌套的序列
-         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_'，BIND := NAME (':' TYPE)? | '_'，TAKE := BIND '=' FIELD，BODY 和 X 各是一项
+         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_'，BIND := NAME (':' TYPE)? | '_'，TAKE := BIND '=' FIELD，BODY 和 X 各是一个 arg
 last    := NAME | '(' program ')'          # 写出的最后一个参数（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
 expr    := operand (OP operand)*          # 运算符表达式：写成中缀和前缀的调用（《[表达式](expressions_cn.md#operators)》 第 1 节）；先只按字面读成一串，结构由看得见的声明给（第 5、7 节）
 operand := OP* atom                        # 紧挨着操作数的运算符是前缀的
 atom    := NUM | STRING                    # 字面量
-         | item                            # 操作数：值参数的实参，类型由检查给
-item    := NAME | NUM | STRING | TUPLE     # 一项：名字、字面量、元组（《[元组](tuples_cn.md)》）
+         | arg                             # 操作数：值参数的实参，类型由检查给
+arg     := NAME | NUM | STRING | TUPLE     # 实参：名字、字面量、元组（《[元组](tuples_cn.md)》）
          | '(' FUNC arg* last? ')'         # 调用
          | READ                            # 函数值，同函数的名字
          | CHANGE                          # 函数值，或前一步的值换了字段的值
-         | '(' TAG '(' FIELD '=' item (',' FIELD '=' item)* ')' ')'   # 有这些字段的标签的调用（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
+         | '(' TAG '(' FIELD '=' arg (',' FIELD '=' arg)* ')' ')'   # 有这些字段的标签的调用（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | '(' program ')'                 # 括号里的管线：一条序列，给出最后一步的值
 FIELD   := '.' NAME                        # 一个记号，'.' 后面没有空白（第 1 节）
 READ    := FIELD | '.' TYPENAME FIELD      # 一个记号；TYPENAME 是类型定义的名字，可以带模块 M.NAME；FUNC 可以是 READ
-CHANGE  := '(' READ '=' item (',' READ '=' item)* ')'
+CHANGE  := '(' READ '=' arg (',' READ '=' arg)* ')'
 OP      := 运算符名，可带模块 M.SYM          # 不是保留的符号串的符号串（第 1 节）
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # 定义函数（《[函数定义](functions_cn.md)》）；没有 body 时没有结果
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # def 的属性（见下）

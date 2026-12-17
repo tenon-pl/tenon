@@ -12,6 +12,7 @@ See also: [Values, types and pipelines](pipeline.md#pipeline) section 6 for what
 
 ```
 (def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2
 s = "y"
@@ -174,6 +175,8 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - With `(def @convert (some x) (opt.some x))`, `y = (some 1) |> y = 2` converts 2, as `y:num? = none |> y = 2` does; `y = 2 |> y = (some 1)` is an error, since the first binding makes `y` a `num`.
 - The type of a variable is that of its **first binding** in the text, a binding inside the right side of another being before it. A later value goes to the variable as an argument goes to a parameter of that type: as it is, or through one `@convert`.
 - Where the first binding does not tell the type (a parameter with no type written, `empty`), the uses do, also ones after a later binding: `(def (f r) t = r |> t = 3 |> (takes_opt t))` is `(f r:num?)` for a `takes_opt` of one `num?`, and 3 is converted. Where no use does either, the values bound later are to be of one type, which it is: `(def (f r) t = r |> t = 3 |> t)` is `(f r:num) num`, and with `t = (some 4)` added after `t = 3` it is an error.
+  - So it is where what the right side of the first binding gives waits on a choice of the check, such as which junction hands a value on ([Evaluation](evaluation.md#pending-types) section 3.5). A use where the variable goes as it is, at a place declared a type variable (an operand of `+` or `>`), tells the type before the choice is made, and the right side is to give that type; where it gives another, the error is at the binding. With `l:[num]`, `ns = (l |> inc) |> ns + 1` in a `def` is an error: `ns` holds `num`, and `(l |> inc)` gives `[num]`. A use that may convert, such as the argument of `(inc ns)`, waits as the choice does, so there the right side tells the type and the error is at the use.
+  - A global variable has the type of its right side in its own item (section 1); the uses in later items do not take part.
 - A value whose own type only its uses tell (a parameter with no type written) takes the variable's type; where its uses need two types, its type is to be written, as for two arguments.
 - A tuple written out where the variable takes one has each position converted on its own, as for a parameter: where `y` holds `num?`, `(y, k) = (2, 1)` converts 2, and so does `t = (2, 1)` where `t` holds `(num?, num)`. Any other tuple is one value, whose positions are not converted ([Tuples](tuples.md#syntax) section 1).
 - The conversions in an `@inline` body are chosen once, at the definition.
@@ -214,13 +217,14 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 
 **Errors**
 
-- `... gives num->num, a function value: a variable holds one where a function type is written for it` (a function value with no function type on the left)
+- `inc is num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...` (`f = inc |> 1`, a function value with no function type on the left)
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]` (`l |> n = (index 0) |> inc |> n = (union id) |> n`)
 - `y holds num, so it cannot be bound to num?: (some 1) gives num?: write (else D (some 1))` (`y = 2 |> y = (some 1)`)
 - `t is bound to num and to num?: write t:TYPE where it is bound first` (`(def (f r) t = r |> t = 3 |> t = (some 4) |> t)`)
 - `f is a function variable, so it cannot hold the value 3 gives`
 - `h holds num->num, so it cannot be bound to text->num` (`h:num->num = inc |> h:text->num = 3`)
-- `ns + 1 has operands of two types: [num] and num` (`ns + 1`)
+- `ns holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]` (`(def (f l:[num]) ns = (l |> inc) |> ns + 1)`); `inc takes n:num; ns is [num], not a num` (`(def (f l:[num]) ns = (l |> inc) |> (inc ns))`)
+- `ns + 1 has operands of two types: [num] and num` (`ns = (l |> inc)` and then `n = (ns + 1)` at the top level, `ns` a global variable)
 - `w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)` (`3 |> w = id |> (w 3)`)
 - `keep is a global variable, which holds a value and takes no arguments: write keep alone` (`(keep 3)`)
 - `R where it may be unbound: bind it (R = ...) before the read, not in an argument of a call` ([Checks and warnings](errors.md)); for example `reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call`, with `the program` in front at the top level
@@ -368,9 +372,9 @@ n:num = 1 |> (print n)                        # writes 1: a statement, as n = 1 
 - `x:foo = 3: unknown type foo; known: ...`, `a:foo in (a:foo, b) = ...: unknown type foo; known: ...`, `v:foo in (some v:foo): unknown type foo; known: ...`
 - `x holds num, so it cannot be bound to text: "a" gives text` (`x:num = "a"`); `x holds u8, so it cannot be bound to num: 3 gives num; write 3u8` (`x:u8 = 3`)
 - `x holds num, so it cannot be bound to text` (`x:num = 3 |> x:text = "a"`, also where `x` is a global variable)
-- `position 0 of the tuple takes num; "a" gives text, not a num` (`(a:num, b) = ("a", 1)`)
+- `a holds num, so it cannot be bound to text: "a" gives text` (`(a:num, b) = ("a", 1)`)
 - `v holds num; the value it is bound to is text` (`(some v:num)` on a `text?`)
-- `x holds num, so it cannot be bound to num->num: inc gives num->num` (`x:num = inc`); `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...` (`x:_ = inc`)
+- `x holds num, so it cannot be bound to num->num: inc is num->num` (`x:num = inc`); `inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...` (`x:_ = inc`)
 - `xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...`
 - `expected = after x:num, found the end` (`x:num` alone: a type is written where a name is bound)
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
