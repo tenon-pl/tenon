@@ -29,7 +29,9 @@ fn imports() {
     let other_case = read_in(&dir, "(import Sub.b)").err().unwrap();
     assert_eq!(other_case, "import Sub.b: no source is registered as Sub.b, and there is no file Sub/b.tn", "on a file system that ignores case too");
     let e = read_in(&dir, "(import sub.c)").err().unwrap();
-    assert!(e.contains("import cycle: ") && e.contains("c.tn -> ") && e.contains("d.tn -> "), "{e}");
+    let full = |f: &str| std::fs::canonicalize(dir.join("sub").join(f)).unwrap().display().to_string();
+    let (c, d) = (full("c.tn"), full("d.tn"));
+    assert_eq!(e, format!("sub/c.tn: line 1: sub/d.tn: line 1: import cycle: {c} -> {d} -> {c}"), "the files on the cycle in full, after the imports that lead to it");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

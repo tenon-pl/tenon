@@ -98,6 +98,13 @@
 # expect error: m is defined in module program as a tag of maybe and as a method of eg
 
 # ---
+# The type written first: the method is the second definition of m.
+(type maybe <m | n>)
+(trait (eg a) (m x:a) text)
+
+# expect error: m is defined in module program as a method of eg and as a tag
+
+# ---
 (trait (eg a) (size x:a) num)
 (size 3)
 

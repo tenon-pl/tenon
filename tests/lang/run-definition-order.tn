@@ -26,6 +26,14 @@ a = b
 # expect error: a = b reads b before it is defined
 
 # ---
+# A replacing definition runs where the one it replaces was, before what that one reads is defined.
+p = 1
+q = 2
+p = q * 2
+
+# expect error: p = q * 2 reads q before it is defined
+
+# ---
 # A variable no source file has defined yet is an unknown name, also one the toy library reads.
 (print keep)
 keep = 3
