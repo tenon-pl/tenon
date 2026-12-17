@@ -1,0 +1,14 @@
+# The IR of cases whose patterns test more than one tag: a small branch that several values run, written at
+# each; larger ones, which the tests pick by a value of a sum made for them; and a tuple of two values.
+(def @junction (apply step x) (step x))
+(type color <red | green | blue>)
+(def (flat x:num??) (case (some (some v)) v _ 0 x))
+(def (weigh a:num b:num) a * 2 + b * 3)
+(def (pick t:(color, color, num?)) (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t))
+(def (rank c) (case red 1 green 2 blue 3 c))
+(def (both a:num? b:num?) (case ((some x), (some y)) x + y ((some x), none) x (none, y) (else 0 y) (a, b)))
+(print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))

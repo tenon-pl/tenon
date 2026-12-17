@@ -137,7 +137,8 @@ A tuple can be bound to one name, or taken apart into one name per position.
 - **Destructuring binding** `(r, n) = t` gives a name to each position at once; each name is a value variable of that position's type.
 - The type of any of the names may be written, and is checked against its position: `(a:num, b) = t` ([Variables and scope](variables.md#typed-names) section 8). It also reads the position where `t` is a tuple written out: `(h:num->num, k) = ((id * 2), 3)`.
 - A position that is a function needs its function type written and is bound as a function variable: `(h:num->num, k) = fs`. Parts of it can be left to the check: `(h:_->_, k) = fs` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4).
-- The left side writes only names, with or without types, and no nesting. To take apart an inner tuple, write `(a, b) = d` again.
+- A position that is a tuple itself can be taken apart in place: `((a, b), c) = t`, to any depth.
+- The left side writes only names, with or without types, `_` and tuples of them, which every value of the type fits. A pattern with a tag is for `case` ([Sum types, case and type definitions](sums.md#case) section 4).
 - `_` in place of a name binds nothing for that position, which then needs no type: `(a, _) = t`, `(n, _) = (1, inc)` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 
 <details>
@@ -161,6 +162,8 @@ A tuple can be bound to one name, or taken apart into one name per position.
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`: the number of names and positions differ.
 - `g holds text, so it cannot be bound to num: 1 gives num`: a name already holds another type.
 - `a holds num; position 0 of t gives text`: `t = ("a", 1) |> (a:num, b) = t`.
+- In a tuple in a tuple the position is written from the inside: `position 1 of position 0 of t gives num->num, ...`; `(a, b) = ... takes a tuple, ...; position 0 of t is num` (`((a, b), c) = t` for a `t:(num, num)`).
+- `a is written twice in ((a, b), a) = ...`
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>

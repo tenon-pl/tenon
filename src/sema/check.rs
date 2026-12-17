@@ -409,18 +409,14 @@ impl Uses {
                 }
                 self.bound_as(*r, FUNCTION);
             }
-            Pipe::Bind(_, v, ..) => self.walk(v),
+            Pipe::Bind(x, v, ..) => {
+                self.walk(v);
+                self.slot(x);
+            }
             Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.iter().for_each(|q| self.walk(q)),
             Pipe::Unpack(slots, e, _) => {
                 self.walk(e);
-                for x in slots.iter() {
-                    match x {
-                        Slot::Local(r, Holds::Value) => self.bound(*r),
-                        Slot::Local(r, Holds::Fn(..)) => self.bound_as(*r, FUNCTION),
-                        Slot::Blank => {}
-                        x => unreachable!("{x:?} is not a local variable"),
-                    }
-                }
+                slots.iter().for_each(|x| self.slot(x));
             }
             Pipe::Seq(ps) => self.seq(ps),
             // A pipeline argument runs with the caller's local variables, at any point of the call
@@ -442,6 +438,15 @@ impl Uses {
             }
             _ => {}
         }
+    }
+
+    /// The local variables a binding to `x` binds.
+    fn slot(&mut self, x: &Slot) {
+        x.leaves(&mut |x| match x {
+            Slot::Local(r, Holds::Value) => self.bound(*r),
+            Slot::Local(r, Holds::Fn(..)) => self.bound_as(*r, FUNCTION),
+            _ => {}
+        });
     }
 
     /// The steps `ps` of a sequence.
@@ -703,7 +708,11 @@ pub(crate) fn pure_body(e: &Pipe, defs: &[std::sync::Arc<super::defs::Def>]) -> 
 /// Whether `x` is a local renamed apart for the expression that binds it (a branch of a `case`),
 /// which nothing outside that expression reads.
 fn own_local(x: &Slot) -> bool {
-    matches!(x, Slot::Local(n, _) if n.is_fresh())
+    match x {
+        Slot::Local(n, _) => n.is_fresh(),
+        Slot::Names(..) | Slot::Carried(..) => !x.any(&mut |n| !n.is_fresh()),
+        _ => false,
+    }
 }
 
 /// `pure_in` of the nodes asked so far, for a pass in which no cell of a call and no definition

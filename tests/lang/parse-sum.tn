@@ -235,19 +235,19 @@ c:nope->num = (case (ok v) v)
 
 # ---
 # case: the patterns.
-(some 3) |> (case (some (some v)) 1 none 0)
+(some 3) |> (case (some v w) 1 none 0)
 
-# expect error: expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))
+# expect error: expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)
 
 # ---
 (some 3) |> (case size 1 none 0)
 
-# expect error: size is no tag: expected a branch of case: TAG, (TAG NAME) or _
+# expect error: size is no tag: expected TAG or (TAG PATTERN)
 
 # ---
-(1, 2) |> (case (a, b) a + b)
+(1, 2) |> (case (some a) a none 0)
 
-# expect error: (a, b) is no branch of case: a case reads a sum; read a tuple by (a, b) = X
+# expect error: case takes x:num?; here it gets (num, num): (case some:a->b none:b x:a?) b (no @junction here hands a step the value before it)
 
 # ---
 (some 3) |> (case somee 1 none 0)
@@ -277,7 +277,7 @@ c:nope->num = (case (ok v) v)
 # ---
 (some 3) |> (case (some v) v (some w) w none 0)
 
-# expect error: case has two branches for some
+# expect error: the branch (some w) of case never runs: the branches before it take all it matches
 
 # ---
 # Every tag has a branch, or _ takes the rest; _ comes last.
@@ -293,12 +293,12 @@ c:nope->num = (case (ok v) v)
 # ---
 (some 3) |> (case _ 0)
 
-# expect error: case needs a branch for a tag, which tells the type it takes apart
+# expect error: case needs a branch for a tag or a tuple, which tells the type it takes apart
 
 # ---
 (some 3) |> (case)
 
-# expect error: case needs a branch for a tag, which tells the type it takes apart
+# expect error: case needs a branch for a tag or a tuple, which tells the type it takes apart
 
 # ---
 # _ that takes no tag warns.
@@ -306,7 +306,7 @@ c:nope->num = (case (ok v) v)
 (def (f x) x |> (case (some v) v none 0 _ 1))
 (f (some 2))
 
-# expect warning: f: the branch _ of case covers no tag: (case (some v) v none 0 _ 1)
+# expect warning: f: the branch _ of case takes no value: (case (some v) v none 0 _ 1)
 # expect value: 2
 
 # ---

@@ -2,6 +2,7 @@
 
 pub(crate) mod declared;
 pub mod notation;
+pub(crate) mod patterns;
 mod shared;
 pub(crate) mod sums;
 pub(crate) mod traits;
@@ -1105,6 +1106,15 @@ pub struct Sig {
     pub settles: Settles,
     /// How it is written where its module declares it an operator.
     pub op: Option<Operator>,
+}
+
+impl Sig {
+    /// Whether `o` is the same, the tags of the sums in its types too.
+    pub(crate) fn same(&self, o: &Sig) -> bool {
+        let types = |s: &Sig| s.params.iter().chain(&s.last).map(|p| p.ty.clone()).chain([s.result.clone()]).collect::<Vec<_>>();
+        let mut alike = shared::Alike::default();
+        self == o && types(self).iter().zip(&types(o)).all(|(a, b)| alike.same(a, b))
+    }
 }
 
 /// The constraints a `def`'s signature takes from its definition once its source settles them;

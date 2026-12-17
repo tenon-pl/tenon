@@ -722,16 +722,19 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Na
             reads_in(&Pipe::Var(x.clone()), names, seen, params);
             args.iter().for_each(|q| reads_in(q, names, seen, params));
         }
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Blank) => {}
+        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Blank | Slot::Names(..) | Slot::Carried(..)) => {}
     }
 }
 
 /// The local variables the step `q` of a sequence binds for the steps after it.
 pub(crate) fn bound_locals(q: &Pipe) -> Vec<Name> {
+    let mut names = Vec::new();
+    let mut add = |x: &Slot| if let Slot::Local(n, _) = x { names.push(*n) };
     match q {
-        Pipe::Bind(Slot::Local(n, _), ..) => vec![*n],
-        Pipe::Unpack(slots, _, _) => slots.iter().filter_map(|x| if let Slot::Local(n, _) = x { Some(*n) } else { None }).collect(),
-        _ => Vec::new(),
+        Pipe::Bind(x, ..) => x.leaves(&mut add),
+        Pipe::Unpack(slots, _, _) => slots.iter().for_each(|x| x.leaves(&mut add)),
+        _ => {}
     }
+    names
 }
 

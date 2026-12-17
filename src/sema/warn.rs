@@ -56,7 +56,7 @@ impl Compiled {
             let params = Sym::find(name).and_then(|n| last[&n]).map_or_else(Vec::new, |d| d.bound());
             let [unread, again, named] = locals(uses, &params, true, &prefixes, globals, &at);
             out.extend(unread);
-            out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
+            out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case takes no value: {c}"))));
             out.extend(again);
             let drops = uses.draft.as_ref().and_then(|w| w.1.get()).map_or(&[][..], |d| &d.drops);
             out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
@@ -97,7 +97,7 @@ fn seq_warnings(tops: &[(String, super::check::Uses)], drops: &[Vec<Dropped>], o
     for ((name, top), drops) in tops.iter().zip(drops) {
         let at = |w: String| if name.is_empty() { w } else { format!("{name}: {w}") };
         out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
-        out.extend(top.idle_cases.iter().map(|c| at(format!("the branch _ of case covers no tag: {c}"))));
+        out.extend(top.idle_cases.iter().map(|c| at(format!("the branch _ of case takes no value: {c}"))));
         out.extend(top.idle_value.iter().map(|v| at(format!("{v} gives a value nobody reads"))));
     }
 }

@@ -119,7 +119,7 @@ x = 1
 (def (inc n:num) n + 1)
 (print ((list.index 0 (list.one 1)) |> (case inc 1 none 0)))
 
-# expect error: inc is no tag: expected a branch of case: TAG, (TAG NAME) or _
+# expect error: inc is no tag: expected TAG or (TAG PATTERN)
 
 # ---
 # sums.md: @default on a type of two parameters.
@@ -394,7 +394,7 @@ o > 3
 (import imports.flow)
 (case (some (a:num, b)) a none 1 (opt.some ("a", 1)))
 
-# expect error: case takes x:(num, a)? here, for x:a?; (some ("a", 1)) gives (text, num)?
+# expect error: case takes x:(num, a)? here, for x:(a, b)?; (some ("a", 1)) gives (text, num)?
 
 # ---
 # traits.md 7.

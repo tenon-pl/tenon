@@ -53,10 +53,10 @@
 # expect value: [5]
 
 # ---
-# The left side of a destructuring binding writes names only, without nesting.
-((a, b), c) = ((1, 2), 3)
+# The left side of a destructuring binding writes names and tuples of them only.
+((a, 1), c) = ((1, 2), 3)
 
-# expect error: expected a name in (a, b, ...) = ..., found (
+# expect error: expected a name in (a, b, ...) = ..., found 1
 
 # ---
 # A name that already holds another type cannot take a position.

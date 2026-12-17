@@ -166,7 +166,7 @@ pub(crate) fn listed<'f>(f: &'f Fn, outer: &[u32]) -> std::borrow::Cow<'f, [VarI
 }
 
 /// `parts` on a term only read.
-fn parts_of<'t>(k: &'t Kind, f: &mut dyn FnMut(&'t Term)) {
+pub(crate) fn parts_of<'t>(k: &'t Kind, f: &mut dyn FnMut(&'t Term)) {
     match k {
         Kind::Var(_) | Kind::Global(_) | Kind::Lit(_) | Kind::Later(_) => {}
         Kind::Call(c) => c.args.iter().for_each(f),

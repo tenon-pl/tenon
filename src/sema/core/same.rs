@@ -167,7 +167,8 @@ impl Same {
             (Kind::Case(a), Kind::Case(b)) => {
                 self.term(&a.of, &b.of)
                     && a.arms.len() == b.arms.len()
-                    && a.arms.iter().zip(&b.arms).all(|(a, b)| a.tag == b.tag && self.bound(a.bind, b.bind) && self.term(&a.body, &b.body))
+                    && a.known == b.known
+                    && a.arms.iter().zip(&b.arms).all(|(a, b)| a.shape == b.shape && self.bound(a.bind, b.bind) && self.term(&a.body, &b.body))
             }
             (Kind::Block(ss, r), Kind::Block(ts, q)) => {
                 let (ss, ts) = (self.kept(ss, 0), self.kept(ts, 1));

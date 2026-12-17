@@ -1,10 +1,10 @@
 //! Tuples in elaboration (`docs/tuples.md`): `(a, b, ...)` and `(a, b) = t`; bracket literals
 //! `[a, b, ...]`, whose elements are read as positions are.
 
-use crate::sema::ast::{Builds, Holds, Pipe, Slot, show_tuple_taken, stage};
+use crate::sema::ast::{Builds, Holds, Pipe, Slot, Written, show_tuple_taken, stage};
 use crate::sema::elab::Elab;
 use crate::sym::Sym;
-use crate::parse::syntax::{Lhs, Node, Pipeline, Syn};
+use crate::parse::syntax::{Bound, Lhs, Node, Pipeline, Syn};
 use crate::types::Ty;
 use crate::interp::vars::var_index;
 
@@ -86,56 +86,95 @@ impl<'a> Elab<'a> {
 
     /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, of the type written
     /// for it, a function variable where that is a function type.
-    pub(crate) fn unpack(&mut self, names: &[(Sym, Option<crate::parse::syntax::TypeToks>)], rhs: &Syn) -> Result<Pipe, String> {
-        let mut seen: crate::hash::FastMap<Sym, ()> = Default::default();
-        for (i, (n, _)) in names.iter().enumerate() {
-            if *n != Sym::UNDERSCORE && seen.insert(*n, ()).is_some() {
-                let before: Vec<&str> = names[..i].iter().map(|(m, _)| m.as_str()).collect();
-                return Err(format!("{n} is written twice in ({}, {n}, ...) = ...", before.join(", ")));
-            }
+    pub(crate) fn unpack(&mut self, names: &[Bound], rhs: &Syn) -> Result<Pipe, String> {
+        let mut seen: crate::hash::ListSet<Sym> = Default::default();
+        let mut twice = None;
+        names.iter().for_each(|b| {
+            b.names(&mut |n| {
+                if n != Sym::UNDERSCORE && twice.is_none() {
+                    if seen.has(&n) {
+                        twice = Some(n);
+                    } else {
+                        seen.push(n);
+                    }
+                }
+            })
+        });
+        if let Some(n) = twice {
+            return Err(format!("{n} is written twice in {} = ...", Bound::all(names)));
         }
-        let lhs = || format!("({})", names.iter().map(|(n, t)| t.as_ref().map_or_else(|| n.to_string(), |t| format!("{n}:{}", t.text()))).collect::<Vec<_>>().join(", "));
-        let mut types = Vec::with_capacity(names.len());
-        for (n, t) in names {
-            types.push(match t {
-                Some(t) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", lhs()))),
-                Some(t) => Some(Ty::read(t).map_err(|e| format!("{n}:{} in {} = ...: {e}", t.text(), lhs()))?),
-                None => None,
-            });
-        }
-        let written = crate::sema::ast::names_written(types.clone());
+        let types = types_of(names, names)?;
         let e = match &rhs.node {
             Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.stage(rhs)?,
             _ => {
-                let lhs = lhs();
+                let lhs = Bound::all(names);
                 return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at)));
             }
         };
-        let mut slots = Vec::new();
-        for (i, ((n, _), t)) in names.iter().zip(types).enumerate() {
-            if *n == Sym::UNDERSCORE {
+        let (slots, written) = self.places(names, types, &e, "", names)?;
+        Ok(Pipe::Unpack(slots, e.into(), written))
+    }
+
+    /// The places `names` of the tuple that is `at` of `e`, in `all`, with the types written for them.
+    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<(std::sync::Arc<[Slot]>, Written), String> {
+        let mut slots = Vec::with_capacity(names.len());
+        let mut written = Vec::with_capacity(names.len());
+        for (i, (b, t)) in names.iter().zip(types).enumerate() {
+            let (n, ty) = match (b, t) {
+                (Bound::Names(bs), Types::Names(ts)) => {
+                    let at = format!("position {i} of {at}");
+                    let (xs, w) = crate::interp::eval::deep(|| self.places(bs, ts, e, &at, all))?;
+                    slots.push(Slot::Names(xs, w));
+                    written.push(None);
+                    continue;
+                }
+                (Bound::Name(n, _), Types::Name(t)) => (*n, t),
+                _ => unreachable!("the types of these names"),
+            };
+            if n == Sym::UNDERSCORE {
                 slots.push(Slot::Blank);
+                written.push(None);
                 continue;
             }
-            let holds = match t {
-                Some(ty) if ty.is_function() => Holds::Fn(ty, Default::default()),
+            let holds = match &ty {
+                Some(ty) if ty.is_function() => Holds::Fn(ty.clone(), Default::default()),
                 _ => Holds::Value,
             };
             let kind = if matches!(holds, Holds::Fn(..)) { "function" } else { "value" };
-            if let Some(k) = self.local_kind(*n).filter(|k| *k != kind) {
-                return Err(format!("{n} is a {k} variable, so it cannot hold position {i} of {}", show_tuple_taken(&e)));
+            if let Some(k) = self.local_kind(n).filter(|k| *k != kind) {
+                return Err(format!("{n} is a {k} variable, so it cannot hold position {i} of {at}{}", show_tuple_taken(e)));
             }
-            if var_index(*n).is_some() {
-                return Err(format!("{n} is a global variable; {} = ... binds local variables", lhs()));
+            if var_index(n).is_some() {
+                return Err(format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)));
             }
-            self.local_name(*n)?;
+            self.local_name(n)?;
             match &holds {
-                Holds::Value if !self.value_var(*n) => self.values.push(*n),
-                Holds::Fn(t, _) => self.fns.push((*n, t.clone())),
+                Holds::Value if !self.value_var(n) => self.values.push(n),
+                Holds::Fn(t, _) => self.fns.push((n, t.clone())),
                 _ => {}
             }
-            slots.push(Slot::Local((*n).into(), holds));
+            slots.push(Slot::Local(n.into(), holds));
+            written.push(ty);
         }
-        Ok(Pipe::Unpack(slots.into(), e.into(), written))
+        Ok((slots.into(), crate::sema::ast::names_written(written)))
     }
+}
+
+/// The types written for names.
+enum Types {
+    Name(Option<Ty>),
+    Names(Vec<Types>),
+}
+
+/// Those for `names`, written in `all`.
+fn types_of(names: &[Bound], all: &[Bound]) -> Result<Vec<Types>, String> {
+    let one = |b: &Bound| {
+        Ok(match b {
+            Bound::Names(bs) => Types::Names(crate::interp::eval::deep(|| types_of(bs, all))?),
+            Bound::Name(_, None) => Types::Name(None),
+            Bound::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", Bound::all(all)))),
+            Bound::Name(n, Some(t)) => Types::Name(Some(Ty::read(t).map_err(|e| format!("{n}:{} in {} = ...: {e}", t.text(), Bound::all(all)))?)),
+        })
+    };
+    names.iter().map(one).collect()
 }

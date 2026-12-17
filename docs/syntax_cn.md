@@ -208,10 +208,10 @@ step    := NAME                            # 不带参数的函数（包括 def 
          | CHANGE                          # 给出前一步的值换了这些字段的值（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）
          | expr                            # 写出的值：字面量或运算符表达式（《[表达式](expressions_cn.md#operators)》 第 1 节）
          | NAME (':' TYPE)? '=' arg        # 给全局变量赋值：右边是那个变量的类型的值参数的实参；绑定局部变量：右边是一步（《[变量与作用域](variables_cn.md#assignment-rhs)》 第 6 节）；类型和值核对，函数类型绑定函数变量（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）
-         | '(' BIND (',' BIND)+ ')' '=' arg    # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）
+         | NAMES '=' arg                   # 拆开元组（《[元组](tuples_cn.md#binding)》 第 3 节）；NAMES := '(' (BIND | NAMES) (',' (BIND | NAMES))+ ')'，BIND := NAME (':' TYPE)? | '_'
          | '(' FUNC arg* last? ')'         # 函数调用（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
          | '(' program ')'                 # 分组：一条嵌套的序列
-         | '(' 'case' (PAT BODY)+ X? ')'   # 按标签拆一个和类型的值（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_'，BIND := NAME (':' TYPE)? | '_'，TAKE := BIND '=' FIELD，BODY 和 X 各是一个 arg
+         | '(' 'case' (PAT BODY)+ X? ')'   # 按模式拆一个和类型的值或元组（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）；PAT := TAG | '(' TAG P ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '(' P (',' P)+ ')' | '_'，P := PAT | BIND，TAKE := P '=' FIELD，BODY 和 X 各是一个 arg
 last    := NAME | '(' program ')'          # 写出的最后一个参数（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）
 expr    := operand (OP operand)*          # 运算符表达式：写成中缀和前缀的调用（《[表达式](expressions_cn.md#operators)》 第 1 节）；先只按字面读成一串，结构由看得见的声明给（第 5、7 节）
 operand := OP* atom                        # 紧挨着操作数的运算符是前缀的
@@ -460,7 +460,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `(inc t)`、`(index 0 l)` 是调用，`(inc + 1)` 是括号里的管线。
 - 括号里只有一个名字时就是这个名字：`(inc)` 即 `inc`（《[求值](evaluation_cn.md#model)》 第 0 节）。
 - 开头写项的词（`import`、`def`、`extern`、`foreign`、`rust`、`crate`、`type`、`trait`、`impl`、`infix`、`prefix`、`literal`），以及 `case`、`where` 和 `_`，是语言的词，不能用作 `def` 名、变量名和参数名。
-- `_` 根本不是名字：变量、参数、函数、类型、类型参数、标签、trait、方法都不能叫 `_`，它也不是值。模式在名字的位置写它，表示不绑定：`case` 的分支 `_`、`(TAG _)`、`(TAG (a, _))` 的位置、解构绑定 `(a, _) = t` 的位置。在类型里它代表由检查推断的部分（第 4 节）。
+- `_` 根本不是名字：变量、参数、函数、类型、类型参数、标签、trait、方法都不能叫 `_`，它也不是值。模式在名字的位置写它，表示不绑定：`case` 的分支 `_`、它的模式里的任何地方（`(TAG _)`、`(TAG (a, _))`）、解构绑定 `(a, _) = t` 的位置。在类型里它代表由检查推断的部分（第 4 节）。
 - 内置函数的名字照名字查找的规则（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：同名的 `def` 或全局变量是程序自己模块里的另一个，参数和局部变量不能用它。
 - 运算符名的函数只写成中缀或前缀，不按名字写成调用（`(+ 1 2)` 是错误），也不单独作函数值。
 

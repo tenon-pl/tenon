@@ -6,6 +6,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use super::pick::{self, Pick};
 use crate::sema::roles;
 use crate::types::Rep;
+use crate::types::patterns::tests;
 use crate::types::traits::{Dict, ImplDef, Trait};
 
 type R<T> = Result<T, String>;
@@ -199,21 +200,16 @@ impl<'c> Check<'c> {
     fn case(&mut self, t: &'c Term, c: &'c Case) -> R<Ty> {
         self.term(&c.of)?;
         let whole = &c.of.ty;
-        let sum = whole.sum().ok_or_else(|| format!("{} is {whole}, no sum", self.at(&c.of)))?;
-        let mut seen: Vec<Sym> = Vec::new();
         for a in &c.arms {
-            let carried = match a.tag {
+            takes(whole, &a.shape).map_err(|e| format!("{}: {e}", self.at(t)))?;
+            let carried = match a.shape.tag() {
                 None => Some(whole.clone()),
-                Some(n) if seen.contains(&n) => return Err(format!("{} takes the tag {n} twice", self.at(t))),
-                Some(n) => {
-                    seen.push(n);
-                    sum.tag(n).ok_or_else(|| format!("{whole} has no tag {n}"))?.map(|t| crate::ir::unfold(t, whole))
-                }
+                Some(n) => whole.carried(n),
             };
             if let Some(v) = a.bind {
                 self.binds(v)?;
                 if Some(self.var(v)) != carried.as_ref() {
-                    return Err(format!("{}: the arm of {:?} binds {}, not {carried:?}", self.at(t), a.tag, self.var(v)));
+                    return Err(format!("{}: the arm of {} binds {}, not {carried:?}", self.at(t), a.shape, self.var(v)));
                 }
             }
             self.term(&a.body)?;
@@ -221,8 +217,18 @@ impl<'c> Check<'c> {
                 self.same(&a.body, &t.ty, || format!("what {} gives", self.at(t)))?;
             }
         }
-        if c.arms.iter().all(|a| a.tag.is_some()) && seen.len() != sum.tags.len() {
-            return Err(format!("{} leaves out a tag of {whole}", self.at(t)));
+        if c.known {
+            return match &c.arms[..] {
+                [a] if a.shape.tag().is_some() && a.shape.flat() => Ok(t.ty.clone()),
+                _ => Err(format!("{} reads what no one tag carries", self.at(t))),
+            };
+        }
+        let tests = tests(whole, &c.arms.iter().map(|a| &a.shape).collect::<Vec<_>>());
+        if let Some(p) = tests.missing.first() {
+            return Err(format!("{} leaves out {p} of {whole}", self.at(t)));
+        }
+        if let Some((a, _)) = c.arms.iter().zip(&tests.leaves).find(|(a, n)| **n == 0 && !matches!(a.shape, Shape::Any)) {
+            return Err(format!("{} never runs the arm of {}", self.at(t), a.shape));
         }
         Ok(t.ty.clone())
     }
@@ -338,6 +344,23 @@ impl<'c> Check<'c> {
             }
         }
     }
+}
+
+/// Whether the shape `s` is one a value of type `t` may have.
+fn takes(t: &Ty, s: &Shape) -> R<()> {
+    crate::interp::eval::deep(|| match s {
+        Shape::Any | Shape::Name => Ok(()),
+        Shape::Tuple(ps) => match t.positions() {
+            Some(ts) if ts.len() == ps.len() => ts.iter().zip(ps.iter()).try_for_each(|(t, p)| takes(t, p)),
+            _ => Err(format!("{t} has no shape {s}")),
+        },
+        Shape::Tag(n, c) => match (t.sum().and_then(|s| s.tag(*n)), &**c) {
+            (None, _) => Err(format!("{t} has no tag {n}")),
+            (Some(None), Shape::Any) => Ok(()),
+            (Some(None), _) => Err(format!("{n} carries no value")),
+            (Some(Some(_)), c) => takes(&t.carried(*n).expect("a value"), c),
+        },
+    })
 }
 
 fn dict(d: &Dict, tr: &Arc<Trait>, ty: &Ty) -> R<()> {

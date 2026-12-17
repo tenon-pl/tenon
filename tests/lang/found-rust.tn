@@ -665,3 +665,14 @@ os = (opt.some 4)
 # expect stderr: (yb ([1], 2))
 # expect warning: def (f n): parameter n is never used in the body
 # expect warning: two: variable b is bound and never read
+
+# ---
+# A branch that several values run, written at each, has locals of its own there.
+(import imports.flow)
+(def (add3 a:num b:num c:num) a + b + c)
+(def (mk2 a:num) (add3 a))
+(def (hp f x) (f x))
+(def (f x) (case (some (some (some v))) v (some none) 7 _ ((1, 2) |> (hp (mk2 1))) x))
+(print (f none) (f (some (some none))) (f (some none)) (f (some (some (some 3)))))
+
+# expect stderr: 4 4 7 3

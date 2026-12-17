@@ -339,7 +339,7 @@ x:num |> (print 1)
 # ---
 ((a:num, b), c) = (1, 2)
 
-# expect error: expected = after a:num, found ,
+# expect error: (a:num, b) = ... takes a tuple, as in (a:num, b) = (1, t), a variable that holds one or a call of a function that gives one; 1 is num
 
 # ---
 (a:num) = 3
@@ -395,7 +395,7 @@ x:num? = 3
 # ---
 (def (f o:(num, text)?) (case (some (a:num, b:num)) a none 0 o))
 
-# expect error: def (f o): case takes x:(num, num)? here, for x:a?; o is (num, text)?
+# expect error: def (f o): case takes x:(num, num)? here, for x:(a, b)?; o is (num, text)?
 
 # ---
 # Each position of a tuple written out takes a @convert.
@@ -640,7 +640,7 @@ _:num = 3
 # ---
 (a:num, a:num) = (1, 2)
 
-# expect error: a is written twice in (a, a, ...) = ...
+# expect error: a is written twice in (a:num, a:num) = ...
 
 # ---
 keep = 1

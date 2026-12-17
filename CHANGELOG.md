@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Patterns of `case` go into what a tag carries, to any depth: `(some (some v))`, `(cons (a, (cons (b, _))))`,
+  `(acc ((some v) = .owner))`; and `case` takes a tuple apart: `(case ((some x), (some y)) x + y _ 0 (a, b))`.
+  The branches are tried in the order written, and the check tells the values left out and the branches no value
+  comes to.
+- `((a, b), c) = t` takes a tuple in a tuple apart.
+
 ## 0.1.0
 
 The first release of Tenon, a general-purpose functional language whose programs are pipelines.

@@ -4,8 +4,10 @@ use super::marks::sig;
 use super::*;
 use crate::host::builtins::BuiltinRef;
 use crate::interp::eval::infix;
-use crate::sema::core::{Arm, Callee};
+use crate::sema::ast::{Written, written_at};
+use crate::sema::core::{Arm, Callee, Case};
 use crate::types::Sig;
+use crate::types::patterns::Shape;
 use crate::types::sums::Form;
 use crate::types::traits::DictSrc;
 
@@ -56,6 +58,29 @@ fn open_instance(s: &mut Solver, f: &crate::types::sums::OpenField) -> Inst {
     let (of, fields) = (vars[0], &vars[1..]);
     let (params, result) = if f.reads() { (vec![of], fields[0]) } else { (fields.iter().copied().chain([of]).collect(), of) };
     Inst { params, result, vars, needs: Vec::new(), nothing: false, of: Of::Field }
+}
+
+/// The type a place of a binding takes, and those of the places in it.
+struct PlaceTy {
+    ty: T,
+    inner: Vec<PlaceTy>,
+}
+
+/// What a position of a tuple written out goes to: a variable bound before, one for what is taken
+/// further, or a place.
+enum Taker<'a> {
+    Had(VarId),
+    Inner(VarId),
+    Place(&'a Slot),
+}
+
+/// Whether a type is written in the place `x`, for which `w` is.
+fn typed(x: &Slot, w: Option<&Ty>) -> bool {
+    deep(|| match x {
+        Slot::Names(xs, w) => xs.iter().enumerate().any(|(k, x)| typed(x, written_at(w, k))),
+        Slot::Carried(_, x, w) => typed(x, w.as_deref()),
+        _ => w.is_some_and(|t| !t.is_hole()),
+    })
 }
 
 /// Whether `b` is `==`.
@@ -179,7 +204,7 @@ impl<'a> Judge<'a> {
                 }
             },
             Slot::Local(n, _) | Slot::Param(_, n, _) => self.var(s, *n),
-            Slot::Blank => return Term::new(Kind::Global(0), ty(s.types.unknown())),
+            Slot::Blank | Slot::Names(..) | Slot::Carried(..) => return Term::new(Kind::Global(0), ty(s.types.unknown())),
         };
         read(v, t)
     }
@@ -298,7 +323,7 @@ impl<'a> Judge<'a> {
                 None
             }
             Pipe::Unpack(xs, q, w) => {
-                self.unpack(s, xs, q, w.as_deref(), i, v, out);
+                self.unpack(s, xs, q, w, i, v, out);
                 None
             }
         }
@@ -353,31 +378,38 @@ impl<'a> Judge<'a> {
                 };
                 out.push(Stmt::Let(x, t));
             }
+            Slot::Names(..) | Slot::Carried(..) => {
+                let p = self.place_ty(s, x, None, None, i);
+                let t = scope(self.value(s, q, i + 1, v));
+                s.equal(self.after(i), type_of(&t), p.ty);
+                let mut after = Vec::new();
+                let y = self.take_place(s, x, None, p, (q, i + 1), i, &mut after);
+                out.push(Stmt::Let(y, t));
+                out.append(&mut after);
+            }
             _ => _ = self.wrong(s, i, Wrong::Never("a parameter assigned")),
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn unpack(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, w: Option<&'a Ty>, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
+    fn unpack(&mut self, s: &mut Solver, xs: &'a [Slot], q: &'a Pipe, w: &'a Written, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
         self.binds += 1;
-        let typed = |k: usize| w.and_then(|w| w.positions()?.get(k)).is_some_and(|t| !t.is_hole());
-        let ts: Vec<T> = match w {
-            Some(w) => {
-                let w = read_ty(s, w);
-                s.types.parts(w).to_vec()
-            }
-            None => xs.iter().map(|_| s.types.unknown()).collect(),
-        };
-
+        let typed = xs.iter().enumerate().any(|(k, x)| typed(x, written_at(w, k)));
+        let had = |x: &Slot| x.any(&mut |n| self.had(n).is_some());
         if let Pipe::Tuple(ps, at, _) = q
-            && !(0..xs.len()).any(typed)
+            && !typed
             && ps.len() == xs.len()
-            && xs.iter().any(|x| matches!(x, Slot::Local(n, _) if self.had(*n).is_some()))
+            && xs.iter().any(had)
         {
-            return self.unpack_tuple(s, xs, ps, at, i, v, out);
+            let mut after = Vec::new();
+            let (vars, t) = self.unpack_tuple(s, xs, ps, at, i + 1, v, &mut after);
+            out.push(Stmt::Unpack(vars, scope(t)));
+            out.append(&mut after);
+            return;
         }
-        let want = s.types.tuple(&ts);
-        let whole = match (0..xs.len()).any(typed) && ends_in_tuple(q) {
+        let parts: Vec<PlaceTy> = xs.iter().enumerate().map(|(k, x)| self.place_ty(s, x, written_at(w, k), None, i)).collect();
+        let want = s.types.tuple(&parts.iter().map(|p| p.ty).collect::<Vec<_>>());
+        let whole = match typed && ends_in_tuple(q) {
             true => self.place(s, q, i + 1, v, Place { scope: true, ..Place::of(want) }),
             false => {
                 let t = scope(self.value(s, q, i + 1, v));
@@ -385,56 +417,127 @@ impl<'a> Judge<'a> {
                 t
             }
         };
-        let (mut vars, mut after) = (Vec::with_capacity(xs.len()), Vec::new());
-        for (k, (x, t)) in xs.iter().zip(ts).enumerate() {
-            let Slot::Local(n, _) = x else {
-                vars.push(None);
-                continue;
-            };
-            if typed(k) {
-                vars.push(Some(self.bound_as(s, *n, t, i)));
-                continue;
-            }
-            match self.first(s, *n, t, i) {
-                (x, None) => vars.push(Some(x)),
-                (x, Some((id, had))) => {
-                    let y = self.made(self.body, t);
-                    vars.push(Some(y));
-                    after.push(Stmt::Let(x, self.gone(id, read(y, t), Place::of(had), q, i + 1)));
+        self.take_apart(s, xs, w, parts, whole, (q, i + 1), i, out);
+    }
+
+    /// The type of the place `x`, for which `w` is written, and of those in it; `has`, what its value is of.
+    fn place_ty(&mut self, s: &mut Solver, x: &'a Slot, w: Option<&'a Ty>, has: Option<T>, i: u32) -> PlaceTy {
+        deep(|| {
+            let (ty, inner) = match x {
+                Slot::Names(xs, w) => {
+                    let inner: Vec<PlaceTy> = xs.iter().enumerate().map(|(k, x)| self.place_ty(s, x, written_at(w, k), None, i)).collect();
+                    (s.types.tuple(&inner.iter().map(|p| p.ty).collect::<Vec<_>>()), inner)
                 }
+                Slot::Carried(b, x, w) => {
+                    let vars: Vec<T> = (0..b.sig.vars()).map(|_| s.types.unknown()).collect();
+                    let mut of = |t: &Ty| s.types.of(t, &mut |_, k| vars[k as usize]);
+                    let (whole, carried) = (of(&b.sig.result), of(&b.sig.last.as_ref().expect("what the tag carries").ty));
+                    (whole, vec![self.place_ty(s, x, w.as_deref(), Some(carried), i)])
+                }
+                _ => match (w.filter(|_| typed(x, w)), has) {
+                    (Some(w), _) => (read_ty(s, w), Vec::new()),
+                    (None, Some(t)) => return PlaceTy { ty: t, inner: Vec::new() },
+                    (None, None) => (s.types.unknown(), Vec::new()),
+                },
+            };
+            if let Some(has) = has {
+                s.equal(self.after(i), has, ty);
             }
+            PlaceTy { ty, inner }
+        })
+    }
+
+    /// Binds the places `xs` to the positions of the tuple `t`.
+    #[allow(clippy::too_many_arguments)]
+    fn take_apart(&mut self, s: &mut Solver, xs: &'a [Slot], w: &'a Written, parts: Vec<PlaceTy>, t: Term, q: (&'a Pipe, u32), i: u32, out: &mut Vec<Stmt>) {
+        let (mut vars, mut after) = (Vec::with_capacity(xs.len()), Vec::new());
+        for (k, (x, p)) in xs.iter().zip(parts).enumerate() {
+            vars.push(match x {
+                Slot::Blank => None,
+                x => Some(self.take_place(s, x, written_at(w, k), p, q, i, &mut after)),
+            });
         }
-        out.push(Stmt::Unpack(vars, whole));
+        out.push(Stmt::Unpack(vars, t));
         out.append(&mut after);
     }
 
-    /// `unpack` of a tuple written out as `ps`, some of the variables bound before: a position
-    /// goes to such a one as to any place.
+    /// The variable the value of the place `x`, a part of what the node `q` gives, is bound to before `after`
+    /// takes it further.
     #[allow(clippy::too_many_arguments)]
-    fn unpack_tuple(&mut self, s: &mut Solver, xs: &'a [Slot], ps: &'a [Pipe], at: &'a Cell, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) {
-        let (mut k, mut ts) = (i + 2, Vec::with_capacity(ps.len()));
+    fn take_place(&mut self, s: &mut Solver, x: &'a Slot, w: Option<&'a Ty>, p: PlaceTy, q: (&'a Pipe, u32), i: u32, after: &mut Vec<Stmt>) -> VarId {
+        let PlaceTy { ty: t, mut inner } = p;
+        match x {
+            Slot::Names(xs, w) => {
+                let y = self.made(self.body, t);
+                deep(|| self.take_apart(s, xs, w, inner, read(y, t), q, i, after));
+                y
+            }
+            Slot::Carried(b, x, w) => {
+                let y = self.made(self.body, t);
+                let c = inner.pop().expect("what the tag carries");
+                let (z, v) = (c.ty, self.made(self.body, c.ty));
+                let arm = Arm { shape: Shape::Tag(b.name, Arc::new(Shape::Name)), bind: Some(v), body: read(v, z) };
+                let mut then = Vec::new();
+                let x = deep(|| self.take_place(s, x, w.as_deref(), c, q, i, &mut then));
+                after.push(Stmt::Let(x, Term::new(Kind::Case(Box::new(Case { of: read(y, t), arms: vec![arm], known: true })), ty(z))));
+                after.append(&mut then);
+                y
+            }
+            Slot::Local(n, _) if typed(x, w) => self.bound_as(s, *n, t, i),
+            Slot::Local(n, _) => match self.first(s, *n, t, i) {
+                (x, None) => x,
+                (x, Some((id, had))) => {
+                    let y = self.made(self.body, t);
+                    after.push(Stmt::Let(x, self.gone(id, read(y, t), Place::of(had), q.0, q.1)));
+                    y
+                }
+            },
+            Slot::Blank | Slot::Global(_) | Slot::Param(..) => unreachable!("a place that binds a local variable"),
+        }
+    }
+
+    /// The variables of the places `xs` and the tuple written out as `ps`, the node `i`, that they take, some
+    /// of them bound before: a position goes to such a one as to any place.
+    #[allow(clippy::too_many_arguments)]
+    fn unpack_tuple(&mut self, s: &mut Solver, xs: &'a [Slot], ps: &'a [Pipe], at: &'a Cell, i: u32, v: Option<Before>, after: &mut Vec<Stmt>) -> (Vec<Option<VarId>>, Term) {
+        let (mut k, mut ts) = (i + 1, Vec::with_capacity(ps.len()));
         let mut vars = Vec::with_capacity(ps.len());
         for (n, (x, p)) in xs.iter().zip(ps).enumerate() {
             let had = if let Slot::Local(x, _) = x { self.had(*x) } else { None };
-            ts.push(match (had, p) {
-                (Some((_, had)), _) => self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) }),
-                (None, Pipe::Var(y)) => self.slot(s, y).from(k),
-                _ => self.value(s, p, k, v),
-            });
-            vars.push((x, had.map(|(x, _)| x), type_of(&ts[n]), k));
+            let (var, t) = match (x, had, p) {
+                (Slot::Names(xs, _), _, Pipe::Tuple(ps, at, _)) if xs.len() == ps.len() => {
+                    let mut inner = Vec::new();
+                    let (vars, t) = deep(|| self.unpack_tuple(s, xs, ps, at, k, v, &mut inner));
+                    let y = self.made(self.body, type_of(&t));
+                    after.push(Stmt::Unpack(vars, read(y, type_of(&t))));
+                    after.append(&mut inner);
+                    (Taker::Inner(y), t)
+                }
+                (_, Some((x, had)), _) => (Taker::Had(x), self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) })),
+                (_, None, Pipe::Var(y)) => (Taker::Place(x), self.slot(s, y).from(k)),
+                _ => (Taker::Place(x), self.value(s, p, k, v)),
+            };
+            vars.push((var, type_of(&t), p, k));
+            ts.push(t);
             k = self.mark(k).end;
         }
-        let vars = vars.into_iter().map(|(x, had, t, k)| match (x, had) {
-            (_, Some(x)) => {
+        let vars = vars.into_iter().map(|(var, t, p, k)| match var {
+            Taker::Inner(y) => Some(y),
+            Taker::Had(x) => {
                 self.values.push((k, t));
                 Some(x)
             }
-            (Slot::Local(x, _), None) => Some(self.first(s, *x, t, k).0),
-            _ => None,
+            Taker::Place(Slot::Blank) => None,
+            Taker::Place(Slot::Local(x, _)) => Some(self.first(s, *x, t, k).0),
+            Taker::Place(x) => {
+                let p1 = self.place_ty(s, x, None, None, k);
+                s.equal(self.after(k), t, p1.ty);
+                Some(self.take_place(s, x, None, p1, (p, k), k, after))
+            }
         });
         let vars = vars.collect();
         let t = s.types.tuple(&ts.iter().map(type_of).collect::<Vec<_>>());
-        out.push(Stmt::Unpack(vars, scope(Term::new(Kind::Tuple(ts), ty(t)).from(i + 1))));
+        (vars, Term::new(Kind::Tuple(ts), ty(t)).from(i))
     }
 
     // Calls.
@@ -804,7 +907,7 @@ impl<'a> Judge<'a> {
             }
             false => self.place(s, p, i, v, Place { decl: Some(&b.sig.result), ..Place::of(inst.result) }),
         };
-        Arm { tag: br.tag.filter(|_| br.form != Form::Whole), bind: bind.map(|(v, _)| v), body }
+        Arm { shape: br.shape.clone(), bind: bind.map(|(v, _)| v), body }
     }
 
     /// An operand of an `@inline` operator where a function is taken: what that function gives, read

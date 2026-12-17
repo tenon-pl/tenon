@@ -369,19 +369,19 @@ make:(text, num)->account = acc
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc b = .balance) b a))
 
-# expect error: expected a branch of case: TAG, (TAG NAME) or _; found (acc b = .balance)
+# expect error: expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (acc b = .balance)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc (.balance)) 1 a))
 
-# expect error: expected a branch of case: TAG, (TAG NAME) or _; found (acc (.balance))
+# expect error: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found (.balance)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc .balance) 1 a))
 
-# expect error: expected a branch of case: TAG, (TAG NAME) or _; found (acc .balance)
+# expect error: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found .balance
 
 # ---
 (type account <acc: (name: text, balance: num)>)

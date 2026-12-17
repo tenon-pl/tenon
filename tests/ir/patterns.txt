@@ -1,0 +1,349 @@
+program poly
+impl i0 (io.show num) in io: io.(show num).show
+impl i1 (num.plus num) in num: num.(plus num).+
+impl i2 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
+
+fn f0 program.flat(x%0: num??) -> num
+  let %5: num = case x%0
+    some some%1 =>
+      let %4: num = case some%1
+        some some%2 =>
+          let v%3: num = some%2
+          ret v%3
+        _ whole =>
+          ret 0
+      end  # (case (some (some v)) v _ 0 x)
+      ret %4
+    _ whole =>
+      ret 0
+  end  # (case (some (some v)) v _ 0 x)
+  ret %5
+
+fn f1 program.pick(t%0: (program.color, program.color, num?)) -> num
+  unpack (%1, %2, %3) = t%0
+  let %16: (case#021 (program.color, num) program.color) = case %1
+    red bare =>
+      let %10: (case#021 (program.color, num) program.color) = case %2
+        red bare =>
+          let %4: (case#021 (program.color, num) program.color) = tag #0
+          ret %4
+        _ whole =>
+          let %9: (case#021 (program.color, num) program.color) = case %3
+            some some%5 =>
+              let %6: (program.color, num) = tuple(%2, some%5)
+              let %7: (case#021 (program.color, num) program.color) = tag #1(%6)
+              ret %7
+            none bare =>
+              let %8: (case#021 (program.color, num) program.color) = tag #2(%1)
+              ret %8
+          end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+          ret %9
+      end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+      ret %10
+    _ whole =>
+      let %15: (case#021 (program.color, num) program.color) = case %3
+        some some%11 =>
+          let %12: (program.color, num) = tuple(%2, some%11)
+          let %13: (case#021 (program.color, num) program.color) = tag #1(%12)
+          ret %13
+        none bare =>
+          let %14: (case#021 (program.color, num) program.color) = tag #2(%1)
+          ret %14
+      end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+      ret %15
+  end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+  let %54: num = case %16
+    #0 bare =>
+      ret 0
+    #1 1%19 =>
+      unpack (%20, %21) = 1%19
+      let c%23: program.color = %20
+      let v%24: num = %21
+      let %25: num = call f3 program.weigh(v%24, 1) on nothing depth 1  # (weigh v 1)
+      let %26: num = call f3 program.weigh(v%24, 2) on nothing depth 1  # (weigh v 2)
+      let %27: num = method num.plus.+#0[num] by i1(%25) on %26  # (weigh v 1) + (weigh v 2)
+      let %28: num = call f3 program.weigh(v%24, 3) on nothing depth 1  # (weigh v 3)
+      let %29: num = method num.plus.+#0[num] by i1(%27) on %28  # (weigh v 1) + (weigh v 2) + (weigh v 3)
+      let %30: num = call f3 program.weigh(v%24, 4) on nothing depth 1  # (weigh v 4)
+      let %31: num = method num.plus.+#0[num] by i1(%29) on %30  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4)
+      let %32: num = call f4 program.rank(c%23) on nothing depth 1  # (rank c)
+      let %33: num = method num.plus.+#0[num] by i1(%31) on %32  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c)
+      let %34: num = call f3 program.weigh(v%24, 5) on nothing depth 1  # (weigh v 5)
+      let %35: num = method num.plus.+#0[num] by i1(%33) on %34  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5)
+      let %36: num = call f3 program.weigh(v%24, 6) on nothing depth 1  # (weigh v 6)
+      let %37: num = method num.plus.+#0[num] by i1(%35) on %36  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+      ret %37
+    #2 2%38 =>
+      let c%40: program.color = 2%38
+      let %41: num = call f3 program.weigh(1, 1) on nothing depth 1  # (weigh 1 1)
+      let %42: num = call f3 program.weigh(2, 2) on nothing depth 1  # (weigh 2 2)
+      let %43: num = method num.plus.+#0[num] by i1(%41) on %42  # (weigh 1 1) + (weigh 2 2)
+      let %44: num = call f3 program.weigh(3, 3) on nothing depth 1  # (weigh 3 3)
+      let %45: num = method num.plus.+#0[num] by i1(%43) on %44  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3)
+      let %46: num = call f3 program.weigh(4, 4) on nothing depth 1  # (weigh 4 4)
+      let %47: num = method num.plus.+#0[num] by i1(%45) on %46  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4)
+      let %48: num = call f4 program.rank(c%40) on nothing depth 1  # (rank c)
+      let %49: num = method num.plus.+#0[num] by i1(%47) on %48  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c)
+      let %50: num = call f3 program.weigh(5, 5) on nothing depth 1  # (weigh 5 5)
+      let %51: num = method num.plus.+#0[num] by i1(%49) on %50  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5)
+      let %52: num = call f3 program.weigh(6, 6) on nothing depth 1  # (weigh 6 6)
+      let %53: num = method num.plus.+#0[num] by i1(%51) on %52  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+      ret %53
+  end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+  ret %54
+
+fn f2 program.both(a%0: num?, b%1: num?) -> num
+  let %2: (num?, num?) = tuple(a%0, b%1)  # (a, b)
+  unpack (%3, %4) = %2
+  let %16: num = case %3
+    some some%5 =>
+      let %11: num = case %4
+        some some%6 =>
+          let x%7: num = some%5
+          let y%8: num = some%6
+          let %9: num = method num.plus.+#0[num] by i1(x%7) on y%8  # x + y
+          ret %9
+        none bare =>
+          let x%10: num = some%5
+          ret x%10
+      end  # (case ((some x), (some y)) x + y ((some x), none) x (none, y) (else 0 y) (a, b))
+      ret %11
+    none bare =>
+      let y%12: num? = %4
+      let %15: num = case y%12
+        some some%13 =>
+          let v%14: num = some%13
+          ret v%14
+        none bare =>
+          ret 0
+      end  # (case (some v) v none d x)
+      ret %15
+  end  # (case ((some x), (some y)) x + y ((some x), none) x (none, y) (else 0 y) (a, b))
+  ret %16
+
+fn f3 program.weigh(a%0: num, b%1: num) -> num
+  let %2: num = method num.arith.*#1[num] by i2(a%0) on 2  # a * 2
+  let %3: num = method num.arith.*#1[num] by i2(b%1) on 3  # b * 3
+  let %4: num = method num.plus.+#0[num] by i1(%2) on %3  # a * 2 + b * 3
+  ret %4
+
+fn f4 program.rank(c%0: program.color) -> num
+  let %1: num = case c%0
+    red bare =>
+      ret 1
+    green bare =>
+      ret 2
+    blue bare =>
+      ret 3
+  end  # (case red 1 green 2 blue 3 c)
+  ret %1
+
+fn main main() -> nothing [scope]
+  let %0: num? = tag some(1)  # (some 1)
+  let %1: num?? = tag some(%0)  # (some (some 1))
+  let %2: num = call f0 program.flat(%1) on nothing depth 1  # (flat (some (some 1)))
+  let %3: program.color = tag red  # red
+  let %4: program.color = tag blue  # blue
+  let %5: num? = tag some(1)  # (some 1)
+  let %6: (program.color, program.color, num?) = tuple(%3, %4, %5)  # (red, blue, (some 1))
+  let %7: num = call f1 program.pick(%6) on nothing depth 1  # (pick (red, blue, (some 1)))
+  let %8: num? = tag some(1)  # (some 1)
+  let %9: num? = tag some(2)  # (some 2)
+  let %10: num = call f2 program.both(%8, %9) on nothing depth 1  # (both (some 1) (some 2))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i0, i0, i0}(%2, %7, %10)  # (print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))
+  ret nothing
+
+program owned
+impl i0 (io.show num) in io: io.(show num).show
+impl i1 (num.plus num) in num: num.(plus num).+
+impl i2 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
+
+fn f0 program.flat(x%0: num?? borrow) -> num
+  let %5: num = case x%0
+    some some%1 borrow =>
+      let %4: num = case some%1
+        some some%2 =>
+          let v%3: num = some%2
+          ret v%3
+        _ whole =>
+          ret 0
+      end  # (case (some (some v)) v _ 0 x)
+      ret %4
+    _ whole =>
+      ret 0
+  end  # (case (some (some v)) v _ 0 x)
+  ret %5
+
+fn f1 program.pick(t%0: (program.color, program.color, num?) take) -> num
+  unpack (%1, %2, %3) = t%0  ; moves t%0  ; lends %3
+  let %16: (case#021 (program.color, num) program.color) = case %1
+    red bare =>
+      let %10: (case#021 (program.color, num) program.color) = case %2
+        red bare =>
+          let %4: (case#021 (program.color, num) program.color) = tag #0
+          ret %4  ; moves it
+        _ whole =>
+          let %9: (case#021 (program.color, num) program.color) = case %3
+            some some%5 =>
+              let %6: (program.color, num) = tuple(%2, some%5)  ; moves %2
+              let %7: (case#021 (program.color, num) program.color) = tag #1(%6)  ; moves %6
+              ret %7  ; moves it
+            none bare =>
+              let %8: (case#021 (program.color, num) program.color) = tag #2(%1)  ; moves %1
+              ret %8  ; moves it
+          end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+          ret %9  ; moves it
+      end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+      ret %10  ; moves it
+    _ whole =>
+      let %15: (case#021 (program.color, num) program.color) = case %3
+        some some%11 =>
+          let %12: (program.color, num) = tuple(%2, some%11)  ; moves %2
+          let %13: (case#021 (program.color, num) program.color) = tag #1(%12)  ; moves %12
+          ret %13  ; moves it
+        none bare =>
+          let %14: (case#021 (program.color, num) program.color) = tag #2(%1)  ; moves %1
+          ret %14  ; moves it
+      end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+      ret %15  ; moves it
+  end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+  let %54: num = case %16
+    #0 bare =>
+      ret 0
+    #1 1%19 borrow =>
+      unpack (%20, %21) = 1%19  ; lends %20
+      let c%23: program.color = %20  ; in place
+      let v%24: num = %21
+      let %25: num = call f3 program.weigh(v%24, 1) on nothing depth 1  # (weigh v 1)
+      let %26: num = call f3 program.weigh(v%24, 2) on nothing depth 1  # (weigh v 2)
+      let %27: num = method num.plus.+#0[num] by i1(%25) on %26  # (weigh v 1) + (weigh v 2)
+      let %28: num = call f3 program.weigh(v%24, 3) on nothing depth 1  # (weigh v 3)
+      let %29: num = method num.plus.+#0[num] by i1(%27) on %28  # (weigh v 1) + (weigh v 2) + (weigh v 3)
+      let %30: num = call f3 program.weigh(v%24, 4) on nothing depth 1  # (weigh v 4)
+      let %31: num = method num.plus.+#0[num] by i1(%29) on %30  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4)
+      let %32: num = call f4 program.rank(c%23) on nothing depth 1  # (rank c)
+      let %33: num = method num.plus.+#0[num] by i1(%31) on %32  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c)
+      let %34: num = call f3 program.weigh(v%24, 5) on nothing depth 1  # (weigh v 5)
+      let %35: num = method num.plus.+#0[num] by i1(%33) on %34  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5)
+      let %36: num = call f3 program.weigh(v%24, 6) on nothing depth 1  # (weigh v 6)
+      let %37: num = method num.plus.+#0[num] by i1(%35) on %36  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+      ret %37
+    #2 2%38 borrow =>
+      let c%40: program.color = 2%38  ; in place
+      let %41: num = call f3 program.weigh(1, 1) on nothing depth 1  # (weigh 1 1)
+      let %42: num = call f3 program.weigh(2, 2) on nothing depth 1  # (weigh 2 2)
+      let %43: num = method num.plus.+#0[num] by i1(%41) on %42  # (weigh 1 1) + (weigh 2 2)
+      let %44: num = call f3 program.weigh(3, 3) on nothing depth 1  # (weigh 3 3)
+      let %45: num = method num.plus.+#0[num] by i1(%43) on %44  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3)
+      let %46: num = call f3 program.weigh(4, 4) on nothing depth 1  # (weigh 4 4)
+      let %47: num = method num.plus.+#0[num] by i1(%45) on %46  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4)
+      let %48: num = call f4 program.rank(c%40) on nothing depth 1  # (rank c)
+      let %49: num = method num.plus.+#0[num] by i1(%47) on %48  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c)
+      let %50: num = call f3 program.weigh(5, 5) on nothing depth 1  # (weigh 5 5)
+      let %51: num = method num.plus.+#0[num] by i1(%49) on %50  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5)
+      let %52: num = call f3 program.weigh(6, 6) on nothing depth 1  # (weigh 6 6)
+      let %53: num = method num.plus.+#0[num] by i1(%51) on %52  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+      ret %53
+  end  # (case
+  (red, red, _) 0
+  (_, c, (some v)) (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+  (c, _, none) (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+  t)
+  ret %54
+
+fn f2 program.both(a%0: num? take, b%1: num? take) -> num
+  let %2: (num?, num?) = tuple(a%0, b%1)  ; moves a%0 b%1  # (a, b)
+  unpack (%3, %4) = %2  ; moves %2  ; lends %3 %4
+  let %16: num = case %3
+    some some%5 =>
+      let %11: num = case %4
+        some some%6 =>
+          let x%7: num = some%5
+          let y%8: num = some%6
+          let %9: num = method num.plus.+#0[num] by i1(x%7) on y%8  # x + y
+          ret %9
+        none bare =>
+          let x%10: num = some%5
+          ret x%10
+      end  # (case ((some x), (some y)) x + y ((some x), none) x (none, y) (else 0 y) (a, b))
+      ret %11
+    none bare =>
+      let y%12: num? = %4  ; in place
+      let %15: num = case y%12
+        some some%13 =>
+          let v%14: num = some%13
+          ret v%14
+        none bare =>
+          ret 0
+      end  ; moves y%12  # (case (some v) v none d x)
+      ret %15
+  end  # (case ((some x), (some y)) x + y ((some x), none) x (none, y) (else 0 y) (a, b))
+  ret %16
+
+fn f3 program.weigh(a%0: num take, b%1: num take) -> num
+  let %2: num = method num.arith.*#1[num] by i2(a%0) on 2  # a * 2
+  let %3: num = method num.arith.*#1[num] by i2(b%1) on 3  # b * 3
+  let %4: num = method num.plus.+#0[num] by i1(%2) on %3  # a * 2 + b * 3
+  ret %4
+
+fn f4 program.rank(c%0: program.color borrow) -> num
+  let %1: num = case c%0
+    red bare =>
+      ret 1
+    green bare =>
+      ret 2
+    blue bare =>
+      ret 3
+  end  # (case red 1 green 2 blue 3 c)
+  ret %1
+
+fn main main() -> nothing
+  let %0: num? = tag some(1)  # (some 1)
+  let %1: num?? = tag some(%0)  ; moves %0  # (some (some 1))
+  let %2: num = call f0 program.flat(%1) on nothing depth 1  # (flat (some (some 1)))
+  let %3: program.color = tag red  # red
+  let %4: program.color = tag blue  # blue
+  let %5: num? = tag some(1)  # (some 1)
+  let %6: (program.color, program.color, num?) = tuple(%3, %4, %5)  ; moves %3 %4 %5  # (red, blue, (some 1))
+  let %7: num = call f1 program.pick(%6) on nothing depth 1  ; moves %6  # (pick (red, blue, (some 1)))
+  let %8: num? = tag some(1)  # (some 1)
+  let %9: num? = tag some(2)  # (some 2)
+  let %10: num = call f2 program.both(%8, %9) on nothing depth 1  ; moves %8 %9  # (both (some 1) (some 2))
+  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0, i0}(%2, %7, %10)  # (print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))
+  ret nothing

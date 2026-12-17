@@ -561,6 +561,36 @@ pub enum Slot {
     Param(usize, Name, Cell),
     /// A position of a destructuring binding written `_`, which binds nothing.
     Blank,
+    /// The positions of a tuple, and the types written for them (`names_written`).
+    Names(Arc<[Slot]>, Written),
+    /// What the tag of this constructor carries, in a pattern of a `case`, and the type written for it.
+    Carried(crate::host::builtins::BuiltinRef, Arc<Slot>, Written),
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if let Slot::Names(..) | Slot::Carried(..) = self {
+            crate::interp::eval::drop_deep(self, || Slot::Blank);
+        }
+    }
+}
+
+impl Slot {
+    /// `f` on each variable it binds and each `_` in it, in the order written.
+    pub(crate) fn leaves<'s>(&'s self, f: &mut dyn FnMut(&'s Slot)) {
+        crate::interp::eval::deep(|| match self {
+            Slot::Names(xs, _) => xs.iter().for_each(|x| x.leaves(f)),
+            Slot::Carried(_, x, _) => x.leaves(f),
+            x => f(x),
+        })
+    }
+
+    /// Whether `f` holds for a variable it binds.
+    pub(crate) fn any(&self, f: &mut dyn FnMut(Name) -> bool) -> bool {
+        let mut any = false;
+        self.leaves(&mut |x| any |= matches!(x, Slot::Local(n, _) if f(*n)));
+        any
+    }
 }
 
 /// The type written for the value a binding gives, its `_` as type variables; a function
@@ -1190,6 +1220,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
             w_expr(o, v, 0);
         }
         Pipe::Bind(Slot::Param(..), ..) => unreachable!("a parameter is not assigned"),
+        Pipe::Bind(Slot::Blank | Slot::Names(..) | Slot::Carried(..), ..) => unreachable!("the pattern of a branch, which is not written as a step"),
         e => w_expr(o, e, 0),
     }
 }
@@ -1210,17 +1241,20 @@ pub(crate) fn typed_name(n: &str, t: Option<&Ty>) -> String {
 
 /// The names of `(a, b, ...) = ...`, each with the type written for it.
 pub(crate) fn shown_names(slots: &[Slot], written: &Written) -> String {
-    let names: Vec<String> = slots
-        .iter()
-        .enumerate()
-        .map(|(i, x)| match x {
-            Slot::Local(n, Holds::Fn(t, _)) => typed_name(&n.written(), Some(t)),
-            Slot::Local(n, Holds::Value) => typed_name(&n.written(), written_at(written, i)),
-            Slot::Blank => "_".into(),
-            _ => unreachable!("a tuple binds local variables"),
-        })
-        .collect();
+    let names: Vec<String> = slots.iter().enumerate().map(|(i, x)| shown_slot(x, written_at(written, i))).collect();
     format!("({})", names.join(", "))
+}
+
+/// The place `x` of a binding, with the type `t` written for it.
+pub(crate) fn shown_slot(x: &Slot, t: Option<&Ty>) -> String {
+    crate::interp::eval::deep(|| match x {
+        Slot::Local(n, Holds::Fn(t, _)) => typed_name(&n.written(), Some(t)),
+        Slot::Local(n, Holds::Value) => typed_name(&n.written(), t),
+        Slot::Blank => "_".into(),
+        Slot::Names(xs, w) => shown_names(xs, w),
+        Slot::Carried(b, x, w) => format!("({} {})", b.shown(), shown_slot(x, w.as_deref())),
+        Slot::Global(_) | Slot::Param(..) => unreachable!("a tuple binds local variables"),
+    })
 }
 
 /// The type `written` for the name at position `i` of `(a, b, ...) = ...`, where there is one.

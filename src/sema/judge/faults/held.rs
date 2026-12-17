@@ -10,7 +10,7 @@ impl<'a> Faults<'_, 'a> {
         let (n, t) = (self.text.node(i), self.ty(t));
         let nth = self.j.values[..k].iter().filter(|(j, _)| *j == i).count();
         match n.p {
-            Pipe::Bind(x, q, ..) if is_given(q) => match t.no_result() {
+            Pipe::Bind(x @ Slot::Local(..), q, ..) if is_given(q) => match t.no_result() {
                 true => format!("{} holds {NO_VALUE}", slot(x)),
                 false => {
                     let name = format!("{}:{}", slot(x), t.writable());
@@ -18,6 +18,7 @@ impl<'a> Faults<'_, 'a> {
                     function_value(&format!("{} holds {t}", slot(x)), "a branch of case binds", &format!("(TAG {pat})"))
                 }
             },
+            Pipe::Bind(x @ Slot::Carried(..), ..) => self.inner_held(untyped(std::slice::from_ref(x), &None).into_iter().nth(nth), &t),
             Pipe::Bind(x, ..) => {
                 let gives = self.gives(&self.text.node(i + 1), &t);
                 match t.no_result() {
@@ -26,20 +27,25 @@ impl<'a> Faults<'_, 'a> {
                 }
             }
             Pipe::Unpack(xs, q, w) => {
-                let untyped = xs.iter().enumerate().filter(|(k, x)| matches!(x, Slot::Local(..)) && written_at(w, *k).is_none_or(Ty::is_hole));
-                let at = untyped.map(|(k, _)| k).nth(nth).unwrap_or(0);
+                let leaf = untyped(xs, w).into_iter().nth(nth);
+                let Some(at) = leaf.and_then(|x| xs.iter().position(|y| std::ptr::eq(x, y))) else {
+                    return match is_given(q) {
+                        true => self.inner_held(leaf, &t),
+                        false => self.position_held(leaf, xs, q, w, &t),
+                    };
+                };
                 match self.text.fields(&n) {
                     Some(fs) => {
                         let (f, x) = (fs[at], slot(&xs[at]));
                         function_value(&format!("the field {f} gives {t}"), "a branch of case binds", &format!("(TAG ({x}:{} = .{f}))", t.writable()))
                     }
-                    None => self.position_held(at, xs, q, w, &t),
+                    None => self.position_held(leaf, xs, q, w, &t),
                 }
             }
             _ => {
                 let (at, e) = self.text.place(&n);
-                if let [.., (_, Pipe::Unpack(xs, q, w), _), (_, Pipe::Tuple(..), at)] = n.up[..] {
-                    return self.position_held(at, xs, q, w, &t);
+                if let Some((Pipe::Unpack(xs, q, w), x)) = text::position_of(&n.up) {
+                    return self.position_held(Some(x), xs, q, w, &t);
                 }
                 let parent = |n: &Node| n.up.last().map(|(i, ..)| *i);
                 let want = all.iter().find_map(|e| match &e.fault {
@@ -53,20 +59,23 @@ impl<'a> Faults<'_, 'a> {
         }
     }
 
-    /// So does the position `at` of `(a, b) = q`, the names `xs`.
-    fn position_held(&self, at: usize, xs: &[Slot], q: &Pipe, w: &ast::Written, t: &Ty) -> String {
+    /// So does the name `x` in the pattern of a branch.
+    fn inner_held(&self, x: Option<&Slot>, t: &Ty) -> String {
+        let x = x.map_or_else(String::new, slot);
+        match t.no_result() {
+            true => format!("{x} holds {NO_VALUE}"),
+            false => function_value(&format!("{x} holds {t}"), "a branch of case binds", &format!("{x}:{}", t.writable())),
+        }
+    }
+
+    /// So does the name `x` of `(a, b) = q`, the names `xs`.
+    fn position_held(&self, x: Option<&Slot>, xs: &[Slot], q: &Pipe, w: &ast::Written, t: &Ty) -> String {
         let (of, all) = if is_given(q) { ("the value".to_string(), "...".to_string()) } else { (stage(q), stage(q)) };
-        let from = format!("position {at} of {of}");
+        let from = x.and_then(|x| position(xs, x)).map_or_else(String::new, |at| format!("{at}{of}"));
         if t.no_result() {
             return format!("{from} gives {NO_VALUE}");
         }
-        let names = xs.iter().enumerate().map(|(k, x)| match x {
-            Slot::Local(n, _) if k == at => format!("{}:{}", n.written(), t.writable()),
-            Slot::Local(n, _) => ast::typed_name(&n.written(), written_at(w, k)),
-            _ => "_".into(),
-        });
-        let names = names.collect::<Vec<_>>().join(", ");
-        function_value(&format!("{from} gives {t}"), "a variable holds", &format!("({names}) = {all}"))
+        function_value(&format!("{from} gives {t}"), "a variable holds", &format!("{} = {all}", names_with(xs, w, x, t)))
     }
 
     /// The parameter at the node `i`, a function and read as a value, which with its type written is called
@@ -87,4 +96,38 @@ impl<'a> Faults<'_, 'a> {
     pub(in crate::sema::judge) fn stage(&self, i: u32) -> String {
         stage(self.text.node(i).p)
     }
+}
+
+/// The variables of `xs`, for which `w` is written, without a type written for them, in order.
+fn untyped<'s>(xs: &'s [Slot], w: &'s ast::Written) -> Vec<&'s Slot> {
+    fn add<'s>(x: &'s Slot, w: Option<&Ty>, out: &mut Vec<&'s Slot>) {
+        deep(|| match x {
+            Slot::Names(xs, w) => xs.iter().enumerate().for_each(|(k, x)| add(x, written_at(w, k), out)),
+            Slot::Carried(_, x, w) => add(x, w.as_deref(), out),
+            Slot::Local(..) if w.is_none_or(Ty::is_hole) => out.push(x),
+            _ => {}
+        })
+    }
+    let mut out = Vec::new();
+    xs.iter().enumerate().for_each(|(k, x)| add(x, written_at(w, k), &mut out));
+    out
+}
+
+/// Where `x` is in `xs`: `position 0 of position 1 of `.
+fn position(xs: &[Slot], x: &Slot) -> Option<String> {
+    xs.iter().enumerate().find_map(|(k, y)| match y {
+        y if std::ptr::eq(x, y) => Some(format!("position {k} of ")),
+        Slot::Names(ys, _) => deep(|| position(ys, x)).map(|at| format!("{at}position {k} of ")),
+        _ => None,
+    })
+}
+
+/// The names `xs` as written, the type `t` written for `x`.
+fn names_with(xs: &[Slot], w: &ast::Written, x: Option<&Slot>, t: &Ty) -> String {
+    let one = |(k, y): (usize, &Slot)| match y {
+        Slot::Local(n, _) if x.is_some_and(|x| std::ptr::eq(x, y)) => format!("{}:{}", n.written(), t.writable()),
+        Slot::Names(ys, w) => deep(|| names_with(ys, w, x, t)),
+        y => ast::shown_slot(y, written_at(w, k)),
+    };
+    format!("({})", xs.iter().enumerate().map(one).collect::<Vec<_>>().join(", "))
 }

@@ -23,11 +23,12 @@ use super::defs::Def;
 use crate::host::builtins::BuiltinRef;
 use crate::sym::{Name, Sym};
 use crate::types::Ty;
+use crate::types::patterns::Shape;
 use crate::types::traits::{DictSrc, Wheres};
 use std::sync::Arc;
 
 pub(crate) use expand::Inlines;
-pub(crate) use uses::listed;
+pub(crate) use uses::{listed, parts_of};
 pub(crate) use draft::{def, tops};
 pub(crate) use writer::{Ends, Left, Tops, value_of};
 
@@ -183,13 +184,16 @@ pub(crate) struct Uses {
 #[derive(Clone)]
 pub(crate) struct Case {
     pub(crate) of: Term,
+    /// The first that takes the value runs.
     pub(crate) arms: Vec<Arm>,
+    /// Its one arm, of a tag, reads what that carries of a value the arm of a `case` around tells has it.
+    pub(crate) known: bool,
 }
 
-/// `tag: None` for `_`; `bind`, the value the tag carries, or for `_` the whole one.
+/// `bind`, the value its tag carries, or for another pattern the whole one.
 #[derive(Clone)]
 pub(crate) struct Arm {
-    pub(crate) tag: Option<Sym>,
+    pub(crate) shape: Shape,
     pub(crate) bind: Option<VarId>,
     pub(crate) body: Term,
 }

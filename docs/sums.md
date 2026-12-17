@@ -273,20 +273,21 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 <a id="case"></a>
 ## 4. case
 
-`case` takes a value of a sum type apart and runs the branch of its tag.
+`case` takes a value of a sum type or a tuple apart and runs the first branch whose pattern it has.
 
 ```text
 (case PAT BODY PAT BODY ... [_ BODY] [X])
 ```
 
 - The value taken apart is the last parameter. The items after `case` form branches two by two: when the number of items is odd, the last item is `X` (the written value); when even, the previous step's output fills in `X`.
-- **PAT** is one of four:
-  - `TAG`: the branch of this tag, not binding the value it carries;
-  - `(TAG NAME)`: binds the carried value to the local variable `NAME`;
-  - `(TAG (a, b, ...))`: when the carried value is a tuple, takes it apart and binds one name to each position (rules as for `(a, b) = t`, [Tuples](tuples.md#binding) section 3).
-  - `(TAG (NAME = .FIELD, ...))`: where the tag has fields, binds those named (section 8).
-  - In place of a name, `_` binds nothing: `(TAG _)` is the branch of `TAG` like `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
-- `_` is the **default branch**, covering the tags not written, and may only be written last. **Complete**: each tag has exactly one branch, or there is `_`.
+- **PAT** is one of four, each `P` in it a pattern again or a name:
+  - `TAG`: a value of this tag, whatever it carries;
+  - `(TAG P)`: a value of this tag whose carried value has the pattern `P`;
+  - `(TAG (P = .FIELD, ...))`: where the tag has fields, the patterns of those written (section 8);
+  - `(P, P, ...)`: a tuple whose positions have these patterns.
+- As `P`, `NAME` takes any value and binds it to the local variable `NAME`, and `_` takes any value and binds nothing: `(TAG _)` is the same as `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6). A name that is a tag seen here is that tag: `(some none)` takes a `some` that carries `none`.
+- The patterns are tried in the order written, and the first the value has is taken.
+- `_` as a whole pattern is the **default branch**, which takes every value left, and may only be written last. **Complete**: every value has a branch, or there is `_`.
 - **BODY** is one item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses (`(some v) (v |> inc)`). The branch of a tag that carries a value reads that value: a call that does not write its last parameter is filled in by it (`x |> (case some show none "none")`).
 - **Only the chosen branch runs**. The names of a branch's pattern belong to that branch; a binding in a branch binds a local variable of the run, which counts as bound only in that branch.
 - The branches give the same type `R`, and `case` gives `R`.
@@ -304,6 +305,16 @@ f:num?->num = (case (some v) v none 7)     # no X and no previous step's output:
 (f none)                                   # 7
 l = [1, 2]
 l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, made into some through @convert some
+```
+
+```tenon
+(type @derive show shape <circle: num | rect: (num, num)>)
+(def (flat x) (case (some (some v)) v (some none) 1 none 2 x))             # (flat x:num??) num
+(flat (some none))                                                         # 1
+(def (both a b) (case ((some x), (some y)) x + y _ 0 (a, b)))              # (both a:num? b:num?) num
+(both (some 1) (some 2))                                                   # 3
+(def (wide s) (case (some (rect (w, h))) w * h (some (circle _)) 1 _ 0 s)) # (wide s:shape?) num
+(wide (some (rect (2, 5))))                                                # 10
 ```
 
 </details>
@@ -327,22 +338,26 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
   - a name alone, or with any other type (`(some v:num)`, `(some (a:num, b))`), is a value variable; the type is checked against the carried value ([Variables and scope](variables.md#typed-names) section 8);
   - a name followed by a function type (`(some f:num->num)`, `(some (f:num->num, k))`) is a function variable: it stores the carried function value and is read as a function variable in the branch (`(f 3)`, `3 |> f`).
 - The type written can leave parts to the check with `_` ([Lexical structure and syntax](syntax.md#inferred-parts) section 4), as it must in a polymorphic `def` where the carried function's type has a type variable: after `(type (op a) <run: num->a | idle>)`, `(def (run_at n d o) (case (run f:num->_) (f n) idle d o))` is `(run_at n:num d:a o:(op a)) a`.
-- Patterns have only this one level.
-- `TAG` is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag.
-- Tuples are taken apart with `(a, b) = X` ([Tuples](tuples.md#binding) section 3), not by a branch.
+- A name in an inner pattern, or at a position of a tuple, has the type of its place: nothing is converted there.
+- A tag written wrong, `(some nonee)`, is a name: the warning that it is never read shows it.
+- A name written twice in a pattern is bound twice, the last place last.
+- A tag is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag.
+- A tuple that always has the pattern is as well taken apart by `(a, b) = X` ([Tuples](tuples.md#binding) section 3).
 
-**Which sum, and completeness**
+**Which type, and completeness**
 
-- The type definition of the first `PAT` with a tag settles the type `case` takes apart. The tags of the other `PAT`s must be tags of this type definition: a tag of another definition is an error, also one of the same name.
-- The same tag cannot have two branches. With only `_` there is no type to settle.
-- When `_` covers no tag, it is a warning (in a `def`, the function name is written first).
+- The patterns settle the type `case` takes apart: a tag that of its type definition, a tuple pattern a tuple of as many positions. So `(case (some (some v)) v _ 0 x)` takes an `X??`, and is handed a value as a function that takes an `X??` is.
+- At one place, whole value, carried value or position, the first pattern with a tag or a tuple settles the type. The others there must be of it: a tag of another type definition is an error, also one of the same name.
+- A value that no branch takes is an error, which writes it as a pattern: `case on a?? has no branch for (some none)`.
+- A branch that no value comes to, since the ones before it take all it would, is an error: a second `(some v)`, or `(some none)` after `(some v)`. With only `_` there is no type to settle.
+- When `_` takes no value, it is a warning (in a `def`, the function name is written first).
 
 **BODY**
 
 - A pipeline containing `|>` needs parentheses.
-- The branch of a tag that carries a value is in a function-type position and reads `x` like the branches of `if`; `(TAG NAME)` also binds the carried value as `NAME`.
+- The branch of a tag that carries a value is in a function-type position and reads `x` like the branches of `if`; `(TAG NAME)` also binds the carried value as `NAME`. What it reads is always what the outermost tag carries: in `(some (some v)) BODY` that is the inner `X?`.
 - The branch of a tag that carries no value is like a value parameter, with no previous step's output at its start: the `d` of `none d` is the value of the parameter `d`, and `inc` alone is a function value.
-- The branch of `_` reads the whole value taken apart.
+- The branch of `_` and that of a tuple pattern read the whole value taken apart.
 
 **Running and names**
 
@@ -362,7 +377,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 **Junctions**
 
-- When `X` is not written, the value is handed to `case` through a junction, as to a function whose last parameter is this sum ([Evaluation](evaluation.md#junctions) section 3):
+- When `X` is not written, the value is handed to `case` through a junction, as to a function whose last parameter is the type taken apart ([Evaluation](evaluation.md#junctions) section 3):
   - a single value is taken apart;
   - a list has each element taken apart through `map`;
   - a value of a sum type is taken apart directly through `apply` (`(list.index 0 l) |> (case (some v) v none 0)`);
@@ -374,21 +389,22 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 
 **Errors**
 
-- `v holds num; the value it is bound to is text` (`(some v:num)` on a `text?`); `case takes x:(num, a)? here, for x:a?; o is (text, num)?` (`(some (a:num, b))` on a `(text, num)?`)
+- `v holds num; the value it is bound to is text` (`(some v:num)` on a `text?`); `case takes x:(num, a)? here, for x:(a, b)?; o is (text, num)?` (`(some (a:num, b))` on a `(text, num)?`)
 - `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)` (a carried function, no function type written); a type variable in its type is written `_`: `as in (TAG f:num->_)`
 - `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->num->num; the value it is bound to is num->(num->num)` (`(run g:num->num->num)` on an `(op (num->num))`: write `g:num->(num->num)`)
-- `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
+- `expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)`; inside one, `expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3` (`(some (some 3))`)
+- `expected one pattern at each position of (PATTERN, ...), found some` (`(some x, some y)`: write `((some x), (some y))`)
 - `inc is no tag: ...`; `unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`; also for `(none _)`
 - `_:num in (some _:num): _ binds nothing, so no type is written for it`
 - `_ is a word of the language, which a pattern writes to bind nothing, and no value` (`(case (some _) _ none 0)`)
-- `(a, b) is no branch of case: a case reads a sum; read a tuple by (a, b) = X`
 - `the branch _ of case comes last`
-- `case takes a?; ok is a tag of result`; `case takes color; signal.halt is a tag of signal.signal` (a tag of another type definition, also one of the same name)
-- `case has two branches for some`
-- `case needs a branch for a tag, which tells the type it takes apart` (only `_`)
-- `case on a? has no branch for none: write none BODY, or _ BODY`
-- warning: `the branch _ of case covers no tag: ...`
+- `case takes a?; ok is a tag of result`; `case takes color; signal.halt is a tag of signal.signal` (a tag of another type definition, also one of the same name); `case takes a?; (a, b) is the pattern of a tuple`; `case takes (a, b); (a, b, c) has 3 positions`
+- `in (ok (some v)), (some v) stands for num; some is a tag of a?`, where `ok` carries a `num`; so with `(a, b) is the pattern of a tuple` and `(a, b) has 2 positions`
+- `the branch (some w) of case never runs: the branches before it take all it matches`
+- `case needs a branch for a tag or a tuple, which tells the type it takes apart` (only `_`)
+- `case on a? has no branch for none: write none BODY, or _ BODY`; `case on a?? has no branch for (some none) and none: write (some none) BODY, or _ BODY` (the first 8 are written, then `and 2 more`)
+- warning: `the branch _ of case takes no value: ...`
 - `unknown name v` (`(case (some v) v none 0) |> v`)
 - warning: `variable v is bound and never read`
 - `the branches of case give num and text`
@@ -522,7 +538,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
   - Each `VALUE` is one item, read as at the place of that field when the value is made. Where it reads the value before it, it reads the whole old one: `(.balance = .balance + n)`. So does every field of one change, and `(.x = .y, .y = .x)` swaps them.
   - Which type it changes is found as for `.FIELD`, for all the fields written together, also those that the values read of the old one: `(.name = "x", .age = 1)` is of the type that has both. Each field is written once.
   - Right after a tag, the definition of the tag tells what it is: where the tag has field names, `(acc (.name = "ann", .balance = 0))` makes a value; where it has none, as after `(type act <run: account->account>)`, the parentheses are an ordinary argument, and `(run (.balance = 0))` carries the change.
-- **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The names are as in a pattern by position (section 4): a type may be written, `b:num = .balance`, and a function needs its function type, `f:num->num = .run`.
+- **Taking apart**: in a branch of `case`, `(TAG (NAME = .FIELD, ...))` binds the new name on the left to the field on the right, in any order; a field not written is not bound. The left side is what a pattern by position writes there (section 4): a type may be written, `b:num = .balance`; a function needs its function type, `f:num->num = .run`; and it may be a pattern, `(some v) = .owner`, `none = .owner`.
 - One value or pattern is written by fields or by position, not both.
 - A `.` and a name right after it is a field ([Lexical structure and syntax](syntax.md#lexical) section 1).
 

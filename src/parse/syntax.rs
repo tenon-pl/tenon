@@ -66,10 +66,43 @@ pub(crate) enum Lhs<'t> {
     Name(Sym),
     /// `NAME:TYPE`.
     Typed(Sym, TypeToks<'t>),
-    /// `(a, b, ...)`, each name with the type written for it (`(h:num->num, k)`).
-    Names(Vec<(Sym, Option<TypeToks<'t>>)>),
+    /// `(a, b, ...)`.
+    Names(Vec<Bound<'t>>),
+    /// Parentheses where a pattern of a `case` may stand: one (`(acc ((some v) = .owner))`), or `Names` in
+    /// the value the `case` takes.
+    Pattern(Box<Syn<'t>>),
     /// `.NAME`, a field of what a tag carries.
     Field(Sym),
+}
+
+/// A position of `(a, b, ...) = ...`.
+#[derive(Clone, Debug)]
+pub(crate) enum Bound<'t> {
+    /// A name, or `_`, with the type written for it.
+    Name(Sym, Option<TypeToks<'t>>),
+    Names(Vec<Bound<'t>>),
+}
+
+impl Bound<'_> {
+    /// `f` on the names in it, in the order written.
+    pub(crate) fn names(&self, f: &mut dyn FnMut(Sym)) {
+        crate::interp::eval::deep(|| match self {
+            Bound::Name(n, _) => f(*n),
+            Bound::Names(bs) => bs.iter().for_each(|b| b.names(f)),
+        })
+    }
+
+    pub(crate) fn text(&self) -> String {
+        crate::interp::eval::deep(|| match self {
+            Bound::Name(n, t) => t.as_ref().map_or_else(|| n.to_string(), |t| format!("{n}:{}", t.text())),
+            Bound::Names(bs) => Bound::all(bs),
+        })
+    }
+
+    /// `(a, b, ...)`.
+    pub(crate) fn all(bs: &[Bound]) -> String {
+        format!("({})", bs.iter().map(Bound::text).collect::<Vec<_>>().join(", "))
+    }
 }
 
 /// A type as written: its tokens, from the one it starts in to the one it ends in (the first
@@ -136,6 +169,28 @@ impl<'t> Pipeline<'t> {
 }
 
 impl<'t> Syn<'t> {
+    /// `f` on the names of the tuple it is, and of those in it.
+    fn names(&self, f: &mut dyn FnMut(Sym)) {
+        crate::interp::eval::deep(|| match &self.node {
+            Node::Name(n) | Node::Typed(n, _) => f(*n),
+            Node::Tuple(ps) => ps.iter().filter_map(Pipeline::single).for_each(|x| x.names(f)),
+            _ => {}
+        })
+    }
+
+    /// The places of `(a, b, ...) = ...` it is; `Err`, the token where it is none.
+    pub(crate) fn bound(&self) -> Result<Bound<'t>, usize> {
+        crate::interp::eval::deep(|| match &self.node {
+            Node::Name(n) => Ok(Bound::Name(*n, None)),
+            Node::Typed(n, t) => Ok(Bound::Name(*n, Some(t.clone()))),
+            Node::Tuple(ps) => {
+                let one = |p: &Pipeline<'t>| p.single().map_or(Err(p.stages[0].items[0].at), Syn::bound);
+                Ok(Bound::Names(ps.iter().map(one).collect::<Result<_, _>>()?))
+            }
+            _ => Err(self.at),
+        })
+    }
+
     /// The names the assignments in it bind, at any depth.
     pub(crate) fn assigned(&self, out: &mut crate::hash::ListSet<Sym>) {
         if crate::interp::eval::stack_low() {
@@ -145,7 +200,8 @@ impl<'t> Syn<'t> {
             Node::Assign(lhs, rhs) => {
                 match lhs {
                     Lhs::Name(n) | Lhs::Typed(n, _) => out.push(*n),
-                    Lhs::Names(ns) => out.extend(ns.iter().map(|(n, _)| *n)),
+                    Lhs::Names(bs) => bs.iter().for_each(|b| b.names(&mut |n| out.push(n))),
+                    Lhs::Pattern(x) => x.names(&mut |n| out.push(n)),
                     Lhs::Field(_) => {}
                 }
                 rhs.assigned(out);

@@ -653,12 +653,14 @@ impl<'a> Judge<'a> {
     }
 
     fn foresee_var(&mut self, s: &mut Solver, x: &Slot) {
-        if let Slot::Local(n, _) = x
-            && self.held(*n).is_none()
-        {
-            let (v, _) = self.var(s, *n);
-            self.foreseen.insert(v);
-        }
+        x.leaves(&mut |x| {
+            if let Slot::Local(n, _) = x
+                && self.held(*n).is_none()
+            {
+                let (v, _) = self.var(s, *n);
+                self.foreseen.insert(v);
+            }
+        })
     }
 
     /// `p` where a function of `a` giving `r` is taken; it may `wait` for the types its reading hangs on.

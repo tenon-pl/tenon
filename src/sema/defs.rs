@@ -1054,9 +1054,9 @@ fn args_cell(p: &Pipe) -> super::ast::Cell {
 fn names(p: &Pipe, n: Name, reads: bool) -> bool {
     let named = |m: &Name| *m == n;
     any(p, &mut |q| match q {
-        Pipe::Bind(Slot::Local(m, _), ..) => named(m),
+        Pipe::Bind(x, ..) => x.any(&mut |m| named(&m)),
         Pipe::Name(m) => n == *m,
-        Pipe::Unpack(slots, _, _) => slots.iter().any(|x| matches!(x, Slot::Local(m, _) if named(m))),
+        Pipe::Unpack(slots, _, _) => slots.iter().any(|x| x.any(&mut |m| named(&m))),
         Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _)) | Pipe::Apply(Slot::Local(m, _) | Slot::Param(_, m, _), _) => reads && named(m),
         _ => false,
     })

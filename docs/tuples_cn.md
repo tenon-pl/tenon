@@ -137,7 +137,8 @@
 - **拆开绑定** `(r, n) = t` 一次给每个位置起一个名字，每个名字是那个位置的类型的值变量。
 - 每个名字都可以写类型，和它的位置核对：`(a:num, b) = t`（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）。`t` 是写出的元组时，那个位置也按它读：`(h:num->num, k) = ((id * 2), 3)`。
 - 位置是函数时要写出它的函数类型，绑定成函数变量：`(h:num->num, k) = fs`。其中的部分可以留给检查：`(h:_->_, k) = fs`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。
-- 左边只写名字，可以带类型，不嵌套。要拆里层的元组，再写一次 `(a, b) = d`。
+- 一个位置本身是元组时，可以就地拆开：`((a, b), c) = t`，几层都行。
+- 左边只写名字（可以带类型）、`_` 和由它们组成的元组，这个类型的每个值都合得上。带标签的模式写在 `case` 里（《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节）。
 - 在名字的位置写 `_` 表示这个位置不绑定，也就不用写类型：`(a, _) = t`、`(n, _) = (1, inc)`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 
 <details>
@@ -161,6 +162,8 @@
 - `(a, b) = (1, 2, 3) binds 2 names, but (1, 2, 3) is (num, num, num), which has 3 positions`：名字个数和位置个数不同。
 - `g holds text, so it cannot be bound to num: 1 gives num`：名字已经存别的类型。
 - `a holds num; position 0 of t gives text`：`t = ("a", 1) |> (a:num, b) = t`。
+- 元组里的元组，位置从里往外写：`position 1 of position 0 of t gives num->num, ...`；`(a, b) = ... takes a tuple, ...; position 0 of t is num`（`t:(num, num)` 时写 `((a, b), c) = t`）。
+- `a is written twice in ((a, b), a) = ...`
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`
 
 </details>

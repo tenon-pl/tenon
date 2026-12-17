@@ -36,7 +36,7 @@ impl Display for Term {
             Kind::Case(c) => {
                 write!(f, "case {} {{", c.of)?;
                 for a in &c.arms {
-                    write!(f, " {}", a.tag.map_or("_", |t| t.as_str()))?;
+                    write!(f, " {}", a.shape)?;
                     if let Some(v) = a.bind {
                         write!(f, " v{v}")?;
                     }

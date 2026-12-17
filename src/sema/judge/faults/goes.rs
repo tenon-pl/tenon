@@ -109,6 +109,11 @@ impl<'a> Faults<'_, 'a> {
     /// `x`, which holds a `want`, is bound to what `e` gives, a `have`.
     pub(super) fn holds(&mut self, x: &Slot, e: &Node<'a>, have: T, want: T) -> String {
         let (g, w) = (&self.ty(have), &self.ty(want));
+        if let (Slot::Names(xs, written), Ty::Tuple(ts)) = (x, w)
+            && ts.len() == xs.len()
+        {
+            return apart(xs, written, &self.text.shown(e), None, g, ts);
+        }
         let hint = self.holds_itself(e.i, have, want).or_else(|| self.hint(e, g, w)).unwrap_or_default();
         format!("{}: {}{hint}", holds_other(&slot(x), w, g), self.gives(e, g))
     }
@@ -118,6 +123,7 @@ impl<'a> Faults<'_, 'a> {
         let (g, w) = (self.ty(have), self.ty(want));
         let typed = written.as_ref().is_some_and(|w| !w.is_hole()) || matches!(x, Slot::Local(_, Holds::Fn(..)));
         match asks {
+            _ if matches!(x, Slot::Carried(..)) => carried(x, &g, &w),
             _ if is_given(q) => format!("{} holds {w}; the value it is bound to is {g}", slot(x)),
             Asks::Equal { .. } if typed => holds_other(&slot(x), &w, &g),
             _ => self.holds(x, &self.text.node(n.i + 1), have, want),
@@ -126,26 +132,26 @@ impl<'a> Faults<'_, 'a> {
 
     /// So does `(a, b) = q`.
     pub(super) fn unpacked(&mut self, equal: bool, xs: &'a [Slot], q: &'a Pipe, (w, fields): (&ast::Written, Option<&[crate::sym::Sym]>), have: T, want: T) -> String {
-        let from = |k: usize, of: &str| fields.map_or_else(|| format!("position {k} of {of}"), |fs| format!("the field {}", fs[k]));
         let of = if is_given(q) { "the value".to_string() } else { stage(q) };
         let (g, t) = (self.ty(have), self.ty(want));
-        let names = shown_names(xs, w);
-        match (&g, &t) {
-            (Ty::Tuple(gs), Ty::Tuple(ts)) if equal && gs.len() == ts.len() && ts.len() == xs.len() => {
-                let k = gs.iter().zip(ts.iter()).position(|(g, t)| !unifiable(g, t)).unwrap_or(0);
-                format!("{} holds {}; {} gives {}", slot(&xs[k]), ts[k], from(k, &of), gs[k])
-            }
-            (Ty::Tuple(gs), Ty::Tuple(ts)) if equal && ts.len() == xs.len() => {
-                format!("{names} = {of} binds {} names, but {of} is {g}, which has {} positions", xs.len(), gs.len())
-            }
-            (_, Ty::Tuple(ts)) if equal && ts.len() == xs.len() => {
-                format!("{names} = ... takes a tuple, as in {names} = (1, t), a variable that holds one or a call of a function that gives one; {of} is {g}")
-            }
+        match &t {
+            Ty::Tuple(ts) if equal && ts.len() == xs.len() => apart(xs, w, &of, fields, &g, ts),
             _ => {
-                let here = |x: &Slot| matches!(x, Slot::Local(n, _) if self.j.scopes.iter().any(|s| s.vars.get(n).is_some_and(|(_, t)| *t == want)));
-                let k = xs.iter().position(here).unwrap_or(0);
-                let holds = holds_other(&slot(&xs[k]), &t, &g);
-                if equal { holds } else { format!("{holds}: {} gives {g}", from(k, &of)) }
+                let mut here = None;
+                let mut find = |x: &'a Slot| {
+                    let is = |n: &Name| self.j.scopes.iter().any(|s| s.vars.get(n).is_some_and(|(_, t)| *t == want));
+                    if here.is_none() && matches!(x, Slot::Local(n, _) if is(n)) {
+                        here = Some(x);
+                    }
+                };
+                xs.iter().for_each(|x| x.leaves(&mut find));
+                let x = here.unwrap_or(&xs[0]);
+                let holds = holds_other(&slot(x), &t, &g);
+                match xs.iter().position(|y| std::ptr::eq(x, y)) {
+                    _ if equal => holds,
+                    Some(k) => format!("{holds}: {} gives {g}", part_at(k, &of, fields)),
+                    None => format!("{holds}: {of} gives {g} there"),
+                }
             }
         }
     }
@@ -181,4 +187,45 @@ impl<'a> Faults<'_, 'a> {
         let f = stage(e.p);
         Some(format!("{f} is called with {} and goes where {w} is taken: {}", arguments(ps.len()), write_found(&f, w)))
     }
+}
+
+/// The position `k` of `of`, or the field that is.
+fn part_at(k: usize, of: &str, fields: Option<&[crate::sym::Sym]>) -> String {
+    fields.map_or_else(|| format!("position {k} of {of}"), |fs| format!("the field {}", fs[k]))
+}
+
+/// Why `of`, a `g`, is not taken apart into the places `xs`, for which `w` is written and which take `ts`.
+fn apart(xs: &[Slot], w: &ast::Written, of: &str, fields: Option<&[crate::sym::Sym]>, g: &Ty, ts: &[Ty]) -> String {
+    let names = shown_names(xs, w);
+    let Ty::Tuple(gs) = g else {
+        return format!("{names} = ... takes a tuple, as in {names} = (1, t), a variable that holds one or a call of a function that gives one; {of} is {g}");
+    };
+    if gs.len() != ts.len() {
+        return format!("{names} = {of} binds {} names, but {of} is {g}, which has {} positions", xs.len(), gs.len());
+    }
+    let k = gs.iter().zip(ts).position(|(g, t)| !unifiable(g, t)).unwrap_or(0);
+    let at = part_at(k, of, fields);
+    match (&xs[k], &ts[k]) {
+        (Slot::Names(ys, w), Ty::Tuple(ts)) => deep(|| apart(ys, w, &at, None, &gs[k], ts)),
+        (x @ Slot::Carried(..), t) => carried(x, &gs[k], t),
+        (x, t) => format!("{} holds {t}; {at} gives {}", slot(x), gs[k]),
+    }
+}
+
+/// Why a `g` is not what the pattern `x` takes, a `t`.
+fn carried(x: &Slot, g: &Ty, t: &Ty) -> String {
+    deep(|| match x {
+        Slot::Carried(b, y, _) => match (g.carried(b.name), t.carried(b.name)) {
+            (Some(g), Some(t)) => carried(y, &g, &t),
+            _ => carried(y, g, t),
+        },
+        Slot::Names(xs, w) => match t {
+            Ty::Tuple(ts) if ts.len() == xs.len() => apart(xs, w, "the value", None, g, ts),
+            _ => {
+                let at = xs.iter().enumerate().position(|(k, _)| written_at(w, k) == Some(t)).or_else(|| xs.iter().position(|x| matches!(x, Slot::Names(..) | Slot::Carried(..))));
+                at.map_or_else(|| format!("{} holds {t}; the value it is bound to is {g}", shown_names(xs, w)), |k| carried(&xs[k], g, t))
+            }
+        },
+        x => format!("{} holds {t}; the value it is bound to is {g}", slot(x)),
+    })
 }

@@ -12,7 +12,7 @@ use crate::parse::lexer::{NO_EXTERN, Token, lex, show_tok};
 use crate::parse::reader::NO_ASSIGN;
 use crate::sym::{Full, Name, Sym};
 use crate::interp::run::{Gives, Top};
-use crate::parse::syntax::{Lhs, Node, Pipeline, Stage, Syn};
+use crate::parse::syntax::{Bound, Lhs, Node, Pipeline, Stage, Syn};
 use crate::types::{Rep, Sig, Ty};
 use crate::interp::vars::var_index;
 use std::rc::Rc;
@@ -522,6 +522,14 @@ impl<'a> Elab<'a> {
             Node::Assign(Lhs::Typed(n, t), rhs) => return self.typed_bind(*n, t, rhs),
             Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(ns, rhs),
             Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)")),
+            Node::Assign(Lhs::Pattern(x), rhs) => {
+                return match x.bound() {
+                    Ok(Bound::Names(bs)) => self.unpack(&bs, rhs),
+                    Ok(Bound::Name(..)) => Err(NO_ASSIGN.into()),
+                    Err(_) if !matches!(x.node, Node::Tuple(_)) => Err(NO_ASSIGN.into()),
+                    Err(at) => Err(crate::parse::reader::no_name(&self.tok(at))),
+                };
+            }
             _ => {}
         }
         self.stage_of(x)

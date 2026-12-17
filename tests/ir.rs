@@ -1,7 +1,7 @@
 //! The IR (`tenon_lang::ir`): every program of the language files that passes the check is
 //! lowered, made monomorphic and given ownership, `lint` passing after each pass, and its
 //! instances made one at a time are those made whole; and the IR of
-//! the benchmark programs and of `tests/ir/methods.tn`, `fields.tn` and `reuse.tn`, kept as snapshots in `tests/ir/`
+//! the benchmark programs and of `tests/ir/methods.tn`, `fields.tn`, `reuse.tn` and `patterns.tn`, kept as snapshots in `tests/ir/`
 //! (`UPDATE_GOLDEN=1` writes them).
 
 #![forbid(unsafe_code)]
@@ -87,7 +87,7 @@ fn snapshots_of_the_benchmark_programs() {
     install();
     let update = std::env::var("UPDATE_GOLDEN").is_ok_and(|v| !v.is_empty() && v != "0");
     let mut differ = Vec::new();
-    for (name, d) in [("fib", "tests/bench"), ("junc", "tests/bench"), ("tree", "tests/bench"), ("tuples", "tests/bench"), ("traits", "tests/bench"), ("methods", "tests/ir"), ("fields", "tests/ir"), ("reuse", "tests/ir")] {
+    for (name, d) in [("fib", "tests/bench"), ("junc", "tests/bench"), ("tree", "tests/bench"), ("tuples", "tests/bench"), ("traits", "tests/bench"), ("methods", "tests/ir"), ("fields", "tests/ir"), ("reuse", "tests/ir"), ("patterns", "tests/ir")] {
         let src = std::fs::read_to_string(dir(d).join(format!("{name}.tn"))).unwrap().replace("\r\n", "\n");
         let mut prog = Program::new();
         prog.read(src).unwrap_or_else(|e| panic!("{name}: {e}"));

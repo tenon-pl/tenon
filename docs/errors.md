@@ -367,8 +367,8 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 **`case`**
 
 - Branches written wrong.
-- A tag not of this type definition (also one of the same name of another); two branches for the same tag.
-- Not complete and no `_`; `_` not last; only `_`.
+- A tag not of the type definition taken apart at its place (also one of the same name of another); a tuple pattern where there is no tuple, or one of another number of positions.
+- Not complete and no `_`; a branch no value comes to; `_` not last; only `_`.
 - A binding written for a tag without a value; a type written for `_`.
 - Branches giving different types; some branches giving no value.
 - The value taken apart does not fit.
@@ -460,7 +460,7 @@ These warnings are checked separately for each `def` body, and for the program's
 
 **`_` covering no tag**
 
-- A `_` in `case` that covers no tag: `the branch _ of case covers no tag: ...`
+- A `_` in `case` that no value comes to: `the branch _ of case takes no value: ...`
   - Reported at the top level too.
 
 **Dropped value**

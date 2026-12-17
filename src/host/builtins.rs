@@ -675,36 +675,24 @@ pub(crate) enum Maker {
 
 /// The built-in function of the signature `sig` that `imp` runs, made while a program is read
 /// (a tag's constructor, a `case`, a read or change of fields, a method of a trait); one made before by the same `maker` for
-/// a signature written the same (`Debug`, its types' hints too) that is still held is given again.
+/// the same signature (`Sig::same`) that is still held is given again.
 pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: bool) -> BuiltinRef {
-    struct Entry {
-        made: std::sync::Weak<Made>,
-        /// Its signature written, once compared.
-        written: Option<String>,
-    }
-    type Table = FastMap<(Maker, u64), Vec<Entry>>;
+    type Table = FastMap<(Maker, u64), Vec<std::sync::Weak<Made>>>;
     static MADE: std::sync::Mutex<Option<(Table, usize)>> = std::sync::Mutex::new(None);
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
     let (made, sweep) = made.get_or_insert_with(|| (Default::default(), 64));
     let by_sig = !matches!(maker, Maker::Method(..) | Maker::Change(..));
     let key = (maker, if by_sig { sig_hash(&sig) } else { 0 });
     if let Some(entries) = made.get_mut(&key) {
-        let mut written = None;
-        entries.retain(|e| e.made.strong_count() > 0);
-        for e in entries.iter_mut() {
-            let Some(m) = e.made.upgrade() else { continue };
-            if !by_sig {
-                return BuiltinRef(Held::Made(m));
-            }
-            let old = e.written.get_or_insert_with(|| format!("{:?}", m.0.sig));
-            if *old == *written.get_or_insert_with(|| format!("{sig:?}")) {
-                return BuiltinRef(Held::Made(m));
-            }
+        entries.retain(|m| m.strong_count() > 0);
+        let old = entries.iter().filter_map(std::sync::Weak::upgrade).find(|m| !by_sig || m.0.sig.same(&sig));
+        if let Some(m) = old {
+            return BuiltinRef(Held::Made(m));
         }
     }
     if made.len() >= *sweep {
         made.retain(|_, es| {
-            es.retain(|e| e.made.strong_count() > 0);
+            es.retain(|m| m.strong_count() > 0);
             !es.is_empty()
         });
         *sweep = (made.len() * 2).max(64);
@@ -722,11 +710,11 @@ pub(crate) fn made(maker: Maker, sig: Sig, imp: impl FnOnce() -> Impl, values: b
     };
     crate::interp::live::made(crate::interp::live::Kind::Builtin);
     let m = Arc::new(Made(b));
-    made.entry(key).or_default().push(Entry { made: Arc::downgrade(&m), written: None });
+    made.entry(key).or_default().push(Arc::downgrade(&m));
     BuiltinRef(Held::Made(m))
 }
 
-/// A hash of the signature `sig` that signatures written the same share.
+/// A hash of the signature `sig` that equal signatures share.
 fn sig_hash(sig: &Sig) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = rustc_hash::FxHasher::default();

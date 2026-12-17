@@ -399,7 +399,8 @@ impl<'f> Put<'_, '_, 'f> {
             Kind::Tuple(ts) => Kind::Tuple(self.terms(ts)),
             Kind::Case(c) => Kind::Case(Box::new(Case {
                 of: self.term(&c.of),
-                arms: c.arms.iter().map(|a| Arm { tag: a.tag, bind: a.bind.map(|v| self.var(v)), body: self.term(&a.body) }).collect(),
+                arms: c.arms.iter().map(|a| Arm { shape: a.shape.clone(), bind: a.bind.map(|v| self.var(v)), body: self.term(&a.body) }).collect(),
+                known: c.known,
             })),
             Kind::Scope(t) => Kind::Scope(Box::new(self.term(t))),
             Kind::Later(_) => unreachable!("a function written"),

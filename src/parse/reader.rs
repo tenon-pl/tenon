@@ -6,9 +6,14 @@ use crate::sema::defs::{DefKind, Role};
 use super::lexer::{self, NumForm, Spacing, Tok, Token, show_tok, sym_tok};
 use crate::sym::{Full, Sym};
 use crate::host::registry::{Git, GitRef};
-use super::syntax::{DefItem, Head, Lhs, Node, OpPart, Pipeline, Stage, Syn, TypeToks};
+use super::syntax::{Bound, DefItem, Head, Lhs, Node, OpPart, Pipeline, Stage, Syn, TypeToks};
 use crate::types::{Elem, Ty};
 use std::sync::Arc;
+
+/// The error of `found` where `(a, b, ...) = ...` takes a name.
+pub(crate) fn no_name(found: &str) -> String {
+    format!("expected a name in (a, b, ...) = ..., found {found}")
+}
 
 pub(crate) const NO_ASSIGN: &str = "an assignment is a step; compare with ==";
 
@@ -1117,7 +1122,9 @@ impl<'t> Reader<'t> {
             let rhs = self.rhs()?;
             return Ok(Syn { node: Node::Assign(Lhs::Typed(s, t), Box::new(rhs)), at, start, end: self.end_pos() as u32 });
         }
-        if let Some(names) = self.typed_names() {
+        if !self.pattern
+            && let Some(names) = self.typed_names()
+        {
             self.bump();
             let rhs = self.rhs()?;
             return Ok(Syn { node: Node::Assign(Lhs::Names(names), Box::new(rhs)), at, start, end: self.end_pos() as u32 });
@@ -1129,7 +1136,12 @@ impl<'t> Reader<'t> {
         let lhs = match &e.node {
             Node::Name(n) => Lhs::Name(*n),
             Node::Field(n) => Lhs::Field(*n),
-            Node::Tuple(ps) => Lhs::Names(self.names(ps)?),
+            Node::Tuple(_) | Node::Paren(_) if self.pattern => Lhs::Pattern(Box::new(e)),
+            Node::Tuple(_) => match e.bound() {
+                Ok(Bound::Names(bs)) => Lhs::Names(bs),
+                Ok(Bound::Name(..)) => unreachable!("a tuple"),
+                Err(at) => return Err(no_name(&show_tok(self.tok(at)))),
+            },
             _ => return Err(NO_ASSIGN.into()),
         };
         self.bump();
@@ -1139,9 +1151,10 @@ impl<'t> Reader<'t> {
 
     /// `(a:TYPE, b, ...)` before `=`, a type written for some name, read up to the `=`;
     /// `None`, nothing read, for anything else.
-    fn typed_names(&mut self) -> Option<Vec<(Sym, Option<TypeToks<'t>>)>> {
+    fn typed_names(&mut self) -> Option<Vec<Bound<'t>>> {
         let start = self.at;
-        let names = self.typed_names_at();
+        let mut typed = false;
+        let names = self.names_at(&mut typed).filter(|_| typed && matches!(self.peek(), Some(Tok::Assign)));
         if names.is_none() {
             self.at = start;
             self.rest = None;
@@ -1149,28 +1162,34 @@ impl<'t> Reader<'t> {
         names
     }
 
-    fn typed_names_at(&mut self) -> Option<Vec<(Sym, Option<TypeToks<'t>>)>> {
+    /// `(a, b, ...)`, whether with a type written in it, `typed`.
+    fn names_at(&mut self, typed: &mut bool) -> Option<Vec<Bound<'t>>> {
         if !matches!(self.peek(), Some(Tok::Open)) {
             return None;
         }
         self.bump();
         let mut names = Vec::new();
         loop {
-            let Some(Tok::Name(n)) = self.tok(self.at) else { return None };
             if self.rest.is_some() {
                 return None;
             }
-            let typed = self.typed_at(self.at + 1);
-            let s = self.sym_at(self.at, n);
-            self.bump();
-            let t = match typed {
-                true => {
-                    self.type_sym(":");
-                    Some(self.type_toks("a type after :").ok()?)
+            names.push(match self.tok(self.at) {
+                Some(Tok::Name(n)) => {
+                    let written = self.typed_at(self.at + 1);
+                    let s = self.sym_at(self.at, n);
+                    self.bump();
+                    let t = match written {
+                        true => {
+                            self.type_sym(":");
+                            Some(self.type_toks("a type after :").ok()?)
+                        }
+                        false => None,
+                    };
+                    *typed |= written;
+                    Bound::Name(s, t)
                 }
-                false => None,
-            };
-            names.push((s, t));
+                _ => Bound::Names(crate::interp::eval::deep(|| self.names_at(typed))?),
+            });
             match self.peek() {
                 Some(Tok::Comma) => self.bump(),
                 Some(Tok::Close) => break,
@@ -1178,22 +1197,7 @@ impl<'t> Reader<'t> {
             }
         }
         self.bump();
-        (names.len() >= 2 && names.iter().any(|(_, t)| t.is_some()) && matches!(self.peek(), Some(Tok::Assign))).then_some(names)
-    }
-
-    /// The names of `(a, b, ...) = ...`.
-    fn names(&self, ps: &[Pipeline<'t>]) -> Result<Vec<(Sym, Option<TypeToks<'t>>)>, String> {
-        let mut names = Vec::new();
-        for p in ps {
-            match p.single() {
-                Some(Syn { node: Node::Name(n), .. }) => names.push((*n, None)),
-                _ => {
-                    let at = p.stages[0].items[0].at;
-                    return Err(format!("expected a name in (a, b, ...) = ..., found {}", show_tok(self.tok(at))));
-                }
-            }
-        }
-        Ok(names)
+        (names.len() >= 2).then_some(names)
     }
 
     fn rhs(&mut self) -> Result<Syn<'t>, String> {
@@ -2258,7 +2262,12 @@ mod tests {
             Node::Assign(lhs, rhs) => {
                 let n = match lhs {
                     Lhs::Name(n) | Lhs::Typed(n, _) => full_name(n),
-                    Lhs::Names(ns) => ns.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(","),
+                    Lhs::Names(bs) => {
+                        let mut all = Vec::new();
+                        bs.iter().for_each(|b| b.names(&mut |n| all.push(n.to_string())));
+                        all.join(",")
+                    }
+                    Lhs::Pattern(_) => unreachable!("a pattern of a case is not divided"),
                     Lhs::Field(n) => format!(".{}", crate::parse::names::split(n).1),
                 };
                 Shape::Assign(n, Box::new(item(rhs)))
@@ -2285,6 +2294,8 @@ mod tests {
             Slot::Global(i) => var(*i).full().to_string(),
             Slot::Local(n, _) | Slot::Param(_, n, _) => n.to_string(),
             Slot::Blank => "_".into(),
+            Slot::Names(xs, _) => xs.iter().map(slot).collect::<Vec<_>>().join(","),
+            Slot::Carried(..) => unreachable!("a pattern of a case is not divided"),
         }
     }
 

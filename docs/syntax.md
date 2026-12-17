@@ -208,10 +208,10 @@ step    := NAME                            # a function without parameters (incl
          | CHANGE                          # gives the value before it with those fields changed ([Sum types, case and type definitions](sums.md#fields) section 8)
          | expr                            # a written value: a literal or an operator expression ([Expressions](expressions.md#operators) section 1)
          | NAME (':' TYPE)? '=' arg        # assign to a global variable: the right side is the argument of a value parameter of that variable's type; bind a local variable: the right side is a step ([Variables and scope](variables.md#assignment-rhs) section 6); the type is checked against the value, a function type binds a function variable ([Variables and scope](variables.md#typed-names) section 8)
-         | '(' BIND (',' BIND)+ ')' '=' arg    # take a tuple apart ([Tuples](tuples.md#binding) section 3)
+         | NAMES '=' arg                   # take a tuple apart ([Tuples](tuples.md#binding) section 3); NAMES := '(' (BIND | NAMES) (',' (BIND | NAMES))+ ')', BIND := NAME (':' TYPE)? | '_'
          | '(' FUNC arg* last? ')'         # a function call ([Function definitions](functions.md#calls-closures) section 3)
          | '(' program ')'                 # a group: a nested sequence
-         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_', BIND := NAME (':' TYPE)? | '_', TAKE := BIND '=' FIELD, BODY and X are each one arg
+         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type or a tuple by patterns ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG P ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '(' P (',' P)+ ')' | '_', P := PAT | BIND, TAKE := P '=' FIELD, BODY and X are each one arg
 last    := NAME | '(' program ')'          # the last argument written out ([Function definitions](functions.md#calls-closures) section 3)
 expr    := operand (OP operand)*          # an operator expression: calls written infix and prefix ([Expressions](expressions.md#operators) section 1); first read only literally as a flat run, its structure given by the visible declarations (sections 5 and 7)
 operand := OP* atom                        # an operator right next to its operand is prefix
@@ -460,7 +460,7 @@ An operator expression is first read as a flat run of operands and operators; re
 - `(inc t)` and `(index 0 l)` are calls; `(inc + 1)` is a pipeline in parentheses.
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
 - The words that start an item (`import`, `def`, `extern`, `foreign`, `rust`, `crate`, `type`, `trait`, `impl`, `infix`, `prefix`, `literal`), and `case`, `where` and `_`, are words of the language: they cannot be `def` names, variable names or parameter names.
-- `_` is no name at all: no variable, parameter, function, type, type parameter, tag, trait or method is named `_`, and it is no value. A pattern writes it in place of a name to bind nothing: the branch `_` of `case`, `(TAG _)`, a position of `(TAG (a, _))` and of a destructuring binding `(a, _) = t`. In a type it stands for a part the check infers (section 4).
+- `_` is no name at all: no variable, parameter, function, type, type parameter, tag, trait or method is named `_`, and it is no value. A pattern writes it in place of a name to bind nothing: the branch `_` of `case`, any place in its pattern (`(TAG _)`, `(TAG (a, _))`) and a position of a destructuring binding `(a, _) = t`. In a type it stands for a part the check infers (section 4).
 - The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, and a parameter or local variable cannot take it.
 - Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
 

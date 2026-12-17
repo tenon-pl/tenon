@@ -68,9 +68,8 @@ pub(super) fn names(p: &Pipe, out: &mut rustc_hash::FxHashSet<Name>) {
     while let Some(p) = left.pop() {
         let mut add = |x: &Slot| if let Slot::Local(n, _) = x { _ = out.insert(*n) };
         match p {
-            Pipe::Var(x) | Pipe::Bind(x, ..) => add(x),
-            Pipe::Unpack(xs, ..) => xs.iter().for_each(add),
-            Pipe::Apply(x, _) => add(x),
+            Pipe::Var(x) | Pipe::Bind(x, ..) | Pipe::Apply(x, _) => x.leaves(&mut add),
+            Pipe::Unpack(xs, ..) => xs.iter().for_each(|x| x.leaves(&mut add)),
             _ => {}
         }
         each_part(p, &mut |q| left.push(q));
@@ -89,12 +88,25 @@ pub(super) fn operator(f: &Fun) -> bool {
     super::marks::sig(f).is_op()
 }
 
+/// The binding `(a, b, ...) = q` the positions `up` of tuples written in each other are directly in, and
+/// the place there that the last goes to.
+pub(super) fn position_of<'a>(up: &[(u32, &'a Pipe, usize)]) -> Option<(&'a Pipe, &'a Slot)> {
+    let k = up.iter().rposition(|(_, p, _)| !matches!(p, Pipe::Tuple(..)))?;
+    let (_, p @ Pipe::Unpack(xs, ..), _) = up[k] else { return None };
+    let (first, rest) = up[k + 1..].split_first()?;
+    let x = rest.iter().try_fold(xs.get(first.2)?, |x, (.., at)| match x {
+        Slot::Names(xs, _) => xs.get(*at),
+        _ => None,
+    })?;
+    Some((p, x))
+}
+
 /// The name of the variable `x`.
 pub(super) fn slot(x: &Slot) -> String {
     match x {
         Slot::Local(n, _) | Slot::Param(_, n, _) => n.written().to_string(),
         Slot::Global(k) => crate::interp::vars::var(*k).shown(),
-        Slot::Blank => "_".into(),
+        Slot::Blank | Slot::Names(..) | Slot::Carried(..) => ast::shown_slot(x, None),
     }
 }
 
@@ -306,8 +318,8 @@ impl<'t, 'a> Text<'t, 'a> {
                 }
                 Pipe::Seq(_) => Where::Step,
                 Pipe::Tuple(.., Some(fields)) => Where::Field(fields[k].0),
-                Pipe::Tuple(..) => match n.up.iter().rev().nth(1) {
-                    Some((_, Pipe::Unpack(xs, ..), _)) if !matches!(xs.get(k), None | Some(Slot::Blank)) => Where::Bound(&xs[k]),
+                Pipe::Tuple(..) => match position_of(&n.up) {
+                    Some((_, x)) if !matches!(x, Slot::Blank) => Where::Bound(x),
                     _ => Where::Position(k),
                 },
                 Pipe::Bracket(_, _, b) => Where::Element(k, b.open),

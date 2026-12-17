@@ -519,7 +519,7 @@ fn written_as(mut f: Term, from: Option<u32>, node: Option<u64>) -> Term {
 pub(super) fn called(callee: Callee, types: Vec<Ty>, dicts: Arc<[DictSrc]>, mut args: Vec<Term>, arms: Option<Vec<Arm>>, gives: Ty, i: u32) -> Term {
     let kind = match arms {
         None => Kind::Call(Box::new(CoreCall { callee, types, dicts, args })),
-        Some(arms) => Kind::Case(Box::new(Case { of: args.pop().expect("a value taken apart"), arms })),
+        Some(arms) => Kind::Case(Box::new(Case { of: args.pop().expect("a value taken apart"), arms, known: false })),
     };
     Term::new(kind, gives).from(i)
 }

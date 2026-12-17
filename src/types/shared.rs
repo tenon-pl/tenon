@@ -80,6 +80,44 @@ fn same_sum(a: &Sum, b: &Sum) -> bool {
     a.def == b.def && all(&a.args, &b.args) && a.tags.len() == b.tags.len() && a.tags.iter().zip(b.tags.iter()).all(tag)
 }
 
+/// Whether types are the same, the tags of their sums too, whatever their size: each pair of sums is
+/// compared once.
+#[derive(Default)]
+pub(crate) struct Alike(rustc_hash::FxHashSet<(usize, usize)>);
+
+impl Alike {
+    pub(crate) fn same(&mut self, a: &Ty, b: &Ty) -> bool {
+        crate::interp::eval::deep(|| match (a, b) {
+            (Ty::Foreign(e, ts), Ty::Foreign(f, us)) => e == f && self.all(ts, us),
+            (Ty::Tuple(ts), Ty::Tuple(us)) => self.all(ts, us),
+            (Ty::Fn(ps, r), Ty::Fn(qs, s)) => self.all(ps, qs) && self.same(r, s),
+            (Ty::Sum(s), Ty::Sum(t)) | (Ty::Rec(s), Ty::Rec(t)) => Arc::ptr_eq(s, t) || self.sums(s, t),
+            (Ty::Sum(_) | Ty::Rec(_), _) => false,
+            _ => a == b,
+        })
+    }
+
+    fn sums(&mut self, a: &Arc<Sum>, b: &Arc<Sum>) -> bool {
+        let at = (Arc::as_ptr(a) as usize, Arc::as_ptr(b) as usize);
+        if self.0.contains(&at) {
+            return true;
+        }
+        let mut tag = |((m, s), (n, t)): (&(_, Option<Ty>), &(_, Option<Ty>))| m == n && match (s, t) {
+            (Some(s), Some(t)) => self.same(s, t),
+            _ => s.is_none() && t.is_none(),
+        };
+        let is = a.def == b.def && a.tags.len() == b.tags.len() && a.tags.iter().zip(b.tags.iter()).all(&mut tag) && self.all(&a.args, &b.args);
+        if is {
+            self.0.insert(at);
+        }
+        is
+    }
+
+    fn all(&mut self, a: &[Ty], b: &[Ty]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| self.same(a, b))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

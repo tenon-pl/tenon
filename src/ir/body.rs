@@ -2,6 +2,9 @@
 //! on atoms, in the order it evaluates its parts. The types, the calls and the conversions are those
 //! of the core; what is decided here is how a function value is held (`ClosureKind`), which calls
 //! run again in place of the body (`Tail::Loop`), and which bindings need no local of their own.
+//! `nested.rs`: a `case` whose patterns test more than one tag.
+
+mod nested;
 
 use super::lower::{Lowering, atom_ty, find_branches, put_branches, tag_of_ctor};
 use super::*;
@@ -157,6 +160,8 @@ struct Body<'a, 'c, 't> {
     apart: crate::hash::FastMap<LocalId, (Sym, Apart<'t>)>,
     /// Those of the changes around, innermost last.
     fields: Vec<Fields>,
+    /// What the patterns of the cases around tell of the locals they test.
+    told: nested::Told,
     locals: Vec<Local>,
     /// The locals that hold a function of the run, a function parameter or a `ClosureKind::ByRef`:
     /// where one is kept it is `Rhs::Freeze`.
@@ -186,6 +191,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             read: vec![false; n],
             apart: Default::default(),
             fields: Vec::new(),
+            told: Default::default(),
             locals: Vec::new(),
             in_run: Vec::new(),
             around: Vec::new(),
@@ -416,6 +422,9 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             }
             CoreStmt::Unpack(vs, t) => {
                 let a = self.value(t, false)?;
+                if self.positions_told(&a, vs) {
+                    return Ok(());
+                }
                 let ls = vs.iter().map(|v| v.map(|v| self.place(v))).collect();
                 self.emit(StmtKind::Unpack(ls, a), self.span(t));
             }
@@ -428,21 +437,28 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
 
     fn case(&mut self, t: &'t Term, c: &'t core::Case, tail: bool) -> R<Atom> {
         let on = self.value(&c.of, false)?;
+        if c.known {
+            return self.carried_told(&on, &c.arms[0]);
+        }
+        if c.of.ty.sum().is_none() || c.arms.iter().any(|a| !a.shape.flat()) {
+            return self.nested(t, c, on, tail);
+        }
         let mut arms = Vec::new();
         for a in &c.arms {
-            let mut form = match (a.tag, a.bind) {
+            let tag = a.shape.tag();
+            let mut form = match (tag, a.bind) {
                 (None, _) => Form::Whole,
                 (_, Some(_)) => Form::Carried,
                 (_, None) => Form::Bare,
             };
-            let name = a.tag.map_or(Sym::WHOLE_LOCAL, |n| Sym::of_fmt(format_args!("#{n}")));
+            let name = tag.map_or(Sym::WHOLE_LOCAL, |n| Sym::of_fmt(format_args!("#{n}")));
             let mut bind = a.bind.map(|v| self.param(v, name, LocalKind::Temp));
             let apart = a.bind.map(|v| match &a.body.kind {
                 Kind::Block(ss, _) if let Some(CoreStmt::Unpack(vs, Term { kind: Kind::Var(x), .. })) = ss.first() && *x == v => Apart::Positions(vs),
                 _ => Apart::Whole(v),
             });
             self.arms += u32::from(bind.is_some());
-            let body = self.taken_apart(&on, a.tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)));
+            let body = self.taken_apart(&on, tag.zip(apart), |s| s.block(|s| s.result(&a.body, &t.ty, tail)));
             self.arms -= u32::from(bind.is_some());
             let mut body = body?;
             if let Some(apart) = apart
@@ -450,7 +466,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             {
                 (bind, form) = (None, Form::Bare);
             }
-            arms.push(Arm { tag: a.tag, bind, form, body, own: Own::Unknown });
+            arms.push(Arm { tag, bind, form, body, own: Own::Unknown });
         }
         let span = self.span(t);
         Ok(self.run(&t.ty, Rhs::Case(Case { on, arms }), span))

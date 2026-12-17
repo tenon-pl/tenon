@@ -372,7 +372,7 @@ empty |> distinct
 (type pr <q: (num, num)>)
 (print ((q (1, 2)) |> (case (q (b, 1)) b)))
 
-# expect error: expected a name in (q (a, b, ...)), found 1
+# expect error: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 1
 
 # ---
 # @default is on a type of one parameter.
@@ -420,7 +420,7 @@ kep = 3
 (print (q |> (case q 1 r 2 _ 3)))
 
 # expect stderr: 1
-# expect warning: the branch _ of case covers no tag: (case q 1 r 2 _ 3)
+# expect warning: the branch _ of case takes no value: (case q 1 r 2 _ 3)
 
 # ---
 # With no junction definitions no step is handed a value, whatever kind of function it calls and

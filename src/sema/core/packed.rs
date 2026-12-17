@@ -150,9 +150,11 @@ impl Pack {
             }
             Kind::Tuple(ts) => self.terms(ts),
             Kind::Case(c) => {
+                self.words.push(u32::from(c.known));
                 self.term(&c.of);
                 for a in &c.arms {
-                    self.words.extend([some(a.tag.map(|t| t.0)), some(a.bind)]);
+                    self.shape(&a.shape);
+                    self.words.push(some(a.bind));
                     self.term(&a.body);
                 }
             }
@@ -162,6 +164,21 @@ impl Pack {
             }
             Kind::Scope(t) => self.term(t),
         }
+    }
+
+    fn shape(&mut self, s: &Shape) {
+        crate::interp::eval::deep(|| match s {
+            Shape::Any => self.words.push(0),
+            Shape::Name => self.words.push(1),
+            Shape::Tag(t, c) => {
+                self.words.extend([2, t.0]);
+                self.shape(c);
+            }
+            Shape::Tuple(ps) => {
+                self.words.extend([3, ps.len() as u32]);
+                ps.iter().for_each(|p| self.shape(p));
+            }
+        })
     }
 
     fn stmt(&mut self, s: &Stmt) {
@@ -247,14 +264,27 @@ impl Unpack<'_> {
             }
             TUPLE => Kind::Tuple(self.list(n, Self::term)),
             CASE => Kind::Case(Box::new(Case {
+                known: self.word() == 1,
                 of: self.term(),
-                arms: self.list(n, |u| Arm { tag: opt(u.word()).map(Sym), bind: opt(u.word()), body: u.term() }),
+                arms: self.list(n, |u| Arm { shape: u.shape(), bind: opt(u.word()), body: u.term() }),
             })),
             BLOCK => Kind::Block(self.list(n, Self::stmt), None),
             VALUE => Kind::Block(self.list(n, Self::stmt), Some(Box::new(self.term()))),
             _ => Kind::Scope(Box::new(self.term())),
         };
         Term { kind, ty, from }
+    }
+
+    fn shape(&mut self) -> Shape {
+        crate::interp::eval::deep(|| match self.word() {
+            0 => Shape::Any,
+            1 => Shape::Name,
+            2 => Shape::Tag(Sym(self.word()), Arc::new(self.shape())),
+            _ => {
+                let n = self.word();
+                Shape::Tuple(self.list(n, Self::shape).into())
+            }
+        })
     }
 
     fn stmt(&mut self) -> Stmt {

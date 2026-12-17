@@ -538,6 +538,7 @@ class Maker:
         self.random = random.Random(seed)
         self.group = []
         self.fields = False
+        self.bound = 0
 
     def one(self, options):
         return self.random.choice(options)
@@ -569,6 +570,8 @@ class Maker:
             return self.one(LEAVES[t] + (["id", "inc"] if fed and t == "num" else []) + own * 3)
         if t == "num" and self.chance(0.01):
             return self.long(depth, names, fed)
+        if self.chance(0.1):
+            return self.nested(t, depth, names, fed)
         if self.fields and t in FIELDS and self.chance(0.5 if t in BY_TYPE else 0.85):
             options = FIELDS[t]
         else:
@@ -589,6 +592,88 @@ class Maker:
 
         template = template.replace("<names>", f"({', '.join(named)})").replace("<sum>", total)
         return self.fill(re.sub("<long>", made, template), depth - 1, names, fed)
+
+    def apart(self, depth):
+        """The type of a value to take apart: a kind of TYPES, or one made of others."""
+        if depth <= 0 or self.chance(0.2):
+            return self.one(["num", "num", "num", "fn", "list"])
+        r = self.random.random()
+        if r < 0.4:
+            return ("opt", self.apart(depth - 1))
+        if r < 0.8:
+            return ("pair", *(self.apart(depth - 1) for _ in range(self.one([2, 2, 3]))))
+        return self.one(["ya", "yv", "yl", "yl"])
+
+    def value_of(self, t, depth):
+        """A template of a value of the type `t`."""
+        if isinstance(t, str):
+            if t == "yl":
+                return f"(yc (<num>, {self.value_of(t, depth - 1)}))" if depth > 0 and self.chance(0.75) else self.one(["yn", "(yt 2)"])
+            return f"<{t}>"
+        if t[0] == "opt":
+            return "none" if self.chance(0.3) else f"(opt.some {self.value_of(t[1], depth)})"
+        return "(" + ", ".join(self.value_of(u, depth) for u in t[1:]) + ")"
+
+    def name_of(self, t):
+        """A pattern that takes every value of the type `t`, with the names it binds and their types."""
+        if self.chance(0.3):
+            return "_", []
+        self.bound += 1
+        n = f"r{self.bound}"
+        kind = {("opt", "num"): "opt", ("pair", "num", "num"): "pair"}.get(t, t)
+        return (f"{n}:num->num" if t == "fn" else n), [(n, kind)] if kind in TYPES else []
+
+    def names_of(self, t):
+        """`name_of`, a tuple taken apart."""
+        if not isinstance(t, tuple) or t[0] != "pair" or self.chance(0.2):
+            return self.name_of(t)
+        parts = [self.names_of(u) for u in t[1:]]
+        return f"({', '.join(p for p, _ in parts)})", [n for _, ns in parts for n in ns]
+
+    def patterns(self, t, depth):
+        """Patterns each value of the type `t` has exactly one of, with the names each binds."""
+        tag = {"ya": [("ya", ("pair", "num", "num"))], "yv": [("yv", ("pair", "num", "num")), ("yw", ("pair", "num", "num", "num"))], "yl": [("yn", None), ("yc", ("pair", "num", "yl"))]}
+        if t[0] == "opt":
+            tags = [("some", t[1]), ("none", None)]
+        elif isinstance(t, str):
+            tags = tag.get(t)
+        else:
+            tags = None
+        if depth <= 0 or tags is None and t[0] != "pair" or self.chance(0.1):
+            return [self.names_of(t)]
+        if tags is None:
+            rows = [([], [])]
+            for u in t[1:]:
+                under = self.patterns(u, depth - 1) if len(rows) < 4 else [self.names_of(u)]
+                rows = [(ps + [p], ns + more) for ps, ns in rows for p, more in under]
+            return [(f"({', '.join(ps)})", ns) for ps, ns in rows]
+        rows = []
+        for n, c in tags:
+            rows += [(n, [])] if c is None else [(f"({n} {p})", ns) for p, ns in self.patterns(c, depth - 1)]
+        self.random.shuffle(rows)
+        return rows
+
+    def nested(self, t, depth, names, fed):
+        """A case whose patterns go into what a tag carries, or names of a tuple in a tuple."""
+        if self.chance(0.2):
+            of = ("pair", ("pair", "num", self.apart(1)), self.apart(1))
+            (ps, ns), value = self.names_of(of), self.value_of(of, 1)
+            if ps.startswith("("):
+                more = "".join(f" {n}:{k}" for n, k in ns)
+                return self.fill(f"({ps} = {value} |> <{t}-{more}>)", depth - 1, names, fed)
+        of = self.apart(3)
+        if isinstance(of, str):
+            of = ("opt", of)
+        rows = self.patterns(of, self.one([2, 3, 4]))
+        while re.match(r"\w", rows[0][0]) and rows[0][1] or rows[0][0] == "_":
+            rows = self.patterns(of, self.one([2, 3, 4]))
+        if len(rows) > 1 and self.chance(0.5):
+            rows = rows[: self.random.randint(1, len(rows) - 1)] + [("_", [])]
+        body = lambda ns: f"<{t}-{''.join(f' {n}:{k}' for n, k in ns)}>"
+        branches = " ".join(f"{p} {self.one([body(ns), body(ns), self.one(LEAVES[t])])}" for p, ns in rows)
+        value = self.value_of(of, 3)
+        template = f"({value} |> (case {branches}))" if self.chance(0.2) else f"(case {branches} {value})"
+        return self.fill(template, depth - 1, names, fed)
 
     def untyped(self, depth, names):
         r = self.random.random()

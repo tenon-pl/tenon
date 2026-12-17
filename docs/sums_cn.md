@@ -273,20 +273,21 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 <a id="case"></a>
 ## 4. case
 
-`case` 把和类型的值拆开，运行它的标签的分支。
+`case` 把和类型的值或元组拆开，运行第一个模式和它相符的分支。
 
 ```text
 (case PAT BODY PAT BODY ... [_ BODY] [X])
 ```
 
 - 被拆的值是最后一个参数。`case` 后面的项每两个一个分支：项数是奇数时最后一项是 `X`（写出的值），偶数时 `X` 由上一步的输出填入。
-- **PAT** 是四种之一：
-  - `TAG`：这个标签的分支，不绑定它带的值；
-  - `(TAG NAME)`：把带的值绑定到局部变量 `NAME`；
-  - `(TAG (a, b, ...))`：带的值是元组时拆开，每个位置绑定一个名字（规则同 `(a, b) = t`，《[元组](tuples_cn.md#binding)》 第 3 节）。
-  - `(TAG (NAME = .FIELD, ...))`：标签有字段时，绑定写出的那几个（第 8 节）。
-  - 在名字的位置写 `_` 表示不绑定：`(TAG _)` 和 `TAG` 一样是 `TAG` 的分支，`(TAG (a, _))` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
-- `_` 是**默认分支**，管没写出的标签，只能写在最后。**写全**：每个标签恰有一个分支，或者有 `_`。
+- **PAT** 是四种之一，其中的每个 `P` 又是一个模式，或者是一个名字：
+  - `TAG`：这个标签的值，带什么都行；
+  - `(TAG P)`：这个标签的值，它带的值符合模式 `P`；
+  - `(TAG (P = .FIELD, ...))`：标签有字段时，写出的那几个字段的模式（第 8 节）；
+  - `(P, P, ...)`：元组，各位置符合这些模式。
+- 在 `P` 的位置，`NAME` 接受任何值，把它绑定到局部变量 `NAME`；`_` 接受任何值，不绑定：`(TAG _)` 和 `TAG` 一样，`(TAG (a, _))` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。名字是看得见的标签时就是那个标签：`(some none)` 是带着 `none` 的 `some`。
+- 模式照写的次序试，取第一个相符的。
+- 整个模式写 `_` 是**默认分支**，管剩下的所有值，只能写在最后。**写全**：每个值都有分支，或者有 `_`。
 - **BODY** 是一项，同参数：名字、调用、表达式（`v + 1` 是一项）、字符串、元组、括号里的管线（`(some v) (v |> inc)`）。带值的标签的分支读这个值：没写最后一个参数的调用由它填入（`x |> (case some show none "none")`）。
 - **只运行选中的分支**。分支模式里的名字属于那个分支；分支里的绑定绑定这次运行的局部变量，只在那个分支里算作已绑定。
 - 各分支给出同一个类型 `R`，`case` 给出 `R`。
@@ -304,6 +305,16 @@ f:num?->num = (case (some v) v none 7)     # 没有 X，也没有上一步的输
 (f none)                                   # 7
 l = [1, 2]
 l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，经 @convert some 作成 some
+```
+
+```tenon
+(type @derive show shape <circle: num | rect: (num, num)>)
+(def (flat x) (case (some (some v)) v (some none) 1 none 2 x))             # (flat x:num??) num
+(flat (some none))                                                         # 1
+(def (both a b) (case ((some x), (some y)) x + y _ 0 (a, b)))              # (both a:num? b:num?) num
+(both (some 1) (some 2))                                                   # 3
+(def (wide s) (case (some (rect (w, h))) w * h (some (circle _)) 1 _ 0 s)) # (wide s:shape?) num
+(wide (some (rect (2, 5))))                                                # 10
 ```
 
 </details>
@@ -327,22 +338,26 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
   - 只写名字，或者写别的类型（`(some v:num)`、`(some (a:num, b))`），是值变量；类型和带的值核对（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节）；
   - 名字后面写函数类型（`(some f:num->num)`、`(some (f:num->num, k))`）是函数变量：存带的函数值，在分支里照函数变量读（`(f 3)`、`3 |> f`）。
 - 写的类型可以用 `_` 把一部分留给检查（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）；多态的 `def` 里，带的函数的类型含类型变量时必须这样写：`(type (op a) <run: num->a | idle>)` 之后，`(def (run_at n d o) (case (run f:num->_) (f n) idle d o))` 是 `(run_at n:num d:a o:(op a)) a`。
-- 模式只有这一层。
-- `TAG` 只在标签里查找，写法同函数名（可以写 `m.some`）；同名的函数（如 `@convert some`）不遮住标签。
-- 元组用 `(a, b) = X` 拆开（《[元组](tuples_cn.md#binding)》 第 3 节），不用分支。
+- 写在里层模式里的名字，或元组一个位置上的名字，类型就是它那个地方的类型，那里不做转换。
+- 标签写错时，`(some nonee)` 是一个名字：绑定了没读的警告会指出它。
+- 一个模式里写两次的名字绑定两次，后面的位置在后。
+- 标签只在标签里查找，写法同函数名（可以写 `m.some`）；同名的函数（如 `@convert some`）不遮住标签。
+- 总是相符的元组也可以用 `(a, b) = X` 拆开（《[元组](tuples_cn.md#binding)》 第 3 节）。
 
-**拆哪个和、写全**
+**拆哪个类型、写全**
 
-- 第一个带标签的 `PAT` 的类型定义定下 `case` 拆的类型。别的 `PAT` 的标签要是这个类型定义的标签：别的类型定义的标签是错误，同名的也是。
-- 同一个标签不能有两个分支。只有 `_` 时没有类型可定。
-- `_` 一个标签也不管时给警告（在 `def` 里前面写出函数名）。
+- 各个模式定下 `case` 拆的类型：标签定下它的类型定义，元组的模式定下有这么多个位置的元组。所以 `(case (some (some v)) v _ 0 x)` 拆 `X??`，值交给它同交给一个取 `X??` 的函数。
+- 在同一个地方（整个值、带的值或一个位置），第一个写了标签或元组的模式定下类型。那里别的模式要属于它：别的类型定义的标签是错误，同名的也是。
+- 有值没有分支是错误，报错把它写成模式：`case on a?? has no branch for (some none)`。
+- 没有值会到的分支是错误，因为它管的值前面的分支都管了：第二个 `(some v)`，或者 `(some v)` 后面的 `(some none)`。只有 `_` 时没有类型可定。
+- `_` 一个值也不管时给警告（在 `def` 里前面写出函数名）。
 
 **BODY**
 
 - 含 `|>` 的管线要加括号。
-- 带值的标签的分支在函数类型的位置上，同 `if` 的分支读 `x`；`(TAG NAME)` 另外把带的值绑定成 `NAME`。
+- 带值的标签的分支在函数类型的位置上，同 `if` 的分支读 `x`；`(TAG NAME)` 另外把带的值绑定成 `NAME`。它读的总是最外层标签带的值：`(some (some v)) BODY` 里是里面那个 `X?`。
 - 不带值的标签的分支同一个值参数的参数，开头没有上一步的输出：`none d` 的 `d` 是参数 `d` 的值，单独的 `inc` 是函数值。
-- `_` 的分支读被拆的整个值。
+- `_` 的分支和元组模式的分支读被拆的整个值。
 
 **运行和名字**
 
@@ -362,7 +377,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **接点**
 
-- 没写出 `X` 时，被拆的值经接点交给 `case`，同交给一个最后参数是这个和的函数（《[求值](evaluation_cn.md#junctions)》 第 3 节）：
+- 没写出 `X` 时，被拆的值经接点交给 `case`，同交给一个最后参数是被拆的类型的函数（《[求值](evaluation_cn.md#junctions)》 第 3 节）：
   - 一个值时拆它；
   - 列表时经 `map` 对每个元素拆；
   - 和类型的值经 `apply` 直接拆（`(list.index 0 l) |> (case (some v) v none 0)`）；
@@ -374,21 +389,22 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 **报错**
 
-- `v holds num; the value it is bound to is text`（对 `text?` 写 `(some v:num)`）；`case takes x:(num, a)? here, for x:a?; o is (text, num)?`（对 `(text, num)?` 写 `(some (a:num, b))`）
+- `v holds num; the value it is bound to is text`（对 `text?` 写 `(some v:num)`）；`case takes x:(num, a)? here, for x:(a, b)?; o is (text, num)?`（对 `(text, num)?` 写 `(some (a:num, b))`）
 - `f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)`（带的值是函数而名字没写函数类型）；类型里的类型变量写成 `_`：`as in (TAG f:num->_)`
 - `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->num->num; the value it is bound to is num->(num->num)`（对 `(op (num->num))` 写 `(run g:num->num->num)`：要写 `g:num->(num->num)`）
-- `expected a branch of case: TAG, (TAG NAME) or _; found (some (some v))`
+- `expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)`；在里层是 `expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3`（`(some (some 3))`）
+- `expected one pattern at each position of (PATTERN, ...), found some`（`(some x, some y)`：写 `((some x), (some y))`）
 - `inc is no tag: ...`；`unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`；`(none _)` 也这样
 - `_:num in (some _:num): _ binds nothing, so no type is written for it`
 - `_ is a word of the language, which a pattern writes to bind nothing, and no value`（`(case (some _) _ none 0)`）
-- `(a, b) is no branch of case: a case reads a sum; read a tuple by (a, b) = X`
 - `the branch _ of case comes last`
-- `case takes a?; ok is a tag of result`；`case takes color; signal.halt is a tag of signal.signal`（别的类型定义的标签，同名的也是）
-- `case has two branches for some`
-- `case needs a branch for a tag, which tells the type it takes apart`（只有 `_`）
-- `case on a? has no branch for none: write none BODY, or _ BODY`
-- 警告：`the branch _ of case covers no tag: ...`
+- `case takes a?; ok is a tag of result`；`case takes color; signal.halt is a tag of signal.signal`（别的类型定义的标签，同名的也是）；`case takes a?; (a, b) is the pattern of a tuple`；`case takes (a, b); (a, b, c) has 3 positions`
+- `in (ok (some v)), (some v) stands for num; some is a tag of a?`（`ok` 带 `num`）；同样有 `(a, b) is the pattern of a tuple` 和 `(a, b) has 2 positions`
+- `the branch (some w) of case never runs: the branches before it take all it matches`
+- `case needs a branch for a tag or a tuple, which tells the type it takes apart`（只有 `_`）
+- `case on a? has no branch for none: write none BODY, or _ BODY`；`case on a?? has no branch for (some none) and none: write (some none) BODY, or _ BODY`（写出前 8 个，其余写成 `and 2 more`）
+- 警告：`the branch _ of case takes no value: ...`
 - `unknown name v`（`(case (some v) v none 0) |> v`）
 - 警告：`variable v is bound and never read`
 - `the branches of case give num and text`
@@ -522,7 +538,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
   - 每个 `VALUE` 是一项，照造值时那个字段的位置读。它要读前一步的值时，读到的是整个旧值：`(.balance = .balance + n)`。同一步里换的每个字段都读旧值，所以 `(.x = .y, .y = .x)` 是交换。
   - 换的是哪个类型，同 `.FIELD` 一样定，写出的字段合在一起算，各个值里读旧值的字段也算：`(.name = "x", .age = 1)` 是两个字段都有的那个类型。每个字段只写一次。
   - 直接写在标签后面时，是哪一种由标签的定义定：标签有字段名，`(acc (.name = "ann", .balance = 0))` 就是造值；没有，比如 `(type act <run: account->account>)`，括号就是普通实参，`(run (.balance = 0))` 带的是换字段的函数。
-- **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。名字的规则同按位置的模式（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`。
+- **拆**：`case` 的分支里，`(TAG (NAME = .FIELD, ...))` 把左边的新名字绑定到右边的字段，次序随意；没写的字段不绑定。左边的写法同按位置的模式在那里的写法（第 4 节）：可以写类型，`b:num = .balance`；函数要写函数类型，`f:num->num = .run`；也可以是模式，`(some v) = .owner`、`none = .owner`。
 - 一个值、一个模式要么按字段写，要么按位置写，不能混用。
 - `.` 后面紧接着名字是一个字段（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
 

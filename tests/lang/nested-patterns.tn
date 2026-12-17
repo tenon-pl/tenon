@@ -1,0 +1,580 @@
+# Patterns in patterns (docs/sums.md 4) and nested names in (a, b) = t (docs/tuples.md 3).
+(import imports.flow)
+(def (f x) (case (some (some v)) v (some none) 1 none 2 x))
+(print (f (some (some 7))) (f (some none)) (f none))
+
+# expect stderr: 7 1 2
+
+# ---
+# _ takes what the others leave at every depth, and reads the whole value.
+(import imports.flow)
+(def (outer x:num??) (case none 1 _ 2 x))
+(def (f x:num??) (case (some (some v)) v _ (outer x) x))
+(def (g x:num??) (case (some (some v)) v _ outer x))
+(print (f (some (some 7))) (f (some none)) (f none) (g (some none)) (g none))
+
+# expect stderr: 7 2 1 2 1
+
+# ---
+# The first branch that takes the value runs.
+(import imports.flow)
+(type color <red | green | blue>)
+(type pair <pr: (color, color)>)
+(def (f p) (case (pr (red, _)) 1 (pr (_, red)) 2 (pr (green, green)) 3 (pr (a, b)) (rank (a, b)) p))
+(def (rank t) (case (green, _) 4 (_, green) 5 _ 6 t))
+(print (f (pr (red, red))) (f (pr (blue, red))) (f (pr (green, green))) (f (pr (green, blue))) (f (pr (blue, green))) (f (pr (blue, blue))))
+
+# expect stderr: 1 2 3 4 5 6
+
+# ---
+# The branch reads what its outermost tag carries.
+(import imports.flow)
+(some (some 3)) |> (case (some (some v)) (else v * 10) _ 0)
+
+# expect value: 3
+
+# ---
+(import imports.flow)
+(def (f x) (case (some (some _)) (else 5) (some none) (else 6) none 7 x))
+(print (f (some (some 3))) (f (some none)) (f none))
+
+# expect stderr: 3 6 7
+
+# ---
+# A position is one pattern.
+(import imports.flow)
+(def (both a b) (case (some x, some y) x + y (some x, none) x (none, some y) y (none, none) 0 (a, b)))
+(print (both (some 1) (some 2)))
+
+# expect error: expected one pattern at each position of (PATTERN, ...), found some
+
+# ---
+# A tuple of patterns: two values at once.
+(import imports.flow)
+(def (both a b) (case ((some x), (some y)) x + y ((some x), none) x (none, (some y)) y (none, none) 0 (a, b)))
+(print (both (some 1) (some 2)) (both (some 1) none) (both none (some 2)) (both none none))
+
+# expect stderr: 3 1 2 0
+
+# ---
+# A tuple of names and one of _ take every value.
+(import imports.flow)
+(print ((1, 2) |> (case (a, b) a + b)) ((1, 2) |> (case (_, _) 5)) (case (a, _) a ("x", 2)))
+
+# expect stderr: 3 5 x
+
+# ---
+(import imports.flow)
+(1, 2) |> (case (a, b) a + b _ 0)
+
+# expect warning: the branch _ of case takes no value: (case (a, b) a + b _ 0)
+# expect value: 3
+
+# ---
+# Tuples in tuples.
+(import imports.flow)
+(def (f x) (case (some (a, (b, (c, d)))) a + b * c - d none 0 x))
+(print (f (some (1, (2, (3, 4))))) (f none))
+
+# expect stderr: 3 0
+
+# ---
+(import imports.flow)
+(def (f x) (case (some ((some a), (b, (some c)))) a + b + c (some (_, (b, _))) b none 0 x))
+(print (f (some ((some 1), (2, (some 3))))) (f (some ((some 1), (2, none)))) (f (some (none, (2, (some 3))))) (f none))
+
+# expect stderr: 6 2 2 0
+
+# ---
+# A recursive type.
+(import imports.flow)
+(type @derive show (list2 a) <nil | cons: (a, (list2 a))>)
+(def (pairs l) (case (cons (a:num, (cons (b, t)))) (cons (a + b, (pairs t))) (cons (a, nil)) (cons (a, nil)) nil nil l))
+(print (pairs (cons (1, (cons (2, (cons (3, nil))))))) (pairs nil))
+
+# expect stderr: (cons (3, (cons (3, nil)))) nil
+
+# ---
+# The balance of a red-black tree: one body a pattern, _ the rest.
+(import imports.flow)
+(type @derive show color <red | black>)
+(type @derive show tree <leaf | node: (c: color, l: tree, v: num, r: tree)>)
+(def (balance t:tree) (case
+  (node (black, (node (red, (node (red, a, x, b)), y, c)), z, d)) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (node (black, (node (red, a, x, (node (red, b, y, c)))), z, d)) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (node (black, a, x, (node (red, (node (red, b, y, c)), z, d)))) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (node (black, a, x, (node (red, b, y, (node (red, c, z, d)))))) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  _ t t))
+(def (ins x:num t:tree) (case leaf (node (red, leaf, x, leaf)) (node (c, l, v, r)) (if (x < v) (balance (node (c, (ins x l), v, r))) (if (v < x) (balance (node (c, l, v, (ins x r)))) t t) t) t))
+(def (insert x:num t:tree) (case (node (_, l, v, r)) (node (black, l, v, r)) leaf leaf (ins x t)))
+(def (depth t:tree) (case leaf 0 (node (_, l, _, r)) (1 + (max (depth l) (depth r))) t))
+(def (max a:num b:num) (if (a < b) b a 0))
+(def (sum t:tree) (case leaf 0 (node (l = .l, v = .v, r = .r)) (sum l) + v + (sum r) t))
+t = (insert 8 (insert 7 (insert 6 (insert 5 (insert 4 (insert 3 (insert 2 (insert 1 leaf))))))))
+(print (depth t) (sum t) t)
+
+# expect stderr: 4 36 (node (.c = black, .l = (node (.c = black, .l = (node (.c = black, .l = leaf, .v = 1, .r = leaf)), .v = 2, .r = (node (.c = black, .l = leaf, .v = 3, .r = leaf)))), .v = 4, .r = (node (.c = black, .l = (node (.c = black, .l = leaf, .v = 5, .r = leaf)), .v = 6, .r = (node (.c = black, .l = leaf, .v = 7, .r = (node (.c = red, .l = leaf, .v = 8, .r = leaf))))))))
+
+# ---
+# Patterns by field.
+(import imports.flow)
+(type color <red | green>)
+(type car <car: (owner: num?, paint: color, size: (num, num))>)
+(type box <box: (v: num?)>)
+(def (f c) (case (car ((some v) = .owner, red = .paint)) v (car ((a, b) = .size, none = .owner)) a * b (car (p = .paint)) 100 c))
+(def (g b) (case (box ((some v) = .v)) v (box (none = .v)) 0 b))
+(print (f (car ((some 1), red, (2, 3)))) (f (car (none, red, (2, 3)))) (f (car ((some 1), green, (2, 3)))) (g (box (some 4))) (g (box none)))
+
+# expect stderr: 1 6 100 4 0
+# expect warning: f: variable p is bound and never read
+
+# ---
+# Functions: the type is written where the name is.
+(import imports.flow)
+(type op <run: (num->num)? | idle>)
+(def (f o n:num) (case (run (some g:num->num)) (g n) (run none) n idle 0 o))
+(def (triple n:num) n * 3)
+(print (f (run (some triple)) 5) (f (run none) 5) (f idle 5))
+
+# expect stderr: 15 5 0
+
+# ---
+# A name bound keeps what it is bound to, and may be bound again in its branch.
+(import imports.flow)
+(def (f x) (case (some (some v)) ((v = v + 1) |> v * 2) _ 0 x))
+(print (f (some (some 1))) (f none))
+
+# expect stderr: 4 0
+
+# ---
+# A branch that several values run, with locals of the run and a call in tail position.
+(import imports.flow)
+(def (count n:num x) (n |> (k = id + 1) |> (case (some (some v)) (k + v) _ (if (k > 100000) (k * 2 - k + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0) (count k x) x) x)))
+(print (count 0 none) (count 0 (some none)) (count 0 (some (some 5))))
+
+# expect stderr: 100001 100001 6
+
+# ---
+# Branches that several values run and whose patterns bind names.
+(import imports.flow)
+(type color <red | green | blue>)
+(def (long a:num b:num) a * 2 + b * 3)
+(def (f t) (case (red, red, _) 0 (_, m, (some v)) ((long v 1) + (long v 2) + (long v 3) + (long v 4) + (long v 5) + (rank m) + (long v 6) + (long v 7)) (c, _, none) ((long 1 1) + (long 2 2) + (long 3 3) + (long 4 4) + (long 5 5) + (rank c) + (long 6 6) + (long 7 7)) t))
+(def (rank c) (case red 1 green 2 blue 3 c))
+(print (f (red, red, none)) (f (red, blue, (some 1))) (f (green, green, (some 1))) (f (blue, red, none)) (f (red, green, none)))
+
+# expect stderr: 0 101 100 143 141
+
+# ---
+# Branches that give no value.
+(import imports.flow)
+(def (say x:num??) (case (some (some v)) (print "v" v) (some none) (print "inner") none (print "outer") x))
+(say (some (some 1)))
+(say (some none))
+(say none)
+
+# expect stderr: v 1
+# expect stderr: inner
+# expect stderr: outer
+
+# ---
+# Each element of a list, and no X? made an X??: as for a function that takes X??.
+(import imports.flow)
+xs:[num??] = [(some (some 1)), (some none), none]
+xs |> (case (some (some v)) v (some none) 7 none 8)
+
+# expect value: [1, 7, 8]
+
+# ---
+(import imports.flow)
+xs:[num?] = [(some 1), none]
+xs |> (case (some (some v)) v (some none) 7 none 8)
+
+# expect error: case takes x:num??; here it gets [num?]: (case some:a?->b some:a?->b none:b x:a??) b
+
+# ---
+# A case without its value is a function value.
+(import imports.flow)
+g:num??->num = (case (some (some v)) v _ 0)
+h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
+(print (g (some (some 3))) (g none) (h ((some 2), 5)) (h (none, 5)))
+
+# expect stderr: 3 0 10 5
+
+# ---
+# In an @inline body, twice in one function.
+(import imports.flow)
+(def @inline (inner d x) (case (some (some v)) v _ d x))
+(def (f a b) (inner 1 a) + (inner 2 b))
+(print (f (some (some 10)) none) (f none (some none)))
+
+# expect stderr: 12 3
+
+# ---
+# Kept by a closure.
+(import imports.flow)
+(def (f x) (case (some (some v)) (list.map (id + v) [1, 2]) _ [] x))
+(print (f (some (some 10))) (f none))
+
+# expect stderr: [11, 12] []
+
+# ---
+# The type of a case is told by every pattern.
+(import imports.flow)
+(def (f x) (case (some (_, none)) 1 (some ((some _), _)) 2 _ 3 x))
+(def (g x) (case (some none) 0 _ 1 x))
+1
+
+# expect signature f: (f x:(a?, b?)?) num
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (g x) ...) is never used: it runs only where a later item calls it
+# expect value: 1
+
+# ---
+# The branches leave values out, at any depth.
+(some (some 3)) |> (case (some (some v)) v)
+
+# expect error: case on a?? has no branch for (some none) and none: write (some none) BODY, or _ BODY
+
+# ---
+(def (f t) (case ((some _), none) 1 (none, (some _)) 2 t))
+
+# expect error: case on (a?, b?) has no branch for (some, some) and (none, none): write (some, some) BODY, or _ BODY
+
+# ---
+(type (list2 a) <nil | cons: (a, (list2 a))>)
+(def (f l) (case nil 0 (cons (_, (cons (_, nil)))) 1 l))
+
+# expect error: case on (list2 a) has no branch for (cons (_, (cons (_, cons)))) and (cons (_, nil)): write (cons (_, (cons (_, cons)))) BODY, or _ BODY
+
+# ---
+(type ten <a0 | a1 | a2 | a3 | a4 | a5 | a6 | a7 | a8 | a9>)
+(def (f x) (case (some a0) 1 x))
+
+# expect error: case on ten? has no branch for (some a1) and (some a2) and (some a3) and (some a4) and (some a5) and (some a6) and (some a7) and (some a8) and 2 more: write (some a1) BODY, or _ BODY
+
+# ---
+(type color <red | green | blue>)
+(def (f t) (case (red, (some _)) 1 (_, none) 2 t))
+
+# expect error: case on (color, a?) has no branch for (blue, some) and (green, some): write (blue, some) BODY, or _ BODY
+
+# ---
+# A branch that no value comes to.
+(def (f x) (case (some (some v)) v (some v) 0 (some none) 1 none 2 x))
+
+# expect error: the branch (some none) of case never runs: the branches before it take all it matches
+
+# ---
+(def (f x) (case (some _) 0 (some (some v)) v none 2 x))
+
+# expect error: the branch (some (some v)) of case never runs: the branches before it take all it matches
+
+# ---
+(def (f x) (case (a, b) a (_, c) c x))
+
+# expect error: the branch (_, c) of case never runs: the branches before it take all it matches
+
+# ---
+(import imports.flow)
+(def (f x) (case (some (some v)) v (some none) 0 none 1 _ 2 x))
+(f none)
+
+# expect warning: f: the branch _ of case takes no value: (case (some (some v)) v (some none) 0 none 1 _ 2 x)
+# expect value: 1
+
+# ---
+# What a pattern stands for is of another type.
+(type result <ok: num | err: text>)
+(def (f x) (case (ok (some v)) v _ 0 x))
+
+# expect error: in (ok (some v)), (some v) stands for num; some is a tag of a?
+
+# ---
+(type result <ok: num | err: text>)
+(def (f x) (case (ok (a, b)) a _ 0 x))
+
+# expect error: in (ok (a, b)), (a, b) stands for num; (a, b) is the pattern of a tuple
+
+# ---
+(type color <red | green>)
+(def (f x) (case (some red) 1 (some (some _)) 2 _ 0 x))
+
+# expect error: in (some (some _)), (some _) stands for color; some is a tag of a?
+
+# ---
+(type three <t: (num, num, num)>)
+(def (f x) (case (t (a, b)) a + b x))
+
+# expect error: in (t (a, b)), (a, b) stands for (num, num, num); (a, b) has 2 positions
+
+# ---
+(def (f x) (case (some v) v (a, b) a none 0 x))
+
+# expect error: case takes a?; (a, b) is the pattern of a tuple
+
+# ---
+(def (f x) (case (a, b) a (some v) v x))
+
+# expect error: case takes (a, b); some is a tag of a?
+
+# ---
+(def (f x) (case (a, b) a (a, b, c) c x))
+
+# expect error: case takes (a, b); (a, b, c) has 3 positions
+
+# ---
+(def (f x) (case (some (a, b)) a (some (some c)) c none 0 x))
+
+# expect error: in (some (some c)), (some c) stands for (a, b); some is a tag of a?
+
+# ---
+# The type written for a name in a pattern.
+(import imports.flow)
+(some (some "a")) |> (case (some (some v:num)) v _ 0)
+
+# expect error: case takes x:num??; here it gets text??: (case some:a?->b _:a??->b x:a??) b
+
+# ---
+(import imports.flow)
+(some (1, (2, "a"))) |> (case (some (a, (b:text, c))) c _ "")
+
+# expect error: case takes x:(a, (text, text))?; here it gets (num, (num, text))?: (case some:(a, (b, c))->d _:(a, (b, c))?->d x:(a, (b, c))?) d
+
+# ---
+(type result <ok: num | err: text>)
+(def (f x) (case (some (ok v:text)) v _ "" x))
+
+# expect error: def (f x): v holds text; the value it is bound to is num
+
+# ---
+(type op <run: (num->num)? | idle>)
+(def (f o) (case (run (some g)) (g 1) _ 0 o))
+
+# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+
+# ---
+(type op <run: (num, (num->num, num))>)
+(def (f o) (case (run (a, (g, b))) (g 1) o))
+
+# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+
+# ---
+(def (f x) (case (some (some _:num)) 1 _ 0 x))
+
+# expect error: _:num in (some (some _:num)): _ binds nothing, so no type is written for it
+
+# ---
+# No pattern.
+(def (f x) (case (some (some 3)) 1 _ 0 x))
+
+# expect error: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3
+
+# ---
+(def (f x) (case (some (a |> b, c)) 1 _ 0 x))
+
+# expect error: expected one pattern at each position of (PATTERN, ...), found a
+
+# ---
+(def (f x) (case (some (somee v)) 1 _ 0 x))
+
+# expect error: unknown name somee; did you mean some?
+
+# ---
+(def (f x) (case (some (none v)) 1 _ 0 x))
+
+# expect error: none carries no value: write none, not (none v)
+
+# ---
+(def (f x) (case (some (a b c)) 1 _ 0 x))
+
+# expect error: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found (a b c)
+
+# ---
+# A function's name is bound by no pattern; a tag's, written wrong, is a name that nothing reads.
+(def (g) 1)
+(def (f x) (case (some (some g)) 1 _ 0 x))
+
+# expect error: g is a function defined by def and cannot be assigned
+
+# ---
+(def (f x) (case (some nonee) 1 none 0 x))
+(f none)
+
+# expect warning: f: variable nonee is bound and never read
+# expect value: 0
+
+# ---
+# A tag in two modules seen here is ambiguous in a pattern too.
+(import imports.opt2)
+(type (maybe a) <nothing | just: a>)
+(def (f x) (case (some (just v)) v _ 0 x))
+
+# expect error: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
+
+# ---
+(import imports.opt2)
+(type (maybe a) <nothing | just: a>)
+(def (f x) (case (some (program.just v)) v _ 0 x))
+(print (f (some (program.just 3))))
+
+# expect stderr: 3
+
+# ---
+# Names in names of (a, b) = t.
+(import imports.flow)
+((a, b), c) = ((1, 2), 3)
+(x, (_, (y:text, f:num->num))) = (1, (2, ("s", (id + 1))))
+(print a b c x y (f 4))
+
+# expect stderr: 1 2 3 1 s 5
+
+# ---
+(import imports.flow)
+(def (f t) ((a, b), c) = t |> a + b * c)
+(print (f ((1, 2), 3)))
+
+# expect stderr: 7
+
+# ---
+# A variable bound before converts what is written out for it.
+(import imports.flow)
+(def (f) (o = (some 1)) |> ((a, o), b) = ((2, 3), 4) |> (a, b, o))
+(print (f))
+
+# expect stderr: (2, 4, 3)
+# expect warning: f: variable o is bound again before its value is read
+
+# ---
+(import imports.flow)
+(def (f t) (o = (some 1)) |> ((a, o), b) = t |> (a, b, o))
+(print (f ((2, (some 3)), 4)))
+
+# expect stderr: (2, 4, 3)
+# expect warning: f: variable o is bound again before its value is read
+
+# ---
+((a, b), c) = (1, 2)
+
+# expect error: (a, b) = ... takes a tuple, as in (a, b) = (1, t), a variable that holds one or a call of a function that gives one; position 0 of (1, 2) is num
+
+# ---
+(def (f t:(num, num)) ((a, b), c) = t |> a)
+
+# expect error: def (f t): (a, b) = ... takes a tuple, as in (a, b) = (1, t), a variable that holds one or a call of a function that gives one; position 0 of t is num
+
+# ---
+(def (f t:((num, num, num), num)) ((a, b), c) = t |> a)
+
+# expect error: def (f t): (a, b) = position 0 of t binds 2 names, but position 0 of t is (num, num, num), which has 3 positions
+
+# ---
+((a:text, b), c) = ((1, 2), 3)
+
+# expect error: a holds text, so it cannot be bound to num: 1 gives num
+
+# ---
+(def (f t:((num, num), num)) ((a:text, b), c) = t |> a)
+
+# expect error: def (f t): a holds text; position 0 of position 0 of t gives num
+
+# ---
+((a, g), c) = ((1, (id + 1)), 3)
+
+# expect error: + needs a num; id is a->a (the program starts with no previous output)
+
+# ---
+(def (f t:((num, num->num), num)) ((a, g), c) = t |> a)
+
+# expect error: def (f t): position 1 of position 0 of t gives num->num, a function value: a variable holds one where a function type is written for it, as in ((a, g:num->num), c) = t
+
+# ---
+((a, (some b)), c) = ((1, (some 2)), 3)
+
+# expect error: expected a name in (a, b, ...) = ..., found (
+
+# ---
+((a, b), a) = ((1, 2), 3)
+
+# expect error: a is written twice in ((a, b), a) = ...
+
+# ---
+((a, _:num), b) = ((1, 2), 3)
+
+# expect error: _:num in ((a, _:num), b) = ...: _ binds nothing, so no type is written for it
+
+# ---
+# The type written for a name in a tuple in a pattern.
+(type op <run: ((num, num), num)>)
+(def (f o) (case (run ((a, b:text), c)) c o))
+
+# expect error: def (f o): b holds text; position 1 of position 0 of the value gives num
+
+# ---
+(type op <run: (num?, num)>)
+(def (f o) (case (run ((some a:text), c)) c _ 0 o))
+
+# expect error: def (f o): a holds text; the value it is bound to is num
+
+# ---
+# A function read as a value in a pattern.
+(type op <run: (num->num)? | idle>)
+(def (f o) (case (run (some g)) g _ (id + 1) o))
+
+# expect error: def (f o): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in g:num->num
+
+# ---
+(type op <run: (num, (num->num, num))>)
+(def (f o) (case (run (a, (g, b))) g o))
+
+# expect error: def (f o): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in g:num->num
+
+# ---
+(type op <run: (num->num, num)?>)
+(def (f o) (case (run (some (g, b))) g _ (id + 1) o))
+
+# expect error: def (f o): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in g:num->num
+
+# ---
+# Every name in a pattern by field.
+(import imports.flow)
+(type car <car: (owner: num?, size: (num, num))>)
+(def (f c) (case (car ((some v:num) = .owner, (_, b) = .size)) v + b _ 0 c))
+(print (f (car ((some 1), (2, 3)))))
+
+# expect stderr: 4
+
+# ---
+# The program writes its patterns again as written.
+(import imports.flow)
+(type car <car: (owner: num?, size: (num, num))>)
+(def (f c) (case (car ((some v:num) = .owner, (_, b) = .size)) v + b (car (none, (a, _))) a _ 0 c))
+(f (car ((some 1), (2, 3))))
+
+# expect warning: f: the branch _ of case takes no value: (case (car ((some v:num) = .owner, (_, b) = .size)) v + b (car (none, (a, _))) a _ 0 c)
+# expect value: 4
+
+# ---
+# The value a case takes may be a step that binds names of a tuple.
+(import imports.flow)
+(def (f t) (case (some v) v none 0 ((a:num, b) = t |> (some (a + b)))))
+(def (g t) (case (some v) 1 none 0 ((a, (b, c)) = t |> (some (a + b + c)))))
+(print (f (1, 2)) (g (1, (2, 3))))
+
+# expect stderr: 3 1
+# expect warning: g: variable v is bound and never read
+
+# ---
+(case (some v) v none 0 (a:num, b) = (1, 2))
+
+# expect error: (a:num, b) = (1, 2) gives no value, where case takes x:a?
+
+# ---
+(case (some v) v none 0 (a, 1) = (1, 2))
+
+# expect error: expected a name in (a, b, ...) = ..., found 1
+
+# ---
+(case (some v) v none 0 (some a) = (some 1))
+
+# expect error: an assignment is a step; compare with ==
