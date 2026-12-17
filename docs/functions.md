@@ -683,7 +683,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 - A call's value parameters are evaluated before entering the call and counting its level (whether or not the last parameter is written), so calls in the arguments are at the same level as the call:
 
-  ```tenon
+  ```text
   (def (pred n:num) n - 1)
   (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
   (deep 1999 0)      # 2000: each pred is as deep as the deep its result goes to; the deepest call is exactly level 2000, not over

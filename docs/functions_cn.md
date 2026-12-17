@@ -684,7 +684,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 - 一个调用的值参数在进入这个调用、算它这一层之前求值（不管最后一个参数写没写出），所以实参里的调用和这个调用在同一层：
 
-  ```tenon
+  ```text
   (def (pred n:num) n - 1)
   (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
   (deep 1999 0)      # 2000：每个 pred 和它的结果交给的 deep 一样深；最深的调用正好是第 2000 层，不超
