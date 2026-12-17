@@ -52,6 +52,9 @@
 # Texts are equal when they are the same text.
 (impl @structural (eq text) (extern @rust tenon_std::num::eq_text @pure (== x:text y:text) num))
 
+# Texts joined, x first: "ab" + "c" is "abc".
+(impl (plus text) (extern @rust tenon_std::num::concat_text @pure (+ x:text y:text) text))
+
 # Texts byte by byte, a text before the longer ones that start with it.
 (impl (ord text)
   (extern @rust tenon_std::num::less_text @pure (< x:text y:text) num)

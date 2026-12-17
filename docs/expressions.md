@@ -1,6 +1,6 @@
 # Expressions
 
-See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord` and `arith`; [The language's modules (std)](std.md) for std's functions.
+See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord`, `plus` and `arith`; [The language's modules (std)](std.md) for std's functions.
 
 The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and the lines after it:
 
@@ -36,13 +36,13 @@ An operator expression is a call written infix or prefix.
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
 (infix left 5 + -)
-(infix left 6 * /)
+(infix left 6 * / %)
 (prefix 7 -)
 ```
 
 | Operator | What it is |
 |---|---|
-| `==`, `<` and `<=`, `+ - * /`, prefix `-` | methods of the traits `eq`, `ord` and `arith` ([Traits and impls](traits.md#builtin-traits) section 7) |
+| `==`, `<` and `<=`, `+`, `- * / %`, prefix `-` | methods of the traits `eq`, `ord`, `plus` and `arith` ([Traits and impls](traits.md#builtin-traits) section 7) |
 | `!= > >=` | `@inline` definitions on `==`, `<` and `<=` |
 | `!` | an ordinary `extern` on `num`, written before its operand |
 | `&&`, `\|\|` | `@inline` definitions on `if` |
@@ -81,7 +81,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 
 - The operand after `&&` or `||` reads the value of the step it is in, whatever the function body gives it.
 - So a parameter with no type written, alone in an expression, is a value parameter whose type the check gives:
-  - used only in comparisons and arithmetic, its signature carries a constraint: `(def (lt m n) m < n)` is `(lt m:a n:a) num where a: ord`, and `(def (add m n) m + n)` is `(add m:a n:a) a where a: arith`;
+  - used only in comparisons and arithmetic, its signature carries a constraint: `(def (lt m n) m < n)` is `(lt m:a n:a) num where a: ord`, and `(def (add m n) m + n)` is `(add m:a n:a) a where a: plus`;
   - a literal fixes the type: `(def (f n) n + 1)` is `(f n:num) num`;
   - reading does not fix the type.
 - What a call in an operand that does not write the last parameter reads (the previous step's output, each element, the value a function parameter is given): [Evaluation](evaluation.md#operator-reading) section 5.
@@ -117,6 +117,7 @@ What each operation gives on `num`; the rules for std's other number types follo
 | `a + b`, `a - b`, `a * b` | wrap modulo 2^64: `0 - 1` is `18446744073709551615`, `18446744073709551615 + 1` is 0 |
 | `-a` | 0 minus `a`, wrapping: `-1` is `18446744073709551615`, `-0` is 0 |
 | `a / b` | rounds down; when `b` is 0, gives the largest number `18446744073709551615` (all bits 1, as in RISC-V) |
+| `a % b` | what `a / b` leaves: `a` equals `(a / b) * b + a % b`, so `7 % 3` is 1 and `a % 0` is `a` |
 | `a < b`, `a > b`, `a <= b`, `a >= b` | by the impl of `ord` for the type (below) |
 | `a == b`, `a != b` | by the impl of `eq` for the type (below) |
 | `!a` | 1 when `a` is 0, otherwise 0 |
@@ -125,7 +126,8 @@ What each operation gives on `num`; the rules for std's other number types follo
 - **Comparison** and **equality**: both sides are values of the same type, compared by the impl of `ord` or `eq` for that type ([Traits and impls](traits.md#builtin-traits) section 7); a type without it is an error.
 - Numbers compare from small to large; text byte by byte, with a prefix first. Numbers and text are equal by value; lists and tuples element by element.
 - `X?` on one side and `X` on the other are different types: write out the `X`.
-- **Operands are values**: they are value parameters and do not go through junctions. `[num]` has no `ord` or `arith`, so giving one is an error ([Evaluation](evaluation.md#convert) section 3.3).
+- **Text and lists**: `+` joins them, the left one first: `"ab" + "c"` is `"abc"`, and `(list.one 1) + (list.one 2)` is `[1, 2]`. They have no `- * / %`.
+- **Operands are values**: they are value parameters and do not go through junctions. `[num]` has no `ord` or `arith`, so giving one to `<` or `-` is an error ([Evaluation](evaluation.md#convert) section 3.3).
 - **Other number types**: std's other integer types `u8 u16 u32 i8 i16 i32 i64` wrap the same way, only modulo 2^n; `f64` and `f32` follow IEEE 754 ([The language's modules (std)](std.md#num) section 5).
 
 <details>
@@ -146,14 +148,16 @@ What each operation gives on `num`; the rules for std's other number types follo
 
 **Other number types**
 
-- The rules for `+ - * /` and prefix `-` in the table are the impl of `arith` for `num`.
+- The rules for `+` in the table are the impl of `plus` for `num`, those for `- * / %` and prefix `-` the impl of `arith`.
 - The other integer types:
   - `/` truncates toward 0;
   - dividing by 0 gives all bits 1 (-1 for signed types);
   - the minimum value divided by -1 gives the minimum value;
+  - `%` keeps `a` equal to `(a / b) * b + a % b`: it has the sign of `a`, `a % 0` is `a`, and the minimum value `% -1` is 0;
   - signed types compare as signed.
 - `f64` and `f32`:
   - dividing by 0 gives `inf`, `-inf` or `nan`, not an error;
+  - `%` is the remainder of the division rounded toward 0, as IEEE 754's `fmod`: it has the sign of `a`, and `a % 0.0` is `nan`;
   - prefix `-` only flips the sign, and `-0.0` is negative zero;
   - comparing with `nan` gives 0 for `== < <= > >=` and 1 for `!=`;
   - `f32` rounds to single precision at each operation.

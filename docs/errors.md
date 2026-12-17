@@ -276,7 +276,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 <a id="traits"></a>
 ### 1.7 Traits and impls
 
-Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `arith`, `show` ([Traits and impls](traits.md#errors) section 6).
+Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `plus`, `arith`, `show` ([Traits and impls](traits.md#errors) section 6).
 
 **Traits**
 
@@ -303,13 +303,14 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `ari
 - A needed impl on a type that cannot be settled (ambiguity, with no exceptions).
 - A redefined `def` needing more constraints.
 
-**The language's `eq`, `ord`, `arith`, `show`** ([Traits and impls](traits.md#builtin-traits) section 7)
+**The language's `eq`, `ord`, `plus`, `arith`, `show`** ([Traits and impls](traits.md#builtin-traits) section 7)
 
 | Where | The type needs |
 |---|---|
 | compared values: `==`, `!=`, `distinct`, `same`, `first` | `eq` |
 | operands of `< > <= >=` | `ord` |
-| operands of `+ - * /` | `arith` |
+| operands of `+` | `plus` |
+| operands of `- * / %` | `arith` |
 | arguments of `print`, the program's value | `show` |
 
 - Function values, and values containing them, have none of these ([Function definitions](functions.md#function-values) section 8); `(f inc)` through a type variable reports too.

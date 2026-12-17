@@ -4,19 +4,20 @@ global g1 program.xs: [num]
 global g2 program.ys: [u32]
 global g3 program.shapes: [program.shape]
 literal lit0: u32 = num.u32_literal("0")
-impl i0 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i0 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
 impl i1 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i2 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
-impl i3 (num.arith u32) in num: num.(arith u32).+, num.(arith u32).-, num.(arith u32).*, num.(arith u32)./, @prefix num.(arith u32).-
-impl i4 (num.number u32) in num: num.(number u32).bits, num.(number u32).float_value, num.(number u32).kind
-impl i5 (num.ord u32) in num: num.(ord u32).<, num.(ord u32).<=
-impl i6 (program.measure program.shape) in program: f6
-impl i7 (program.measure num) in program: f8
-impl i8 (io.show num) in io: io.(show num).show
+impl i2 (num.plus num) in num: num.(plus num).+
+impl i3 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
+impl i4 (num.plus u32) in num: num.(plus u32).+
+impl i5 (num.number u32) in num: num.(number u32).bits, num.(number u32).float_value, num.(number u32).kind
+impl i6 (num.ord u32) in num: num.(ord u32).<, num.(ord u32).<=
+impl i7 (program.measure program.shape) in program: f6
+impl i8 (program.measure num) in program: f8
+impl i9 (io.show num) in io: io.(show num).show
 
 fn f0 program.range(lo%0: num, hi%1: num) -> [num]
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#1[num] by i0(hi%1) on lo%0  # hi - lo
+    let %3: num = method num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
     let %4: num = method num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
@@ -25,11 +26,11 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
     ret %7
   end  # (list.one lo)
   let %17: fn(num) -> [num] = closure by_ref branch id none(x%9) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %10: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %11: num = method num.arith./#3[num] by i0(%10) on 2  # ((lo + hi) / 2)
+    let %10: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %11: num = method num.arith./#2[num] by i0(%10) on 2  # ((lo + hi) / 2)
     let %12: [num] = call f0 program.range(lo%0, %11) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %13: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %14: num = method num.arith./#3[num] by i0(%13) on 2  # ((lo + hi) / 2)
+    let %13: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %14: num = method num.arith./#2[num] by i0(%13) on 2  # ((lo + hi) / 2)
     let %15: [num] = call f0 program.range(%14, hi%1) on nothing depth 1  # (range ((lo + hi) / 2) hi)
     let %16: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%12) on %15  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %16
@@ -39,21 +40,21 @@ fn f0 program.range(lo%0: num, hi%1: num) -> [num]
 
 fn f1 program.range32(lo%0: num, hi%1: num) -> [u32]
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#1[num] by i0(hi%1) on lo%0  # hi - lo
+    let %3: num = method num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
     let %4: num = method num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
   let %9: fn(num) -> [u32] = closure by_ref branch id none(x%6) "(list.one (u32 lo))"
-    let %7: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i2}() on lo%0  # (u32 lo)
+    let %7: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i3}() on lo%0  # (u32 lo)
     let %8: [u32] = builtin list.one <one(any) -> (array any)>[u32]() on %7  # (list.one (u32 lo))
     ret %8
   end  # (list.one (u32 lo))
   let %18: fn(num) -> [u32] = closure by_ref branch id none(x%10) "(list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))"
-    let %11: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %12: num = method num.arith./#3[num] by i0(%11) on 2  # ((lo + hi) / 2)
+    let %11: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %12: num = method num.arith./#2[num] by i0(%11) on 2  # ((lo + hi) / 2)
     let %13: [u32] = call f1 program.range32(lo%0, %12) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
-    let %14: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %15: num = method num.arith./#3[num] by i0(%14) on 2  # ((lo + hi) / 2)
+    let %14: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %15: num = method num.arith./#2[num] by i0(%14) on 2  # ((lo + hi) / 2)
     let %16: [u32] = call f1 program.range32(%15, hi%1) on nothing depth 1  # (range32 ((lo + hi) / 2) hi)
     let %17: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%13) on %16  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %17
@@ -72,9 +73,9 @@ fn f2 program.rounds(n%0: num) -> num
   end  # id
   let %12: fn(num) -> num = closure by_ref branch id none(x%7) "((round n) + (rounds (n - 1)))"
     let %8: num = call f3 program.round(n%0) on nothing depth 1  # (round n)
-    let %9: num = method num.arith.-#1[num] by i0(n%0) on 1  # (n - 1)
+    let %9: num = method num.arith.-#0[num] by i0(n%0) on 1  # (n - 1)
     let %10: num = call f2 program.rounds(%9) on nothing depth 1  # (rounds (n - 1))
-    let %11: num = method num.arith.+#0[num] by i0(%8) on %10  # ((round n) + (rounds (n - 1)))
+    let %11: num = method num.plus.+#0[num] by i2(%8) on %10  # ((round n) + (rounds (n - 1)))
     ret %11
   end  # ((round n) + (rounds (n - 1)))
   let %13: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %12) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
@@ -82,36 +83,36 @@ fn f2 program.rounds(n%0: num) -> num
 
 fn f3 program.round(k%0: num) -> num
   let %1: [num] = global g1 program.xs
-  let %2: num = call f4 program.sum[num]{i0}(k%0, %1, 0) on nothing depth 1  # (sum k xs 0)
-  let %3: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i2}() on k%0  # (u32 k)
+  let %2: num = call f4 program.sum[num]{i2}(k%0, %1, 0) on nothing depth 1  # (sum k xs 0)
+  let %3: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i3}() on k%0  # (u32 k)
   let %4: [u32] = global g2 program.ys
-  let %5: u32 = call f4 program.sum[u32]{i3}(%3, %4, 0) on nothing depth 1  # (sum (u32 k) ys 0)
-  let %6: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i4}() on %5  # (num (sum (u32 k) ys 0))
-  let %7: num = method num.arith.+#0[num] by i0(%2) on %6  # (sum k xs 0) + (num (sum (u32 k) ys 0))
+  let %5: u32 = call f4 program.sum[u32]{i4}(%3, %4, 0) on nothing depth 1  # (sum (u32 k) ys 0)
+  let %6: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i5}() on %5  # (num (sum (u32 k) ys 0))
+  let %7: num = method num.plus.+#0[num] by i2(%2) on %6  # (sum k xs 0) + (num (sum (u32 k) ys 0))
   let %8: [num] = global g1 program.xs
   let %9: num = call f5 program.top[num]{i1}(0, %8, 0) on nothing depth 1  # (top 0 xs 0)
-  let %10: num = method num.arith.+#0[num] by i0(%7) on %9  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0)
+  let %10: num = method num.plus.+#0[num] by i2(%7) on %9  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0)
   let %11: [u32] = global g2 program.ys
-  let %12: u32 = call f5 program.top[u32]{i5}(lit0, %11, 0) on nothing depth 1  # (top 0u32 ys 0)
-  let %13: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i4}() on %12  # (num (top 0u32 ys 0))
-  let %14: num = method num.arith.+#0[num] by i0(%10) on %13  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0))
+  let %12: u32 = call f5 program.top[u32]{i6}(lit0, %11, 0) on nothing depth 1  # (top 0u32 ys 0)
+  let %13: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i5}() on %12  # (num (top 0u32 ys 0))
+  let %14: num = method num.plus.+#0[num] by i2(%10) on %13  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0))
   let %15: [program.shape] = global g3 program.shapes
-  let %16: num = call f7 program.measured[program.shape]{i6}(k%0, %15, 0) on nothing depth 1  # (measured k shapes 0)
-  let %17: num = method num.arith.+#0[num] by i0(%14) on %16  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0)
+  let %16: num = call f7 program.measured[program.shape]{i7}(k%0, %15, 0) on nothing depth 1  # (measured k shapes 0)
+  let %17: num = method num.plus.+#0[num] by i2(%14) on %16  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0)
   let %18: [num] = global g1 program.xs
-  let %19: num = call f7 program.measured[num]{i7}(k%0, %18, 0) on nothing depth 1  # (measured k xs 0)
-  let %20: num = method num.arith.+#0[num] by i0(%17) on %19  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0) + (measured k xs 0)
+  let %19: num = call f7 program.measured[num]{i8}(k%0, %18, 0) on nothing depth 1  # (measured k xs 0)
+  let %20: num = method num.plus.+#0[num] by i2(%17) on %19  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0) + (measured k xs 0)
   ret %20
 
-fn f4 program.sum(acc%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.arith; scope; loops]
+fn f4 program.sum(acc%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.plus; scope; loops]
   let %3: a? = builtin list.index <index(word, &(array any)) -> any?>[a](i%2) on l%1  # (list.index i l)
   let %9: a = case %3
     none bare =>
       ret acc%0
     some some%4 =>
       let v%5: a = some%4
-      let %6: a = method num.arith.+#0[a] by d0(acc%0) on v%5  # (acc + v)
-      let %7: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %6: a = method num.plus.+#0[a] by d0(acc%0) on v%5  # (acc + v)
+      let %7: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %8: a = call f4 program.sum[a]{d0}(%6, l%1, %7) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
       ret %8
   end  # (case none acc (some v) (sum (acc + v) l (i + 1)))
@@ -137,7 +138,7 @@ fn f5 program.top(m%0: a, l%1: [a], i%2: num) -> a [vars 1; where a: num.ord; sc
         ret %13
       end  # (id m)
       let %15: a = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[a, a](%8, %11, %14) on v%5  # (if (m < v) id (id m) v)
-      let %16: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %16: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %17: a = call f5 program.top[a]{d0}(%15, l%1, %16) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
       ret %17
   end  # (case none m (some v) (top (if (m < v) id (id m) v) l (i + 1)))
@@ -147,11 +148,11 @@ fn f6 (program.measure program.shape).measure() on s%0: program.shape -> num
   let %8: num = case s%0
     square square%1 =>
       let n%2: num = square%1
-      let %3: num = method num.arith.*#2[num] by i0(n%2) on n%2  # n * n
+      let %3: num = method num.arith.*#1[num] by i0(n%2) on n%2  # n * n
       ret %3
     rect rect%4 =>
       unpack (w%5, h%6) = rect%4
-      let %7: num = method num.arith.*#2[num] by i0(w%5) on h%6  # w * h
+      let %7: num = method num.arith.*#1[num] by i0(w%5) on h%6  # w * h
       ret %7
   end  # (case (square n) n * n (rect (w, h)) w * h)
   ret %8
@@ -164,15 +165,15 @@ fn f7 program.measured(acc%0: num, l%1: [a], i%2: num) -> num [vars 1; where a: 
     some some%4 =>
       let v%5: a = some%4
       let %6: num = method program.measure.measure#0[a] by d0() on v%5  # (measure v)
-      let %7: num = method num.arith.+#0[num] by i0(acc%0) on %6  # (acc + (measure v))
-      let %8: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %7: num = method num.plus.+#0[num] by i2(acc%0) on %6  # (acc + (measure v))
+      let %8: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %9: num = call f7 program.measured[a]{d0}(%7, l%1, %8) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
       ret %9
   end  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))
   ret %10
 
 fn f8 (program.measure num).measure(x%0: num) -> num
-  let %1: num = method num.arith.*#2[num] by i0(x%0) on 2  # x * 2
+  let %1: num = method num.arith.*#1[num] by i0(x%0) on 2  # x * 2
   ret %1
 
 fn main main() -> num [scope]
@@ -193,8 +194,8 @@ fn main main() -> num [scope]
       let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
       let %11: fn(num) -> num = closure by_ref id #0(x%5) "(id / 2 * 2 == id)"
         let %6: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
-        let %7: num = method num.arith./#3[num] by i0(%6) on 2  # id / 2
-        let %8: num = method num.arith.*#2[num] by i0(%7) on 2  # id / 2 * 2
+        let %7: num = method num.arith./#2[num] by i0(%6) on 2  # id / 2
+        let %8: num = method num.arith.*#1[num] by i0(%7) on 2  # id / 2 * 2
         let %9: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
         let %10: num = same(%8, %9)  # (id / 2 * 2 == id)
         ret %10
@@ -218,7 +219,7 @@ fn main main() -> num [scope]
   let %23: num = global g0 program.scale
   let %24: num = call f2 program.rounds(%23) on nothing depth 1  # (rounds scale)
   ret %24
-value shown by i8
+value shown by i9
 
 program owned
 global g0 program.scale: num
@@ -226,19 +227,20 @@ global g1 program.xs: [num]
 global g2 program.ys: [u32]
 global g3 program.shapes: [program.shape]
 literal lit0: u32 = num.u32_literal("0")
-impl i0 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i0 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
 impl i1 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i2 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
-impl i3 (num.arith u32) in num: num.(arith u32).+, num.(arith u32).-, num.(arith u32).*, num.(arith u32)./, @prefix num.(arith u32).-
-impl i4 (num.number u32) in num: num.(number u32).bits, num.(number u32).float_value, num.(number u32).kind
-impl i5 (num.ord u32) in num: num.(ord u32).<, num.(ord u32).<=
-impl i6 (program.measure program.shape) in program: [f4]
-impl i7 (program.measure num) in program: [f5]
-impl i8 (io.show num) in io: io.(show num).show
+impl i2 (num.plus num) in num: num.(plus num).+
+impl i3 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
+impl i4 (num.plus u32) in num: num.(plus u32).+
+impl i5 (num.number u32) in num: num.(number u32).bits, num.(number u32).float_value, num.(number u32).kind
+impl i6 (num.ord u32) in num: num.(ord u32).<, num.(ord u32).<=
+impl i7 (program.measure program.shape) in program: [f4]
+impl i8 (program.measure num) in program: [f5]
+impl i9 (io.show num) in io: io.(show num).show
 
 fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#1[num] by i0(hi%1) on lo%0  # hi - lo
+    let %3: num = method num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
     let %4: num = method num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
@@ -247,11 +249,11 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
     ret %7  ; moves it
   end  # (list.one lo)
   let %17: fn(num) -> [num] = closure by_ref branch id none(x%9) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %10: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %11: num = method num.arith./#3[num] by i0(%10) on 2  # ((lo + hi) / 2)
+    let %10: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %11: num = method num.arith./#2[num] by i0(%10) on 2  # ((lo + hi) / 2)
     let %12: [num] = call f0 program.range(lo%0, %11) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %13: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %14: num = method num.arith./#3[num] by i0(%13) on 2  # ((lo + hi) / 2)
+    let %13: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %14: num = method num.arith./#2[num] by i0(%13) on 2  # ((lo + hi) / 2)
     let %15: [num] = call f0 program.range(%14, hi%1) on nothing depth 1  # (range ((lo + hi) / 2) hi)
     let %16: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%12) on %15  ; moves %12 %15  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %16  ; moves it
@@ -261,21 +263,21 @@ fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
 
 fn f1 program.range32(lo%0: num take, hi%1: num take) -> [u32]
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#1[num] by i0(hi%1) on lo%0  # hi - lo
+    let %3: num = method num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
     let %4: num = method num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
   let %9: fn(num) -> [u32] = closure by_ref branch id none(x%6) "(list.one (u32 lo))"
-    let %7: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i2}() on lo%0  # (u32 lo)
+    let %7: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i3}() on lo%0  # (u32 lo)
     let %8: [u32] = builtin list.one <one(any) -> (array any)>[u32]() on %7  # (list.one (u32 lo))
     ret %8  ; moves it
   end  # (list.one (u32 lo))
   let %18: fn(num) -> [u32] = closure by_ref branch id none(x%10) "(list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))"
-    let %11: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %12: num = method num.arith./#3[num] by i0(%11) on 2  # ((lo + hi) / 2)
+    let %11: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %12: num = method num.arith./#2[num] by i0(%11) on 2  # ((lo + hi) / 2)
     let %13: [u32] = call f1 program.range32(lo%0, %12) on nothing depth 1  # (range32 lo ((lo + hi) / 2))
-    let %14: num = method num.arith.+#0[num] by i0(lo%0) on hi%1  # (lo + hi)
-    let %15: num = method num.arith./#3[num] by i0(%14) on 2  # ((lo + hi) / 2)
+    let %14: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %15: num = method num.arith./#2[num] by i0(%14) on 2  # ((lo + hi) / 2)
     let %16: [u32] = call f1 program.range32(%15, hi%1) on nothing depth 1  # (range32 ((lo + hi) / 2) hi)
     let %17: [u32] = builtin list.concat <concat((array any), (array any)) -> (array any)>[u32](%13) on %16  ; moves %13 %16  # (list.concat (range32 lo ((lo + hi) / 2)) (range32 ((lo + hi) / 2) hi))
     ret %17  ; moves it
@@ -294,9 +296,9 @@ fn f2 program.rounds(n%0: num take) -> num
   end  # id
   let %12: fn(num) -> num = closure by_ref branch id none(x%7) "((round n) + (rounds (n - 1)))"
     let %8: num = call f3 program.round(n%0) on nothing depth 1  # (round n)
-    let %9: num = method num.arith.-#1[num] by i0(n%0) on 1  # (n - 1)
+    let %9: num = method num.arith.-#0[num] by i0(n%0) on 1  # (n - 1)
     let %10: num = call f2 program.rounds(%9) on nothing depth 1  # (rounds (n - 1))
-    let %11: num = method num.arith.+#0[num] by i0(%8) on %10  # ((round n) + (rounds (n - 1)))
+    let %11: num = method num.plus.+#0[num] by i2(%8) on %10  # ((round n) + (rounds (n - 1)))
     ret %11
   end  # ((round n) + (rounds (n - 1)))
   let %13: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %12) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
@@ -305,41 +307,41 @@ fn f2 program.rounds(n%0: num take) -> num
 fn f3 program.round(k%0: num take) -> num
   let %1: [num] = global g1 program.xs  ; in place
   let %2: num = call f6 program.sum(k%0, %1, 0) on nothing depth 1  # (sum k xs 0)
-  let %3: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i2}() on k%0  # (u32 k)
+  let %3: u32 = builtin num.u32 where <to(cx; &dict, any) -> word>[num]{i3}() on k%0  # (u32 k)
   let %4: [u32] = global g2 program.ys  ; in place
   let %5: u32 = call f7 program.sum(%3, %4, 0) on nothing depth 1  # (sum (u32 k) ys 0)
-  let %6: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i4}() on %5  # (num (sum (u32 k) ys 0))
-  let %7: num = method num.arith.+#0[num] by i0(%2) on %6  # (sum k xs 0) + (num (sum (u32 k) ys 0))
+  let %6: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i5}() on %5  # (num (sum (u32 k) ys 0))
+  let %7: num = method num.plus.+#0[num] by i2(%2) on %6  # (sum k xs 0) + (num (sum (u32 k) ys 0))
   let %8: [num] = global g1 program.xs  ; in place
   let %9: num = call f8 program.top(0, %8, 0) on nothing depth 1  # (top 0 xs 0)
-  let %10: num = method num.arith.+#0[num] by i0(%7) on %9  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0)
+  let %10: num = method num.plus.+#0[num] by i2(%7) on %9  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0)
   let %11: [u32] = global g2 program.ys  ; in place
   let %12: u32 = call f9 program.top(lit0, %11, 0) on nothing depth 1  # (top 0u32 ys 0)
-  let %13: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i4}() on %12  # (num (top 0u32 ys 0))
-  let %14: num = method num.arith.+#0[num] by i0(%10) on %13  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0))
+  let %13: num = builtin num.num where <to_num(cx; &dict, any) -> word>[u32]{i5}() on %12  # (num (top 0u32 ys 0))
+  let %14: num = method num.plus.+#0[num] by i2(%10) on %13  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0))
   let %15: [program.shape] = global g3 program.shapes  ; in place
   let %16: num = call f10 program.measured(k%0, %15, 0) on nothing depth 1  # (measured k shapes 0)
-  let %17: num = method num.arith.+#0[num] by i0(%14) on %16  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0)
+  let %17: num = method num.plus.+#0[num] by i2(%14) on %16  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0)
   let %18: [num] = global g1 program.xs  ; in place
   let %19: num = call f11 program.measured(k%0, %18, 0) on nothing depth 1  # (measured k xs 0)
-  let %20: num = method num.arith.+#0[num] by i0(%17) on %19  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0) + (measured k xs 0)
+  let %20: num = method num.plus.+#0[num] by i2(%17) on %19  # (sum k xs 0) + (num (sum (u32 k) ys 0)) + (top 0 xs 0) + (num (top 0u32 ys 0)) + (measured k shapes 0) + (measured k xs 0)
   ret %20
 
 fn f4 (program.measure program.shape).measure() on s%0: program.shape borrow -> num
   let %8: num = case s%0
     square square%1 =>
       let n%2: num = square%1
-      let %3: num = method num.arith.*#2[num] by i0(n%2) on n%2  # n * n
+      let %3: num = method num.arith.*#1[num] by i0(n%2) on n%2  # n * n
       ret %3
     rect rect%4 borrow =>
       unpack (w%5, h%6) = rect%4
-      let %7: num = method num.arith.*#2[num] by i0(w%5) on h%6  # w * h
+      let %7: num = method num.arith.*#1[num] by i0(w%5) on h%6  # w * h
       ret %7
   end  # (case (square n) n * n (rect (w, h)) w * h)
   ret %8
 
 fn f5 (program.measure num).measure(x%0: num take) -> num
-  let %1: num = method num.arith.*#2[num] by i0(x%0) on 2  # x * 2
+  let %1: num = method num.arith.*#1[num] by i0(x%0) on 2  # x * 2
   ret %1
 
 fn f6 program.sum(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [num]; loops]
@@ -349,8 +351,8 @@ fn f6 program.sum(acc%0: num take, l%1: [num] borrow, i%2: num take) -> num [of 
       ret acc%0
     some some%4 =>
       let v%5: num = some%4
-      let %6: num = method num.arith.+#0[num] by i0(acc%0) on v%5  # (acc + v)
-      let %7: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %6: num = method num.plus.+#0[num] by i2(acc%0) on v%5  # (acc + v)
+      let %7: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %8: num = call f6 program.sum(%6, l%1, %7) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
       ret %8
   end  ; moves %3  # (case none acc (some v) (sum (acc + v) l (i + 1)))
@@ -363,8 +365,8 @@ fn f7 program.sum(acc%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of 
       ret acc%0
     some some%4 =>
       let v%5: u32 = some%4
-      let %6: u32 = method num.arith.+#0[u32] by i3(acc%0) on v%5  # (acc + v)
-      let %7: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %6: u32 = method num.plus.+#0[u32] by i4(acc%0) on v%5  # (acc + v)
+      let %7: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %8: u32 = call f7 program.sum(%6, l%1, %7) on nothing depth 0 loop through  # (sum (acc + v) l (i + 1))
       ret %8
   end  ; moves %3  # (case none acc (some v) (sum (acc + v) l (i + 1)))
@@ -390,7 +392,7 @@ fn f8 program.top(m%0: num take, l%1: [num] borrow, i%2: num take) -> num [of [n
         ret %13
       end  # (id m)
       let %15: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%8, %11, %14) on v%5  # (if (m < v) id (id m) v)
-      let %16: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %16: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %17: num = call f8 program.top(%15, l%1, %16) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
       ret %17
   end  ; moves %3  # (case none m (some v) (top (if (m < v) id (id m) v) l (i + 1)))
@@ -404,7 +406,7 @@ fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u
     some some%4 =>
       let v%5: u32 = some%4
       let %8: fn(u32) -> num = closure by_ref id none(x%6) "(m < v)"
-        let %7: num = method num.ord.<#0[u32] by i5(m%0) on v%5  # (m < v)
+        let %7: num = method num.ord.<#0[u32] by i6(m%0) on v%5  # (m < v)
         ret %7
       end  # (m < v)
       let %11: fn(u32) -> u32 = closure by_ref branch id #5(x%9) "id"
@@ -416,7 +418,7 @@ fn f9 program.top(m%0: u32 take, l%1: [u32] borrow, i%2: num take) -> u32 [of [u
         ret %13
       end  # (id m)
       let %15: u32 = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[u32, u32](%8, %11, %14) on v%5  # (if (m < v) id (id m) v)
-      let %16: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %16: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %17: u32 = call f9 program.top(%15, l%1, %16) on nothing depth 0 loop through  # (top (if (m < v) id (id m) v) l (i + 1))
       ret %17
   end  ; moves %3  # (case none m (some v) (top (if (m < v) id (id m) v) l (i + 1)))
@@ -430,8 +432,8 @@ fn f10 program.measured(acc%0: num take, l%1: [program.shape] borrow, i%2: num t
     some some%4 borrow =>
       let v%5: program.shape = some%4  ; in place
       let %6: num = call f4 (program.measure program.shape).measure() on v%5 depth 1  # (measure v)
-      let %7: num = method num.arith.+#0[num] by i0(acc%0) on %6  # (acc + (measure v))
-      let %8: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %7: num = method num.plus.+#0[num] by i2(acc%0) on %6  # (acc + (measure v))
+      let %8: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %9: num = call f10 program.measured(%7, l%1, %8) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
       ret %9
   end  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))
@@ -445,8 +447,8 @@ fn f11 program.measured(acc%0: num take, l%1: [num] borrow, i%2: num take) -> nu
     some some%4 =>
       let v%5: num = some%4
       let %6: num = call f5 (program.measure num).measure(v%5) on nothing depth 1  # (measure v)
-      let %7: num = method num.arith.+#0[num] by i0(acc%0) on %6  # (acc + (measure v))
-      let %8: num = method num.arith.+#0[num] by i0(i%2) on 1  # (i + 1)
+      let %7: num = method num.plus.+#0[num] by i2(acc%0) on %6  # (acc + (measure v))
+      let %8: num = method num.plus.+#0[num] by i2(i%2) on 1  # (i + 1)
       let %9: num = call f11 program.measured(%7, l%1, %8) on nothing depth 0 loop through  # (measured (acc + (measure v)) l (i + 1))
       ret %9
   end  ; moves %3  # (case none acc (some v) (measured (acc + (measure v)) l (i + 1)))
@@ -470,8 +472,8 @@ fn main main() -> num [scope]
       let %4: num = builtin pipe.id <id(any) -> any>[num]() on x%3  # id
       let %11: fn(num) -> num = closure by_ref id #0(x%5) "(id / 2 * 2 == id)"
         let %6: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
-        let %7: num = method num.arith./#3[num] by i0(%6) on 2  # id / 2
-        let %8: num = method num.arith.*#2[num] by i0(%7) on 2  # id / 2 * 2
+        let %7: num = method num.arith./#2[num] by i0(%6) on 2  # id / 2
+        let %8: num = method num.arith.*#1[num] by i0(%7) on 2  # id / 2 * 2
         let %9: num = builtin pipe.id <id(any) -> any>[num]() on x%5  # id
         let %10: num = same(%8, %9)  # (id / 2 * 2 == id)
         ret %10
@@ -495,4 +497,4 @@ fn main main() -> num [scope]
   let %23: num = global g0 program.scale
   let %24: num = call f2 program.rounds(%23) on nothing depth 1  # (rounds scale)
   ret %24
-value shown by i8
+value shown by i9

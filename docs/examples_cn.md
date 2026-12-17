@@ -447,7 +447,7 @@ square 9
 <a id="operators"></a>
 ## 16. 定义自己的运算符
 
-`arith` 的 `impl` 让新类型也能用 `+ - * /`。`(infix ...)` 声明一个新运算符和它的结合方向、层级：`<.>` 比 `+` 结合得紧，`..` 造出一个范围。
+`plus` 的 `impl` 让新类型也能用 `+`，`arith` 的让它能用 `- * / %`。`(infix ...)` 声明一个新运算符和它的结合方向、层级：`<.>` 比 `+` 结合得紧，`..` 造出一个范围。
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -455,11 +455,12 @@ square 9
 
 (type @derive eq @derive show vec <v: (x: num, y: num)>)
 
+(impl (plus vec) (def (+ a b) (v ((.x a) + (.x b), (.y a) + (.y b)))))
 (impl (arith vec)
-  (def (+ a b) (v ((.x a) + (.x b), (.y a) + (.y b))))
   (def (- a b) (v ((.x a) - (.x b), (.y a) - (.y b))))
   (def (* a b) (v ((.x a) * (.x b), (.y a) * (.y b))))
   (def (/ a b) (v ((.x a) / (.x b), (.y a) / (.y b))))
+  (def (% a b) (v ((.x a) % (.x b), (.y a) % (.y b))))
   (def @prefix (- a) (v (-(.x a), -(.y a)))))
 
 (infix left 6 <.>)

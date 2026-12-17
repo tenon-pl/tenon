@@ -38,7 +38,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [函数定义](functions_cn.md) | `def`；值参数和函数参数、推断和推广；调用和闭包；一次运行和 `@inline`；返回类型；重新定义、先调用后定义、递归、自尾调用；函数类型和函数值；`@junction`、`@convert` 的定义 |
 | [元组](tuples_cn.md) | 元组的写法和类型、读取、拆开绑定、作参数和结果、打印 |
 | [和类型、case 和类型定义](sums_cn.md) | 和类型；类型定义（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
-| [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、语言的 `eq`、`ord`、`arith`、`show`、`@derive` |
+| [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、语言的 `eq`、`ord`、`plus`、`arith`、`show`、`@derive` |
 | [表达式](expressions_cn.md) | 运算符表达式；算术、比较和逻辑；数值函数（`else`、`same`、`any`、`all`）；括号里的管线 |
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
 | [语言的模块](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `opt`、`list`、`pipe`、`num`、`io`、`f64` 的函数、trait 和实现 |
@@ -163,7 +163,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 约束 `where` | [traits_cn.md #constraints](traits_cn.md#constraints) |
 | 实现的歧义 | [traits_cn.md #when](traits_cn.md#when) |
 | `@pure` 的方法 | [traits_cn.md #pure](traits_cn.md#pure) |
-| `eq`、`ord`、`arith`、`show`、函数值不能写出 | [traits_cn.md #builtin-traits](traits_cn.md#builtin-traits) |
+| `eq`、`ord`、`plus`、`arith`、`show`、函数值不能写出 | [traits_cn.md #builtin-traits](traits_cn.md#builtin-traits) |
 | `@derive` | [traits_cn.md #derive](traits_cn.md#derive) |
 | 运算符、运算符表达式 | [expressions_cn.md #operators](expressions_cn.md#operators) |
 | 算术（回绕）、比较、逻辑 | [expressions_cn.md #arithmetic](expressions_cn.md#arithmetic) |
@@ -181,7 +181,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
 | `list`：`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | [std_cn.md #list](std_cn.md#list) |
 | `pipe`：`id`、`union`、`first`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
-| `num`：数类型和它们的字面量、`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`arith`、`number` 和实现、数之间的转换 | [std_cn.md #num](std_cn.md#num) |
+| `num`：数类型和它们的字面量、`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`plus`、`arith`、`number` 和实现、数之间的转换 | [std_cn.md #num](std_cn.md#num) |
 | `io`：`text`、`print`、`assert`、`show` | [std_cn.md #io](std_cn.md#io) |
 | `f64`：`round`、`floor`、`ceil` | [std_cn.md #f64](std_cn.md#f64) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |

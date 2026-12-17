@@ -24,23 +24,24 @@
 # expect stderr: 1 0 1 1 1 0
 
 # ---
-# A sum of a program implements arith, so + - * / and the prefix - work on it, and ord, so
-# > >= work too: they are calls of the language's @inline defs, which call its < and <=.
+# A sum of a program implements plus and arith, so + - * / % and the prefix - work on it, and ord,
+# so > >= work too: they are calls of the language's @inline defs, which call its < and <=.
 (import imports.flow)
 (type @derive show money <cents: num>)
+(impl (plus money) (def (+ x y) x |> (case (cents a) (y |> (case (cents b) (cents (a + b)))))))
 (impl (arith money)
-  (def (+ x y) x |> (case (cents a) (y |> (case (cents b) (cents (a + b))))))
   (def (- x y) x |> (case (cents a) (y |> (case (cents b) (cents (a - b))))))
   (def (* x y) x |> (case (cents a) (y |> (case (cents b) (cents (a * b))))))
   (def (/ x y) x |> (case (cents a) (y |> (case (cents b) (cents (a / b))))))
+  (def (% x y) x |> (case (cents a) (y |> (case (cents b) (cents (a % b))))))
   (def @prefix (- x) x |> (case (cents a) (cents (-a)))))
 (impl (ord money)
   (def (< x y) x |> (case (cents a) (y |> (case (cents b) a < b))))
   (def (<= x y) x |> (case (cents a) (y |> (case (cents b) a <= b)))))
-(print ((cents 3) + (cents 4)) ((cents 3) * (cents 4) - (cents 2)) ((cents 9) / (cents 2)) (-(cents 5)))
+(print ((cents 3) + (cents 4)) ((cents 3) * (cents 4) - (cents 2)) ((cents 9) / (cents 2)) ((cents 9) % (cents 2)) (-(cents 5)))
 (print ((cents 3) > (cents 2)) ((cents 3) <= (cents 2)) ((cents 3) >= (cents 3)) ((cents 2) <= (cents 3)))
 
-# expect stderr: (cents 7) (cents 10) (cents 4) (cents 18446744073709551611)
+# expect stderr: (cents 7) (cents 10) (cents 4) (cents 1) (cents 18446744073709551611)
 # expect stderr: 1 0 1 1
 
 # ---
@@ -54,10 +55,10 @@
 # ---
 (type money <cents: num>)
 (impl (arith money)
-  (def (+ x y) x)
   (def (- x y) x)
   (def (* x y) x)
-  (def (/ x y) x))
+  (def (/ x y) x)
+  (def (% x y) x))
 
 # expect error: (impl (arith money)) has no -: write (def @prefix (- x) ...)
 
@@ -73,7 +74,7 @@
 
 # expect stderr: 1 0 5 1 5 1
 # expect signature lt: (lt m:a n:a) num where a: ord
-# expect signature add: (add m:a n:a) a where a: arith
+# expect signature add: (add m:a n:a) a where a: plus
 # expect signature gt: (gt m:a n:a) num where a: ord
 # expect signature inc: (inc n:num) num
 # expect signature low: (low m:num n:num) num
@@ -95,9 +96,49 @@ x = (sym "x")
 
 # ---
 # Texts have no arithmetic.
-("a" + "b")
+("a" - "b")
 
-# expect error: "a" + "b": text has no arith: write (impl (arith text) ...)
+# expect error: "a" - "b": text has no arith: write (impl (arith text) ...)
+
+# ---
+# Texts and lists have plus: + joins them, x first.
+(import imports.flow)
+(def (both x y) x + y)
+(print ("ab" + "c") ("" + "") (both "x" "y") (both 1 2) ((list.one 1) + (list.one 2) + (list.one 3)))
+
+# expect stderr: abc  xy 3 [1, 2, 3]
+# expect signature both: (both x:a y:a) a where a: plus
+
+# ---
+# Plus alone is no arith.
+(def (twice x) x + x)
+(def (part x y) x / y)
+(print (twice "ab") (part (twice 4) 2))
+(part (twice "a") "b")
+
+# expect error: part: text has no arith: write (impl (arith text) ...)
+
+# ---
+# x % y is what x / y leaves: x equals (x / y) * y + x % y, also for a 0 divisor, where x / 0
+# gives all ones and x % 0 is x; % groups with * and / from the left.
+(print (7 % 3) (7 % 0) (0 % 0) (17 % 5 * 2) (2 * 17 % 5) (7 - 7 % 3))
+(print (-7i8 % 2i8) (7i8 % -2i8) (-128i8 % -1i8) (-128i8 % 0i8) (200u8 % 7u8) (-9i64 % 4i64) (9u32 % 0u32))
+(print (7.5 % 2.0) (-7.5 % 2.0) (1.0 % 0.0) (7.5_f32 % 2.0_f32))
+
+# expect stderr: 1 7 0 4 4 6
+# expect stderr: -1 1 0 -128 4 -1 9
+# expect stderr: 1.5 -1.5 nan 1.5
+
+# ---
+# The impl of arith for a type writes %.
+(type money <cents: num>)
+(impl (arith money)
+  (def (- x y) x)
+  (def (* x y) x)
+  (def (/ x y) x)
+  (def @prefix (- x) x))
+
+# expect error: (impl (arith money)) has no %: write (def (% x y) ...)
 
 # ---
 # An X? where an X is needed, and a list where an element is, are written out.

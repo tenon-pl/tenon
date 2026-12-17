@@ -38,7 +38,7 @@
 - 操作数照运算符的函数的参数的类型读（《[函数定义](functions_cn.md#params)》 第 2 节）：
   - 值参数的实参是全局变量、值变量和值参数、调用（包括 `def` 的）、括号里的管线、字面量、函数变量和函数参数（由上一步的输出填入最后一个参数）；
   - `&&`、`||` 后面的操作数是函数参数的实参：一步，读所在这一步的值。
-- 类型由检查给：`==`、`<`、`+ - * /` 两边是同一类型的值，要那个类型有 `eq`、`ord`、`arith`；`!`、`&&`、`||` 要 `num`。
+- 类型由检查给：`==`、`<`、`+`、`- * / %` 两边是同一类型的值，要那个类型有 `eq`、`ord`、`plus`、`arith`；`!`、`&&`、`||` 要 `num`。
 
 **作用域和重名**
 
@@ -63,7 +63,7 @@
 | `opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | 语言（`tenon-std/src/opt.tn`，语言的源里第一个读） |
 | `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat` | 语言（`tenon-std/src/list.tn`） |
 | `pipe` | `id`、`union`、`first`、`same` | 语言（`tenon-std/src/pipe.tn`） |
-| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`arith` 和它们的方法 `==`、`<`、`<=`、`+ - * /`、前缀的 `-`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | 语言（`tenon-std/src/num.tn`） |
+| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | 语言（`tenon-std/src/num.tn`） |
 | `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | 语言（`tenon-std/src/io.tn`） |
 | `f64` | `round`、`floor`、`ceil` | 语言（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |

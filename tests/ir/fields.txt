@@ -9,7 +9,8 @@ impl i1 (io.show program.account) in program: derived by .name .balance
 impl i2 (io.show text) in io: io.(show text).show
 impl i3 (io.show [a]) in io: io.(show [a]).show
 impl i4 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i5 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i5 (num.plus num) in num: num.(plus num).+
+impl i6 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
 
 fn f0 program.set(k%0: num) on a%1: program.account -> program.account
   let %2: program.account = change a%1 with acc.1 = k%0  # (.balance = k)
@@ -25,7 +26,7 @@ fn f1 program.set_by_case(k%0: num, a%1: program.account) -> program.account
 
 fn f2 program.add(k%0: num) on a%1: program.account -> program.account
   let %2: num = field acc.1 of a%1  # .balance
-  let %3: num = method num.arith.+#0[num] by i5(%2) on k%0  # .balance + k
+  let %3: num = method num.plus.+#0[num] by i5(%2) on k%0  # .balance + k
   let %4: program.account = change a%1 with acc.1 = %3  # (.balance = .balance + k)
   ret %4
 
@@ -33,7 +34,7 @@ fn f3 program.add_by_case(k%0: num, a%1: program.account) -> program.account
   let %8: program.account = case a%1
     acc bare =>
       let m%4: num = field acc.1 of a%1
-      let %5: num = method num.arith.+#0[num] by i5(m%4) on k%0  # m + k
+      let %5: num = method num.plus.+#0[num] by i5(m%4) on k%0  # m + k
       let %7: program.account = change a%1 with acc.1 = %5  # (acc (who, m + k))
       ret %7
   end  # (case (acc (who, m)) (acc (who, m + k)) a)
@@ -42,7 +43,7 @@ fn f3 program.add_by_case(k%0: num, a%1: program.account) -> program.account
 fn f4 program.pay(k%0: num) on b%1: program.bank -> program.bank
   let %2: program.account = field bank.0 of b%1  # .owner
   let %3: num = field acc.1 of %2  # .balance
-  let %4: num = method num.arith.+#0[num] by i5(%3) on k%0  # .balance + k
+  let %4: num = method num.plus.+#0[num] by i5(%3) on k%0  # .balance + k
   let %5: program.account = change %2 with acc.1 = %4  # (.balance = .balance + k)
   let %6: program.bank = change b%1 with bank.0 = %5  # (.owner = (.owner |> (.balance = .balance + k)))
   ret %6
@@ -54,7 +55,7 @@ fn f5 program.pay_by_case(k%0: num, b%1: program.bank) -> program.bank
       let %11: program.account = case o%3
         acc bare =>
           let m%7: num = field acc.1 of o%3
-          let %8: num = method num.arith.+#0[num] by i5(m%7) on k%0  # m + k
+          let %8: num = method num.plus.+#0[num] by i5(m%7) on k%0  # m + k
           let %10: program.account = change o%3 with acc.1 = %8  # (acc (who, m + k))
           ret %10
       end  # (case (acc (who, m)) (acc (who, m + k)) o)
@@ -86,9 +87,9 @@ fn f8 program.count(k%0: num) on a%1: program.account -> program.account [scope;
   end  # id
   let %14: fn(program.account) -> program.account = closure by_ref branch id none(x%8) "((.account.balance = .account.balance + 1) |> (count (k - 1)))"
     let %9: num = field acc.1 of x%8  # .account.balance
-    let %10: num = method num.arith.+#0[num] by i5(%9) on 1  # .account.balance + 1
+    let %10: num = method num.plus.+#0[num] by i5(%9) on 1  # .account.balance + 1
     let %11: program.account = change x%8 with acc.1 = %10  # (.account.balance = .account.balance + 1)
-    let %12: num = method num.arith.-#1[num] by i5(k%0) on 1  # (k - 1)
+    let %12: num = method num.arith.-#0[num] by i6(k%0) on 1  # (k - 1)
     let %13: program.account = call f8 program.count(%12) on %11 depth 0 loop through  # (count (k - 1))
     ret %13
   end  # ((.account.balance = .account.balance + 1) |> (count (k - 1)))
@@ -190,7 +191,8 @@ impl i1 (io.show program.account) in program: derived by .name .balance
 impl i2 (io.show text) in io: io.(show text).show
 impl i3 (io.show [a]) in io: io.(show [a]).show
 impl i4 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i5 (num.arith num) in num: num.(arith num).+, num.(arith num).-, num.(arith num).*, num.(arith num)./, @prefix num.(arith num).-
+impl i5 (num.plus num) in num: num.(plus num).+
+impl i6 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
 
 fn f0 program.set(k%0: num take) on a%1: program.account take -> program.account
   let %2: program.account = change a%1 with acc.1 = k%0  ; moves a%1  # (.balance = k)
@@ -206,7 +208,7 @@ fn f1 program.set_by_case(k%0: num take, a%1: program.account take) -> program.a
 
 fn f2 program.add(k%0: num take) on a%1: program.account take -> program.account
   let %2: num = field acc.1 of a%1  # .balance
-  let %3: num = method num.arith.+#0[num] by i5(%2) on k%0  # .balance + k
+  let %3: num = method num.plus.+#0[num] by i5(%2) on k%0  # .balance + k
   let %4: program.account = change a%1 with acc.1 = %3  ; moves a%1  # (.balance = .balance + k)
   ret %4  ; moves it
 
@@ -214,7 +216,7 @@ fn f3 program.add_by_case(k%0: num take, a%1: program.account take) -> program.a
   let %8: program.account = case a%1
     acc bare =>
       let m%4: num = field acc.1 of a%1
-      let %5: num = method num.arith.+#0[num] by i5(m%4) on k%0  # m + k
+      let %5: num = method num.plus.+#0[num] by i5(m%4) on k%0  # m + k
       let %7: program.account = change a%1 with acc.1 = %5  ; moves a%1  # (acc (who, m + k))
       ret %7  ; moves it
   end  # (case (acc (who, m)) (acc (who, m + k)) a)
@@ -223,7 +225,7 @@ fn f3 program.add_by_case(k%0: num take, a%1: program.account take) -> program.a
 fn f4 program.pay(k%0: num take) on b%1: program.bank take -> program.bank
   let %2: program.account = take bank.0 of b%1  # .owner
   let %3: num = field acc.1 of %2  # .balance
-  let %4: num = method num.arith.+#0[num] by i5(%3) on k%0  # .balance + k
+  let %4: num = method num.plus.+#0[num] by i5(%3) on k%0  # .balance + k
   let %5: program.account = change %2 with acc.1 = %4  ; moves %2  # (.balance = .balance + k)
   let %6: program.bank = change b%1 with bank.0 = %5  ; moves b%1 %5  # (.owner = (.owner |> (.balance = .balance + k)))
   ret %6  ; moves it
@@ -235,7 +237,7 @@ fn f5 program.pay_by_case(k%0: num take, b%1: program.bank take) -> program.bank
       let %11: program.account = case o%3
         acc bare =>
           let m%7: num = field acc.1 of o%3
-          let %8: num = method num.arith.+#0[num] by i5(m%7) on k%0  # m + k
+          let %8: num = method num.plus.+#0[num] by i5(m%7) on k%0  # m + k
           let %10: program.account = change o%3 with acc.1 = %8  ; moves o%3  # (acc (who, m + k))
           ret %10  ; moves it
       end  # (case (acc (who, m)) (acc (who, m + k)) o)
@@ -267,9 +269,9 @@ fn f8 program.count(k%0: num take) on a%1: program.account take -> program.accou
   end  # id
   let %14: fn(program.account) -> program.account = closure by_ref branch id none(x%8) "((.account.balance = .account.balance + 1) |> (count (k - 1)))"
     let %9: num = field acc.1 of x%8  # .account.balance
-    let %10: num = method num.arith.+#0[num] by i5(%9) on 1  # .account.balance + 1
+    let %10: num = method num.plus.+#0[num] by i5(%9) on 1  # .account.balance + 1
     let %11: program.account = change x%8 with acc.1 = %10  ; moves x%8  # (.account.balance = .account.balance + 1)
-    let %12: num = method num.arith.-#1[num] by i5(k%0) on 1  # (k - 1)
+    let %12: num = method num.arith.-#0[num] by i6(k%0) on 1  # (k - 1)
     let %13: program.account = call f8 program.count(%12) on %11 depth 0 loop through  ; moves %11  # (count (k - 1))
     ret %13  ; moves it
   end  # ((.account.balance = .account.balance + 1) |> (count (k - 1)))

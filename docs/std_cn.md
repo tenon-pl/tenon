@@ -184,7 +184,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **约束**
 
 - `impl` 的 `extern` 方法也可以带：`(extern @pure (== x:[a] y:[a]) num where a: eq)`。
-- trait 是登记的源声明的（语言的 `eq`、`ord`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
+- trait 是登记的源声明的（语言的 `eq`、`ord`、`plus`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
 - 写本模块的、源导入的模块的 trait 名，或全名。
 - 调用照约束传实现。Rust 的实现把这些实现的字典作为泛型的类型参数收下：按签名写约束的次序，每个一个 `&E`；trait 的 `@rust` 给出 `E` 要实现的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。
 
@@ -239,7 +239,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **`@pure`**
 
-- std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty index distinct map flat_map filter_map one concat`；`pipe` 的 `id union same`；`f64` 的全部。
+- std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`plus`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty index distinct map flat_map filter_map one concat`；`pipe` 的 `id union same`；`f64` 的全部。
 - `first`、`if`、`print`、`assert` 不带。
 - 检查由它推出一个表达式是不是纯的（《[求值](evaluation_cn.md#model)》 第 0 节）：
   - 字面量、变量的读、元组、运算符、`@pure` 内置函数和函数体是纯的 `def` 的调用，参数也都是纯的时是纯的；
@@ -331,7 +331,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - 运算符的调用是普通的内置函数调用：
   - `!` 调用它的 `extern`；
   - `&&`、`||` 展开成 `if` 的调用；
-  - `== < <= + - * /` 和前缀的 `-` 调用检查给方法定下的实现；字典已知、实现是不收字典的 `extern` 时直接调用它，不经字典。
+  - `== < <= + - * / %` 和前缀的 `-` 调用检查给方法定下的实现；字典已知、实现是不收字典的 `extern` 时直接调用它，不经字典。
 - 它们的代码是有类型的宿主函数（第 1.2 节）；进程里怎样在字上算见《[宿主怎样登记](host_cn.md)》 第 3 节。
 
 **报错**
@@ -487,12 +487,13 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 
 **trait**
 
-- trait 的 Rust trait 是 `tenon_std::num::Eq`、`Ord`、`Arith`、`Number`，`tenon_std::io::Show`；std 用 `run_dict!` 为 `RunDict` 实现它们。
+- trait 的 Rust trait 是 `tenon_std::num::Eq`、`Ord`、`Plus`、`Arith`、`Number`，`tenon_std::io::Show`；std 用 `run_dict!` 为 `RunDict` 实现它们。
 - 结构化的实现在源里标 `@structural`（`num.tn`、`io.tn`），std 的 Rust 不另标。
 
 **运算符**
 
-- `num` 的 `== < <= + - * /` 和前缀 `-` 的实现是 `tenon_std::num::eq_num`、`less_num`、`le_num`、`add`、`sub`、`mul`、`div`、`neg`：`u64` 上的普通函数，算术回绕。
+- `num` 的 `== < <= + - * / %` 和前缀 `-` 的实现是 `tenon_std::num::eq_num`、`less_num`、`le_num`、`add`、`sub`、`mul`、`div`、`rem`、`neg`：`u64` 上的普通函数，算术回绕。
+- 文本的 `+` 是 `tenon_std::num::concat_text`，列表的 `+` 是 `tenon_std::list::concat`，和 `list.concat` 是同一个函数。
 - `!` 是 `tenon_std::num::not`。
 - `&&`、`||` 是 `if`（`tenon_std::pipe::if_then`）上的 `@inline` 定义，没有自己的 Rust 函数。
 
@@ -544,6 +545,7 @@ l |> (index 1) |> (else 0)       # 2
 (extern @pure (list.filter_map f:a->b? l:[a]) [b])
 (extern @pure (list.one x:a) [a])
 (extern @pure (list.concat x:[a] y:[a]) [a])
+(impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
 ```
 
 | 函数 | 含义 | 空列表、顺序 |
@@ -557,7 +559,7 @@ l |> (index 1) |> (else 0)       # 2
 | `(flat_map f)` | 对每个元素调用 `f`，给出的列表按原来的顺序接起来 | 空列表给出空列表 |
 | `(filter_map f)` | 对每个元素调用 `f`，留下有值的结果带的值，按原来的顺序，去掉 none | 空列表给出空列表 |
 | `one` | 只含 `x` 的列表；`x` 是列表时给出只含这个列表的列表 | — |
-| `(concat X)` | `x` 的元素，再接上 `y` 的元素（`g \|> (concat X)` 是 `X` 在前）。std 没有 `++` 这样的运算符 | 一边为空时是另一边 |
+| `(concat X)` | `x` 的元素，再接上 `y` 的元素（`g \|> (concat X)` 是 `X` 在前）。`x + y` 也一样：列表的 `plus` 的实现 | 一边为空时是另一边 |
 
 - `C` 是条件（`a->num`，非 0 为真）。
 - `f` 是函数参数；写在那里的一步读每个元素（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
@@ -630,14 +632,15 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
 (infix left 5 + -)
-(infix left 6 * /)
+(infix left 6 * / %)
 (prefix 7 -)
 (extern @pure (num.inf) f64)
 (extern @pure (num.nan) f64)
 (extern @prefix @pure (num.! a:num) num)
 (trait @equality (eq a) @pure (== x:a y:a) num)
 (trait @order (ord a) @pure (< x:a y:a) num @pure (<= x:a y:a) num)
-(trait (arith a) @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
+(trait (plus a) @pure (+ x:a y:a) a)
+(trait (arith a) @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
 (impl @structural (eq num) (extern @pure (== x:num y:num) num))
 (impl @structural (eq f64) (extern @pure (== x:f64 y:f64) num))
@@ -645,19 +648,21 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 (impl @structural (eq a?) (extern @pure (== x:a? y:a?) num where a: eq))
 (impl (ord num) (extern @pure (< x:num y:num) num) (extern @pure (<= x:num y:num) num))
 (impl (ord f64) (extern @pure (< x:f64 y:f64) num) (extern @pure (<= x:f64 y:f64) num))
+(impl (plus num) (extern @pure (+ x:num y:num) num))
+(impl (plus f64) (extern @pure (+ x:f64 y:f64) f64))
 (impl (arith num)
-  (extern @pure (+ x:num y:num) num)
   (extern @pure (- x:num y:num) num)
   (extern @pure (* x:num y:num) num)
   (extern @pure (/ x:num y:num) num)
+  (extern @pure (% x:num y:num) num)
   (extern @prefix @pure (- x:num) num))
 (impl (arith f64)
-  (extern @pure (+ x:f64 y:f64) f64)
   (extern @pure (- x:f64 y:f64) f64)
   (extern @pure (* x:f64 y:f64) f64)
   (extern @pure (/ x:f64 y:f64) f64)
+  (extern @pure (% x:f64 y:f64) f64)
   (extern @prefix @pure (- x:f64) f64))
-(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (arith T) ...)   # T 是 u8 u16 u32 i8 i16 i32 i64 f32
+(impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T 是 u8 u16 u32 i8 i16 i32 i64 f32
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T 是十个数类型
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T 是 u8 u16 u32 i8 i16 i32 i64 f64 f32
@@ -710,7 +715,7 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 
 **运算符**
 
-- 级别：`||` 1、`&&` 2、`!` 3（前缀）、比较 4（不结合，`a < b < c` 是错误）、`+ -` 5、`* /` 6，都左结合，`-` 7（前缀）。`!a < b` 是 `!(a < b)`，`!a && b` 是 `(!a) && b`，`-a * b` 是 `(-a) * b`（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
+- 级别：`||` 1、`&&` 2、`!` 3（前缀）、比较 4（不结合，`a < b < c` 是错误）、`+ -` 5、`* / %` 6，都左结合，`-` 7（前缀）。`!a < b` 是 `!(a < b)`，`!a && b` 是 `(!a) && b`，`-a * b` 是 `(-a) * b`（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - `inf`、`nan` 是没有参数的 `extern`：`inf` 是 `f64` 的 +∞，比别的 `f64` 都大；`-inf` 是 −∞；`nan` 是 NaN，和谁都不相等，连它自己。
 - `! && ||` 是条件，得 1 或 0；`&&`、`||` 从左到右短路（第 1 节）。
 - `(if C a b)` 对 `x` 求 `C`，真时运行 `a`，否则运行 `b`（什么都不做就写 `id`），给出它给出的值；两个分支给同一个类型，条件读整个 `x`，一个列表就是整个列表。`a`、`b` 带 `@tail`：`if` 在尾位置时，运行的分支也在尾位置。它属于 num，同用它写的条件 `&&`、`||` 一样。
@@ -749,6 +754,7 @@ l |> (id != 1)                                   # [0, 1]
 - `(literal float f64)` 让它是不带后缀的浮点字面量的类型；值是核心读出的 `f64`，直接用。
 - 运算照 IEEE 754：
   - `+ - * /` 按 IEEE 舍入；除以 0 给出 `inf`、`-inf`，`0.0 / 0.0` 给出 `nan`，都不是错误；
+  - `%` 是向 0 取整的除法剩下的，同 IEEE 754 的 `fmod`，符号同 `x`；`x % 0.0` 是 `nan`；
   - 前缀的 `-` 翻转符号（`-0.0` 是负零）；
   - `==` 照 IEEE 比较：`nan` 和谁（连它自己）都不相等，`0.0 == -0.0` 是 1；
   - `<`、`<=` 在有 `nan` 时给出 0，所以和 `nan` 比较时 `== < <= > >=` 都给出 0，`!=` 给出 1，同 IEEE。
@@ -799,10 +805,10 @@ l |> (id != 1)                                   # [0, 1]
 
 - 程序从开头起看得见这些级别的声明，导入 `num` 的登记的源从 import 起；另一个看得见的声明给同一个符号（同为中缀或同为前缀）是错误。
 - `inf`、`nan` 是 `tenon_std::float::inf`、`nan`；`0.0 / 0.0` 也是 `nan`。
-- `!` 和 `eq`、`ord`、`arith` 的 `num`、`text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，`u8`……`i64` 的在 `tenon_std::int::u8`……`int::i64`。
+- `!` 和 `eq`、`ord`、`plus`、`arith` 的 `num`、`text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，`u8`……`i64` 的在 `tenon_std::int::u8`……`int::i64`。
 - `&&`、`||` 是 `if` 上的 `@inline` 定义：`(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`。`b` 读所在这一步的值，不读 `if` 交给它的 `a`（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `!= > >=` 是 `@inline` 定义：`(def @inline (!= x y) !(x == y))`、`(def @inline (> x y) y < x)`、`(def @inline (>= x y) y <= x)`。
-- trait `eq`、`ord`、`arith` 和它们的实现，元组的 `eq`、`ord` 由语言的规则给出：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
+- trait `eq`、`ord`、`plus`、`arith` 和它们的实现，元组的 `eq`、`ord` 由语言的规则给出：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
 - `@equality`、`@order` 标出核心用的那两个 trait：`==`、`distinct`、`same`、`first` 用 `eq`，`<`、`<=` 用 `ord`。
 
 **报错**
@@ -832,6 +838,7 @@ l |> (id != 1)                                   # [0, 1]
 (impl (show f64) (extern @pure (show x:f64) text))
 (impl (show T) (extern @pure (show x:T) text))   # T 是 u8 u16 u32 i8 i16 i32 i64 f32
 (impl @structural (eq text) (extern @pure (== x:text y:text) num))
+(impl (plus text) (extern @pure (+ x:text y:text) text))
 (impl (ord text) (extern @pure (< x:text y:text) num) (extern @pure (<= x:text y:text) num))
 (impl @structural (show text) (extern @pure (show x:text) text))
 (impl (show [a]) (extern @pure (show x:[a]) text where a: show))
@@ -840,7 +847,7 @@ l |> (id != 1)                                   # [0, 1]
 
 | 函数 | 含义 |
 |---|---|
-| `text` | 文本；`(literal string text io.of_literal)` 让它是字符串字面量的类型 |
+| `text` | 文本；`(literal string text io.of_literal)` 让它是字符串字面量的类型。`x + y` 把两段文本接起来，`x` 在前（`plus` 的实现） |
 | `of_literal` | 字符串字面量的转换：程序开始时把每个字符串字面量去掉转义后的内容变成文本（`tenon_std::io::of_literal`，收 `&str`）；参数标 `@literal`，程序不能调用（《[词法和语法](syntax_cn.md#literals)》 第 8 节） |
 | `(print X ...)` | 没有返回值：逐个照值的类型的 `show` 写出，用空格隔开、换行结尾，收到的值原样传下（下面） |
 | `(assert C "MSG")` | 没有返回值：求一次 `C`，不是 0 时收到的值原样传下；是 0 时这次运行以错误 `MSG` 结束（运行时错误，和其他错误一样返回，不 panic，《[检查与警告](errors_cn.md#runtime)》） |

@@ -371,7 +371,7 @@ How source splits into steps, calls and operator expressions depends only on wha
   1. `|>`: separates the steps in the parentheses it is in;
   2. items written side by side: a function and its arguments (`(index 0 l)`, `(union a b)`);
   3. operator expressions: several operands and operators written as a run (`n * 3/4 + 1`, `!c`). Within this level, what binds first is given by the visible `(infix ...)` and `(prefix ...)` declarations, levels 0–9, larger is tighter (section 7).
-- std's levels: `||` 1, `&&` 2, `!` 3, comparisons 4, `+ -` 5, `* /` 6, prefix `-` 7 ([The language's modules (std)](std.md#num) section 5).
+- std's levels: `||` 1, `&&` 2, `!` 3, comparisons 4, `+ -` 5, `* / %` 6, prefix `-` 7 ([The language's modules (std)](std.md#num) section 5).
 - Declarations only set levels within the third level and cannot change the relation of the three levels. So how a piece of source splits into steps, and which call each step is, does not change with the modules opened:
   ```text
   (union a b |> c)    # (union a b) |> c
