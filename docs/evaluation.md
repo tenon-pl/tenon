@@ -64,7 +64,7 @@ Functions have only parameters; a pipeline handles only two things: the output o
 
 **Purity**
 
-- A pure expression reads only global variables and variables it binds itself, and uses only pure functions (`@pure`, [The language's modules (std)](std.md#declarations) section 1).
+- A pure expression reads only global variables and variables it binds itself, and uses only pure functions (`@pure`, [The standard library (std)](std.md#declarations) section 1).
 - It gives the same value on the same variable values and does nothing else.
 - The core always evaluates as written; it does not skip evaluation because something is pure.
 - The check uses purity to verify the implementations of methods marked `@pure` ([Traits and impls](traits.md)).
@@ -287,7 +287,7 @@ The core has no built-in way of handing a step's value to the next step; only `@
 
 Three principles:
 
-1. **No built-in or preset junctions**: neither the core nor the language's modules (`opt`, `list`, `pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
+1. **No built-in or preset junctions**: neither the core nor std's modules (`opt`, `list`, `pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
 2. **Every junction is decided uniquely at check time**: which definition is used and whether a conversion is used are both decided before the run. When they cannot be told apart (several are equally specific, or it depends on a type not yet decided) it is a check error; nothing is chosen at runtime.
 3. **With no junction definitions, no value is handed on**:
    - each step is evaluated on its own, and the pipeline's value is the value of the last step;
@@ -735,7 +735,7 @@ Operands of an operator are values evaluated at the call site, while a step writ
   - So a call without its last argument in it reads the previous step's output of this step (section 2), and in an `@inline` body that of the call site. A function parameter or a function variable written alone is such a call, as a function name is: after `(def (w p:num->num) 4 |> (3 && p))`, `(w (id - 4))` is 0.
   - A parameter with no written type, written alone as such an operand, is a value, and the operand its constant: `(def (both x y) x && y)` is `(both x:num y:num) num`.
   - At runtime such a step is a closure evaluated on the value of this step; it does not read the value the function body gives when calling it. An operator whose body gives it on as an operand of another gives that closure on.
-  - The operands of `extern` operators are all values ([The language's modules (std)](std.md#declarations) section 1).
+  - The operands of `extern` operators are all values ([The standard library (std)](std.md#declarations) section 1).
   - `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` hands `b` to the condition of `if` and calls it on `a`. In `x |> (if (1 && id > 2) ...)`, `b` still reads the value received by the condition of the outer `if`.
   - `&&` and `||` go left to right, and `b` is evaluated only in the branch `if` chooses. So once the result is decided the later operands are not evaluated: `(0 && ((print "b") |> 1))` does not write `b`. An operand that gives the function itself is evaluated first, as a value operand is.
 

@@ -1,6 +1,6 @@
 # Tenon
 
-The reference for the Tenon language: programs, names and modules, the data model, syntax, evaluation, variables and scope, function definitions, tuples, sum types, traits, expressions, static checks, and the functions of the language's modules (std).
+The reference for the Tenon language: programs, names and modules, the data model, syntax, evaluation, variables and scope, function definitions, tuples, sum types, traits, expressions, static checks, and the functions of the standard library (std).
 
 See also: [How a host registers](host.md) for the host side (Rust registration and run interfaces); [Using Rust libraries: tenonc](tenonc.md) for calling Rust libraries from Tenon alone; [Python bindings](python.md) for the Python side; [Tenon in JavaScript](web.md) for the npm package.
 
@@ -10,7 +10,7 @@ See also: [How a host registers](host.md) for the host side (Rust registration a
 - A step gets a value and gives a value; `|>` hands it to the next step.
 - Functions have only parameters; a last parameter left unwritten is filled in with the previous step's output.
 - How one step's value is handed to the next comes from the junction definitions a program or library writes.
-- Lists, `X?`, numbers, floats, text, comparison and arithmetic, and printing come from the language's modules `opt`, `list`, `pipe`, `num`, `io`, `f64`, `text` (std). std is a library the host installs together with its own libraries.
+- Lists, `X?`, numbers, floats, text, comparison and arithmetic, and printing come from the standard library, **std**, with the modules `opt`, `list`, `pipe`, `num`, `io`, `f64` and `text`. The core knows none of them: std is a library the host installs together with its own ([What is the core and what is std](#core-and-std)).
 - A host that uses the language registers its own libraries (builtin functions, foreign types, modules).
 
 **How these documents are organized**
@@ -38,10 +38,10 @@ Each file covers one topic.
 | [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
 | [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
 | [Sum types, case and type definitions](sums.md) | sum types; type definitions (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
-| [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, the language's `eq`, `ord`, `plus`, `arith`, `show`, `@derive` |
+| [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, std's `eq`, `ord`, `plus`, `arith`, `show`, `@derive` |
 | [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
-| [The language's modules (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `opt`, `list`, `pipe`, `num`, `io`, `f64`, `text` |
+| [The standard library (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `opt`, `list`, `pipe`, `num`, `io`, `f64`, `text` |
 | [Interactive sessions](repl.md) | `tenon repl`: a program that grows item by item, checking only new items, redefinition, rollback on error, warnings, how values are written; commands; line continuation, line editing, Ctrl-C |
 | [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); parameters marked `@closure`, `@mut` or `@rust TYPE`; nested values and trait objects (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>`); declarations that do not fit; borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`, `tenonc python`; unsupported signatures |
 | [How a host registers](host.md) | the Rust side: `Library` registration, `install`, typed host functions (`typed!`, `Cx`, `Step`, `Fun`), foreign values, run entry points, `shell::main` of the command `tenon`; compiling to Rust (`tenon-rust`, `tenonc`, how to write `build.rs`, the generated code) |
@@ -53,10 +53,31 @@ Each file covers one topic.
 
 The language has only two kinds of names, variables and functions, and a few kinds of values.
 
+<a id="core-and-std"></a>
+### What is the core and what is std
+
+The **core** is the language itself: its syntax and its rules of evaluation, types and checks. It knows no concrete type, function or operator. The **standard library**, std, gives those through the same registration any host uses, and a host may leave std out and install others in its place.
+
+| | The core | std |
+|---|---|---|
+| Types | tuples, sum types, function types | the number types, `text`, lists `[X]`, `X?` |
+| Flow | `\|>` and filling in the last parameter, `case`, assignment, calls and recursion | `if`, `else`, `&&`, `\|\|`: ordinary functions |
+| Definitions | `def`, `type`, `trait`, `impl`, `@derive`, `import`, fields | — |
+| Handing on a value | how a `@junction` or a `@convert` is chosen | none: a program or a library writes its own |
+| Operators | how they are declared, grouped and called | each operator: `+`, `==`, `<`, `!`, ... |
+| Literals | how numbers, strings, `[...]` and `{...}` are read | the types they are of; `{...}` has none |
+| Traits | `eq`, `ord` and `show` of tuples and by `@derive`, through the traits a library marks for it | `eq`, `ord`, `plus`, `arith`, `show` and their impls |
+| Functions | none | `print`, `assert`, `map`, `filter`, `index`, ... |
+
+- The sign of std is that a name can be looked up: `:i if` in `tenon repl` writes `if is a built-in function of module num`. `case` and `def` are words of the syntax ([Lexical structure and syntax](syntax.md#grammar) section 3).
+- What std declares is in [The standard library (std)](std.md); the examples of every document use it.
+
+### Names and values
+
 **Names**
 
 - **Variables**: [Variables and scope](variables.md).
-- **Functions**: for builtin functions of the language's modules see [Names and modules](modules.md#modules) section 2 and [Expressions](expressions.md#numeric-functions) section 3; for user-defined ones see [Function definitions](functions.md).
+- **Functions**: for builtin functions of std's modules see [Names and modules](modules.md#modules) section 2 and [Expressions](expressions.md#numeric-functions) section 3; for user-defined ones see [Function definitions](functions.md).
 
 **Values** ([Values, types and pipelines](pipeline.md#values) section 1)
 
@@ -65,7 +86,7 @@ A value is a number, text, a function value, or one of these:
 | Value | What it is |
 |---|---|
 | **list** `[X]` | an ordered sequence of values of one type, no dedup, first element first; written `[1, 2]`, the empty list `[]` or the value `empty`; the way the foreign type `(array X)` of module `list` is written |
-| **foreign value** | a value of a foreign type registered by the language or a host |
+| **foreign value** | a value of a foreign type registered by std or a host |
 | `X?` | a value of `X` or none; the type definition `(opt X)` of module `opt` |
 | **tuple** | a fixed number of values whose positions may have different types ([Tuples](tuples.md)) |
 | value of a **sum type** | one of several tags, which may carry a value; made by a type definition's constructors and taken apart by `case` ([Sum types, case and type definitions](sums.md)) |
@@ -74,7 +95,7 @@ A value is a number, text, a function value, or one of these:
 
 - Functions have only parameters; when a call leaves out the last parameter it is filled in with the previous step's output ([Evaluation](evaluation.md#model) sections 0 and 1).
 - A function returns a value of the type its signature names, or may return no value (`print`, `assert`).
-- Signatures of core functions have type variables: `(list.filter c:a->num l:[a]) [a]`.
+- Signatures of builtin functions may have type variables: `(list.filter c:a->num l:[a]) [a]`.
 - The signature of a `def` is inferred from its body and may be polymorphic ([Function definitions](functions.md#params) section 2).
 
 <a id="topics"></a>
@@ -118,6 +139,7 @@ The file and section where each topic is written.
 | printing names (shortest form) | [modules.md #printing-names](modules.md#printing-names) |
 | `extern`, `foreign` only in registered sources; operator names as names | [modules.md #registered-only](modules.md#registered-only) |
 | operator declarations `(infix ...)`, `(prefix ...)`, in effect only after they are written | [syntax.md #fixity](syntax.md#fixity) |
+| what is the core and what is std | [section 2](#core-and-std) |
 | values and types | [pipeline.md #values](pipeline.md#values) |
 | lists `[X]`, `[a, b]`, `empty` | [pipeline.md #lists](pipeline.md#lists) |
 | `X?`, `none`, `some`, `X??` | [pipeline.md #opt](pipeline.md#opt) |

@@ -1,6 +1,6 @@
 # How a host registers
 
-See also: [The language's modules (std)](std.md#declarations) section 1 for the `extern` side (declarations, types, `@pure`, operators); [Using Rust libraries: tenonc](tenonc.md); [Python bindings](python.md).
+See also: [The standard library (std)](std.md#declarations) section 1 for the `extern` side (declarations, types, `@pure`, operators); [Using Rust libraries: tenonc](tenonc.md); [Python bindings](python.md).
 
 - The language (crate `tenon-lang`, the repository root) depends on no host: its builtin functions, foreign types and the modules every program opens are all registered by a **host**.
 - Its own library (`std`, the crate `tenon-std`) is also installed by the host, together with the host's libraries.
@@ -40,7 +40,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 
 **std**
 
-- std is the crate `tenon-std` (directory `tenon-std/`): its registration `tenon_std::library()` and the Rust functions its sources declare ([The language's modules (std)](std.md#rt) section 1.2).
+- std is the crate `tenon-std` (directory `tenon-std/`): its registration `tenon_std::library()` and the Rust functions its sources declare ([The standard library (std)](std.md#rt) section 1.2).
 - Like a host, it uses only the public names, which the crate boundary enforces.
 - It depends on `tenon-lang`, so the unit tests in `src/tests/`, which need std, build its sources as a module of `tenon-lang` (`#[path]`, with `extern crate self as tenon_lang`).
 - It also holds the command `tenon` (`tenon-std/src/bin/tenon.rs`, `shell::main` with std alone, section 6) and its tests (`tenon-std/tests/`: the snapshots `golden.rs`, the command line `command.rs` and `interrupt.rs`).
@@ -72,7 +72,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 A `Library` holds a host's sources, opened modules, foreign types and code.
 
 - `Library::new(name)` is an empty library named `name`. The methods below all return `&mut Library` and can be chained.
-- The language's own modules are also such a library, `tenon_std::library()`; a host that wants it passes it to `install` together with its own libraries (section 5).
+- std's modules are also such a library, `tenon_std::library()`; a host that wants it passes it to `install` together with its own libraries (section 5).
 
 The toy host's (`tests/toy/mod.rs`, abridged):
 
@@ -107,7 +107,7 @@ pub fn library() -> Library {
 
 - `foreign::<T>(path)` is `carried::<T>(T::NAME, path, Carrier::Obj)`: values of foreign type `T::NAME` are held by Rust type `T`, carrier `obj`. The name is that of a foreign type of one of this library's sources; where two of them declare it, it is the full name `M.NAME` (`library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name`).
 - `path` is the Rust path of `T`, written out: `rust_path!(Sym)`, which gives `lang_files::toy::Sym` in module `toy` of the test `lang_files`. It is not `std::any::type_name`, whose output is not guaranteed stable.
-- The registered source must also have a `(foreign NAME obj)` item. Its Rust path (`@rust PATH` or `MODULE::NAME` of `(rust MODULE)`, [The language's modules (std)](std.md#rust-paths) section 1) must equal `path`; the toy host writes `(foreign @clone @rust crate::toy::Sym sym obj)`.
+- The registered source must also have a `(foreign NAME obj)` item. Its Rust path (`@rust PATH` or `MODULE::NAME` of `(rust MODULE)`, [The standard library (std)](std.md#rust-paths) section 1) must equal `path`; the toy host writes `(foreign @clone @rust crate::toy::Sym sym obj)`.
 
 <details>
 <summary>Details</summary>
@@ -116,7 +116,7 @@ pub fn library() -> Library {
 
 - `source`:
   - `about` is a few words of description, written next to the module name when modules are listed (`Module::about`, section 9).
-  - From a source only `(import ...)`, `foreign`, `trait`, `type`, `extern`, `impl`, `(infix ...)`, `(prefix ...)`, `(literal ...)` items and definitions (including `def`s with `@junction` and `@convert`) are read ([The language's modules (std)](std.md#declarations) sections 1 and 1.1). Its imports name registered sources only.
+  - From a source only `(import ...)`, `foreign`, `trait`, `type`, `extern`, `impl`, `(infix ...)`, `(prefix ...)`, `(literal ...)` items and definitions (including `def`s with `@junction` and `@convert`) are read ([The standard library (std)](std.md#declarations) sections 1 and 1.1). Its imports name registered sources only.
 - `source_file(module, path, text)`: like `source`, with `text` read from the file `path`. Its canonical path is recorded, and `about` is empty.
   - `(import module)`, and an import whose path names this file under the name `module`, read this registered source; an import whose path names the file under another name is an error ([Names and modules](modules.md#import) section 3).
   - The `@path` of `(crate ...)` in the source is relative to this file's directory.
@@ -156,7 +156,7 @@ std registers through the same route (`word`, `carried`, `foreign`):
 
 - `Registry::rust_type(e)`: the `TypeId`, path and carrier registered for the foreign type `e` (an `Elem`, as `Ty::Foreign` holds it).
 - `Registry::rust_path(sig)`: the Rust path an `extern` item declares.
-- `Registry::crates()`: the `(crate ...)` items of the sources ([The language's modules (std)](std.md#crates) section 1), in order of source and item.
+- `Registry::crates()`: the `(crate ...)` items of the sources ([The standard library (std)](std.md#crates) section 1), in order of source and item.
   - Each is `Crate { module, name, version, path, git, features, default_features }`.
   - `path` is the directory of `@path`, already joined to the file's directory when the source was read from a file.
   - `git` is the repository of `@git` (`Git { url, reference }`; `reference` is a `GitRef` of `@branch`, `@tag` or `@rev`, `None` for the default branch's head); `features` are the `@feature` names in written order; `default_features` is false with `@no_default_features`.
@@ -463,7 +463,7 @@ tenon_lang::run_dict! {
 
 #### `@tail` parameters
 
-The result of a builtin function whose declaration has `@tail` parameters is the value from calling one of those parameters ([The language's modules (std)](std.md#declarations) section 1).
+The result of a builtin function whose declaration has `@tail` parameters is the value from calling one of those parameters ([The standard library (std)](std.md#declarations) section 1).
 
 - Its host function does not call that parameter. It gives a `Tail<A>` (or `Result<Tail<A>, Error>`): which one to call (`p.on(x)`) and the value to pass it.
 - std's `if` is `tenon_std::pipe::if_then`: `fn if_then<A, C: Cond<A>>(cx: &Cx, c: &C, p: TailParam<A>, q: TailParam<A>, x: A) -> Result<Tail<A>, Error>`, registered as `if_then::<Value, RunCond<Value>>`.
@@ -619,7 +619,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 **`install(libs)`**
 
 - Called once per process; installs exactly `libs`, in the given order.
-- The core adds no library: the language's own library `std` is also written out by the host (`install(vec![tenon_std::library(), toy::library()])`), usually first, so its source is read first.
+- The core adds no library: the standard library `std` is also written out by the host (`install(vec![tenon_std::library(), toy::library()])`), usually first, so its source is read first.
 - A host's entry point calls it first and panics on failure.
 - Calling `install` again with the same set of libraries (compared by library names in order) does nothing and gives the first call's result; another set is an error.
 - When an item in a source is misread (`extern` declarations, `foreign` items, `trait` items, ...) or the source of an opened module has a check error, `install` returns an error.
@@ -727,7 +727,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 <a id="missing-hooks"></a>
 ### 5.1 Missing hooks
 
-The forms and roles the core recognizes are all given by the sources of the installed libraries ([The language's modules (std)](std.md)):
+The forms and roles the core recognizes are all given by the sources of the installed libraries ([The standard library (std)](std.md)):
 
 - `X?`, `[X]` and every other notation are the ones the sources declare with `@written` ([Lexical structure and syntax](syntax.md#types) section 4).
 - The values held as Rust's `Option` are those of the type definition with `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
@@ -939,7 +939,7 @@ In process, values are `Value`s; a host's foreign types and the Rust types of pa
    - Then `T` has **`Rep`** (carrier `obj`: `from_value`, `into_value`) and can be a result by value, what a function parameter takes and gives, and an element of a `List`, an `Option` or a tuple of those. A parameter itself is `&T`.
    - **`RepRef`** (reading out a borrowed `&T`) exists for every `Foreign`.
 3. Write `(foreign @clone NAME obj)` in the source, and `foreign::<T>(path)` in the `Library`.
-   - `@clone`: code compiled to Rust also stores `T` directly and copies it with `Clone`, and host functions can take std's `List<T>`. Without it `Rc<T>` is stored ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
+   - `@clone`: code compiled to Rust also stores `T` directly and copies it with `Clone`, and host functions can take std's `List<T>`. Without it `Rc<T>` is stored ([The standard library (std)](std.md#foreign-declarations) section 1.1).
 4. To compare and write values, write `(impl @structural (eq NAME) (extern @pure (== x:NAME y:NAME) num))` and `(impl @structural (show NAME) (extern @pure (show t:NAME) text))` in the source, with code that calls `Foreign::same` and `Foreign::show`.
 
 <details>
@@ -1552,7 +1552,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 
 **Rust paths and the crate the generated code is in**
 
-The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with a Rust keyword written `r#NAME`, [The language's modules (std)](std.md#rust-paths) section 1) is written into the generated code as is, so it must refer to that function or type **in the crate the generated code is compiled into**.
+The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with a Rust keyword written `r#NAME`, [The standard library (std)](std.md#rust-paths) section 1) is written into the generated code as is, so it must refer to that function or type **in the crate the generated code is compiled into**.
 
 - A path starting with `crate::` refers to the crate that registers it: programs using this library can only be compiled into that crate (by its own `build.rs`).
 - A path starting with a crate name (`aware_lib::Coin`) works wherever that name is visible: in crates that depend on it (the item must be `pub`), and in the registering crate itself, whose root must then write `extern crate self as NAME;`.
@@ -1642,7 +1642,7 @@ let l7: tenon_std::List<u64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 - When parameters are left out, the IR's `last` is the previous step's output and fills the next parameter (the `x` of `x |> print`).
 - When all are written, the last parameter is written once, and `last` is its argument (the `m` of `(assert c m)`); `x:a...` has no `last`.
 - The generated code passes `last` to its parameter just like the written arguments.
-- std's functions are generic functions in the crate `tenon_std` ([The language's modules (std)](std.md#rt) section 1.2).
+- std's functions are generic functions in the crate `tenon_std` ([The standard library (std)](std.md#rt) section 1.2).
 
 **Rust paths and the crate the generated code is in**
 

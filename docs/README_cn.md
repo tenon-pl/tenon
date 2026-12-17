@@ -1,6 +1,6 @@
 # Tenon
 
-Tenon 这门语言的参考：程序、名字和模块、数据模型、语法、求值、变量与作用域、函数定义、元组、和类型、trait、表达式、静态检查、语言的模块（std）的函数。
+Tenon 这门语言的参考：程序、名字和模块、数据模型、语法、求值、变量与作用域、函数定义、元组、和类型、trait、表达式、静态检查、标准库（std）的函数。
 
 另见：宿主一侧（Rust 的登记和运行接口）见《[宿主怎样登记](host_cn.md)》；只写 Tenon 调用 Rust 库见《[用 Rust 库：tenonc](tenonc_cn.md)》；Python 一侧见《[Python 绑定](python_cn.md)》；npm 包见《[在 JavaScript 里用 Tenon](web_cn.md)》。
 
@@ -10,7 +10,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 - 一步拿到一个值，给出一个值；`|>` 把它交给下一步。
 - 函数只有参数；少写的最后一个参数由上一步的输出填入。
 - 一步的值怎样交给下一步，由程序或库写的接点定义给出。
-- 列表、`X?`、数、浮点数、文本、比较和算术、打印由语言的模块 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text`（std）给出。std 是一个库，宿主同自己的库一起装上。
+- 列表、`X?`、数、浮点数、文本、比较和算术、打印由标准库 **std** 给出，它的模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text`。核心不认识其中任何一样：std 是一个库，宿主同自己的库一起装上（[哪些是核心，哪些是 std](#core-and-std)）。
 - 用这门语言的宿主登记自己的库（内置函数、外部类型、模块）。
 
 **这些文档怎样组织**
@@ -38,10 +38,10 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [函数定义](functions_cn.md) | `def`；值参数和函数参数、推断和推广；调用和闭包；一次运行和 `@inline`；返回类型；重新定义、先调用后定义、递归、自尾调用；函数类型和函数值；`@junction`、`@convert` 的定义 |
 | [元组](tuples_cn.md) | 元组的写法和类型、读取、拆开绑定、作参数和结果、打印 |
 | [和类型、case 和类型定义](sums_cn.md) | 和类型；类型定义（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
-| [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、语言的 `eq`、`ord`、`plus`、`arith`、`show`、`@derive` |
+| [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、std 的 `eq`、`ord`、`plus`、`arith`、`show`、`@derive` |
 | [表达式](expressions_cn.md) | 运算符表达式；算术、比较和逻辑；数值函数（`else`、`same`、`any`、`all`）；括号里的管线 |
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
-| [语言的模块](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text` 的函数、trait 和实现 |
+| [标准库](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text` 的函数、trait 和实现 |
 | [交互式会话](repl_cn.md) | `tenon repl`：逐项增长的程序、只检查新的项、重新定义、出错回退、警告、值的写法；命令；续行、行编辑、Ctrl-C |
 | [用 Rust 库：tenonc](tenonc_cn.md) | 只写 `.tn` 调用不认识 Tenon 的 Rust 库：库的源、`(crate ...)`、`@rust`、方法和泛型函数的路径；Tenon 类型和 Rust 参数、结果的形状；库的类型（存在 `Rc` 里，最后一次用到时取出）；标 `@closure`、`@mut` 或 `@rust TYPE` 的参数；嵌套的值和 trait 对象（`&dyn Display`、`&dyn Debug`、`Box<dyn Trait>`）；接不上的声明；借 `PartialEq`、`Display`、`Debug`；`tenonc build`、`tenonc tenon`、`tenonc python`；不支持的签名 |
 | [宿主怎样登记](host_cn.md) | Rust 一侧：`Library` 的登记、`install`、有类型的宿主函数（`typed!`、`Cx`、`Step`、`Fun`）、外部值、运行入口、命令 `tenon` 的 `shell::main`；编译成 Rust（`tenon-rust`、`tenonc`、`build.rs` 的写法、生成的代码） |
@@ -53,10 +53,31 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 
 语言里的名字只有变量和函数两类，值也只有几种。
 
+<a id="core-and-std"></a>
+### 哪些是核心，哪些是 std
+
+**核心**是语言本身：它的语法，以及求值、类型和检查的规则。它不认识任何具体的类型、函数或运算符。这些由**标准库** std 给出，用的登记方式和任何宿主一样；宿主也可以不装 std，换成别的库。
+
+| | 核心 | std |
+|---|---|---|
+| 类型 | 元组、和类型、函数类型 | 数的各类型、`text`、列表 `[X]`、`X?` |
+| 流程 | `\|>` 和填入最后一个参数、`case`、赋值、调用和递归 | `if`、`else`、`&&`、`\|\|`：都是普通的函数 |
+| 定义 | `def`、`type`、`trait`、`impl`、`@derive`、`import`、字段 | — |
+| 值怎样交下去 | 怎样选出 `@junction`、`@convert` | 没有：由程序或库自己写 |
+| 运算符 | 怎样声明、分组和调用 | 每一个运算符：`+`、`==`、`<`、`!`…… |
+| 字面量 | 数、字符串、`[...]`、`{...}` 怎样读 | 它们是什么类型；`{...}` 没有 |
+| trait | 元组的和 `@derive` 给的 `eq`、`ord`、`show`，经由库为此标出的 trait | `eq`、`ord`、`plus`、`arith`、`show` 和它们的实现 |
+| 函数 | 没有 | `print`、`assert`、`map`、`filter`、`index`…… |
+
+- std 的东西有名字可查：`tenon repl` 里 `:i if` 写出 `if is a built-in function of module num`。`case`、`def` 则是语法里的词（《[词法和语法](syntax_cn.md#grammar)》 第 3 节）。
+- std 声明的东西见《[标准库（std）](std_cn.md)》；各篇文档的例子都用到它。
+
+### 名字和值
+
 **名字**
 
 - **变量**：《[变量与作用域](variables_cn.md)》。
-- **函数**：语言的模块的内置函数见《[名字和模块](modules_cn.md#modules)》 第 2 节、《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，用户定义的见《[函数定义](functions_cn.md)》。
+- **函数**：std 的模块的内置函数见《[名字和模块](modules_cn.md#modules)》 第 2 节、《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，用户定义的见《[函数定义](functions_cn.md)》。
 
 **值**（《[值、类型和管线](pipeline_cn.md#values)》 第 1 节）
 
@@ -65,7 +86,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 值 | 是什么 |
 |---|---|
 | **列表** `[X]` | 一种类型的值的有序序列，不去重，第一个元素在前；写作 `[1, 2]`，空列表是 `[]` 或值 `empty`；模块 `list` 的外部类型 `(array X)` 的写法 |
-| **外部值** | 语言或宿主登记的外部类型的值 |
+| **外部值** | std 或宿主登记的外部类型的值 |
 | `X?` | `X` 的一个值或 none；模块 `opt` 的类型定义 `(opt X)` |
 | **元组** | 固定个数的值，各位置类型可以不同（《[元组](tuples_cn.md)》） |
 | **和类型**的值 | 几个标签之一，可以带一个值；由类型定义的构造子造出、`case` 拆开（《[和类型、case 和类型定义](sums_cn.md)》） |
@@ -118,6 +139,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 名字的打印（最短写法） | [modules_cn.md #printing-names](modules_cn.md#printing-names) |
 | `extern`、`foreign` 只在登记的源；运算符名作名字 | [modules_cn.md #registered-only](modules_cn.md#registered-only) |
 | 运算符的声明 `(infix ...)`、`(prefix ...)`，写到之后才生效 | [syntax_cn.md #fixity](syntax_cn.md#fixity) |
+| 哪些是核心，哪些是 std | [第 2 节](#core-and-std) |
 | 值和类型 | [pipeline_cn.md #values](pipeline_cn.md#values) |
 | 列表 `[X]`、`[a, b]`、`empty` | [pipeline_cn.md #lists](pipeline_cn.md#lists) |
 | `X?`、`none`、`some`、`X??` | [pipeline_cn.md #opt](pipeline_cn.md#opt) |

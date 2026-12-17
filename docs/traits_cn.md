@@ -37,7 +37,7 @@
 (some 3) |> pretty                         # "a number"：同上
 ```
 
-- 语言自己的 trait `eq`（`==` 是它的方法）、`ord`（`<`、`<=`）、`plus`（`+`）、`arith`（`- * / %` 和前缀的 `-`）和 `show`（`print` 照它写出值）：第 7 节。`@derive`：第 8 节。
+- std 的 trait `eq`（`==` 是它的方法）、`ord`（`<`、`<=`）、`plus`（`+`）、`arith`（`- * / %` 和前缀的 `-`）和 `show`（`print` 照它写出值）：第 7 节。`@derive`：第 8 节。
 - 例子在 `tests/lang/traits-doc.tn`、`parse-trait.tn`、`infer-trait.tn`、`eval-eq.tn`、`eval-ord-arith.tn` 和 `eval-trait.tn` 里运行。
 
 <a id="trait"></a>
@@ -53,7 +53,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
 - `(NAME a)` 写 trait 的名字和它的**参数**：不带模块的名字，怎么拼都行（`a`、`elem`）。在这个 trait 里它就是参数，它的名字在别处是看得见的类型时也一样；它和程序别处写的名字无关。
-- 至少一个方法。每个照 `extern` 的写法写出签名（《[语言的模块](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。方法都给出一个值，所以要写结果。
+- 至少一个方法。每个照 `extern` 的写法写出签名（《[标准库](std_cn.md#declarations)》 第 1 节）：每个参数写类型，结果写在后面。方法都给出一个值，所以要写结果。
 - 方法名是名字（`pretty`、`size_of`）或运算符名，不能重复。运算符名的方法靠 trait 所在模块写在 trait 之前的声明成为运算符，和 `def` 一样（《[函数定义](functions_cn.md#def)》 第 1 节）：`(infix ...)`，两个参数；写 `@prefix` 的，`(prefix ...)`，一个参数。
 - 方法的属性是 `@pure`（第 5 节）和写在唯一的操作数之前的运算符的 `@prefix`（第 7 节），写在签名前。
 - `@ROLE` 和 `@rust` 只写在登记的源里（第 7 节和下面）。
@@ -191,7 +191,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
   | `[X]`（外部类型 `array`） | `list` |
   | `X?`（`opt` 的类型定义） | `opt` |
 
-- 语言的 `(impl (eq [a]) ...)`、`(impl (show [a]) ...)`、`(impl (eq a?) ...)`、`(impl (show a?) ...)` 写在 trait 所在的 `num`、`io`。
+- std 的 `(impl (eq [a]) ...)`、`(impl (show [a]) ...)`、`(impl (eq a?) ...)`、`(impl (show a?) ...)` 写在 trait 所在的 `num`、`io`。
 - 一个类型一个实现这条对程序读入的**所有模块**的实现查。读入一个 `impl` 时，同一个 trait 已有的实现的类型和它的类型能是同一个类型就报错，除非那就是它的模块再定义的那个实现，它替换方法的函数体（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - 每个类型定义是一个自己的类型：标签同 `X?` 的类型定义（`(type (back a) <some: a | none>)`）没有 `a?` 的实现，它自己的实现也不和它们冲突。
 - 实现在读入它的程序里处处起作用，不管它的模块打开没有：实现不是名字，找到的只有一个。
@@ -357,9 +357,9 @@ trait 和实现的错误都在检查时报，求值不出错。
 | 程序写约束 | `a program writes no constraints: the check gives them` |
 
 <a id="builtin-traits"></a>
-## 7. 语言的 trait：`eq`、`ord`、`plus`、`arith` 和 `show`
+## 7. std 的 trait：`eq`、`ord`、`plus`、`arith` 和 `show`
 
-语言的源声明六个 trait，管相等、先后、相加、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前五个；`number` 见《[语言的模块](std_cn.md#num)》 第 5 节。
+std 的源声明六个 trait，管相等、先后、相加、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前五个；`number` 见《[标准库](std_cn.md#num)》 第 5 节。
 
 ```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 num：x 等于 y 时为 1
@@ -444,7 +444,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 | 类型 | `eq` | `ord` | `plus` | `arith` | `show` | 写在 |
 |---|---|---|---|---|---|---|
 | `num` | 同一个数 | 从小到大 | 加，回绕 | 《[表达式](expressions_cn.md#arithmetic)》 第 2 节的回绕算术 | 十进制 | `tenon-std/src/num.tn`、`tenon-std/src/io.tn` |
-| `f64` | IEEE 754 的 `==`（`nan` 不等于任何值，`0.0` 等于 `-0.0`） | 从 `-inf` 到 `inf`，`nan` 和谁都比不出先后（`<`、`<=` 都是 0） | IEEE 754 | IEEE 754 | 能读回同一个值的最短的文本（《[语言的模块](std_cn.md#io)》 第 6 节） | 同上 |
+| `f64` | IEEE 754 的 `==`（`nan` 不等于任何值，`0.0` 等于 `-0.0`） | 从 `-inf` 到 `inf`，`nan` 和谁都比不出先后（`<`、`<=` 都是 0） | IEEE 754 | IEEE 754 | 能读回同一个值的最短的文本（《[标准库](std_cn.md#io)》 第 6 节） | 同上 |
 | `u8 u16 u32 i8 i16 i32 i64` | 同一个数 | 从最小的值（有符号的从最负的）起 | 模 2^n 回绕 | 模 2^n 回绕，`/` 向 0 截断、除以 0 得全 1 | 十进制，负数带 `-` | 同上 |
 | `f32` | 同 `f64` | 同 `f64` | IEEE 754，单精度舍入 | IEEE 754，单精度舍入 | 能读回同一个 `f32` 的最短的文本 | 同上 |
 | `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 接起来，`x` 在前 | 没有 | 原样 | 同上 |
@@ -490,7 +490,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 
 **`print` 和程序的值**
 
-- `print` 的每个实参各有自己的类型：声明里只有最后一个 `TYPE...` 参数用到的类型变量（`print` 的 `a`）在每个实参处各是那个实参的类型（《[语言的模块](std_cn.md#declarations)》 第 1 节）。所以 `(print 1 "a" (1, "x"))` 对 `num`、`text`、`(num, text)` 各要一个 `show`。
+- `print` 的每个实参各有自己的类型：声明里只有最后一个 `TYPE...` 参数用到的类型变量（`print` 的 `a`）在每个实参处各是那个实参的类型（《[标准库](std_cn.md#declarations)》 第 1 节）。所以 `(print 1 "a" (1, "x"))` 对 `num`、`text`、`(num, text)` 各要一个 `show`。
 - 没写实参时 `print` 取上一步的输出，要那个值的类型的 `show`。
 - 程序的值在运行程序时写到 stdout，所以检查整个程序时要它的类型有 `show`。
 

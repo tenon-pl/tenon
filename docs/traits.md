@@ -37,7 +37,7 @@ See also: [Evaluation](evaluation.md#choosing) section 3.2 for how a call takes 
 (some 3) |> pretty                         # "a number": same as above
 ```
 
-- The language's own traits `eq` (`==` is its method), `ord` (`<`, `<=`), `plus` (`+`), `arith` (`- * / %` and prefix `-`) and `show` (`print` writes values by it): section 7. `@derive`: section 8.
+- std's traits `eq` (`==` is its method), `ord` (`<`, `<=`), `plus` (`+`), `arith` (`- * / %` and prefix `-`) and `show` (`print` writes values by it): section 7. `@derive`: section 8.
 - The examples run in `tests/lang/traits-doc.tn`, `parse-trait.tn`, `infer-trait.tn`, `eval-eq.tn`, `eval-ord-arith.tn` and `eval-trait.tn`.
 
 <a id="trait"></a>
@@ -53,7 +53,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 ```
 
 - `(NAME a)` writes the trait's name and its **parameter**: a name without a module, of any spelling (`a`, `elem`). Within the trait it is the parameter, also where its name names a visible type elsewhere; it has nothing to do with names written elsewhere in the program.
-- At least one method. Each writes its signature as `extern` does ([The language's modules (std)](std.md#declarations) section 1): each parameter with a type, the result after it. Every method gives a value, so the result must be written.
+- At least one method. Each writes its signature as `extern` does ([The standard library (std)](std.md#declarations) section 1): each parameter with a type, the result after it. Every method gives a value, so the result must be written.
 - Method names are names (`pretty`, `size_of`) or operator names, and do not repeat. A method with an operator name is an operator by a declaration of the trait's module written before the trait, as for a `def` ([Function definitions](functions.md#def) section 1): `(infix ...)`, and two parameters; with `@prefix`, `(prefix ...)`, and one.
 - The method attributes are `@pure` (section 5) and `@prefix`, for an operator written before its one operand (section 7), written before the signature.
 - `@ROLE` and `@rust` are written only in registered sources (section 7 and below).
@@ -191,7 +191,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   | `[X]` (the foreign type `array`) | `list` |
   | `X?` (a type definition of `opt`) | `opt` |
 
-- The language's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
+- std's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
 - The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own, unless it is that impl of its module defined again, which replaces the bodies of its methods ([Names and modules](modules.md#define-in-module) section 5).
 - Each type definition is a type of its own: one with the tags of `X?` (`(type (back a) <some: a | none>)`) has none of the impls of `a?`, and its own impls do not clash with them.
 - An impl takes effect everywhere in the program that reads it, whether or not its module is opened: impls are not names, and only one is ever found.
@@ -357,9 +357,9 @@ All errors about traits and impls are reported at check time; evaluation does no
 | program writes constraints | `a program writes no constraints: the check gives them` |
 
 <a id="builtin-traits"></a>
-## 7. The language's traits: `eq`, `ord`, `plus`, `arith` and `show`
+## 7. std's traits: `eq`, `ord`, `plus`, `arith` and `show`
 
-The language's sources declare six traits, for equality, order, adding up, arithmetic, writing out and what the conversions of numbers read, visible to every program (modules `num` and `io` are both open). This section is about the first five; `number` is in [The language's modules (std)](std.md#num) section 5.
+std's sources declare six traits, for equality, order, adding up, arithmetic, writing out and what the conversions of numbers read, visible to every program (modules `num` and `io` are both open). This section is about the first five; `number` is in [The standard library (std)](std.md#num) section 5.
 
 ```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # module num: 1 when x equals y
@@ -444,7 +444,7 @@ The sources also write `@rust` for each (section 1):
 | type | `eq` | `ord` | `plus` | `arith` | `show` | written in |
 |---|---|---|---|---|---|---|
 | `num` | the same number | from small to large | adds, wrapping | the wrapping arithmetic of [Expressions](expressions.md#arithmetic) section 2 | decimal | `tenon-std/src/num.tn`, `tenon-std/src/io.tn` |
-| `f64` | IEEE 754 `==` (`nan` equals no value, `0.0` equals `-0.0`) | from `-inf` to `inf`; `nan` has no order with anything (`<` and `<=` are both 0) | IEEE 754 | IEEE 754 | the shortest text that reads back as the same value ([The language's modules (std)](std.md#io) section 6) | same as above |
+| `f64` | IEEE 754 `==` (`nan` equals no value, `0.0` equals `-0.0`) | from `-inf` to `inf`; `nan` has no order with anything (`<` and `<=` are both 0) | IEEE 754 | IEEE 754 | the shortest text that reads back as the same value ([The standard library (std)](std.md#io) section 6) | same as above |
 | `u8 u16 u32 i8 i16 i32 i64` | the same number | from the smallest value (for signed types, from the most negative) | wrapping modulo 2^n | wrapping modulo 2^n; `/` truncates toward 0, dividing by 0 gives all ones | decimal, negative numbers with `-` | same as above |
 | `f32` | as `f64` | as `f64` | IEEE 754, rounded to single precision | IEEE 754, rounded to single precision | the shortest text that reads back as the same `f32` | same as above |
 | `text` | the same text | byte-by-byte lexicographic order, prefixes first | joins, `x` first | none | as is | same as above |
@@ -490,7 +490,7 @@ The sources also write `@rust` for each (section 1):
 
 **`print` and the program's value**
 
-- Each argument of `print` has its own type: in the declaration, only the type variable used by the last `TYPE...` parameter (`print`'s `a`) is, at each argument, that argument's type ([The language's modules (std)](std.md#declarations) section 1). So `(print 1 "a" (1, "x"))` needs a `show` for each of `num`, `text`, `(num, text)`.
+- Each argument of `print` has its own type: in the declaration, only the type variable used by the last `TYPE...` parameter (`print`'s `a`) is, at each argument, that argument's type ([The standard library (std)](std.md#declarations) section 1). So `(print 1 "a" (1, "x"))` needs a `show` for each of `num`, `text`, `(num, text)`.
 - With no argument written, `print` takes the previous step's output and needs `show` for that value's type.
 - The program's value is written to stdout when the program runs, so when the whole program is checked its type must have `show`.
 

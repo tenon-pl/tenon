@@ -19,14 +19,14 @@ The examples in this file run after the set of junction definitions from [Evalua
 
 Every value has one type, fixed before the program runs.
 
-| Kind | Type written | Values |
-|---|---|---|
-| foreign types | `num`, `text`, `f64`, ... (section 4) | `3`, `"hi"`, `1.5` |
-| lists | `[X]` (section 2) | `[1, 2]` |
-| a value or none | `X?` (section 3) | `3`, `none` |
-| tuples | `(A, B, ...)` ([Tuples](tuples.md)) | `(1, "a")` |
-| sum types | the name of its type definition `(type NAME <TAG: A \| ...>)`, such as `(list num)` ([Sum types](sums.md)) | `(circle 2)` |
-| functions | `A->B` | `inc`, `(add 1)` |
+| Kind | Type written | Values | Given by |
+|---|---|---|---|
+| foreign types | `num`, `text`, `f64`, ... (section 4) | `3`, `"hi"`, `1.5` | std, hosts |
+| lists | `[X]` (section 2) | `[1, 2]` | std |
+| a value or none | `X?` (section 3) | `3`, `none` | std |
+| tuples | `(A, B, ...)` ([Tuples](tuples.md)) | `(1, "a")` | the core |
+| sum types | the name of its type definition `(type NAME <TAG: A \| ...>)`, such as `(list num)` ([Sum types](sums.md)) | `(circle 2)` | the core |
+| functions | `A->B` | `inc`, `(add 1)` | the core |
 
 - Types nest: `[[num]]`, `[(num, text)]`, `([text], num)`.
 - Each step takes one value and gives one value ([Evaluation](evaluation.md#passing) section 2).
@@ -40,7 +40,7 @@ A list is an ordered sequence of values of one type.
 - The empty list is the value `empty`, of type `[a]`; it passes on like any other list.
 - A list is written by its elements: `[1, 2, 3]`, `[]` the empty list, `[[1], []]` a list of lists ([Lexical structure and syntax](syntax.md#literals) section 8). Its elements are read as the positions of a tuple, all of one type ([Tuples](tuples.md#syntax) section 1): `3 |> [inc, dbl]` gives `[4, 6]`, and `x:[num?] = [1, none]` takes each element through a `@convert` where one is defined.
 - `[X]` is how the foreign type `(array X)` of module `list` is written: both forms are the same type, and a list type prints as `[X]`.
-- What each function does with an empty list: [Expressions](expressions.md#numeric-functions) section 3 and [The language's modules (std)](std.md#list) sections 3 and 4.
+- What each function does with an empty list: [Expressions](expressions.md#numeric-functions) section 3 and [The standard library (std)](std.md#list) sections 3 and 4.
 
 <a id="opt"></a>
 ## 3. `X?`: a value or none
@@ -78,9 +78,9 @@ l = [3, 5]
 <a id="foreign"></a>
 ## 4. Foreign types
 
-Foreign types are declared by the sources the language and the hosts register; the core stores and passes their values without knowing what they mean.
+Foreign types are declared by the sources std and the hosts register; the core stores and passes their values without knowing what they mean.
 
-- std declares `num` and `f64` (module `num`), `text` (module `io`) and `array` (module `list`, written `[X]`). A host declares its own ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
+- std declares `num` and `f64` (module `num`), `text` (module `io`) and `array` (module `list`, written `[X]`). A host declares its own ([The standard library (std)](std.md#foreign-declarations) section 1.1).
 - Their equality and printing come from the impls the declaring source gives (section 5).
 - A foreign type belongs to the module whose source declares it, and is seen like the other names of that module ([Names and modules](modules.md#lookup) section 4): by its name where the module is this module or an opened one (`num`, `text`, and the toy's `sym`, whose module every program opens), else by its full name where the module is read in (`toy.tally` after `(import @qualified toy)`). A module that is not read in gives no type: without `(import toy)`, `tally` is an `unknown type`.
 - Two modules may each declare a type of one name, and a program may define its own type named like a foreign type of another module. Where both are seen, the name alone is ambiguous (`tally is ambiguous: w1.tally and w2.tally are both visible; write one of them`) and the full names tell them apart; types print in full where another seen type has their name. Within one module a foreign type, a type definition and a trait do not share a name (`type t is a foreign type of module w`).

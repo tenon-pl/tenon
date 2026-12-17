@@ -277,7 +277,7 @@ o = (list.index 5 l)                            # num?，none
 <a id="traits"></a>
 ### 1.7 trait 和实现
 
-trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`plus`、`arith`、`show` 的错误（《[trait 和实现](traits_cn.md#errors)》 第 6 节）。
+trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`arith`、`show` 的错误（《[trait 和实现](traits_cn.md#errors)》 第 6 节）。
 
 **trait**
 
@@ -304,7 +304,7 @@ trait、实现和约束里的错误，以及语言的 `eq`、`ord`、`plus`、`a
 - 要的实现落在定不下的类型上（歧义，没有例外）。
 - 重新定义的 `def` 多要约束。
 
-**语言的 `eq`、`ord`、`plus`、`arith`、`show`**（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）
+**std 的 `eq`、`ord`、`plus`、`arith`、`show`**（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）
 
 | 在哪里 | 类型要有 |
 |---|---|

@@ -18,7 +18,7 @@ hello, world
 42
 ```
 
-Rules: [Programs](program.md#command) section 4, [Evaluation](evaluation.md#top-level) section 6, [The language's modules (std)](std.md#io) section 6
+Rules: [Programs](program.md#command) section 4, [Evaluation](evaluation.md#top-level) section 6, [The standard library (std)](std.md#io) section 6
 
 <a id="lists"></a>
 ## 2. Filter, transform and sum a list
@@ -48,7 +48,7 @@ xs |> (list.filter odd) |> square |> (sum 0)
 165
 ```
 
-Rules: [Evaluation](evaluation.md#choosing) section 3.2, [The language's modules (std)](std.md#list) section 3, [Function definitions](functions.md#redefinition-recursion) section 6
+Rules: [Evaluation](evaluation.md#choosing) section 3.2, [The standard library (std)](std.md#list) section 3, [Function definitions](functions.md#redefinition-recursion) section 6
 
 <a id="missing"></a>
 ## 3. Handle a value that may be missing
@@ -187,7 +187,7 @@ A loop is a function that calls itself. `(if C A B x)` runs `C` on `x`, then `A`
 1000000
 ```
 
-Rules: [Function definitions](functions.md#redefinition-recursion) section 6, [The language's modules (std)](std.md#num) section 5
+Rules: [Function definitions](functions.md#redefinition-recursion) section 6, [The standard library (std)](std.md#num) section 5
 
 <a id="functions"></a>
 ## 8. Pass functions around and make new ones

@@ -277,7 +277,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 <a id="traits"></a>
 ### 1.7 Traits and impls
 
-Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `plus`, `arith`, `show` ([Traits and impls](traits.md#errors) section 6).
+Errors in traits, impls and constraints, and in std's `eq`, `ord`, `plus`, `arith`, `show` ([Traits and impls](traits.md#errors) section 6).
 
 **Traits**
 
@@ -304,7 +304,7 @@ Errors in traits, impls and constraints, and in the language's `eq`, `ord`, `plu
 - A needed impl on a type that cannot be settled (ambiguity, with no exceptions).
 - A redefined `def` needing more constraints.
 
-**The language's `eq`, `ord`, `plus`, `arith`, `show`** ([Traits and impls](traits.md#builtin-traits) section 7)
+**std's `eq`, `ord`, `plus`, `arith`, `show`** ([Traits and impls](traits.md#builtin-traits) section 7)
 
 | Where | The type needs |
 |---|---|

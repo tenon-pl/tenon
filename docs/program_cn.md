@@ -42,13 +42,13 @@
 程序在自己的项之前先读它的库和序言，两者都来自宿主装上的库。
 
 - 每个程序先读入装好的库登记成每个程序都打开的模块，并打开它们（《[名字和模块](modules_cn.md#import)》 第 3 节）。这就是**序言**。
-- 装了 std 时是语言的模块 `tenon-std/src/{opt,list,pipe,num,io}.tn`。它们声明内置函数，另外定义 `else` 和 `!= > >= && ||`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节、第 1 节）；不定义接点和转换（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- 装了 std 时是 std 的模块 `tenon-std/src/{opt,list,pipe,num,io}.tn`。它们声明内置函数，另外定义 `else` 和 `!= > >= && ||`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节、第 1 节）；不定义接点和转换（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - 程序开头的导入（在它之前什么也没读）是这个程序的库。
 - 宿主是用这门语言的程序。它：
   - 登记自己的**库**：源文本里的模块、`extern` 声明、外部类型，和实现它们的 Rust 代码；
   - 让其中一些模块每个程序都打开，别的由程序 `import`；
   - 给出程序的源文本，运行它，读它的值。
-- 语言自己的内置函数、外部类型和模块（`std`）也是一个库。宿主要用它时同自己的库一起装上，一般放在第一个；核心不另加。Rust 一侧见《[宿主怎样登记](host_cn.md)》。
+- 标准库 `std` 也是一个库，带着它的内置函数、外部类型和模块。宿主要用它时同自己的库一起装上，一般放在第一个；核心不另加。Rust 一侧见《[宿主怎样登记](host_cn.md)》。
 
 <details>
 <summary>细节</summary>

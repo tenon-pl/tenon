@@ -30,7 +30,7 @@ Every name is either a variable or a function.
   - a number (**numeric functions**: `(any C)`, `(same r x)`, [Expressions](expressions.md#numeric-functions) section 3);
   - a list (`(filter C)`, `distinct`; **higher-order functions** with pipelines in their parameters: `(union a b)`, `(list.map f)`; `empty`, with no parameters);
   - `X?` (`(index i)`), text (`show`), or a tuple (a `def` that gives one, [Tuples](tuples.md#functions) section 4).
-- A builtin function's parameters and result come from the signature of its `extern` declaration, in the source its module registers (section 2; [The language's modules (std)](std.md#declarations) section 1). How a value is given to it comes from the junction rules ([Evaluation](evaluation.md#junctions) section 3).
+- A builtin function's parameters and result come from the signature of its `extern` declaration, in the source its module registers (section 2; [The standard library (std)](std.md#declarations) section 1). How a value is given to it comes from the junction rules ([Evaluation](evaluation.md#junctions) section 3).
 - The signature of a function defined by `def` is inferred from its body ([Function definitions](functions.md)).
 
 **Operands**
@@ -60,13 +60,13 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 | Module | Members | Registered by |
 |---|---|---|
-| `opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | the language (`tenon-std/src/opt.tn`, read first among the language's sources) |
-| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push`, and the literal item of `[a, b]` | the language (`tenon-std/src/list.tn`) |
-| `pipe` | `id`, `union`, `first`, `same` | the language (`tenon-std/src/pipe.tn`) |
-| `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | the language (`tenon-std/src/num.tn`) |
-| `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | the language (`tenon-std/src/io.tn`) |
-| `f64` | `round`, `floor`, `ceil` | the language (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
-| `text` | `length`, `split`, `join`, `find`, `slice` | the language (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
+| `opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | std (`tenon-std/src/opt.tn`, read first among std's sources) |
+| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push`, and the literal item of `[a, b]` | std (`tenon-std/src/list.tn`) |
+| `pipe` | `id`, `union`, `first`, `same` | std (`tenon-std/src/pipe.tn`) |
+| `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `i64` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | std (`tenon-std/src/num.tn`) |
+| `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | std (`tenon-std/src/io.tn`) |
+| `f64` | `round`, `floor`, `ceil` | std (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
+| `text` | `length`, `split`, `join`, `find`, `slice` | std (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>
@@ -124,11 +124,11 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 - A path is spelled as the file system holds it, upper and lower case included, also where the file system ignores case: `(import Dir.io)` does not find `dir/io.tn`.
 - A registered source imports registered sources only; files are not looked up for it. Installing a library checks this, and that registered sources import each other in no cycle, whether or not a program imports them.
 - The top-level statements of the imported file run as a sequence of their own (section 3.1).
-- The language's modules, and the modules the host registers as open in every program, need no `import` in a program: every program opens them. A registered source imports the ones it uses.
+- std's modules, and the modules the host registers as open in every program, need no `import` in a program: every program opens them. A registered source imports the ones it uses.
 
 **Library sources**
 
-- A file with a `(crate ...)` or `(rust ...)` item is the source of a library ([The language's modules (std)](std.md#crates) section 1). It can write `extern`, `foreign`, `(rust ...)` and `(crate ...)`.
+- A file with a `(crate ...)` or `(rust ...)` item is the source of a library ([The standard library (std)](std.md#crates) section 1). It can write `extern`, `foreign`, `(rust ...)` and `(crate ...)`.
 - How to write and use one: [Using Rust libraries: tenonc](tenonc.md).
 - It must be registered before it can be imported: when the file an import names is the file a registered source was read from, the import reads that registered source (the registry reads these items, and the program skips them), whose name must be the import's.
 - `tenonc build` and `tenonc` first find all library sources the program imports (also through the files it imports), register each as a library with only declarations, under its path name, and then read the program ([How a host registers](host.md#tenonc-build) section 10.1).
@@ -143,7 +143,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 **Opening**
 
-- std's `f64` is not opened and needs an `import` ([The language's modules (std)](std.md#f64) section 7).
+- std's `f64` is not opened and needs an `import` ([The standard library (std)](std.md#f64) section 7).
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, and `none` without a module is then ambiguous.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
 - A registered source opens only the modules it imports, never those every program opens or another library opens: std's own sources import `num` where they use it. So a host that opens a module declaring `a`, as a foreign type, a type definition or a trait, leaves std's `a` a type variable.

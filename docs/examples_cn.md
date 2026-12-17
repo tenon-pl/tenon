@@ -18,7 +18,7 @@ hello, world
 42
 ```
 
-规则：《[程序](program_cn.md#command)》 第 4 节，《[求值](evaluation_cn.md#top-level)》 第 6 节，《[语言的模块](std_cn.md#io)》 第 6 节
+规则：《[程序](program_cn.md#command)》 第 4 节，《[求值](evaluation_cn.md#top-level)》 第 6 节，《[标准库](std_cn.md#io)》 第 6 节
 
 <a id="lists"></a>
 ## 2. 过滤、变换、求和一个列表
@@ -48,7 +48,7 @@ xs |> (list.filter odd) |> square |> (sum 0)
 165
 ```
 
-规则：《[求值](evaluation_cn.md#choosing)》 第 3.2 节，《[语言的模块](std_cn.md#list)》 第 3 节，《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节
+规则：《[求值](evaluation_cn.md#choosing)》 第 3.2 节，《[标准库](std_cn.md#list)》 第 3 节，《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节
 
 <a id="missing"></a>
 ## 3. 处理可能没有的值
@@ -187,7 +187,7 @@ ann 10
 1000000
 ```
 
-规则：《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节，《[语言的模块](std_cn.md#num)》 第 5 节
+规则：《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节，《[标准库](std_cn.md#num)》 第 5 节
 
 <a id="functions"></a>
 ## 8. 传递函数，造出新的函数
