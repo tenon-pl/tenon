@@ -19,6 +19,8 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (list.all c:a->num l:[a]) num)
 # The empty list, a value.
 (extern @pure (list.empty) [a])
+# The number of elements of l.
+(extern @pure (list.length l:[a]) num)
 # The element at position i, from 0; none past the last.
 (extern @pure (list.index i:num l:[a]) a?)
 # The list without repeats, the first of each kept.

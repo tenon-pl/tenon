@@ -411,6 +411,10 @@ pub fn empty<T>() -> List<T> {
     List::default()
 }
 
+pub fn length<T>(l: &List<T>) -> u64 {
+    l.0.len() as u64
+}
+
 pub fn index<T: Clone>(i: u64, l: &List<T>) -> Option<T> {
     usize::try_from(i).ok().and_then(|i| l.get(i).cloned())
 }

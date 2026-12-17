@@ -10,6 +10,7 @@ pub mod io;
 pub mod list;
 pub mod num;
 pub mod pipe;
+pub mod text;
 
 use tenon_lang::Value;
 use tenon_lang::Library;
@@ -23,14 +24,15 @@ pub use list::List;
 /// The sources of the language's modules, which every program opens, in the order they are
 /// read: `opt` first, since `X?` is written in the others; a source settles the constraints of
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
-/// come next; `f64`, which no library opens, last.
-pub(crate) const SOURCES: [(&str, &str); 6] = [
+/// come next; `f64` and `text`, which no library opens, last.
+pub(crate) const SOURCES: [(&str, &str); 7] = [
     ("opt", include_str!("opt.tn")),
     ("num", include_str!("num.tn")),
     ("io", include_str!("io.tn")),
     ("list", include_str!("list.tn")),
     ("pipe", include_str!("pipe.tn")),
     ("f64", include_str!("f64.tn")),
+    ("text", include_str!("text.tn")),
 ];
 
 /// The function `$f` of std's Rust with its path, for `Library::typed`.
@@ -157,6 +159,11 @@ pub fn library() -> Library {
     l.typed("f64.round", named!(float::round));
     l.typed("f64.floor", named!(float::floor));
     l.typed("f64.ceil", named!(float::ceil));
+    l.typed("text.length", named!(text::length));
+    l.typed("text.split", named!(text::split));
+    l.typed("text.join", named!(text::join));
+    l.typed("text.find", named!(text::find));
+    l.typed("text.slice", named!(text::slice));
     l.typed("num.if", named!(pipe::if_then::<Value, RunCond<Value>>));
     l.typed("io.(eq text).==", named!(num::eq_text));
     l.typed("num.(eq [a]).==", named!(num::eq_list::<Value, RunDict>));
@@ -184,6 +191,7 @@ pub fn library() -> Library {
     l.typed("list.concat", named!(list::concat::<Value>));
     l.typed("list.push", named!(list::push::<Value>));
     l.typed("list.(plus [a]).+", named!(list::concat::<Value>));
+    l.typed("list.length", named!(list::length::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));
     l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<List<Value>, List<Value>>>));
     l.typed("pipe.first", named!(pipe::first::<Value, RunDict, RunStep<List<Value>, List<Value>>>));

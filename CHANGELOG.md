@@ -1,0 +1,61 @@
+# Changelog
+
+## 0.1.0
+
+The first release of Tenon, a general-purpose functional language whose programs are pipelines.
+
+```
+(def @junction (apply step x) (step x))
+(def @junction (map step l) (list.map step l))
+
+(def (square n:num) n * n)
+(print (3 |> square))               # 9
+(print ([1, 2, 3] |> square))       # [1, 4, 9]
+```
+
+`|>` hands a value to the next step, and the program's own `@junction` definitions say how: here a
+number goes as it is, and a list element by element.
+
+### Install
+
+| To | Run |
+|---|---|
+| run programs and the repl (`tenon`) | `cargo install tenon-std` |
+| compile programs to Rust (`tenonc`) | `cargo install tenon-rust` |
+| use it from Rust | `cargo add tenon-lang tenon-std` |
+| use it from Python 3.8 or later | `pip install tenon-lang`, then `import tenon` |
+| use it from JavaScript, in a browser or Node 18 or later | `npm install tenon-lang` |
+
+The commands and crates need Rust 1.95 or later. To try it with nothing installed, use the
+[repl in the browser](https://tenon-pl.github.io/tenon/en/try.html).
+
+### The language
+
+- Static types, mostly inferred and all fixed before the program runs; generic functions with trait constraints.
+- Numbers, text, lists `[1, 2, 3]`, tuples, `X?`, sum types with named fields, and `case`.
+- Functions are values, and a call that leaves out its last parameter is one.
+- Traits, implementations and `@derive`; operators of your own, with their precedence.
+- A program that passes the check fails at run time only by an `assert`, too deep a recursion or a
+  failure of a library function.
+
+### Tools and hosts
+
+- `tenon` runs a file, a text or a repl; `tenonc` compiles a program to Rust source or to a binary.
+- A `.tn` source can declare a Rust crate and call its functions, with no glue code to write.
+- Rust and Python programs can run Tenon, and a host registers types and functions of its own.
+- The [documentation](https://tenon-pl.github.io/tenon/) is in English and Chinese, and its examples
+  run in the page.
+
+### Known limits
+
+- The language and the Rust API will change between 0.x versions, with no compatibility paths.
+- The standard library is small: it has no sorting of lists and no maps or sets, turns no text into
+  numbers, and reads no files or input. A host or a Rust crate declared in a `.tn` source can add these.
+- Calls nest at most 2000 deep by default, 500 in JavaScript. A call of itself in tail position adds no
+  level.
+- In Python, a value of a sum type with named fields arrives as a `Tagged` without the names, and a
+  Python function cannot be a function of the language.
+- In JavaScript there is only the standard library, and a program imports no files.
+- Not every Rust signature can be declared: [what `tenonc` does not support](https://tenon-pl.github.io/tenon/en/tenonc.html#unsupported).
+- Wheels are built for Linux with glibc 2.17 or later (x86-64, arm64), macOS (arm64, x86-64) and Windows
+  (x86-64). Elsewhere pip builds the source distribution, which needs Rust.

@@ -20,6 +20,9 @@
 # The empty list, a value.
 (extern @pure (empty) [a])
 
+# The number of elements of l.
+(extern @pure (length l:[a]) num)
+
 # The element at position i, from 0; none past the last.
 (extern @pure (index i:num l:[a]) a?)
 

@@ -1,0 +1,25 @@
+# The module text: functions that take texts apart and join them. A program reads it with
+# (import text) or (import @qualified text); the type text, its literals, +, == and < are io's,
+# which every program opens. A position counts characters (Unicode scalar values) from 0.
+
+(import num)
+(import io)
+(import list)
+
+(rust tenon_std::text)
+
+# The number of characters of s.
+(extern @pure (length s:text) num)
+
+# The parts of s between the places where sep stands; the characters of s where sep is "".
+(extern @pure (split sep:text s:text) [text])
+
+# The texts of l in order, sep between each two.
+(extern @pure (join sep:text l:[text]) text)
+
+# The position where part first stands in s; none where it does not.
+(extern @pure (find part:text s:text) num?)
+
+# The characters of s from position from up to position to, that one left out; those past the end
+# are none.
+(extern @pure (slice from:num to:num s:text) text)
