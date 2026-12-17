@@ -1,7 +1,5 @@
 # Programs
 
-How a program is made up, read in and run.
-
 See also: [Evaluation](evaluation.md#top-level) section 6 for how top-level statements join into one sequence and what the program's value is; [Names and modules](modules.md#import) section 3 for `import` and modules; [Variables and scope](variables.md#top-level-definitions) section 7 for top-level definitions of global variables; [Interactive sessions](repl.md) for `tenon repl`.
 
 <a id="program"></a>

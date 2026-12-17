@@ -1,7 +1,5 @@
 # 交互式会话
 
-`tenon repl` 怎样一项一项地读入、检查、执行一个程序，它的命令，以及输入和输出。
-
 另见：《[程序](program_cn.md)》；Rust 一侧的 `Session` 见《[宿主怎样登记](host_cn.md)》 第 6 节。
 
 `tenon repl` 每输入一项就显示它给出的值。宿主的命令同样（`NAME repl`，`shell::main`）；命令行只管读行和写出。

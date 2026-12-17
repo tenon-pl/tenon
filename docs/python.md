@@ -1,6 +1,6 @@
 # Python bindings
 
-The crate `tenon-py` makes the language a Python module: read, check and run programs from Python, and feed an interactive session item by item.
+The crate `tenon-py` makes the language a Python module.
 
 See also: [Interactive sessions](repl.md); [How a host registers](host.md) for the Rust side; [Using Rust libraries: tenonc](tenonc.md).
 

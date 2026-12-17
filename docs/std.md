@@ -1,7 +1,5 @@
 # The language's modules (std)
 
-The reference for the seven modules the language comes with: how builtin functions are declared (section 1), and each module's foreign types, functions, traits and impls (sections 2–8).
-
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
 - The modules are `opt`, `list`, `pipe`, `num`, `io`, `time` and `f64`, together called **std**.

@@ -1,6 +1,6 @@
 # Using Rust libraries: tenonc
 
-How Tenon source alone calls a Rust library that does not know Tenon: declaring the library, which Rust types the Tenon types fit, and the `tenonc` commands.
+Tenon source alone calls a Rust library that does not know Tenon; `tenonc` generates the glue.
 
 See also: [The language's modules (std)](std.md#declarations) section 1 for how declarations are written; [How a host registers](host.md#rust) section 10 for the generated code and a host's `build.rs`.
 

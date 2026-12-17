@@ -1,7 +1,5 @@
 # 宿主怎样登记
 
-Rust 宿主怎样把自己的库登记给语言、运行程序、把程序编译成 Rust。
-
 另见：《[语言的模块](std_cn.md#declarations)》 第 1 节讲 `extern` 一侧的写法（声明、类型、`@pure`、运算符）；《[用 Rust 库：tenonc](tenonc_cn.md)》；《[Python 绑定](python_cn.md)》。
 
 - 语言（crate `tenon-lang`，仓库的根目录）不依赖任何宿主：它的内置函数、外部类型和每个程序都打开的模块都由**宿主**登记。

@@ -1,7 +1,5 @@
 # Expressions
 
-How operator expressions are read, what each operation gives, numeric functions, and pipelines in parentheses.
-
 See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord` and `arith`; [The language's modules (std)](std.md) for std's functions.
 
 Every example in this file first writes the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then the lines below:

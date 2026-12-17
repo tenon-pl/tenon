@@ -1,6 +1,6 @@
 # 用 Rust 库：tenonc
 
-只写 Tenon 源码怎样调用一个不认识 Tenon 的 Rust 库：怎样声明库、Tenon 的类型接得上哪些 Rust 类型，以及 `tenonc` 的命令。
+只写 Tenon 源码就能调用不认识 Tenon 的 Rust 库，胶水代码由 `tenonc` 生成。
 
 另见：声明的写法见《[语言的模块](std_cn.md#declarations)》 第 1 节；生成的代码和宿主的 `build.rs` 见《[宿主怎样登记](host_cn.md#rust)》 第 10 节。
 

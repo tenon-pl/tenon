@@ -1,7 +1,5 @@
 # Names and modules
 
-The kinds of names, modules and full names, `import` and opening, name lookup, defining names in other modules, and how names print.
-
 See also: [Lexical structure and syntax](syntax.md#lexical) section 1 for how names are spelled; [Variables and scope](variables.md); [Function definitions](functions.md).
 
 <a id="names"></a>

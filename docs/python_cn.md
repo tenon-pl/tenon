@@ -1,6 +1,6 @@
 # Python 绑定
 
-crate `tenon-py` 把语言做成 Python 模块：从 Python 读、查、跑程序，逐项喂入交互式会话。
+crate `tenon-py` 把语言做成 Python 模块。
 
 另见：《[交互式会话](repl_cn.md)》；Rust 一侧的接口见《[宿主怎样登记](host_cn.md)》；《[用 Rust 库：tenonc](tenonc_cn.md)》。
 

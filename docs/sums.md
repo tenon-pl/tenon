@@ -1,7 +1,5 @@
 # Sum types, case and type definitions
 
-How sum types are defined and compared, and how `case` takes their values apart.
-
 See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Traits and impls](traits.md#derive) section 8 for `@derive`; [Evaluation](evaluation.md#junctions) section 3 for junctions.
 
 - A value of a **sum type** is one of several options: each option has a **tag** and may carry a value.
