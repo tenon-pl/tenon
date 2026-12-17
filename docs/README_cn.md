@@ -183,7 +183,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 和类型 `(type NAME <a \| b: T>)`、它们的比较 | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
 | 类型定义 `type`、`@derive`、`@written`、`@rust Option`、递归类型 | [sums_cn.md #type-definitions](sums_cn.md#type-definitions) |
 | 标签、构造子 | [sums_cn.md #tags](sums_cn.md#tags) |
-| `case` | [sums_cn.md #case](sums_cn.md#case) |
+| `case`、模式里的模式、拆元组 | [sums_cn.md #case](sums_cn.md#case) |
 | `@default`、`else` | [sums_cn.md #default](sums_cn.md#default) |
 | 字段：给标签带的值写名字，取字段 `.FIELD`，换字段 `(.FIELD = VALUE)` | [sums_cn.md #fields](sums_cn.md#fields) |
 | `trait` | [traits_cn.md #trait](traits_cn.md#trait) |

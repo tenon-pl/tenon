@@ -80,7 +80,7 @@ nothing found
 <a id="sum-types"></a>
 ## 4. 定义有几种值的类型
 
-和类型列出它的标签，每个标签带一个值或什么也不带。`case` 运行值的标签那一支，`_` 包括没写出的标签。`@derive show` 让 `print` 能写这些值。
+和类型列出它的标签，每个标签带一个值或什么也不带。`case` 运行第一个模式和值相符的分支，`_` 管剩下的值。`@derive show` 让 `print` 能写这些值。
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -561,7 +561,7 @@ f = (add ((mul (var, var)), (mul ((lit 3), var))))
 <a id="state-machine"></a>
 ## 19. 让状态机跑过一串事件
 
-`next` 拿一个状态和一个事件。接点 `run` 让整串事件依次经过它，所以 `(opened, press)` 和 `(opened, events)` 交给的是同一个步骤。
+`next` 拿一个状态和一个事件，它的 `case` 把两者一起拆开；别的事件由 `_` 保持原来的状态。接点 `run` 让整串事件依次经过它，所以 `(opened, press)` 和 `(opened, events)` 交给的是同一个步骤。
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -572,9 +572,11 @@ f = (add ((mul (var, var)), (mul ((lit 3), var))))
 (type @derive show event <press | pull | lock | unlock>)
 
 (def (next d:door e:event)
-  (case opened (case press closed _ opened e)
-        closed (case pull opened lock locked _ closed e)
-        locked (case unlock closed _ locked e) d))
+  (case (opened, press) closed
+        (closed, pull) opened
+        (closed, lock) locked
+        (locked, unlock) closed
+        _ d (d, e)))
 
 (print ((opened, press) |> next))
 events = [press, lock, pull, unlock]
@@ -586,7 +588,7 @@ closed
 closed
 ```
 
-规则：《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junction-site)》 第 3.1 节
+规则：《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junction-site)》 第 3.1 节，《[和类型、case 和类型定义](sums_cn.md#case)》 第 4 节
 
 <a id="rust-host"></a>
 ## 20. 在 Rust 程序里运行 Tenon

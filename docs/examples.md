@@ -80,7 +80,7 @@ Rules: [Values, types and pipelines](pipeline.md#opt) section 3, [Expressions](e
 <a id="sum-types"></a>
 ## 4. Define a type with several kinds of values
 
-A sum type lists its tags, each carrying a value or nothing. `case` runs the branch of the value's tag, and `_` covers the tags not written. `@derive show` lets `print` write the values.
+A sum type lists its tags, each carrying a value or nothing. `case` runs the first branch whose pattern the value has, and `_` covers the values left. `@derive show` lets `print` write the values.
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -561,7 +561,7 @@ Rules: [Sum types, case and type definitions](sums.md#case) section 4, [Traits a
 <a id="state-machine"></a>
 ## 19. Run a state machine over a list of events
 
-`next` takes a state and one event. The junction `run` folds a whole list of events through it, so `(opened, press)` and `(opened, events)` go to the same step.
+`next` takes a state and one event, and its `case` takes the two apart at once; `_` keeps the state for every other event. The junction `run` folds a whole list of events through it, so `(opened, press)` and `(opened, events)` go to the same step.
 
 ```tenon program
 (def @junction (apply step x) (step x))
@@ -572,9 +572,11 @@ Rules: [Sum types, case and type definitions](sums.md#case) section 4, [Traits a
 (type @derive show event <press | pull | lock | unlock>)
 
 (def (next d:door e:event)
-  (case opened (case press closed _ opened e)
-        closed (case pull opened lock locked _ closed e)
-        locked (case unlock closed _ locked e) d))
+  (case (opened, press) closed
+        (closed, pull) opened
+        (closed, lock) locked
+        (locked, unlock) closed
+        _ d (d, e)))
 
 (print ((opened, press) |> next))
 events = [press, lock, pull, unlock]
@@ -586,7 +588,7 @@ closed
 closed
 ```
 
-Rules: [Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junction-site) section 3.1
+Rules: [Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junction-site) section 3.1, [Sum types, case and type definitions](sums.md#case) section 4
 
 <a id="rust-host"></a>
 ## 20. Run Tenon from a Rust program

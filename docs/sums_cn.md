@@ -3,7 +3,7 @@
 另见：`X?` 见《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节；`@derive` 见《[trait 和实现](traits_cn.md#derive)》 第 8 节；接点见《[求值](evaluation_cn.md#junctions)》 第 3 节。
 
 - **和类型**的值是几个选项之一：每个选项有一个**标签**，可以带一个值。
-- `case` 按标签把值拆开。
+- `case` 按模式把值拆开：它的标签、标签带的值、元组的各个位置。
 - **类型定义** `(type NAME <...>)` 定义一个和类型：它的标签、标签的构造子，以及写这个类型、打印它用的名字。每个类型定义是一个自己的类型；递归的类型由它写出。
 - 本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和两个函数之后运行：
 
@@ -35,7 +35,7 @@
 - `X?` 是模块 `opt` 的类型定义 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
 - `(opt num)` 和 `num?` 是同一个类型：`case` 拆 `(list.index 0 l)` 给出的值，`(some 3)` 能给要 `num?` 的地方。
 - 标签相同的别的类型定义（`(type (maybe a) <none | some: a>)`）是另一个类型：它的值不能给要 `X?` 的地方，反过来也不行；`X?` 的实现、接点和 `else` 它都没有。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 有歧义：写 `opt.some`、`opt.none`（第 3 节）。
-- 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`eval-opt.tn` 里运行。
+- 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`nested-patterns.tn`、`eval-opt.tn` 里运行。
 
 <a id="sum-types"></a>
 ## 1. 和类型的定义和比较

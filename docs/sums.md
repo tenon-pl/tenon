@@ -3,7 +3,7 @@
 See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Traits and impls](traits.md#derive) section 8 for `@derive`; [Evaluation](evaluation.md#junctions) section 3 for junctions.
 
 - A value of a **sum type** is one of several options: each option has a **tag** and may carry a value.
-- `case` takes a value apart by tag.
+- `case` takes a value apart by patterns: its tag, what that carries, and the positions of tuples.
 - A **type definition** `(type NAME <...>)` defines a sum type: its tags, their constructors, and the name the type is written and printed by. Each type definition is a type of its own; recursive types are written through it.
 - The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and two functions:
 
@@ -35,7 +35,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 - `X?` is how the type definition `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` of module `opt` is written (its notation `@written "_?"`, [Lexical structure and syntax](syntax.md#types) section 4). Every program opens `opt`, so the `some` and `none` above are its tags.
 - `(opt num)` and `num?` are the same type: `case` takes apart the value `(list.index 0 l)` gives, and `(some 3)` can be given where a `num?` is needed.
 - Another type definition with the same tags (`(type (maybe a) <none | some: a>)`) is another type: its values do not go where an `X?` is needed nor the other way round, and it has none of the impls, junctions and the `else` of `X?`. Its tags `some` and `none` are the program's own, so after it `some` and `none` without a module are ambiguous: write `opt.some`, `opt.none` (section 3).
-- The examples of this doc run in `tests/lang/eval-sum.tn`, `infer-sum.tn`, `parse-sum.tn` and `eval-opt.tn`.
+- The examples of this doc run in `tests/lang/eval-sum.tn`, `infer-sum.tn`, `parse-sum.tn`, `nested-patterns.tn` and `eval-opt.tn`.
 
 <a id="sum-types"></a>
 ## 1. Defining and comparing sum types

@@ -183,7 +183,7 @@ The file and section where each topic is written.
 | sum types `(type NAME <a \| b: T>)`, comparing them | [sums.md #sum-types](sums.md#sum-types) |
 | type definitions `type`, `@derive`, `@written`, `@rust Option`, recursive types | [sums.md #type-definitions](sums.md#type-definitions) |
 | tags, constructors | [sums.md #tags](sums.md#tags) |
-| `case` | [sums.md #case](sums.md#case) |
+| `case`, patterns in patterns, taking tuples apart | [sums.md #case](sums.md#case) |
 | `@default`, `else` | [sums.md #default](sums.md#default) |
 | fields: names for what a tag carries, reading `.FIELD`, changing `(.FIELD = VALUE)` | [sums.md #fields](sums.md#fields) |
 | `trait` | [traits.md #trait](traits.md#trait) |
