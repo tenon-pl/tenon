@@ -10,6 +10,7 @@ it, - that none does, and NAME:TYPE a variable the expression may read. Now and 
 from a tuple of 13 to 30 positions (LONG). About a third of the programs also make, read, change and
 take apart values of types with fields, of which several types have each (FIELDS).
 """
+import itertools
 import random
 import re
 
@@ -661,6 +662,8 @@ class Maker:
             if ps.startswith("("):
                 more = "".join(f" {n}:{k}" for n, k in ns)
                 return self.fill(f"({ps} = {value} |> <{t}-{more}>)", depth - 1, names, fed)
+        if self.chance(0.35):
+            return self.overlapping(t, depth, names, fed)
         of = self.apart(3)
         if isinstance(of, str):
             of = ("opt", of)
@@ -674,6 +677,31 @@ class Maker:
         value = self.value_of(of, 3)
         template = f"({value} |> (case {branches}))" if self.chance(0.2) else f"(case {branches} {value})"
         return self.fill(template, depth - 1, names, fed)
+
+    def overlapping(self, t, depth, names, fed):
+        """A case on a tuple whose branches take some values together, so that several ways lead to one."""
+        kinds = [self.apart(2) for _ in range(self.random.randint(2, 6))]
+        parts, count = [], 1
+        for k in kinds:
+            parts.append(self.patterns(k, 2) if count < 300 else [self.names_of(k)])
+            count *= len(parts[-1])
+        left = set(itertools.product(*(range(len(ps)) for ps in parts)))
+        rows = []
+        for _ in range(self.random.randint(3, 9)):
+            row = [None if self.chance(0.5) else self.random.randrange(len(ps)) for ps in parts]
+            taken = {v for v in left if all(r is None or r == x for r, x in zip(row, v))}
+            if taken:
+                left -= taken
+                rows.append([self.name_of(k) if r is None else ps[r] for r, ps, k in zip(row, parts, kinds)])
+        rows = [(f"({', '.join(p for p, _ in row)})", [n for _, ns in row for n in ns]) for row in rows]
+        if left:
+            rows.append(("_", []))
+        body = lambda ns: f"<{t}-{''.join(f' {n}:{k}' for n, k in ns)}>"
+        branches = " ".join(f"{p} {self.one([body(ns), body(ns), self.one(LEAVES[t])])}" for p, ns in rows)
+        value = self.value_of(("pair", *kinds), 2)
+        form = self.one(["(case {b} {v})", "({v} |> (case {b}))", "(t{n} = {v} |> (case {b} t{n}))"])
+        self.bound += 1
+        return self.fill(form.format(b=branches, v=value, n=self.bound), depth - 1, names, fed)
 
     def untyped(self, depth, names):
         r = self.random.random()

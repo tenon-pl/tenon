@@ -162,6 +162,10 @@ struct Body<'a, 'c, 't> {
     fields: Vec<Fields>,
     /// What the patterns of the cases around tell of the locals they test.
     told: nested::Told,
+    /// The tuples made by `Rhs::Tuple`, each with how many function values it is made in and its positions.
+    tuples: crate::hash::FastMap<LocalId, (usize, Vec<Atom>)>,
+    /// Those a case takes apart by their positions.
+    opened: BTreeSet<LocalId>,
     locals: Vec<Local>,
     /// The locals that hold a function of the run, a function parameter or a `ClosureKind::ByRef`:
     /// where one is kept it is `Rhs::Freeze`.
@@ -192,6 +196,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             apart: Default::default(),
             fields: Vec::new(),
             told: Default::default(),
+            tuples: Default::default(),
+            opened: Default::default(),
             locals: Vec::new(),
             in_run: Vec::new(),
             around: Vec::new(),
@@ -207,6 +213,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
     fn finish(mut self, name: Sym, span: Span, params: Vec<Param>, ret: Atom, result: Ty) -> FnDef {
         let stmts = self.blocks.pop().expect("a block");
         let mut body = Block { stmts, ret, moves_ret: false };
+        self.leave_out(&mut body);
         let n = self.locals.len();
         let mut branch = vec![false; n];
         find_branches(&body, n, &mut branch);
@@ -220,6 +227,58 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             super::reuse::reuse(&mut self.locals, &mut body);
         }
         FnDef { name, span, vars: self.code.tys, inst: Vec::new(), dicts: Vec::new(), params, input: None, input_own: Own::Unknown, result, scope: false, loops: false, locals: self.locals, body }
+    }
+
+    /// Takes the tuples out of `body` that cases take apart and nothing reads.
+    fn leave_out(&self, body: &mut Block) {
+        if self.opened.is_empty() {
+            return;
+        }
+        let mut reads: crate::hash::FastMap<LocalId, usize> = self.opened.iter().map(|l| (*l, 0)).collect();
+        fn count(b: &Block, reads: &mut crate::hash::FastMap<LocalId, usize>) {
+            let mut read = |a: &Atom| {
+                if let Atom::Local(l) = a
+                    && let Some(n) = reads.get_mut(l)
+                {
+                    *n += 1;
+                }
+            };
+            read(&b.ret);
+            for s in &b.stmts {
+                match &s.kind {
+                    StmtKind::SetGlobal(_, a) | StmtKind::Unpack(_, a) => read(a),
+                    StmtKind::Let(_, r) | StmtKind::Do(r) => walk::atoms(r, &mut read),
+                }
+            }
+            for s in &b.stmts {
+                if let StmtKind::Let(_, r) | StmtKind::Do(r) = &s.kind {
+                    crate::interp::eval::deep(|| walk::blocks(r).for_each(|b| count(b, reads)));
+                }
+            }
+        }
+        count(body, &mut reads);
+        // A tuple in another has a smaller number.
+        for l in self.opened.iter().rev() {
+            if reads[l] > 0 {
+                continue;
+            }
+            for a in &self.tuples[l].1 {
+                if let Atom::Local(l) = a
+                    && let Some(n) = reads.get_mut(l)
+                {
+                    *n -= 1;
+                }
+            }
+        }
+        fn take(b: &mut Block, reads: &crate::hash::FastMap<LocalId, usize>) {
+            b.stmts.retain(|s| !matches!(&s.kind, StmtKind::Let(l, Rhs::Tuple(_)) if reads.get(l) == Some(&0)));
+            for s in &mut b.stmts {
+                if let StmtKind::Let(_, r) | StmtKind::Do(r) = &mut s.kind {
+                    crate::interp::eval::deep(|| walk::blocks_mut(r).for_each(|b| take(b, reads)));
+                }
+            }
+        }
+        take(body, &reads);
     }
 
     // Locals and statements.
@@ -247,6 +306,14 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
         let l = self.local(Sym::EMPTY, ty, LocalKind::Temp);
         self.emit(StmtKind::Let(l, rhs), span);
         Atom::Local(l)
+    }
+
+    /// The local of the tuple of `at` made here.
+    fn made(&mut self, ty: Ty, at: Vec<Atom>, span: Option<Span>) -> LocalId {
+        let l = self.local(Sym::EMPTY, ty, LocalKind::Temp);
+        self.tuples.insert(l, (self.around.len(), at.clone()));
+        self.emit(StmtKind::Let(l, Rhs::Tuple(at)), span);
+        l
     }
 
     /// What `rhs`, of type `ty`, gives: no value where that is `Ty::Nothing`.
@@ -386,7 +453,8 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             Kind::Fn(f) => self.closure(t, f, ClosureKind::Copy, false)?,
             Kind::Tuple(ts) => {
                 let vs = self.values(ts)?;
-                self.let_(t.ty.clone(), Rhs::Tuple(vs), self.span(t))
+                let span = self.span(t);
+                Atom::Local(self.made(t.ty.clone(), vs, span))
             }
             Kind::Case(c) => self.case(t, c, tail)?,
             Kind::Block(ss, r) => {

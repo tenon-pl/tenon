@@ -1,13 +1,14 @@
 //! A `case` whose patterns test more than one tag: cases of one tag each, in the order of
-//! `patterns::Tree`. A branch that several of its leaves run is written at each where it is small;
-//! else the leaves give which branch runs, a value of a sum made for it, and a case on that runs it.
+//! `patterns::Tests`. A test or a branch that several ways lead to is written again for each where it is
+//! small; else once (`Plan`), after the tests that all those ways start from, which give where to go on as a
+//! value of a sum made for it. A tuple made only to be taken apart is not made.
 
 use super::*;
 use crate::hash::FastMap;
 use crate::sema::core::parts_of;
-use crate::types::patterns::{self, Place, Shape, Tests, Tree};
+use crate::types::patterns::{self, Place, Shape, Test, Tests};
 
-/// How many terms the branches written again may add.
+/// How many terms writing a test or a branch again may add.
 const AGAIN: usize = 32;
 
 /// What patterns tell of locals: the tag one has and the local of what that carries, where a pattern
@@ -18,20 +19,138 @@ pub(super) struct Told {
     positions: FastMap<LocalId, Vec<Option<LocalId>>>,
 }
 
-/// The sum whose tags are the branches, and each tag with the parts it carries.
-type Picks = (Ty, Vec<(Sym, Vec<u32>)>);
+/// The locals of the parts, where the code is, and what each was before, for `At::back`.
+#[derive(Default)]
+struct At {
+    now: FastMap<u32, LocalId>,
+    was: Vec<(u32, Option<LocalId>)>,
+}
+
+impl At {
+    fn put(&mut self, p: u32, l: LocalId) {
+        self.was.push((p, self.now.insert(p, l)));
+    }
+
+    fn back(&mut self, to: usize) {
+        for (p, l) in self.was.drain(to..).rev() {
+            match l {
+                Some(l) => self.now.insert(p, l),
+                None => self.now.remove(&p),
+            };
+        }
+    }
+}
+
+/// Where the tests and branches are written, by the numbers of `Tests::all`.
+struct Plan {
+    /// How often each is written.
+    written: Vec<usize>,
+    /// The test that is written once and comes before it on every way, for one that several ways lead to
+    /// and that is written once.
+    after: Vec<Option<u32>>,
+    /// Those each is the `after` of, a test before those it leads to.
+    joins: Vec<Vec<u32>>,
+    /// The parts read from each on, sorted; no list where nothing has an `after`.
+    reads: Vec<Vec<u32>>,
+}
+
+impl Plan {
+    /// `sizes`: the terms of each branch; `named`: the parts each reads.
+    fn of(tests: &Tests, sizes: &[usize], named: &[Vec<u32>]) -> Plan {
+        let n = tests.all.len();
+        let mut ways = vec![0usize; n];
+        tests.all.iter().flat_map(Test::next).for_each(|k| ways[k as usize] += 1);
+        let (mut size, mut once): (Vec<usize>, Vec<bool>) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for (k, t) in tests.all.iter().enumerate() {
+            let own = if let Test::Leaf(b) = t { sizes[*b] } else { 1 };
+            let all = t.next().fold(own, |all, c| all.saturating_add(if once[c as usize] { 1 } else { size[c as usize] }));
+            once.push(ways[k] > 1 && all.saturating_mul(ways[k] - 1) > AGAIN);
+            size.push(all);
+        }
+        let mut written = vec![0usize; n];
+        written[n - 1] = 1;
+        let mut before: Vec<Option<u32>> = vec![None; n];
+        for k in (0..n as u32).rev() {
+            let mut from = k;
+            while written[from as usize] > 1 {
+                from = before[from as usize].expect("a test before one written again");
+            }
+            for c in tests.all[k as usize].next().map(|c| c as usize) {
+                written[c] = if once[c] { 1 } else { written[c].saturating_add(written[k as usize]) };
+                before[c] = Some(before[c].map_or(from, |mut o| {
+                    let mut f = from;
+                    while o != f {
+                        let last = if o < f { &mut o } else { &mut f };
+                        *last = before[*last as usize].expect("a test before all others");
+                    }
+                    o
+                }));
+            }
+        }
+        let mut joins = vec![Vec::new(); n];
+        let after: Vec<Option<u32>> = before.into_iter().zip(&once).map(|(b, once)| b.filter(|_| *once)).collect();
+        for k in (0..n).rev() {
+            if let Some(b) = after[k] {
+                joins[b as usize].push(k as u32);
+            }
+        }
+        let reads = if once.contains(&true) { Plan::reads(tests, named) } else { Vec::new() };
+        Plan { written, after, joins, reads }
+    }
+
+    fn reads(tests: &Tests, named: &[Vec<u32>]) -> Vec<Vec<u32>> {
+        let mut out: Vec<Vec<u32>> = Vec::with_capacity(tests.all.len());
+        for t in &tests.all {
+            let mut all = match t {
+                Test::Fail => Vec::new(),
+                Test::Leaf(b) => named[*b].clone(),
+                Test::Tag { on, arms, rest } => {
+                    let mut all = vec![*on];
+                    for (t, k) in arms {
+                        let c = tests.parts.find(*on, Place::Carried(*t));
+                        all.extend(out[*k as usize].iter().filter(|p| c.is_none_or(|c| tests.parts.given_with(**p) != c)));
+                    }
+                    all.extend(rest.iter().flat_map(|k| &out[*k as usize]));
+                    all
+                }
+            };
+            all.sort_unstable();
+            all.dedup();
+            out.push(all);
+        }
+        out
+    }
+}
+
+/// Where a way through some tests goes on: the test or branch, and its tag, which carries the parts read
+/// from there on that are not known before those tests.
+struct Exit {
+    to: u32,
+    tag: Sym,
+    carries: Vec<u32>,
+}
+
+/// The tests being written give one of `exits`, a value of `sum`.
+struct Exits {
+    sum: Ty,
+    at: FastMap<u32, usize>,
+    exits: Vec<Exit>,
+}
 
 struct Nested<'t> {
     c: &'t core::Case,
     tests: Tests,
-    /// The local of each part, where the code is.
-    at: FastMap<u32, LocalId>,
-    /// The part each branch starts on, where it reads that besides what its pattern names.
-    whole: Vec<Option<u32>>,
+    plan: Plan,
+    at: At,
+    /// The positions of the tuples among the parts that are made only where a branch reads one whole.
+    open: FastMap<u32, Vec<Atom>>,
+    /// The parts each branch reads: those its pattern names, and the one it starts on where it reads that
+    /// besides.
+    named: Vec<Vec<u32>>,
     ty: &'t Ty,
     tail: bool,
-    /// Where the leaves give which branch runs.
-    picks: Option<Picks>,
+    exits: Vec<Exits>,
+    span: Option<Span>,
 }
 
 impl<'t> Body<'_, '_, 't> {
@@ -73,67 +192,65 @@ impl<'t> Body<'_, '_, 't> {
     }
 
     pub(super) fn nested(&mut self, t: &'t Term, c: &'t core::Case, on: Atom, tail: bool) -> R<Atom> {
-        let on = match on {
-            Atom::Local(l) => l,
-            a => match self.let_(c.of.ty.clone(), Rhs::Atom(a), None) {
-                Atom::Local(l) => l,
-                _ => unreachable!("a local"),
-            },
-        };
         let shapes: Vec<&Shape> = c.arms.iter().map(|a| &a.shape).collect();
         let mut tests = patterns::tests(&c.of.ty, &shapes);
-        let whole = c.arms.iter().map(|a| {
-            let v = a.bind.filter(|v| reads_whole(&a.body, *v))?;
-            debug_assert_eq!(self.code.vars[v as usize].ty, *tests.parts.ty(0).carried(a.shape.tag().unwrap_or(Sym::EMPTY)).as_ref().unwrap_or(tests.parts.ty(0)));
-            Some(a.shape.tag().map_or(0, |t| tests.parts.part(0, Place::Carried(t))))
-        });
-        let whole: Vec<Option<u32>> = whole.collect();
-        let again = c.arms.iter().zip(&tests.leaves).filter(|(_, n)| **n > 1);
-        let again = again.fold(0usize, |all, (a, n)| all.saturating_add(size(&a.body, AGAIN + 1).saturating_mul(n - 1)));
-        let mut n = Nested { c, tests, at: FastMap::default(), whole, ty: &t.ty, tail, picks: None };
-        if again > AGAIN {
-            n.picks = Some(picks(&n));
+        let mut named = Vec::with_capacity(c.arms.len());
+        for (a, runs) in c.arms.iter().zip(&tests.runs) {
+            let mut ps = Vec::new();
+            if *runs {
+                names(&tests, 0, &a.shape, &mut ps);
+                if let Some(v) = a.bind.filter(|v| reads_whole(&a.body, *v)) {
+                    debug_assert_eq!(self.code.vars[v as usize].ty, *tests.parts.ty(0).carried(a.shape.tag().unwrap_or(Sym::EMPTY)).as_ref().unwrap_or(tests.parts.ty(0)));
+                    ps.push(a.shape.tag().map_or(0, |t| tests.parts.part(0, Place::Carried(t))));
+                }
+            }
+            ps.sort_unstable();
+            ps.dedup();
+            named.push(ps);
         }
-        let tree = std::mem::replace(&mut n.tests.tree, Tree::Fail);
+        let sizes: Vec<usize> = c.arms.iter().map(|a| size(&a.body, AGAIN + 1)).collect();
+        let plan = Plan::of(&tests, &sizes, &named);
+        let first = tests.all.len() as u32 - 1;
+        let mut n = Nested { c, tests, plan, at: At::default(), open: FastMap::default(), named, ty: &t.ty, tail, exits: Vec::new(), span: self.span(t) };
+        self.given(&mut n, 0, on, &mut Vec::new());
         self.arms += 1;
-        let r = self.tests_of(t, &mut n, on, &tree);
+        let r = self.written_test(&mut n, first);
         self.arms -= 1;
         r
     }
 
-    fn tests_of(&mut self, t: &'t Term, n: &mut Nested<'t>, on: LocalId, tree: &Tree) -> R<Atom> {
-        self.has(n, 0, on);
-        let picked = self.tree(n, tree, self.span(t))?;
-        let Some((sum, tags)) = n.picks.take() else { return Ok(picked) };
-        let mut arms = Vec::with_capacity(tags.len());
-        for (k, (tag, carries)) in tags.iter().enumerate() {
-            if n.tests.leaves[k] == 0 {
-                continue;
-            }
-            let bind = sum.carried(*tag).map(|ty| self.local(*tag, ty, LocalKind::Temp));
-            let body = self.block(|s| {
-                n.at.clear();
-                n.at.insert(0, on);
-                match (&carries[..], bind) {
-                    ([p], Some(l)) => _ = n.at.insert(*p, l),
-                    (ps, Some(l)) => {
-                        let ls: Vec<LocalId> = ps.iter().map(|p| s.local(Sym::EMPTY, n.tests.parts.ty(*p).clone(), LocalKind::Temp)).collect();
-                        s.emit(StmtKind::Unpack(ls.iter().map(|l| Some(*l)).collect(), Atom::Local(l)), None);
-                        n.at.extend(ps.iter().copied().zip(ls));
-                    }
-                    (_, None) => {}
+    /// The part `p` is `a`: where that is a tuple made here, its positions are the parts in it. Each part
+    /// has a local of its own, `taken` those that have one.
+    fn given(&mut self, n: &mut Nested<'t>, p: u32, a: Atom, taken: &mut Vec<LocalId>) {
+        if let Atom::Local(l) = &a
+            && let Some((depth, at)) = self.tuples.get(l)
+            && *depth == self.around.len()
+        {
+            let at = at.clone();
+            let within: Vec<(u32, Place)> = n.tests.parts.within(p).collect();
+            for (q, place) in within {
+                if let Place::Position(k) = place {
+                    crate::interp::eval::deep(|| self.given(n, q, at[k as usize].clone(), taken));
                 }
-                s.branch(n, k)
-            })?;
-            let form = if bind.is_some() { Form::Carried } else { Form::Bare };
-            arms.push(Arm { tag: Some(*tag), bind, form, body, own: Own::Unknown });
+            }
+            self.opened.insert(*l);
+            n.open.insert(p, at);
+            return;
         }
-        Ok(self.run(n.ty, Rhs::Case(Case { on: picked, arms }), self.span(t)))
+        let l = match a {
+            Atom::Local(l) if !taken.contains(&l) => l,
+            a => match self.let_(n.tests.parts.ty(p).clone(), Rhs::Atom(a), None) {
+                Atom::Local(l) => l,
+                _ => unreachable!("a local"),
+            },
+        };
+        taken.push(l);
+        self.has(n, p, l);
     }
 
     /// The part `p` is in the local `l`: its positions that patterns read are bound.
     fn has(&mut self, n: &mut Nested<'t>, p: u32, l: LocalId) {
-        n.at.insert(p, l);
+        n.at.put(p, l);
         let Some(len) = n.tests.parts.ty(p).positions().map(<[Ty]>::len) else { return };
         let mut ls = vec![None; len];
         let within: Vec<(u32, Place)> = n.tests.parts.within(p).collect();
@@ -155,166 +272,242 @@ impl<'t> Body<'_, '_, 't> {
         }
     }
 
-    fn tree(&mut self, n: &mut Nested<'t>, tree: &Tree, span: Option<Span>) -> R<Atom> {
-        if stack_low() {
-            return on_new_stack(|| self.tree(n, tree, span));
+    /// The test or branch `k`, or that it is where to go on.
+    fn go(&mut self, n: &mut Nested<'t>, k: u32) -> R<Atom> {
+        if let Some(x) = n.exits.last()
+            && let Some(e) = x.at.get(&k)
+        {
+            let Exit { tag, carries, .. } = &x.exits[*e];
+            let mut carried: Vec<Atom> = carries.iter().map(|p| Atom::Local(n.at.now[p])).collect();
+            let value = match carried.len() {
+                0 => None,
+                1 => carried.pop(),
+                _ => Some(self.let_(x.sum.carried(*tag).expect("what it carries"), Rhs::Tuple(carried), None)),
+            };
+            let positions = x.sum.sum().is_some_and(|s| s.positions(*tag));
+            return Ok(self.let_(x.sum.clone(), Rhs::Tag(TagMake { name: *tag, value, positions }), None));
         }
-        let (on, arms, rest) = match tree {
-            Tree::Fail => return Err("a case that leaves out a value".into()),
-            Tree::Leaf(k) => return self.leaf(n, *k),
-            Tree::Tag { on, arms, rest } => (*on, arms, rest),
-        };
-        let l = n.at[&on];
+        match &n.tests.all[k as usize] {
+            Test::Fail => Err("a case that leaves out a value".into()),
+            Test::Leaf(b) => self.branch(n, *b, n.plan.written[k as usize] > 1),
+            Test::Tag { .. } => self.written_test(n, k),
+        }
+    }
+
+    /// The test `k`, and after it the tests and branches that several ways from it lead to.
+    fn written_test(&mut self, n: &mut Nested<'t>, k: u32) -> R<Atom> {
+        if stack_low() {
+            return on_new_stack(|| self.written_test(n, k));
+        }
+        if n.plan.joins[k as usize].is_empty() {
+            return self.test(n, k);
+        }
+        let (x, between) = exits(n, k);
+        let sum = x.sum.clone();
+        n.exits.push(x);
+        let mut on = self.test(n, k)?;
+        for j in &between {
+            let x = n.exits.last().expect("those of this test");
+            let (tag, carries) = (x.exits[x.at[j]].tag, x.exits[x.at[j]].carries.clone());
+            let arm = self.exit(n, &sum, tag, &carries, |s, n| s.written_test(n, *j))?;
+            let body = self.block(|_| Ok(on.clone()))?;
+            let rest = Arm { tag: None, bind: None, form: Form::Whole, body, own: Own::Unknown };
+            on = self.run(&sum, Rhs::Case(Case { on, arms: vec![arm, rest] }), n.span.clone());
+        }
+        let x = n.exits.pop().expect("those of this test");
+        let mut arms = Vec::with_capacity(x.exits.len());
+        for e in x.exits.iter().filter(|e| !between.contains(&e.to)) {
+            arms.push(self.exit(n, &sum, e.tag, &e.carries, |s, n| match n.tests.all[e.to as usize] {
+                Test::Tag { .. } if n.plan.after[e.to as usize] == Some(k) => s.written_test(n, e.to),
+                _ => s.go(n, e.to),
+            })?);
+        }
+        let ty = n.exits.last().map_or(n.ty, |x| &x.sum).clone();
+        Ok(self.run(&ty, Rhs::Case(Case { on, arms }), n.span.clone()))
+    }
+
+    /// The arm of the tag `tag` of `sum`, which carries the parts `carries`.
+    fn exit(&mut self, n: &mut Nested<'t>, sum: &Ty, tag: Sym, carries: &[u32], f: impl FnOnce(&mut Self, &mut Nested<'t>) -> R<Atom>) -> R<Arm> {
+        let bind = sum.carried(tag).map(|ty| self.local(tag, ty, LocalKind::Temp));
+        let before = n.at.was.len();
+        let body = self.block(|s| {
+            match (carries, bind) {
+                ([p], Some(l)) => n.at.put(*p, l),
+                (ps, Some(l)) => {
+                    let ls: Vec<LocalId> = ps.iter().map(|p| s.local(Sym::EMPTY, n.tests.parts.ty(*p).clone(), LocalKind::Temp)).collect();
+                    s.emit(StmtKind::Unpack(ls.iter().map(|l| Some(*l)).collect(), Atom::Local(l)), None);
+                    ps.iter().zip(ls).for_each(|(p, l)| n.at.put(*p, l));
+                }
+                (_, None) => {}
+            }
+            f(s, n)
+        })?;
+        n.at.back(before);
+        Ok(Arm { tag: Some(tag), bind, form: if bind.is_some() { Form::Carried } else { Form::Bare }, body, own: Own::Unknown })
+    }
+
+    fn test(&mut self, n: &mut Nested<'t>, k: u32) -> R<Atom> {
+        let Test::Tag { on, arms, rest } = n.tests.all[k as usize].clone() else { return self.go(n, k) };
+        let l = n.at.now[&on];
         let mut out = Vec::with_capacity(arms.len() + 1);
-        for (tag, under) in arms {
-            let c = n.tests.parts.find(on, Place::Carried(*tag));
+        for (tag, next) in arms {
+            let c = n.tests.parts.find(on, Place::Carried(tag));
             let bind = c.map(|c| self.local(Sym::of_fmt(format_args!("#{tag}")), n.tests.parts.ty(c).clone(), LocalKind::Temp));
+            let before = n.at.was.len();
             let body = self.block(|s| {
                 if let (Some(c), Some(l)) = (c, bind) {
                     s.has(n, c, l);
                 }
-                s.tree(n, under, span.clone())
+                s.go(n, next)
             })?;
+            n.at.back(before);
             let form = if bind.is_some() { Form::Carried } else { Form::Bare };
-            out.push(Arm { tag: Some(*tag), bind, form, body, own: Own::Unknown });
+            out.push(Arm { tag: Some(tag), bind, form, body, own: Own::Unknown });
         }
-        if let Some(under) = rest {
-            let body = self.block(|s| s.tree(n, under, span.clone()))?;
+        if let Some(next) = rest {
+            let body = self.block(|s| s.go(n, next))?;
             out.push(Arm { tag: None, bind: None, form: Form::Whole, body, own: Own::Unknown });
         }
-        let ty = n.picks.as_ref().map_or(n.ty, |(sum, _)| sum).clone();
-        Ok(self.run(&ty, Rhs::Case(Case { on: Atom::Local(l), arms: out }), span))
+        let ty = n.exits.last().map_or(n.ty, |x| &x.sum).clone();
+        Ok(self.run(&ty, Rhs::Case(Case { on: Atom::Local(l), arms: out }), n.span.clone()))
     }
 
-    /// The branch `k` runs, or is picked.
-    fn leaf(&mut self, n: &mut Nested<'t>, k: usize) -> R<Atom> {
-        let Some((sum, tags)) = &n.picks else { return self.branch(n, k) };
-        let (tag, carries) = &tags[k];
-        let mut carried: Vec<Atom> = carries.iter().map(|p| Atom::Local(n.at[p])).collect();
-        let value = match carried.len() {
-            0 => None,
-            1 => carried.pop(),
-            _ => {
-                let ty = sum.carried(*tag).expect("what it carries");
-                Some(self.let_(ty, Rhs::Tuple(carried), None))
-            }
-        };
-        let positions = sum.sum().is_some_and(|s| s.positions(*tag));
-        Ok(self.let_(sum.clone(), Rhs::Tag(TagMake { name: *tag, value, positions }), None))
-    }
-
-    /// The body of the branch `k`, where the locals of the parts its pattern names are known. What it binds
-    /// has locals of its own each time it is written.
-    fn branch(&mut self, n: &mut Nested<'t>, k: usize) -> R<Atom> {
-        if n.picks.is_some() || n.tests.leaves[k] == 1 {
-            return self.branch_once(n, k);
-        }
+    /// The body of the branch `k`, where the locals of the parts it reads are known. Where it is written
+    /// `again`, what it binds has locals of its own each time.
+    fn branch(&mut self, n: &mut Nested<'t>, k: usize, again: bool) -> R<Atom> {
         let mut vars = Vec::new();
-        bound(&n.c.arms[k].body, &mut vars);
-        let before: Vec<Option<Atom>> = vars.iter().map(|v| self.at[*v as usize].clone()).collect();
+        if again {
+            bound(&n.c.arms[k].body, &mut vars);
+        }
+        let was: Vec<Option<Atom>> = vars.iter().map(|v| self.at[*v as usize].clone()).collect();
+        let before = n.at.was.len();
         let r = self.branch_once(n, k);
-        vars.into_iter().zip(before).for_each(|(v, a)| self.at[v as usize] = a);
+        n.at.back(before);
+        vars.into_iter().zip(was).for_each(|(v, a)| self.at[v as usize] = a);
         r
     }
 
     fn branch_once(&mut self, n: &mut Nested<'t>, k: usize) -> R<Atom> {
         let a = &n.c.arms[k];
+        for p in n.named[k].clone() {
+            if let Some(at) = n.open.get(&p) {
+                let l = self.made(n.tests.parts.ty(p).clone(), at.clone(), None);
+                n.at.put(p, l);
+            }
+        }
         self.tell(n, 0, &a.shape);
         if let Some(v) = a.bind {
             let on = match a.shape.tag() {
-                None => n.at.get(&0).copied(),
-                Some(t) => n.tests.parts.find(0, Place::Carried(t)).and_then(|c| n.at.get(&c).copied()),
+                None => Some(0),
+                Some(t) => n.tests.parts.find(0, Place::Carried(t)),
             };
-            self.at[v as usize] = on.map(Atom::Local);
+            self.at[v as usize] = on.and_then(|p| n.at.now.get(&p)).map(|l| Atom::Local(*l));
         }
         self.result(&a.body, n.ty, n.tail)
     }
 
     /// Notes what the part `p` having the shape `s` tells. A part between, which nothing reads but a
     /// pattern, has a local that nothing binds where it has no other.
-    fn tell(&mut self, n: &mut Nested<'t>, p: u32, s: &Shape) {
+    fn tell(&mut self, n: &mut Nested<'t>, p: u32, s: &Shape) -> LocalId {
         crate::interp::eval::deep(|| {
-            let within = |me: &mut Self, n: &mut Nested<'t>, at: Place| {
-                let q = n.tests.parts.part(p, at);
-                let l = match n.at.get(&q) {
-                    Some(l) => *l,
-                    None => {
-                        let l = me.local(Sym::EMPTY, n.tests.parts.ty(q).clone(), LocalKind::Temp);
-                        n.at.insert(q, l);
-                        l
-                    }
-                };
-                (q, l)
+            let l = match n.at.now.get(&p) {
+                Some(l) => *l,
+                None => {
+                    let l = self.local(Sym::EMPTY, n.tests.parts.ty(p).clone(), LocalKind::Temp);
+                    n.at.put(p, l);
+                    l
+                }
             };
-            let l = n.at[&p];
             match s {
                 Shape::Any | Shape::Name => {}
                 Shape::Tag(t, c) if **c == Shape::Any => _ = self.told.tags.insert(l, (*t, None)),
                 Shape::Tag(t, c) => {
-                    let (q, x) = within(self, n, Place::Carried(*t));
+                    let q = n.tests.parts.part(p, Place::Carried(*t));
+                    let x = self.tell(n, q, c);
                     self.told.tags.insert(l, (*t, Some(x)));
-                    self.tell(n, q, c);
                 }
                 Shape::Tuple(ps) => {
                     let mut ls = Vec::with_capacity(ps.len());
                     for (k, s) in ps.iter().enumerate() {
                         ls.push((*s != Shape::Any).then(|| {
-                            let (q, x) = within(self, n, Place::Position(k as u32));
-                            self.tell(n, q, s);
-                            x
+                            let q = n.tests.parts.part(p, Place::Position(k as u32));
+                            self.tell(n, q, s)
                         }));
                     }
                     self.told.positions.insert(l, ls);
                 }
             }
+            l
         })
     }
 }
 
-/// The sum whose tags are the branches of `n`, and the parts each carries: those its pattern names and the
-/// one it starts on, but the whole value.
-fn picks(n: &Nested) -> Picks {
-    fn named(n: &Nested, p: u32, s: &Shape, out: &mut Vec<u32>) {
-        crate::interp::eval::deep(|| {
-            let at = |at: Place| n.tests.parts.find(p, at).expect("a part the pattern names");
-            match s {
-                Shape::Any => {}
-                Shape::Name => out.push(p),
-                Shape::Tag(_, c) if **c == Shape::Any => {}
-                Shape::Tag(t, c) => named(n, at(Place::Carried(*t)), c, out),
-                Shape::Tuple(ps) => ps.iter().enumerate().filter(|(_, s)| **s != Shape::Any).for_each(|(k, s)| named(n, at(Place::Position(k as u32)), s, out)),
-            }
-        })
-    }
-    let width = n.c.arms.len().to_string().len();
-    let (mut tags, mut all) = (Vec::new(), Vec::new());
-    let mut kinds = String::from("case#");
-    for (k, a) in n.c.arms.iter().enumerate() {
-        let mut ps = Vec::new();
-        if n.tests.leaves[k] > 0 {
-            named(n, 0, &a.shape, &mut ps);
-            ps.extend(n.whole[k]);
+/// Adds to `out` the parts the shape `s` of the part `p` names.
+fn names(tests: &Tests, p: u32, s: &Shape, out: &mut Vec<u32>) {
+    crate::interp::eval::deep(|| {
+        let at = |at: Place| tests.parts.find(p, at).expect("a part the pattern names");
+        match s {
+            Shape::Any => {}
+            Shape::Name => out.push(p),
+            Shape::Tag(_, c) if **c == Shape::Any => {}
+            Shape::Tag(t, c) => names(tests, at(Place::Carried(*t)), c, out),
+            Shape::Tuple(ps) => ps.iter().enumerate().filter(|(_, s)| **s != Shape::Any).for_each(|(k, s)| names(tests, at(Place::Position(k as u32)), s, out)),
         }
-        ps.sort_unstable();
-        ps.dedup();
-        ps.retain(|p| *p != 0);
-        let ty = |p: &u32| n.tests.parts.ty(*p).clone();
-        let carries = match &ps[..] {
+    })
+}
+
+/// Where the ways from the test `k` go on, and those of them that others lead to, which are written between:
+/// the branches, what `k` is the `Plan::after` of, and what a test before it is.
+fn exits(n: &Nested, k: u32) -> (Exits, Vec<u32>) {
+    let (tests, plan) = (&n.tests, &n.plan);
+    // The exits among the ways from `from`, which go on through those `through` holds.
+    let ends = |from: u32, through: &dyn std::ops::Fn(u32) -> bool| {
+        let (mut met, mut out, mut left) = (rustc_hash::FxHashSet::default(), Vec::new(), vec![from]);
+        while let Some(t) = left.pop() {
+            for c in tests.all[t as usize].next().filter(|c| met.insert(*c)) {
+                let ends = matches!(tests.all[c as usize], Test::Leaf(_)) || plan.after[c as usize].is_some_and(|b| b >= k);
+                if ends {
+                    out.push(c);
+                }
+                if !ends || through(c) {
+                    left.push(c);
+                }
+            }
+        }
+        out
+    };
+    let joins = &plan.joins[k as usize];
+    let leads = |j: &u32| joins.len() > 1 && ends(*j, &|_| false).iter().any(|e| plan.after[*e as usize] == Some(k));
+    let between: Vec<u32> = joins.iter().copied().filter(leads).collect();
+    let mut to = ends(k, &|c| between.contains(&c));
+    to.sort_unstable_by_key(|c| match tests.all[*c as usize] {
+        Test::Leaf(b) => (0, b),
+        _ => (1, tests.all.len() - *c as usize),
+    });
+    let width = to.len().to_string().len();
+    let mut tags = Vec::with_capacity(to.len());
+    let mut kinds = String::from("case#");
+    let mut exits = Vec::with_capacity(to.len());
+    for (i, c) in to.iter().enumerate() {
+        let carries: Vec<u32> = plan.reads[*c as usize].iter().copied().filter(|p| !n.at.now.contains_key(p) && !n.open.contains_key(p)).collect();
+        let ty = |p: &u32| tests.parts.ty(*p).clone();
+        let carried = match &carries[..] {
             [] => None,
             [p] => Some(ty(p)),
             ps => Some(Ty::Tuple(ps.iter().map(ty).collect())),
         };
-        kinds.push(match &carries {
+        kinds.push(match &carried {
             None => '0',
             Some(Ty::Tuple(_)) => '2',
             Some(_) => '1',
         });
-        let tag = Sym::of_fmt(format_args!("#{k:0width$}"));
-        tags.push((tag, carries));
-        all.push((tag, ps));
+        let tag = Sym::of_fmt(format_args!("#{i:0width$}"));
+        tags.push((tag, carried));
+        exits.push(Exit { to: *c, tag, carries });
     }
     let args: Arc<[Ty]> = tags.iter().filter_map(|(_, t)| t.clone()).collect();
-    (Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), Full::new(Sym::EMPTY, Sym::of(&kinds)), args))), all)
+    let sum = Ty::Sum(Arc::new(crate::types::Sum::new(tags.into(), Full::new(Sym::EMPTY, Sym::of(&kinds)), args)));
+    (Exits { sum, at: to.into_iter().zip(0..).collect(), exits }, between)
 }
 
 /// Whether `t`, the body of an arm that starts on `v`, reads that after the pattern takes it apart.

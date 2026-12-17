@@ -227,7 +227,7 @@ impl<'c> Check<'c> {
         if let Some(p) = tests.missing.first() {
             return Err(format!("{} leaves out {p} of {whole}", self.at(t)));
         }
-        if let Some((a, _)) = c.arms.iter().zip(&tests.leaves).find(|(a, n)| **n == 0 && !matches!(a.shape, Shape::Any)) {
+        if let Some((a, _)) = c.arms.iter().zip(&tests.runs).find(|(a, runs)| !**runs && !matches!(a.shape, Shape::Any)) {
             return Err(format!("{} never runs the arm of {}", self.at(t), a.shape));
         }
         Ok(t.ty.clone())

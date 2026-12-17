@@ -6,6 +6,7 @@
   `(acc ((some v) = .owner))`; and `case` takes a tuple apart: `(case ((some x), (some y)) x + y _ 0 (a, b))`.
   The branches are tried in the order written, and the check tells the values left out and the branches no value
   comes to.
+- A tuple written as the value of a `case` is made only in a branch that reads it whole.
 - `((a, b), c) = t` takes a tuple in a tuple apart.
 
 ## 0.1.0

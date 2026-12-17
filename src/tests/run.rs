@@ -497,3 +497,97 @@ fn a_tuple_taken_apart_gives_its_memory_to_one_made_after_it() {
     })
     .unwrap();
 }
+
+/// Numbers that look random, the same each run.
+fn numbers(mut x: u64) -> impl FnMut(usize) -> usize {
+    move |n| {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (x >> 33) as usize % n
+    }
+}
+
+/// Adds to `joined` the cases of `b` on a sum made for where tests go on, and to `between` those that take one tag
+/// of it and leave the others.
+fn sums(b: &crate::ir::Block, joined: &mut usize, between: &mut usize) {
+    use crate::ir::{Rhs, StmtKind, walk};
+    for s in &b.stmts {
+        let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+        if let Rhs::Case(c) = r
+            && c.arms[0].tag.is_some_and(|t| t.as_str().starts_with('#'))
+        {
+            *joined += 1;
+            *between += usize::from(c.arms.last().unwrap().tag.is_none());
+        }
+        walk::blocks(r).for_each(|b| sums(b, joined, between));
+    }
+}
+
+#[test]
+fn a_case_runs_the_first_branch_that_takes_the_value() {
+    super::install();
+    const TAGS: [&str; 3] = ["red", "green", "blue"];
+    let mut next = numbers(7);
+    let (mut joined, mut between) = (0, 0);
+    for round in 0..40 {
+        let width = 3 + next(3);
+        let all: Vec<Vec<usize>> = (0..3usize.pow(width as u32)).map(|v| (0..width).map(|k| v / 3usize.pow(k as u32) % 3).collect()).collect();
+        let mut first: Vec<Option<usize>> = vec![None; all.len()];
+        let mut rows: Vec<Vec<Option<usize>>> = Vec::new();
+        for _ in 0..3 + next(12) {
+            let row: Vec<Option<usize>> = (0..width).map(|_| (next(2) == 0).then_some(next(3))).collect();
+            let takes = |v: &[usize]| row.iter().zip(v).all(|(p, x)| p.is_none_or(|p| p == *x));
+            let mut runs = false;
+            for (f, _) in first.iter_mut().zip(&all).filter(|(f, v)| f.is_none() && takes(v)) {
+                *f = Some(rows.len());
+                runs = true;
+            }
+            if runs {
+                rows.push(row);
+            }
+        }
+        // Each branch gives its number and what the positions it names hold, in more terms than are written again.
+        let body = |k: usize, row: &[Option<usize>]| {
+            let named: String = row.iter().enumerate().filter(|(_, p)| p.is_none()).map(|(i, _)| format!(" + {} * (n p{i})", 10usize.pow(i as u32))).collect();
+            format!("{k} * 100000{named}{}", " + 0".repeat(if k.is_multiple_of(2) { 20 } else { 0 }))
+        };
+        let branches: String = rows.iter().enumerate().map(|(k, row)| {
+            let ps: Vec<String> = row.iter().enumerate().map(|(i, p)| p.map_or_else(|| format!("p{i}"), |t| TAGS[t].into())).collect();
+            format!("({}) {} ", ps.join(", "), body(k, row))
+        }).collect();
+        let rest = if first.contains(&None) { "_ 99 " } else { "" };
+        let names: Vec<String> = (0..width).map(|i| format!("x{i}")).collect();
+        let calls: Vec<String> = all.iter().map(|v| {
+            let ts: Vec<&str> = v.iter().map(|t| TAGS[*t]).collect();
+            format!("(f {}), (g ({}))", ts.join(" "), ts.join(", "))
+        }).collect();
+        let head = "(type color <red | green | blue>)\n(def (n c) (case red 0 green 1 blue 2 c))\n";
+        let p = passes(&format!("{head}(def (f {}) (case {branches}{rest}({})))\n(def (g t) (case {branches}{rest}t))\n[{}]", names.join(" "), names.join(", "), calls.join(", ")));
+        let want: Vec<String> = all.iter().zip(&first).map(|(v, f)| {
+            let n = f.map_or(99, |k| k * 100000 + rows[k].iter().zip(v).enumerate().filter(|(_, (p, _))| p.is_none()).map(|(i, (_, x))| 10usize.pow(i as u32) * x).sum::<usize>());
+            format!("{n}, {n}")
+        }).collect();
+        let ir = crate::ir::compile(&p).unwrap();
+        crate::ir::lint(&ir).unwrap();
+        ir.fns.iter().for_each(|f| sums(&f.body, &mut joined, &mut between));
+        let got = execute(&p, &Options::default()).unwrap().written;
+        assert_eq!(got, Some(format!("[{}]", want.join(", "))), "round {round}: {branches}");
+    }
+    assert!(joined > 10 && between > 0, "{joined} with a sum made for them, {between} with a test between");
+}
+
+#[test]
+fn the_tests_of_a_case_grow_with_its_branches() {
+    super::install();
+    let source = |n: usize| {
+        let row = |k: usize| (0..2 * n).map(|i| if i / 2 == k { "red" } else { "_" }).collect::<Vec<_>>().join(", ");
+        let rows: String = (0..n).map(|k| format!("({}) {k} ", row(k))).collect();
+        format!("(type color <red | green>)\n(def (f t) (case {rows}_ {n} t))\n(f ({}))", vec!["green"; 2 * n].join(", "))
+    };
+    let cases = |n: usize| {
+        let p = passes(&source(n));
+        assert_eq!(execute(&p, &Options::default()).unwrap().written, Some(n.to_string()));
+        crate::ir::dump(&crate::ir::compile(&p).unwrap()).matches(" = case ").count()
+    };
+    let (one, two) = (cases(40), cases(80));
+    assert!(one > 0 && two * 10 <= one * 21, "{one} then {two}");
+}

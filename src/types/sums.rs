@@ -1351,14 +1351,14 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let (of, vars) = told.all(&whole);
         let shapes: Vec<Shape> = pats.iter().map(Pat::shape).collect();
         let tests = patterns::tests(&of, &shapes.iter().collect::<Vec<_>>());
-        if let Some(k) = (0..pats.len()).find(|k| tests.leaves[*k] == 0 && !matches!(pats[*k], Pat::Blank)) {
+        if let Some(k) = (0..pats.len()).find(|k| !tests.runs[*k] && !matches!(pats[*k], Pat::Blank)) {
             return Err(format!("the branch {} of case never runs: the branches before it take all it matches", pats[k].text()));
         }
         if let Some(first) = tests.missing.first() {
             let more = if tests.more == 0 { String::new() } else { format!(" and {} more", tests.more) };
             return Err(format!("case on {of} has no branch for {}{more}: write {first} BODY, or _ BODY", tests.missing.join(" and ")));
         }
-        let idle = matches!(pats.last(), Some(Pat::Blank)) && tests.leaves.last() == Some(&0);
+        let idle = matches!(pats.last(), Some(Pat::Blank)) && tests.runs.last() == Some(&false);
         let outer = self.apart.len();
         let mut out: Vec<(Branch, Option<Ty>, Pipe)> = Vec::with_capacity(pats.len());
         for ((p, shape), pair) in pats.iter().zip(shapes).zip(branches.chunks(2)) {

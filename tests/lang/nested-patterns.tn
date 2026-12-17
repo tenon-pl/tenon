@@ -578,3 +578,57 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 (case (some v) v none 0 (some a) = (some 1))
 
 # expect error: an assignment is a step; compare with ==
+
+# ---
+# A branch several ways lead to, with what it names, after tests several ways lead to.
+(import imports.flow)
+(type @derive show color <red | green | blue>)
+(def (f a b c d:num?) (case
+  (red, red, x, (some v)) (x, v + 1 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0)
+  (x, _, green, (some v)) (x, v + 2 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0)
+  (_, x, y, none) (if (is_red y) (x, 3) (y, 4 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0) 0)
+  (_, blue, x, _) (x, 5 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0)
+  _ (a, 6)
+  (a, b, c, d)))
+(def (is_red c) (case red 1 _ 0 c))
+(print (f red red blue (some 10)) (f red green green (some 10)) (f blue red green (some 10)))
+(print (f green blue red none) (f red red green none) (f green blue red (some 1)) (f green red red (some 1)))
+
+# expect stderr: (blue, 11) (red, 12) (blue, 12)
+# expect stderr: (blue, 3) (green, 4) (red, 5) (green, 6)
+
+# ---
+# A tuple written for the case: a branch reads it whole, or a tuple in it, or one value twice.
+(import imports.flow)
+(def (f a:num? b:num?) (case ((some x), (some y)) (some (x, y)) _ none (a, b)))
+(def (whole a:num? b:num?) (case ((some x), (some y)) ((some y), (some x)) _ id (a, b)))
+(def (inner a:num? b:num c:num) (case ((some x), (y, z)) (x + y, z) (none, t) t (a, (b, c))))
+(def (twice a:num??) (case ((some (some x)), (some none)) x ((some x), (some (some y))) (else 0 x) + y (_, none) 7 _ 8 (a, a)))
+(print (f (some 1) (some 2)) (f none (some 2)) (whole (some 1) (some 2)) (whole none (some 2)))
+(print (inner (some 1) 2 3) (inner none 2 3) (twice (some (some 4))) (twice (some none)) (twice none))
+
+# expect stderr: (1, 2) none (2, 1) (none, 2)
+# expect stderr: (3, 3) (2, 3) 8 8 7
+
+# ---
+# The positions of a tuple written are evaluated once each, in order, also those no pattern names.
+(import imports.flow)
+(def (say x:num) (print x) |> x)
+(print (((say 1), (say 2), (say 3)) |> (case (a:num, _, c) a + c)))
+(print (case ((some x), _) x (none, y) y ((some (say 4)), (say 5))))
+
+# expect stderr: 1
+# expect stderr: 2
+# expect stderr: 3
+# expect stderr: 4
+# expect stderr: 4
+# expect stderr: 5
+# expect stderr: 4
+
+# ---
+# Branches that each test positions of their own: the values left out are counted, not listed.
+(type color <red | green>)
+(def (f t) (case (red, red, _, _, _, _, _, _, _, _) 0 (_, _, red, red, _, _, _, _, _, _) 1 (_, _, _, _, red, red, _, _, _, _) 2 (_, _, _, _, _, _, red, red, _, _) 3 t))
+1
+
+# expect error: case on (color, color, color, color, color, color, color, color, a, b) has no branch for (red, green, red, green, red, green, red, green, _, _) and (red, green, red, green, red, green, green, _, _, _) and (red, green, red, green, green, _, red, green, _, _) and (red, green, red, green, green, _, green, _, _, _) and (red, green, green, _, red, green, red, green, _, _) and (red, green, green, _, red, green, green, _, _, _) and (red, green, green, _, green, _, red, green, _, _) and (red, green, green, _, green, _, green, _, _, _) and 8 more: write (red, green, red, green, red, green, red, green, _, _) BODY, or _ BODY
