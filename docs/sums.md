@@ -82,7 +82,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 (type NAME <...>)                 # without parameters
 (type (NAME a b ...) <...>)       # with parameters: distinct names without a module, of any spelling
 (type @derive eq @derive show (NAME a ...) <...>)   # with generated eq and show impls
-(type @written "_?" (NAME a) <...>)                # its notation, in a registered source (the language's opt)
+(type @written "_?" (NAME a) <...>)                # its notation, in a registered source (std's opt)
 (type @rust Option (NAME a) <TAG | TAG: a>)        # its values are Rust's Option, in a registered source
 (type @default F (NAME a) <...>)                   # where the carried value is needed and it is given, suggest writing (F D X), section 7
 ```
@@ -115,7 +115,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 **`@written`**
 
 - `@written "_?"` makes `X?` read as this type given the parameter `X`, and its type print as `X?` (signatures and errors write `num?`, `a?`). The rules of patterns, and the errors, are in [Lexical structure and syntax](syntax.md#types) section 4.
-- The language's module `opt` writes `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`; the notations of registered sources are read before any signature.
+- std's module `opt` writes `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`; the notations of registered sources are read before any signature.
 - It only concerns how the type is written. How an `X?` value is handed to the next step is given by the `@junction` and `@convert` definitions of the program and libraries ([Evaluation](evaluation.md#junctions) section 3); the core does not know it by name.
 
 **`@rust Option`**
@@ -241,7 +241,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 
 **Names**
 
-- The language's `(type @written "_?" (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
+- std's `(type @written "_?" (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
 - When two visible modules both have `just`, write `opt2.just`. When the program's own type definition has a tag `some`, writing `some` without a module is likewise ambiguous (`program.some and opt.some`).
 - Names do not repeat within a module: two type definitions cannot have tags of the same name, and a tag cannot have the name of a function, variable or `def`, nor be redefined.
 - Local variables and parameters cannot use a tag's name.

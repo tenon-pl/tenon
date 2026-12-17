@@ -69,7 +69,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 
 - 名字里没有符号字符，所以 `a-b` 是 `a`、`-`、`b` 三个词（`a - b`），`x/2` 是 `x / 2`。
 - 全名是用 `.` 连起来的名字，每个 `.` 两边不能有空白：最后一个 `.` 之前的都是模块，最后一段是名字（`a.b.c` 是模块 `a.b` 的 `c`，《[名字和模块](modules_cn.md#modules)》 第 2 节）。
-- 名字后面紧接 `::NAME ...` 是一个 **Rust 路径**（`tenon_std::num::add`），一个记号。它只写在登记的源的 `@rust PATH` 和 `(rust MODULE)` 里（《[语言的模块（std）](std_cn.md#rust-paths)》）。
+- 名字后面紧接 `::NAME ...` 是一个 **Rust 路径**（`tenon_std::num::add`），一个记号。它只写在登记的源的 `@rust PATH` 和 `(rust MODULE)` 里（《[标准库（std）](std_cn.md#rust-paths)》）。
 
 **符号串和运算符名**
 
@@ -130,7 +130,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 
 **`inf`、`nan` 和 `empty`**
 
-- `inf`、`nan` 不是字面量，是模块 `num` 的没有参数的 `extern`，给出 `f64` 的 +∞ 和 NaN（《[语言的模块（std）](std_cn.md#num)》 第 5 节）。`-inf` 是前缀的 `-` 作用在 `inf` 上。
+- `inf`、`nan` 不是字面量，是模块 `num` 的没有参数的 `extern`，给出 `f64` 的 +∞ 和 NaN（《[标准库（std）](std_cn.md#num)》 第 5 节）。`-inf` 是前缀的 `-` 作用在 `inf` 上。
 - 名字照一般的规则查找（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：
   - 可以写全名 `num.inf`；
   - 参数不能叫 `inf`（看得见的全局名字）；
@@ -246,7 +246,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 **属性**
 
 - `def`：`@inline`、`@junction`、`@convert` 只写一个（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。`@prefix` 只写在名字是运算符名的 `def` 上，可以和 `@inline` 同写（《[函数定义](functions_cn.md#def)》 第 1 节）。
-- `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字不是 Rust 名字时必须写 `@rust PATH`，运算符名就不是。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节，《[语言的模块（std）](std_cn.md#rust-paths)》）。
+- `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字不是 Rust 名字时必须写 `@rust PATH`，运算符名就不是。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[标准库（std）](std_cn.md#declarations)》 第 1 节，《[标准库（std）](std_cn.md#rust-paths)》）。
 - `foreign` 也可以写 `@rust PATH`，登记的源还可以写一项 `(rust MODULE)`。
 - `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）和 `@rust Option`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - `foreign`：`@written "PATTERN"`（第 4 节）和 `@clone`。
@@ -266,7 +266,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 
 | 写法 | 类型 |
 |---|---|
-| `num`、`text`…… | `FOREIGN`：登记的外部类型（语言的 `num`、`text`，和宿主登记的） |
+| `num`、`text`…… | `FOREIGN`：登记的外部类型（std 的 `num`、`text`，和宿主登记的） |
 | `(table num text)` | 带类型参数的外部类型，`(FOREIGN A ...)`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
 | `maybe`、`(maybe num)` | `DEFINED`：类型定义（`(type (maybe a) <nothing \| just: a>)` 定义的 `maybe`）；带参数的同外部类型那样写 |
 | `[X]` | 列表：std 给模块 `list` 的外部类型 `array` 的写法，`(array X)` 也能写（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
@@ -322,7 +322,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 **类型变量**
 
 - 名字的意思只由定义它的项决定，从不看它怎么拼。在写类型的位置，是看得见的类型（外部类型，或本模块、打开的模块的类型定义、trait）的名字就是那个类型。
-- 类型变量、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[语言的模块（std）](std_cn.md#declarations)》 第 1 节）。在那里和 `impl` 的头里，别的不带模块的名字是这一项的类型变量，不管怎么拼：`a`、`elem`、`key2`。不能写类型变量的地方（程序写的类型）这样的名字是 `unknown type`。
+- 类型变量、`@pure` 和 `where` 只写在登记的源的 `extern` 声明里（《[标准库（std）](std_cn.md#declarations)》 第 1 节）。在那里和 `impl` 的头里，别的不带模块的名字是这一项的类型变量，不管怎么拼：`a`、`elem`、`key2`。不能写类型变量的地方（程序写的类型）这样的名字是 `unknown type`。
 - 类型定义、trait、外部类型的头声明自己的参数：各不相同、不带模块的名字，怎么拼都行（`(type (pair first second) ...)`）。在这一项里参数就是参数，它的名字在别处是看得见的类型时也一样；函数体和方法签名不写别的类型变量。
 - 外部类型只在它的模块看得见的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：宿主在 std 的源不打开的模块里登记了 `(foreign a obj)` 之后，std 的声明里的 `a` 仍是类型变量。
 - 签名打印类型变量时依次写 `a` 到 `z`，再 `a1` 到 `z1`、`a2`……，跳过打印处看得见的类型的名字，所以打印出的签名都读得回来。这只是打印时怎么挑新名字；读的时候照上面的规则。
@@ -375,7 +375,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
   1. `|>`：分开它所在括号里的步骤；
   2. 并排写的项：一个函数和它的参数（`(index 0 l)`、`(union a b)`）；
   3. 运算符表达式：几个操作数和运算符写成一串（`n * 3/4 + 1`、`!c`）。这一层里谁先结合由看得见的 `(infix ...)`、`(prefix ...)` 声明给出，0–9 级，大的紧（第 7 节）。
-- std 的级别：`||` 1、`&&` 2、`!` 3、比较 4、`+ -` 5、`* / %` 6、前缀的 `-` 7（《[语言的模块（std）](std_cn.md#num)》 第 5 节）。
+- std 的级别：`||` 1、`&&` 2、`!` 3、比较 4、`+ -` 5、`* / %` 6、前缀的 `-` 7（《[标准库（std）](std_cn.md#num)》 第 5 节）。
 - 声明只能在第三层里定级别，改不了三层的关系。所以一段源分成哪几步、每步是哪个调用不随打开的模块变：
   ```text
   (union a b |> c)    # (union a b) |> c
@@ -583,11 +583,11 @@ f:_->num = (id + 1)                                            # f 是 num->num
 ```
 
 - 核心只认四种字面量：数和浮点数（第 1 节）、字符串和括号字面量。它们的类型和值由库或程序的 `(literal ...)` 项给。
-- std 写（模块 `num`，《[语言的模块（std）](std_cn.md#num)》 第 5 节；和模块 `io`）：
+- std 写（模块 `num`，《[标准库（std）](std_cn.md#num)》 第 5 节；和模块 `io`）：
   - `(literal integer num)`、`(literal float f64)`；
   - `(literal integer u8 num.u8_literal)` 等七个整数类型的后缀，和 `(literal float f32 num.f32_literal)`；
   - `(literal string text io.of_literal)`；
-  - `(literal "[_]" list.empty list.push)`（模块 `list`，《[语言的模块（std）](std_cn.md#list)》 第 3 节），所以 `[1, 2]` 是列表；它不绑定 `"{_}"`。
+  - `(literal "[_]" list.empty list.push)`（模块 `list`，《[标准库（std）](std_cn.md#list)》 第 3 节），所以 `[1, 2]` 是列表；它不绑定 `"{_}"`。
 - 不带后缀的数和浮点数的值是核心读出的 `u64`、`f64`，直接用，不转换（编译时的常数）。
 - **带后缀的整数、浮点数和字符串**经 `FN` 转换，`FN` 是登记的源里的 `@pure` 的 `extern`，恰好一个参数，参数标 `@literal`、不写类型：`(extern @pure (of_literal @literal s) text)`。
 - 范围由 `FN` 自己查；它给出的错误是读入错误，写在字面量处（`256u8: number too large; u8 literals are at most 255`）。

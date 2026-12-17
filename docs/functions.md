@@ -698,7 +698,7 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 - Tail positions are:
   - the last step of the body's sequence;
   - the branches of a `case` in tail position;
-  - the arguments of `@tail` parameters in a builtin function call in tail position (the two branches of `if`, [The language's modules (std)](std.md#declarations) section 1);
+  - the arguments of `@tail` parameters in a builtin function call in tail position (the two branches of `if`, [The standard library (std)](std.md#declarations) section 1);
   - tail positions in the body of an `@inline` call in tail position after expansion, including the arguments of function parameters written there (section 4).
 - A step is in tail position only when it is handed to its position as is. One handed over through a junction (each element of a list through `map`), or whose result still passes through `@convert`, does not count.
 - Calls elsewhere count levels as usual: an operator's operand, a value parameter's argument (evaluated at the call), the right side of an assignment, a call followed by another step (`((down (n - 1)) |> id)`).
@@ -954,7 +954,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 `@junction` defines a **junction**, how the value of one step in a pipeline is handed to the next step; `@convert` defines a **conversion**, turning a value into another type.
 
-- How a step's value is handed to the next step is given only by these two kinds of definitions; the core and the language's modules carry no junctions ([Evaluation](evaluation.md#junctions) section 3).
+- How a step's value is handed to the next step is given only by these two kinds of definitions; the core and std's modules carry no junctions ([Evaluation](evaluation.md#junctions) section 3).
 - Both are `@inline` `def`s (section 4) with one extra role; `@inline` is not written again. `@junction` takes exactly two parameters, **the first is the next step** (a function), **the second is the value that flows in**; `@convert` takes exactly one parameter, the value to convert. Both need a body.
 - A junction is not called by name; the core calls it at each junction site with a closure made from the next step and the value of the step before. When `5 |> inc` picks `apply`, it is `(apply inc 5)`: `step` is `inc`, `x` is 5, and the body `(step x)` is `(inc 5)`.
 - The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).

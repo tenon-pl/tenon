@@ -69,7 +69,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 - Names have no symbol characters, so `a-b` is the three words `a`, `-`, `b` (`a - b`), and `x/2` is `x / 2`.
 - A full name is names joined by `.`, with no whitespace on either side of each `.`: everything before the last `.` is the module, the last part the name (`a.b.c` is `c` of module `a.b`, [Names and modules](modules.md#modules) section 2).
-- A name followed directly by `::NAME ...` is a **Rust path** (`tenon_std::num::add`), one token. It is written only in `@rust PATH` and `(rust MODULE)` of registered sources ([The language's modules (std)](std.md#rust-paths)).
+- A name followed directly by `::NAME ...` is a **Rust path** (`tenon_std::num::add`), one token. It is written only in `@rust PATH` and `(rust MODULE)` of registered sources ([The standard library (std)](std.md#rust-paths)).
 
 **Symbol strings and operator names**
 
@@ -130,7 +130,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 **`inf`, `nan` and `empty`**
 
-- `inf` and `nan` are not literals but `extern`s without parameters in module `num`, giving the `f64` +∞ and NaN ([The language's modules (std)](std.md#num) section 5). `-inf` is the prefix `-` applied to `inf`.
+- `inf` and `nan` are not literals but `extern`s without parameters in module `num`, giving the `f64` +∞ and NaN ([The standard library (std)](std.md#num) section 5). `-inf` is the prefix `-` applied to `inf`.
 - Their names are looked up by the usual rules ([Names and modules](modules.md#lookup) section 4):
   - the full name `num.inf` can be written;
   - a parameter cannot be named `inf` (a visible global name);
@@ -246,7 +246,7 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 **Attributes**
 
 - `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1).
-- `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is no Rust name, as an operator name is. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The language's modules (std)](std.md#declarations) section 1, [The language's modules (std)](std.md#rust-paths)).
+- `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is no Rust name, as an operator name is. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The standard library (std)](std.md#declarations) section 1, [The standard library (std)](std.md#rust-paths)).
 - `foreign` may also write `@rust PATH`, and a registered source may also write one item `(rust MODULE)`.
 - `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - `foreign`: `@written "PATTERN"` (section 4) and `@clone`.
@@ -266,7 +266,7 @@ Each kind of type has one written form; type variables are written only in a few
 
 | Written | Type |
 |---|---|
-| `num`, `text`, ... | `FOREIGN`: a registered foreign type (the language's `num` and `text`, and those registered by hosts) |
+| `num`, `text`, ... | `FOREIGN`: a registered foreign type (std's `num` and `text`, and those registered by hosts) |
 | `(table num text)` | a foreign type with type parameters, `(FOREIGN A ...)` ([Values, types and pipelines](pipeline.md#foreign) section 4) |
 | `maybe`, `(maybe num)` | `DEFINED`: a type definition (the `maybe` defined by `(type (maybe a) <nothing \| just: a>)`); one with parameters is written like a foreign type |
 | `[X]` | a list: std's notation of the foreign type `array` of module `list`; `(array X)` can also be written ([Values, types and pipelines](pipeline.md#foreign) section 4) |
@@ -322,7 +322,7 @@ A notation is how a type of a registered source is written besides its name: std
 **Type variables**
 
 - A name's meaning is decided by what defines it, never by its spelling. In a type position, a name that names a visible type (a foreign type, or a type definition or trait of this module or an opened one) is that type.
-- Type variables, `@pure` and `where` are written only in `extern` declarations of registered sources ([The language's modules (std)](std.md#declarations) section 1). There, and in the head of an `impl`, any other name without a module is a type variable of that item, whatever its spelling: `a`, `elem`, `key2`. Where no type variable may be written (the types a program writes), such a name is an `unknown type`.
+- Type variables, `@pure` and `where` are written only in `extern` declarations of registered sources ([The standard library (std)](std.md#declarations) section 1). There, and in the head of an `impl`, any other name without a module is a type variable of that item, whatever its spelling: `a`, `elem`, `key2`. Where no type variable may be written (the types a program writes), such a name is an `unknown type`.
 - The head of a type definition, a trait or a foreign type declares its parameters: distinct names without a module, of any spelling (`(type (pair first second) ...)`). Within the item a parameter is that parameter, also where its name names a visible type elsewhere; the body and method signatures name no other type variables.
 - A foreign type is visible only where its module is ([Values, types and pipelines](pipeline.md#foreign) section 4): after a host registers `(foreign a obj)` in a module std's sources do not open, `a` in std's declarations is still a type variable.
 - Signatures print their type variables as `a` to `z`, then `a1` to `z1`, `a2`, ..., skipping the names of the types visible where they are printed, so every printed signature reads back. This is only how the printer picks new names; reading follows the rule above.
@@ -375,7 +375,7 @@ How source splits into steps, calls and operator expressions depends only on wha
   1. `|>`: separates the steps in the parentheses it is in;
   2. items written side by side: a function and its arguments (`(index 0 l)`, `(union a b)`);
   3. operator expressions: several operands and operators written as a run (`n * 3/4 + 1`, `!c`). Within this level, what binds first is given by the visible `(infix ...)` and `(prefix ...)` declarations, levels 0–9, larger is tighter (section 7).
-- std's levels: `||` 1, `&&` 2, `!` 3, comparisons 4, `+ -` 5, `* / %` 6, prefix `-` 7 ([The language's modules (std)](std.md#num) section 5).
+- std's levels: `||` 1, `&&` 2, `!` 3, comparisons 4, `+ -` 5, `* / %` 6, prefix `-` 7 ([The standard library (std)](std.md#num) section 5).
 - Declarations only set levels within the third level and cannot change the relation of the three levels. So how a piece of source splits into steps, and which call each step is, does not change with the modules opened:
   ```text
   (union a b |> c)    # (union a b) |> c
@@ -583,11 +583,11 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 ```
 
 - The core knows only four kinds of literals: numbers and floats (section 1), strings, and bracket literals. Their types and values are given by `(literal ...)` items of a library or program.
-- std writes (module `num`, [The language's modules (std)](std.md#num) section 5, and module `io`):
+- std writes (module `num`, [The standard library (std)](std.md#num) section 5, and module `io`):
   - `(literal integer num)` and `(literal float f64)`;
   - the suffixes of seven integer types, such as `(literal integer u8 num.u8_literal)`, and `(literal float f32 num.f32_literal)`;
   - `(literal string text io.of_literal)`;
-  - `(literal "[_]" list.empty list.push)` (module `list`, [The language's modules (std)](std.md#list) section 3), so `[1, 2]` is a list; it binds no `"{_}"`.
+  - `(literal "[_]" list.empty list.push)` (module `list`, [The standard library (std)](std.md#list) section 3), so `[1, 2]` is a list; it binds no `"{_}"`.
 - The value of a number or float without a suffix is the `u64` or `f64` the core reads, used directly without conversion (a compile-time constant).
 - **Integers and floats with a suffix, and strings,** are converted by `FN`, a `@pure` `extern` in a registered source with exactly one parameter, marked `@literal` and with no type written: `(extern @pure (of_literal @literal s) text)`.
 - `FN` checks the range itself; an error it gives is a read error, written at the literal (`256u8: number too large; u8 literals are at most 255`).

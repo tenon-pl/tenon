@@ -1,4 +1,4 @@
-# 语言的模块（std）
+# 标准库（std）
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
@@ -29,7 +29,7 @@ l = [1, 2]                                      # [1, 2]
 
 内置函数的签名用 `extern` 声明在登记的源里，函数体在 Rust 里实现。
 
-- 这些源是语言的六个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
+- 这些源是 std 的七个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
 - 宿主用 `Library::opens` 列出每个程序都打开的模块，别的模块的函数要在程序 `import` 它之后才看得见。
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
@@ -148,7 +148,7 @@ l = [1, 2]                                      # [1, 2]
 
 | 类型 | 说明 |
 |---|---|
-| 外部类型 | 语言的 `num`、`text`，宿主登记的（第 1.1 节）；带类型参数的写成 `(table a b)` |
+| 外部类型 | std 的 `num`、`text`，宿主登记的（第 1.1 节）；带类型参数的写成 `(table a b)` |
 | 列表 `[X]` | 模块 `list` 的外部类型 `(array X)`，声明带 `@written "[_]"` |
 | `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `opt` 带 `@written "_?"` 的类型定义 `(opt X)`；登记的源的写法在读 `extern` 声明之前读好，所以声明里可以写 `[X]` 和 `X?` |
 | 元组 | `(A, B, ...)` |
@@ -184,7 +184,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **约束**
 
 - `impl` 的 `extern` 方法也可以带：`(extern @pure (== x:[a] y:[a]) num where a: eq)`。
-- trait 是登记的源声明的（语言的 `eq`、`ord`、`plus`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
+- trait 是登记的源声明的（std 的 `eq`、`ord`、`plus`、`arith`、`show`）；这些源的 trait 在读 `extern` 声明之前读好。
 - 写本模块的、源导入的模块的 trait 名，或全名。
 - 调用照约束传实现。Rust 的实现把这些实现的字典作为泛型的类型参数收下：按签名写约束的次序，每个一个 `&E`；trait 的 `@rust` 给出 `E` 要实现的 Rust trait（《[宿主怎样登记](host_cn.md#dictionaries)》 第 3 节）。
 
@@ -814,7 +814,7 @@ l |> (id != 1)                                   # [0, 1]
 - `!` 和 `eq`、`ord`、`plus`、`arith` 的 `num`、`text` 实现的代码是 `tenon_std::num` 的有类型宿主函数（第 1.2 节），同别的内置函数一样调用。`f64` 的在 `tenon_std::float`，`f32` 的在 `tenon_std::float::f32`，`u8`……`i64` 的在 `tenon_std::int::u8`……`int::i64`。
 - `&&`、`||` 是 `if` 上的 `@inline` 定义：`(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`。`b` 读所在这一步的值，不读 `if` 交给它的 `a`（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `!= > >=` 是 `@inline` 定义：`(def @inline (!= x y) !(x == y))`、`(def @inline (> x y) y < x)`、`(def @inline (>= x y) y <= x)`。
-- trait `eq`、`ord`、`plus`、`arith` 和它们的实现，元组的 `eq`、`ord` 由语言的规则给出：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
+- trait `eq`、`ord`、`plus`、`arith` 和它们的实现写在这里；元组的 `eq`、`ord` 是核心的规则：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
 - `@equality`、`@order` 标出核心用的那两个 trait：`==`、`distinct`、`same`、`first` 用 `eq`，`<`、`<=` 用 `ord`。
 
 **报错**

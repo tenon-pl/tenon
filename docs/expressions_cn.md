@@ -1,6 +1,6 @@
 # 表达式
 
-另见：表达式里没写最后一个参数的调用读什么值见《[求值](evaluation_cn.md#reading-expressions)》 第 3.4、5 节；`eq`、`ord`、`plus`、`arith` 这些 trait 见《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节；std 的函数见《[语言的模块](std_cn.md)》。
+另见：表达式里没写最后一个参数的调用读什么值见《[求值](evaluation_cn.md#reading-expressions)》 第 3.4、5 节；`eq`、`ord`、`plus`、`arith` 这些 trait 见《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节；std 的函数见《[标准库](std_cn.md)》。
 
 本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和其后几行之后运行：
 
@@ -75,7 +75,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - `&&`、`||` 是 `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`、`(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`，`a` 是数，`b` 是函数参数。
   - 短路来自 `if` 只运行选中的分支，核心没有短路的规则。
   - `a && b && c` 是 `(a && b) && c` 两次调用，`||` 同。
-- 这些方法和 `extern` 的代码都是 std 登记的有类型宿主函数（`tenon_std::num::add`、`not` 这样，《[语言的模块](std_cn.md#rt)》 第 1.2 节），调用同别的内置函数一样，按项声明的 Rust 路径；核心不知道任何运算。
+- 这些方法和 `extern` 的代码都是 std 登记的有类型宿主函数（`tenon_std::num::add`、`not` 这样，《[标准库](std_cn.md#rt)》 第 1.2 节），调用同别的内置函数一样，按项声明的 Rust 路径；核心不知道任何运算。
 
 **操作数**
 
@@ -128,7 +128,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - 一边是 `X?`、另一边是 `X` 是类型不同：要写出 `X`。
 - **文本和列表**：`+` 把它们接起来，左边的在前：`"ab" + "c"` 是 `"abc"`，`(list.one 1) + (list.one 2)` 是 `[1, 2]`。它们没有 `- * / %`。
 - **操作数是值**：它们是值参数，不经接点。`[num]` 没有 `ord`、`arith`，给 `<` 或 `-` 报错（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
-- **别的数类型**：std 的别的整数类型 `u8 u16 u32 i8 i16 i32 i64` 同样回绕，只是模 2^n；`f64`、`f32` 照 IEEE 754（《[语言的模块](std_cn.md#num)》 第 5 节）。
+- **别的数类型**：std 的别的整数类型 `u8 u16 u32 i8 i16 i32 i64` 同样回绕，只是模 2^n；`f64`、`f32` 照 IEEE 754（《[标准库](std_cn.md#num)》 第 5 节）。
 
 <details>
 <summary>细节</summary>
@@ -207,7 +207,7 @@ l |> (index 0) |> (else 7)                        # 1
 
 </details>
 
-语言的模块的函数见《[语言的模块](std_cn.md)》，宿主登记的库的函数见各库的文档。
+std 的模块的函数见《[标准库](std_cn.md)》，宿主登记的库的函数见各库的文档。
 
 <details>
 <summary>细节</summary>

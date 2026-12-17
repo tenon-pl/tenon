@@ -115,7 +115,7 @@
 **`@written`**
 
 - `@written "_?"` 让 `X?` 读成这个类型给参数 `X`，它的类型打印成 `X?`（签名、报错里照写 `num?`、`a?`）。模式的规则和报错见《[词法和语法](syntax_cn.md#types)》 第 4 节。
-- 语言的模块 `opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
+- std 的模块 `opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
 - 它只管写法。`X?` 的值怎样交给下一步，由程序和库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；核心不按名字认。
 
 **`@rust Option`**
@@ -241,7 +241,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 **名字**
 
-- 语言的 `(type @written "_?" (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
+- std 的 `(type @written "_?" (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
 - 两个看得见的模块都有 `just` 时写 `opt2.just`。程序自己的类型定义有标签 `some` 时，不带模块写 `some` 同样有歧义（`program.some and opt.some`）。
 - 一个模块里名字不重复：两个类型定义不能有同名的标签，标签不能和函数、变量、`def` 同名，也不能重新定义。
 - 局部变量和参数不能用标签的名字。

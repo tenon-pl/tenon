@@ -2,7 +2,7 @@
 
 只写 Tenon 源码就能调用不认识 Tenon 的 Rust 库，胶水代码由 `tenonc` 生成。
 
-另见：声明的写法见《[语言的模块](std_cn.md#declarations)》 第 1 节；生成的代码和宿主的 `build.rs` 见《[宿主怎样登记](host_cn.md#rust)》 第 10 节。
+另见：声明的写法见《[标准库](std_cn.md#declarations)》 第 1 节；生成的代码和宿主的 `build.rs` 见《[宿主怎样登记](host_cn.md#rust)》 第 10 节。
 
 - 一个**库的源**（`.tn` 文件）声明库的包、类型和函数，程序 `import` 它。
 - `tenonc build` 把程序编译成 Rust，生成一个 crate（`Cargo.toml`、`main.rs`）并构建它；生成的代码按声明的路径直接调用库的函数。
@@ -68,8 +68,8 @@ r = (compile "a+b")
 
 - 带 `(crate ...)` 或 `(rust ...)` 项的文件是库的源。程序和别的源照常按它的路径导入它：`(import regex)` 读程序目录里的 `regex.tn`，`(import lib.regex)` 读 `lib/regex.tn`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 登记后它是登记的源，只打开它导入的模块：它为写到的 std 的类型和函数（`num`、`text` 等）写 `(import num)`、`(import io)` 等；`[X]`、`X?` 和元组不用导入。
-- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[语言的模块](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
-- `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[语言的模块](std_cn.md#rust-paths)》 第 1 节）。
+- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[标准库](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
+- `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[标准库](std_cn.md#rust-paths)》 第 1 节）。
 - 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数。
 - `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、`u8`……`i64`、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
 
@@ -113,7 +113,7 @@ r = (compile "a+b")
   - `@rust regex::Regex::is_match`（`&self`）；
   - `plain_lib::Point::moved`（`self`，拿走）；
   - `plain_lib::Point::new`。
-- 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`。`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白（`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`）。类型参数是某个参数的类型时，也可以改在那个参数上写 `@rust TYPE` 定下它（第 3.1 节）。路径照写的是 Rust 文本：只有外部类型的路径用 `$NAME` 标出它的参数，`extern` 的路径里写 `$` 报错（《[语言的模块（std）](std_cn.md#rust-paths)》 第 1 节）。
+- 泛型函数在路径上写出类型实参：`@rust plain_lib::shapes::chars_of::<&str>`。`::<...>` 里不能有括号，除了 `dyn` 后面的一个以外不能有空白（`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`）。类型参数是某个参数的类型时，也可以改在那个参数上写 `@rust TYPE` 定下它（第 3.1 节）。路径照写的是 Rust 文本：只有外部类型的路径用 `$NAME` 标出它的参数，`extern` 的路径里写 `$` 报错（《[标准库（std）](std_cn.md#rust-paths)》 第 1 节）。
 
 </details>
 
@@ -177,7 +177,7 @@ r = (compile "a+b")
 - `TYPE` 是带类型实参的 Rust 路径（`Vec<u64>`、`std::fmt::Display`）、`&TYPE`、`[TYPE]` 或 `dyn PATH`，除了 `dyn` 后面的一个以外不写空白；不写 `&mut`（写 `@mut`）。
 - 它写在只由源码声明的库（不认识 Tenon 的库）的 `extern` 的值参数上，不写在函数参数、写成 `...` 的参数上，也不写在有 `@tail` 参数的函数里。为 Tenon 写的宿主函数收语言的值：项的代码是这种函数时，参数带 `@rust` 会被 `install` 拒绝；`tenonc tenon` 和 `tenonc python` 生成的代码作为胶水登记，可以带（《[宿主怎样登记](host_cn.md)》 第 2.2 节）。
 - 和 `@mut` 一起时，`TYPE` 是 `&mut` 里面的类型：值做成 `TYPE`（上表的 `@mut` 一行），由函数去改。
-- `@mut` 写在值参数前，几个都可以：Rust 函数改每个实参的一份复制，调用按参数的顺序给出调用之后的这些复制。声明的结果说 Rust 函数给出什么，声明只有一种读法（《[语言的模块](std_cn.md#declarations)》 第 1 节）：
+- `@mut` 写在值参数前，几个都可以：Rust 函数改每个实参的一份复制，调用按参数的顺序给出调用之后的这些复制。声明的结果说 Rust 函数给出什么，声明只有一种读法（《[标准库](std_cn.md#declarations)》 第 1 节）：
 
   | 声明的结果 | Rust 函数给出 | 调用给出 |
   |---|---|---|
@@ -224,7 +224,7 @@ r = (compile "a+b")
 **库的错误和几种接法**
 
 - 库函数给出 `Result<T, E>`（`E: Display`，库自己的错误类型）时，`extern` 照 `T` 声明结果；`Result<(), E>` 不声明结果。
-- `Err(e)` 是运行时错误。消息是 `extern` 的全名加 `e` 的 `Display`：`plain.parse: invalid digit found in string`（《[语言的模块](std_cn.md#crates)》 第 1 节）。
+- `Err(e)` 是运行时错误。消息是 `extern` 的全名加 `e` 的 `Display`：`plain.parse: invalid digit found in string`（《[标准库](std_cn.md#crates)》 第 1 节）。
 - 声明不说 Rust 的类型，同一个 Tenon 类型可以接几种。
 
 <details>
@@ -378,7 +378,7 @@ t = (tally 1)
 
 **`@clone`**
 
-- `(foreign @clone @rust PATH NAME obj)` 是给认识 Tenon 的宿主的：它的类型实现了 `Foreign + Clone`，编译后的代码直接存、按 `Clone` 复制（《[语言的模块](std_cn.md#foreign-declarations)》 第 1.1 节）。
+- `(foreign @clone @rust PATH NAME obj)` 是给认识 Tenon 的宿主的：它的类型实现了 `Foreign + Clone`，编译后的代码直接存、按 `Clone` 复制（《[标准库](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 不认识 Tenon 的库不写它。
 - 在进程里它的名字是它的 `Foreign::NAME`：声明写这个名字（第 [3.3](#unfit) 节）。
 

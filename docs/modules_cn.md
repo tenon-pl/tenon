@@ -30,7 +30,7 @@
   - 数（**数值函数**：`(any C)`、`(same r x)`，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）；
   - 列表（`(filter C)`、`distinct`；参数里有管线的**高阶函数**：`(union a b)`、`(list.map f)`；没有参数的 `empty`）；
   - `X?`（`(index i)`）、文本（`show`）、元组（给出元组的 `def`，《[元组](tuples_cn.md#functions)》 第 4 节）。
-- 内置函数带什么参数、给出什么，由它的 `extern` 声明的签名决定，声明在各模块登记的源里（第 2 节；《[语言的模块](std_cn.md#declarations)》 第 1 节）。一个值怎样交给它，由接点的规则决定（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- 内置函数带什么参数、给出什么，由它的 `extern` 声明的签名决定，声明在各模块登记的源里（第 2 节；《[标准库](std_cn.md#declarations)》 第 1 节）。一个值怎样交给它，由接点的规则决定（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - `def` 定义的函数的签名由函数体推出（《[函数定义](functions_cn.md)》）。
 
 **操作数**
@@ -60,13 +60,13 @@
 
 | 模块 | 成员 | 由谁登记 |
 |---|---|---|
-| `opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | 语言（`tenon-std/src/opt.tn`，语言的源里第一个读） |
-| `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`length`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push`，和 `[a, b]` 的字面量项 | 语言（`tenon-std/src/list.tn`） |
-| `pipe` | `id`、`union`、`first`、`same` | 语言（`tenon-std/src/pipe.tn`） |
-| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | 语言（`tenon-std/src/num.tn`） |
-| `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | 语言（`tenon-std/src/io.tn`） |
-| `f64` | `round`、`floor`、`ceil` | 语言（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
-| `text` | `length`、`split`、`join`、`find`、`slice` | 语言（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | std（`tenon-std/src/opt.tn`，std 的源里第一个读） |
+| `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`length`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push`，和 `[a, b]` 的字面量项 | std（`tenon-std/src/list.tn`） |
+| `pipe` | `id`、`union`、`first`、`same` | std（`tenon-std/src/pipe.tn`） |
+| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`i8`、`i16`、`i32`、`i64`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | std（`tenon-std/src/num.tn`） |
+| `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | std（`tenon-std/src/io.tn`） |
+| `f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |
 
 <a id="import"></a>
@@ -124,11 +124,11 @@ keep = 2
 - 路径照文件系统里的拼写，大小写也算，文件系统不分大小写时也一样：`(import Dir.io)` 找不到 `dir/io.tn`。
 - 登记的源只导入登记的源，不为它找文件。安装库时就检查这一点，也检查登记的源之间的导入不成环，不管有没有程序导入它们。
 - 被导入文件的顶层语句自成一条序列（第 3.1 节）。
-- 语言的模块和宿主登记成每个程序都打开的模块，程序里不经 `import`：每个程序都打开。登记的源导入它用到的那些。
+- std 的模块和宿主登记成每个程序都打开的模块，程序里不经 `import`：每个程序都打开。登记的源导入它用到的那些。
 
 **库的源**
 
-- 带 `(crate ...)` 或 `(rust ...)` 项的文件是一个库的源（《[语言的模块](std_cn.md#crates)》 第 1 节），能写 `extern`、`foreign`、`(rust ...)`、`(crate ...)`。
+- 带 `(crate ...)` 或 `(rust ...)` 项的文件是一个库的源（《[标准库](std_cn.md#crates)》 第 1 节），能写 `extern`、`foreign`、`(rust ...)`、`(crate ...)`。
 - 怎样写、怎样用见《[用 Rust 库：tenonc](tenonc_cn.md)》。
 - 它要先登记才能导入：import 给出的文件是某个登记的源读自的文件时，按那个登记的源读（这些项由登记表读，程序跳过），它的名字必须是 import 写的名字。
 - `tenonc build` 和 `tenonc` 先找出程序（经它导入的文件）导入的所有库的源，每个按它的路径名登记成一个只有声明的库，再读程序（《[宿主怎样登记](host_cn.md#tenonc-build)》 第 10.1 节）。
@@ -143,7 +143,7 @@ keep = 2
 
 **打开**
 
-- std 的 `f64` 不打开，要 `import`（《[语言的模块](std_cn.md#f64)》 第 7 节）。
+- std 的 `f64` 不打开，要 `import`（《[标准库](std_cn.md#f64)》 第 7 节）。
 - 所以 `none`、`some` 在每个程序里看得见：程序自己定义的 `none`（`(def (none) 3)`）是第二个，之后不带模块写 `none` 有歧义。
 - 要用导入的文件打开的模块，就自己导入，同一个文件只读一次。
 - 登记的源只打开它导入的模块，从不打开每个程序都打开的或别的库打开的：std 自己的源在用到 `num` 的地方导入 `num`。所以宿主打开一个声明了 `a`（外部类型、类型定义或 trait）的模块，std 的 `a` 仍是类型变量。

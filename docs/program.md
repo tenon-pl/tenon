@@ -42,13 +42,13 @@ A **program** is a piece of source text made of top-level items, one item per li
 Before its own items, a program reads its libraries and the prelude; both come from the libraries the host installs.
 
 - Every program first reads in the modules that installed libraries register as open in every program, and opens them ([Names and modules](modules.md#import) section 3). This is the **prelude**.
-- With std installed these are the language's modules `tenon-std/src/{opt,list,pipe,num,io}.tn`. They declare the builtin functions and also define `else` and `!= > >= && ||` ([Expressions](expressions.md#numeric-functions) sections 3 and 1); they define no junctions or conversions ([Evaluation](evaluation.md#junctions) section 3).
+- With std installed these are std's modules `tenon-std/src/{opt,list,pipe,num,io}.tn`. They declare the builtin functions and also define `else` and `!= > >= && ||` ([Expressions](expressions.md#numeric-functions) sections 3 and 1); they define no junctions or conversions ([Evaluation](evaluation.md#junctions) section 3).
 - The imports at the start of a program, with nothing read before them, are this program's libraries.
 - The host is the program that uses this language. It:
   - registers its own **libraries**: modules in source text, `extern` declarations, foreign types, and the Rust code that implements them;
   - makes some of these modules open in every program and leaves the others for programs to `import`;
   - gives the program's source text, runs it, and reads its value.
-- The language's own builtin functions, foreign types and modules (`std`) are also a library. A host that wants it installs it together with its own libraries, usually first; the core adds nothing else. For the Rust side, see [How a host registers](host.md).
+- The standard library, `std`, is also a library, with its builtin functions, foreign types and modules. A host that wants it installs it together with its own libraries, usually first; the core adds nothing else. For the Rust side, see [How a host registers](host.md).
 
 <details>
 <summary>Details</summary>

@@ -2,7 +2,7 @@
 
 Tenon source alone calls a Rust library that does not know Tenon; `tenonc` generates the glue.
 
-See also: [The language's modules (std)](std.md#declarations) section 1 for how declarations are written; [How a host registers](host.md#rust) section 10 for the generated code and a host's `build.rs`.
+See also: [The standard library (std)](std.md#declarations) section 1 for how declarations are written; [How a host registers](host.md#rust) section 10 for the generated code and a host's `build.rs`.
 
 - A **library source** (a `.tn` file) declares the library's package, types and functions, and the program `import`s it.
 - `tenonc build` compiles the program to Rust, generates a crate (`Cargo.toml`, `main.rs`) and builds it; the generated code calls the library's functions directly at the declared paths.
@@ -68,8 +68,8 @@ A library source declares a Rust package and the types and functions Tenon calls
 
 - A file with a `(crate ...)` or `(rust ...)` item is a library source. Programs and other sources import it as usual, by its path: `(import regex)` reads `regex.tn` in the program's directory, `(import lib.regex)` reads `lib/regex.tn` ([Names and modules](modules.md#import) section 3).
 - Once registered it is a registered source, which opens only what it imports: it writes `(import num)`, `(import io)` and so on for std's types and functions it names (`num`, `text`, ...); `[X]`, `X?` and tuples need no import.
-- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The language's modules (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
-- `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The language's modules (std)](std.md#rust-paths) section 1).
+- `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The standard library (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
+- `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The standard library (std)](std.md#rust-paths) section 1).
 - Methods and associated functions are written with their full Rust path, with `self` as the first parameter.
 - `(foreign @rust PATH NAME obj)` declares a library type (section 4). A library may also use std's types directly: `num`, `u8`...`i64`, `f64`, `f32`, `text`, `[X]`, `X?`, tuples.
 
@@ -113,7 +113,7 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
   - `@rust regex::Regex::is_match` (`&self`);
   - `plain_lib::Point::moved` (`self`, taken);
   - `plain_lib::Point::new`.
-- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`). Where a type parameter is that of a parameter, `@rust TYPE` on the parameter fixes it instead (section 3.1). The path is Rust text as written: only a foreign type's path marks its parameters `$NAME`, and a `$` in an `extern`'s path is an error ([The language's modules (std)](std.md#rust-paths) section 1).
+- A generic function has its type arguments written on the path: `@rust plain_lib::shapes::chars_of::<&str>`. No parentheses inside `::<...>`, and no whitespace but the one after `dyn` (`tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure>`). Where a type parameter is that of a parameter, `@rust TYPE` on the parameter fixes it instead (section 3.1). The path is Rust text as written: only a foreign type's path marks its parameters `$NAME`, and a `$` in an `extern`'s path is an error ([The standard library (std)](std.md#rust-paths) section 1).
 
 </details>
 
@@ -177,7 +177,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - `TYPE` is a Rust path with its type arguments (`Vec<u64>`, `std::fmt::Display`), `&TYPE`, `[TYPE]` or `dyn PATH`, written without whitespace but the one after `dyn`; `&mut` is not written (`@mut` is).
 - It is written on value parameters of `extern`s of a library declared by its source alone (a library that does not know Tenon), not on a function parameter, one written `...`, or in a function with a `@tail` parameter. A host function written for Tenon takes the language's values: `install` rejects `@rust` on a parameter of an item whose code is one; the code `tenonc tenon` and `tenonc python` generate is registered as glue, which takes it ([How a host registers](host.md) section 2.2).
 - With `@mut`, `TYPE` is the type inside `&mut`: the value is made a `TYPE` (the row `@mut` above), which the function changes.
-- `@mut` is written before value parameters, any number of them: the Rust function changes a copy of each argument, and the call gives the copies after it, in parameter order. The declared result says what the Rust function gives, and the declaration has one reading ([The language's modules (std)](std.md#declarations) section 1):
+- `@mut` is written before value parameters, any number of them: the Rust function changes a copy of each argument, and the call gives the copies after it, in parameter order. The declared result says what the Rust function gives, and the declaration has one reading ([The standard library (std)](std.md#declarations) section 1):
 
   | Declared result | The Rust function gives | The call gives |
   |---|---|---|
@@ -224,7 +224,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 **Library errors and several fits**
 
 - When the library function gives `Result<T, E>` (`E: Display`, the library's own error type), the `extern` declares its result as `T`; `Result<(), E>` declares no result.
-- `Err(e)` is a runtime error. Its message is the full name of the `extern` plus the `Display` of `e`: `plain.parse: invalid digit found in string` ([The language's modules (std)](std.md#crates) section 1).
+- `Err(e)` is a runtime error. Its message is the full name of the `extern` plus the `Display` of `e`: `plain.parse: invalid digit found in string` ([The standard library (std)](std.md#crates) section 1).
 - The declaration does not name the Rust types, so one Tenon type can fit several.
 
 <details>
@@ -378,7 +378,7 @@ t = (tally 1)
 
 **`@clone`**
 
-- `(foreign @clone @rust PATH NAME obj)` is for hosts that know Tenon: their type implements `Foreign + Clone`, and compiled code stores it directly and copies it by `Clone` ([The language's modules (std)](std.md#foreign-declarations) section 1.1).
+- `(foreign @clone @rust PATH NAME obj)` is for hosts that know Tenon: their type implements `Foreign + Clone`, and compiled code stores it directly and copies it by `Clone` ([The standard library (std)](std.md#foreign-declarations) section 1.1).
 - A library that does not know Tenon does not write it.
 - In process its name is its `Foreign::NAME`: the declaration gives that name (section [3.3](#unfit)).
 

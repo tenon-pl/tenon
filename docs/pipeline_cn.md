@@ -19,14 +19,14 @@
 
 每个值有一个类型，运行前就定下。
 
-| 种类 | 类型的写法 | 值 |
-|---|---|---|
-| 外部类型 | `num`、`text`、`f64`……（第 4 节） | `3`、`"hi"`、`1.5` |
-| 列表 | `[X]`（第 2 节） | `[1, 2]` |
-| 一个值或 none | `X?`（第 3 节） | `3`、`none` |
-| 元组 | `(A, B, ...)`（《[元组](tuples_cn.md)》） | `(1, "a")` |
-| 和类型 | 它的类型定义 `(type NAME <TAG: A \| ...>)` 的名字，如 `(list num)`（《[和类型](sums_cn.md)》） | `(circle 2)` |
-| 函数 | `A->B` | `inc`、`(add 1)` |
+| 种类 | 类型的写法 | 值 | 由谁给出 |
+|---|---|---|---|
+| 外部类型 | `num`、`text`、`f64`……（第 4 节） | `3`、`"hi"`、`1.5` | std、宿主 |
+| 列表 | `[X]`（第 2 节） | `[1, 2]` | std |
+| 一个值或 none | `X?`（第 3 节） | `3`、`none` | std |
+| 元组 | `(A, B, ...)`（《[元组](tuples_cn.md)》） | `(1, "a")` | 核心 |
+| 和类型 | 它的类型定义 `(type NAME <TAG: A \| ...>)` 的名字，如 `(list num)`（《[和类型](sums_cn.md)》） | `(circle 2)` | 核心 |
+| 函数 | `A->B` | `inc`、`(add 1)` | 核心 |
 
 - 类型可以套：`[[num]]`、`[(num, text)]`、`([text], num)`。
 - 每一步拿到一个值，给出一个值（《[求值](evaluation_cn.md#passing)》 第 2 节）。
@@ -40,7 +40,7 @@
 - 空列表是值 `empty`，类型 `[a]`，照常往下传。
 - 列表按元素写出：`[1, 2, 3]`，`[]` 是空列表，`[[1], []]` 是列表的列表（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。元素按元组的位置读，都属于同一个类型（《[元组](tuples_cn.md#syntax)》 第 1 节）：`3 |> [inc, dbl]` 给出 `[4, 6]`，定义了 `@convert` 时 `x:[num?] = [1, none]` 让每个元素经它转换。
 - `[X]` 是模块 `list` 的外部类型 `(array X)` 的写法：两种写法是同一个类型，列表类型打印成 `[X]`。
-- 各函数遇到空列表怎么办：《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，《[语言的模块（std）](std_cn.md#list)》 第 3、4 节。
+- 各函数遇到空列表怎么办：《[表达式](expressions_cn.md#numeric-functions)》 第 3 节，《[标准库（std）](std_cn.md#list)》 第 3、4 节。
 
 <a id="opt"></a>
 ## 3. `X?`：一个值或 none
@@ -78,9 +78,9 @@ l = [3, 5]
 <a id="foreign"></a>
 ## 4. 外部类型
 
-外部类型由语言和宿主登记的源声明；核心存、传它们的值，不知道值的意思。
+外部类型由 std 和宿主登记的源声明；核心存、传它们的值，不知道值的意思。
 
-- std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[语言的模块（std）](std_cn.md#foreign-declarations)》 第 1.1 节）。
+- std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[标准库（std）](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 它们的相等和打印由声明它的源给的实现定（第 5 节）。
 - 外部类型属于声明它的源所在的模块，和这个模块别的名字一样看得见（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：模块是本模块或打开的模块时写名字（`num`、`text`，以及每个程序都打开的模块里的玩具宿主的 `sym`），否则模块读入了时写全名（`(import @qualified toy)` 之后的 `toy.tally`）。没读入的模块不给出类型：没有 `(import toy)` 时 `tally` 是 `unknown type`。
 - 两个模块可以各自声明同名的类型，程序也可以定义和别的模块的外部类型同名的类型。两者都看得见的地方，只写名字有歧义（`tally is ambiguous: w1.tally and w2.tally are both visible; write one of them`），写全名区分；看得见别的同名类型时，类型打印成全名。同一个模块里外部类型、类型定义、trait 不能同名（`type t is a foreign type of module w`）。

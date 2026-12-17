@@ -1,4 +1,4 @@
-# The language's modules (std)
+# The standard library (std)
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
@@ -29,7 +29,7 @@ l = [1, 2]                                      # [1, 2]
 
 A builtin function's signature is declared with `extern` in a registered source, and its body is implemented in Rust.
 
-- The sources are the language's six and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
+- The sources are std's seven and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
 - A host lists with `Library::opens` the modules every program opens; functions of other modules are visible only after the program `import`s that module.
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
@@ -148,7 +148,7 @@ A signature writes the parameters with their types, the return type last, and th
 
 | Type | Note |
 |---|---|
-| foreign types | the language's `num` and `text`, and those a host registers (section 1.1); one with type parameters is written `(table a b)` |
+| foreign types | std's `num` and `text`, and those a host registers (section 1.1); one with type parameters is written `(table a b)` |
 | lists `[X]` | the foreign type `(array X)` of module `list`, declared with `@written "[_]"` |
 | `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the type definition `(opt X)` of module `opt` with `@written "_?"`; the notations of registered sources are read before the `extern` declarations, so a declaration may write `[X]` and `X?` |
 | tuples | `(A, B, ...)` |
@@ -184,7 +184,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 **Constraints**
 
 - An `impl` `extern` method may carry them too: `(extern @pure (== x:[a] y:[a]) num where a: eq)`.
-- Traits are declared by registered sources (the language's `eq`, `ord`, `plus`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
+- Traits are declared by registered sources (std's `eq`, `ord`, `plus`, `arith`, `show`); these sources' traits are read before the `extern` declarations.
 - Write a trait name of this module or of a module the source imports, or a full name.
 - A call passes impls according to the constraints. The Rust implementation takes the dictionaries of these impls as generic type parameters: one `&E` for each, in the order the signature writes the constraints; a trait's `@rust` gives the Rust trait `E` must implement ([How a host registers](host.md#dictionaries) section 3).
 
@@ -814,7 +814,7 @@ l |> (id != 1)                                   # [0, 1]
 - The code of `!` and of the `num` and `text` impls of `eq`, `ord`, `plus` and `arith` is typed host functions in `tenon_std::num` (section 1.2), called like other builtin functions. `f64`'s are in `tenon_std::float`, `f32`'s in `tenon_std::float::f32`, and those of `u8` ... `i64` in `tenon_std::int::u8` ... `int::i64`.
 - `&&` and `||` are `@inline` definitions on `if`: `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))`, `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`. `b` reads the value of the step it is in, not the `a` that `if` gives it ([Evaluation](evaluation.md#operator-reading) section 5).
 - `!= > >=` are `@inline` definitions: `(def @inline (!= x y) !(x == y))`, `(def @inline (> x y) y < x)`, `(def @inline (>= x y) y <= x)`.
-- The traits `eq`, `ord`, `plus` and `arith` and their impls, and the `eq` and `ord` of tuples, are given by the language's rules: [Traits and impls](traits.md#builtin-traits) section 7.
+- The traits `eq`, `ord`, `plus` and `arith` and their impls are written here; the `eq` and `ord` of tuples are a rule of the core: [Traits and impls](traits.md#builtin-traits) section 7.
 - `@equality` and `@order` mark the two traits the core uses: `==`, `distinct`, `same` and `first` use `eq`; `<` and `<=` use `ord`.
 
 **Errors**

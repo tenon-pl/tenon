@@ -1,6 +1,6 @@
 # Expressions
 
-See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord`, `plus` and `arith`; [The language's modules (std)](std.md) for std's functions.
+See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord`, `plus` and `arith`; [The standard library (std)](std.md) for std's functions.
 
 The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and the lines after it:
 
@@ -75,7 +75,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - `&&` and `||` are `(def @inline (&& a b) (if (a == 0) 0 (if b 1 0 a) a))` and `(def @inline (|| a b) (if (a == 0) (if b 1 0 a) 1 a))`, where `a` is a number and `b` is a function parameter.
   - Short-circuiting comes from `if` running only the chosen branch; the core has no rule for short-circuiting.
   - `a && b && c` is two calls, `(a && b) && c`; the same for `||`.
-- The code of these methods and `extern`s is typed host functions registered by std (such as `tenon_std::num::add` and `not`, [The language's modules (std)](std.md#rt) section 1.2). They are called like any other builtin function, by the Rust path the item declares; the core knows no operation.
+- The code of these methods and `extern`s is typed host functions registered by std (such as `tenon_std::num::add` and `not`, [The standard library (std)](std.md#rt) section 1.2). They are called like any other builtin function, by the Rust path the item declares; the core knows no operation.
 
 **Operands**
 
@@ -128,7 +128,7 @@ What each operation gives on `num`; the rules for std's other number types follo
 - `X?` on one side and `X` on the other are different types: write out the `X`.
 - **Text and lists**: `+` joins them, the left one first: `"ab" + "c"` is `"abc"`, and `(list.one 1) + (list.one 2)` is `[1, 2]`. They have no `- * / %`.
 - **Operands are values**: they are value parameters and do not go through junctions. `[num]` has no `ord` or `arith`, so giving one to `<` or `-` is an error ([Evaluation](evaluation.md#convert) section 3.3).
-- **Other number types**: std's other integer types `u8 u16 u32 i8 i16 i32 i64` wrap the same way, only modulo 2^n; `f64` and `f32` follow IEEE 754 ([The language's modules (std)](std.md#num) section 5).
+- **Other number types**: std's other integer types `u8 u16 u32 i8 i16 i32 i64` wrap the same way, only modulo 2^n; `f64` and `f32` follow IEEE 754 ([The standard library (std)](std.md#num) section 5).
 
 <details>
 <summary>Details</summary>
@@ -207,7 +207,7 @@ l |> (index 0) |> (else 7)                        # 1
 
 </details>
 
-For the functions of the language's modules, see [The language's modules (std)](std.md); for the functions of libraries a host registers, see each library's documentation.
+For the functions of std's modules, see [The standard library (std)](std.md); for the functions of libraries a host registers, see each library's documentation.
 
 <details>
 <summary>Details</summary>
