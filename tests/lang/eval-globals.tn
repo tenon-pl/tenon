@@ -25,6 +25,7 @@ t = (sym "x")
 # ---
 # A later definition replaces the earlier in place, with the same type.
 t = (sym "x")
+# --- later text
 t = 3
 
 # expect error: t = 3: t holds sym, so it cannot be bound to num: 3 gives num
@@ -78,6 +79,7 @@ f
 # A global that holds a number takes no list.
 (import imports.flow)
 k = 3
+# --- later text
 k = ((sym "x") |> (union id (sym "y")) |> size)
 
 # expect error: k = ((sym "x") |> (union id (sym "y")) |> size): k holds num, so it cannot be bound to [num]: ((sym "x") |> (union id (sym "y")) |> size) gives [num]: write (size X), X one sym of [sym]

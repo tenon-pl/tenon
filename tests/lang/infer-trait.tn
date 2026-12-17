@@ -143,6 +143,7 @@ pretty
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "n"))
 (def (f x) "c")
+# --- later text
 (def (f x) (pretty x))
 (f 1)
 
@@ -152,6 +153,7 @@ pretty
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "n"))
 (def (f x) (pretty x))
+# --- later text
 (def (f x) "c")
 (print (f 1))
 

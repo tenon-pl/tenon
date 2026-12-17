@@ -193,6 +193,7 @@
 (infix left 5 ~~)
 (def (~~ a:num b:num) a + b)
 (print (1 ~~ 2))
+# --- later text
 (def (~~ a:num b:num) b)
 (print (1 ~~ 2))
 

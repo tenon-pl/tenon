@@ -93,7 +93,7 @@ fn files(dir: &Path) -> Vec<PathBuf> {
 /// has no Rust.
 fn case(name: String, src: &str, budget: tenon_rust::Budget) -> Option<Result<Case, String>> {
     let mut prog = Program::new();
-    let (c, _) = prog.read(src.to_string()).and_then(|_| prog.finish()).ok()?;
+    let (c, _) = tenon_lang::testing::read_texts(&mut prog, src).and_then(|_| prog.finish()).ok()?;
     let printed = Rc::new(RefCell::new(Vec::new()));
     let sink = printed.clone();
     let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };

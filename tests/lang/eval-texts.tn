@@ -20,6 +20,7 @@ t |> sym |> main |> show
 # A text variable is one kind of value: it holds no number, list or tuple, and no number
 # variable holds a text.
 s = "a"
+# --- later text
 s = 3
 
 # expect error: s = 3: s holds text, so it cannot be bound to num: 3 gives num

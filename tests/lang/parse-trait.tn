@@ -56,6 +56,7 @@
 # ---
 # A trait's name is a type name: not that of a type definition of its module, nor a foreign type's.
 (type (maybe a) <nothing | just: a>)
+# --- later text
 (trait (maybe a) (m x:a) num)
 
 # expect error: maybe is defined in module program as a type and as a trait
@@ -74,6 +75,7 @@
 
 # ---
 (trait (eg a) (m x:a) num)
+# --- later text
 (trait (eg a) (n x:a) num)
 
 # expect error: trait eg is defined again in module program, and differently: it adds the method n

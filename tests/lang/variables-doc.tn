@@ -285,6 +285,7 @@ s = "y"
 (import imports.flow)
 ls = (list.one 1)
 (print (3 |> ls = id |> ls))
+# --- later text
 ls = 4
 ls
 
@@ -297,6 +298,7 @@ ls
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
+# --- later text
 keep = (l |> inc)
 
 # expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]
@@ -346,6 +348,7 @@ keep
 # variables.md section 7: a later definition replaces the earlier one in its place.
 n = 2
 (print n)
+# --- later text
 n = 3
 
 # expect stderr: 3
@@ -356,6 +359,7 @@ n = 3
 (def (dbl n:num) n * 2)
 f:num->num = inc
 (print (f 1))
+# --- later text
 f:num->num = dbl
 
 # expect stderr: 2
@@ -364,12 +368,14 @@ f:num->num = dbl
 (import imports.flow)
 (def (inc n:num) n + 1)
 f:num->num = inc
+# --- later text
 f:[num]->[num] = (union id)
 
 # expect error: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not a function [num]->[num]
 
 # ---
 s = "y"
+# --- later text
 s = 3
 
 # expect error: s = 3: s holds text, so it cannot be bound to num: 3 gives num
@@ -398,12 +404,14 @@ k = 4 |> (print k) |> 7
 (import imports.flow)
 (def (inc n:num) n + 1)
 keep = 2
+# --- later text
 keep = (else 0 (index 0)) * 2 |> inc
 
 # expect error: keep = (else 0 (index 0)) * 2 |> inc: unexpected |> after the pipeline
 
 # ---
 n = 2
+# --- later text
 n = n * 2
 
 # expect error: n = n * 2 reads n, the name it defines
@@ -411,6 +419,7 @@ n = n * 2
 # ---
 a = 1
 b = 2
+# --- later text
 a = b * 2
 
 # expect error: a = b * 2 reads b before it is defined

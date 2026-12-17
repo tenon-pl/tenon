@@ -129,6 +129,7 @@
 # For a global variable, e gives the type its definition fixed; a local variable's one
 # type is fixed too.
 keep = 1
+# --- later text
 keep = "a"
 
 # expect error: keep = "a": keep holds num, so it cannot be bound to text: "a" gives text

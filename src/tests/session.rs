@@ -106,8 +106,10 @@ fn an_item_that_fails_leaves_the_session_as_it_was() {
 fn an_item_that_fails_after_taking_a_value_out_of_a_variable_leaves_it_as_it_was() {
     let mut s = session();
     s.feed("(def (put xs:[num] k:num) (list.concat xs (list.one k)))\n(def (bad k:num) (assert (k < 3) \"too big\") |> k)\nxs = (list.one 1)").unwrap();
-    assert_eq!(shown(&mut s, "xs = (put xs (bad 2))\nxs = (put xs (bad 3))"), "error: too big", "at the top level");
-    assert_eq!(shown(&mut s, "xs"), "[1]");
+    for item in ["xs = (put xs (bad 3))", "1 |> xs = (put xs (bad 2)) |> xs = (put xs (bad 3))"] {
+        assert_eq!(shown(&mut s, item), "error: too big", "at the top level");
+        assert_eq!(shown(&mut s, "xs"), "[1]");
+    }
     s.feed("(def (f x:num) x |> xs = (put xs 2) |> xs = (put xs (bad x)) |> xs)").unwrap();
     assert_eq!(shown(&mut s, "(f 2)"), "[1, 2, 2]");
     assert_eq!(shown(&mut s, "(f 3)"), "error: too big", "in a call");
@@ -562,7 +564,8 @@ fn a_redefinition_leaves_one_definition() {
     let mut s = session();
     s.feed("(def @inline (tw x) x + x)\n(def (u n:num) (tw n))\n(def @convert (one x) (list.one x))").unwrap();
     s.feed("(def @junction (apply step x) (step x))\n(def @inline (tw x) x + x + 1)\n(def @convert (one x) (list.one x))").unwrap();
-    s.feed("(def @inline (th x) x)\n(def @inline (th x) x + 3)").unwrap();
+    s.feed("(def @inline (th x) x)").unwrap();
+    s.feed("(def @inline (th x) x + 3)").unwrap();
     let program = s.show();
     for head in ["(def @junction (apply", "(def @inline (tw", "(def @convert (one", "(def @inline (th"] {
         assert_eq!(program.matches(head).count(), 1, "{head} in\n{program}");

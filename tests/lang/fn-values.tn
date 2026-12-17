@@ -285,6 +285,7 @@ f = sq
 (import imports.flow)
 (def (sq n:num) n * n)
 f:num->num = sq
+# --- later text
 f = 3
 
 # expect error: f = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
@@ -293,6 +294,7 @@ f = 3
 (import imports.flow)
 (def (sq n:num) n * n)
 t = 3
+# --- later text
 t:num->num = sq
 
 # expect error: t holds num, so it cannot be bound to num->num

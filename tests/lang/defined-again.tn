@@ -8,6 +8,7 @@
 (prefix 7 ~~)
 (literal integer w num.u8_literal)
 a = (acc ("ann", 3))
+# --- later text
 (type @derive show account <acc: (name: text,  balance: num)>)
 (trait (sized b) (bulk x:b) num)
 (impl (sized account)  (def (bulk x)  (.balance x)))
@@ -22,6 +23,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
+# --- later text
 (type (account a) <acc: (name: text, balance: num)>)
 
 # expect error: type account is defined again in module program, and differently: it has 1 parameter, not 0 parameters
@@ -29,6 +31,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
+# --- later text
 (type account <acc: (name: text, balance: num) | closed>)
 
 # expect error: type account is defined again in module program, and differently: it adds the tag closed
@@ -36,6 +39,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
+# --- later text
 (type account <acc: (name: text, balance: text)>)
 
 # expect error: type account is defined again in module program, and differently: the tag acc carries (text, text), not (text, num)
@@ -43,6 +47,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
+# --- later text
 (type account <acc: (who: text, balance: num)>)
 
 # expect error: type account is defined again in module program, and differently: the tag acc has the fields who, balance, not the fields name, balance
@@ -50,6 +55,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
+# --- later text
 (type account <acc: (text, num)>)
 
 # expect error: type account is defined again in module program, and differently: the tag acc has no fields, not the fields name, balance
@@ -57,6 +63,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
+# --- later text
 (type @derive show account <acc: (name: text, balance: num)>)
 
 # expect error: type account is defined again in module program, and differently: it derives show, not nothing
@@ -64,6 +71,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num) | closed>)
+# --- later text
 (type account <acc: (name: text, balance: num)>)
 
 # expect error: type account is defined again in module program, and differently: it has no tag closed
@@ -72,11 +80,13 @@ a = (acc ("ann", 3))
 # The order of the tags is no part of a type.
 (import imports.flow)
 (type account <closed | acc: (name: text, balance: num)>)
+# --- later text
 (type account <acc: (name: text, balance: num) | closed>)
 
 # ---
 (import imports.flow)
 (trait (sized a) (bulk x:a) num)
+# --- later text
 (trait (sized a) (bulk x:a) num (big x:a) num)
 
 # expect error: trait sized is defined again in module program, and differently: it adds the method big
@@ -84,6 +94,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (trait (sized a) (bulk x:a) num)
+# --- later text
 (trait (sized a) (big x:a) num)
 
 # expect error: trait sized is defined again in module program, and differently: it adds the method big
@@ -91,6 +102,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (trait (sized a) (bulk x:a) num)
+# --- later text
 (trait (sized a) (bulk x:a) text)
 
 # expect error: trait sized is defined again in module program, and differently: the method bulk is (bulk x:a) text where a: sized, not (bulk x:a) num where a: sized
@@ -98,6 +110,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (trait (sized a) (bulk x:a) num)
+# --- later text
 (trait (sized a) (bulk x:a y:num) num)
 
 # expect error: trait sized is defined again in module program, and differently: the method bulk is (bulk x:a y:num) num where a: sized, not (bulk x:a) num where a: sized
@@ -105,6 +118,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (trait (sized a) (bulk x:a) num (big x:a) num)
+# --- later text
 (trait (sized a) (big x:a) num (bulk x:a) num)
 
 # expect error: trait sized is defined again in module program, and differently: its methods are in another order
@@ -117,6 +131,7 @@ a = (acc ("ann", 3))
 (impl (sized num) (def (bulk x) x) (def (big x) x * 10))
 (def (twice n:num) (bulk n) + (bulk n))
 (print (twice 1) (big 2))
+# --- later text
 (impl (sized num) (def (big y) y * 100) (def (bulk x) x + 1))
 (print (twice 1) (big 2))
 
@@ -130,6 +145,7 @@ a = (acc ("ann", 3))
 (type (box a) <full: a | empty>)
 (impl (sized (box a)) (def (bulk x) x |> (case (full v) (bulk v) empty 0)))
 (impl (sized num) (def (bulk x) x))
+# --- later text
 (impl (sized (box a)) (def (bulk x) x |> (case full 1 empty 0)))
 (print (bulk (full 7)) (bulk (full (full 7))))
 
@@ -140,6 +156,7 @@ a = (acc ("ann", 3))
 (trait (sized a) (bulk x:a) num)
 (type (box a) <full: a | empty>)
 (impl (sized (box a)) (def (bulk x) x |> (case full 1 empty 0)))
+# --- later text
 (impl (sized (box a)) (def (bulk x) x |> (case (full v) (bulk v) empty 0)))
 
 # expect error: def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized
@@ -148,6 +165,7 @@ a = (acc ("ann", 3))
 (import imports.flow)
 (trait (sized a) (bulk x:a) num (big x:a) num)
 (impl (sized num) (def (bulk x) x) (def (big x) x))
+# --- later text
 (impl (sized num) (def (bulk x) x))
 
 # expect error: (impl (sized num)) has no big: write (def (big x) ...)
@@ -156,6 +174,7 @@ a = (acc ("ann", 3))
 (import imports.flow)
 (trait (sized a) (bulk x:a) num)
 (impl (sized num) (def (bulk x) x))
+# --- later text
 (impl (sized num) (def (bulk x) x) (def (big x) x))
 
 # expect error: big is no method of sized; its methods: bulk
@@ -164,6 +183,7 @@ a = (acc ("ann", 3))
 (import imports.flow)
 (type t <t: num>)
 (impl (show t) (def (show x) "t"))
+# --- later text
 (impl @structural (show t) (def (show x) "t"))
 
 # expect error: (impl (show t)) is defined again in module program, and differently: it is @structural
@@ -171,6 +191,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (infix left 5 ~~)
+# --- later text
 (infix left 6 ~~)
 
 # expect error: ~~ is declared infix twice here: program (infix left 5) and program (infix left 6)
@@ -178,6 +199,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (literal integer w num.u8_literal)
+# --- later text
 (literal integer w num.u16_literal)
 
 # expect error: (literal integer w num.u16_literal): the literal suffix w is bound again in module program, and differently: before as (literal integer w num.u8_literal)
@@ -185,6 +207,7 @@ a = (acc ("ann", 3))
 # ---
 (import imports.flow)
 (type @default else (box a) <full: a | empty>)
+# --- later text
 (type (box a) <full: a | empty>)
 
 # expect error: type box is defined again in module program, and differently: its @default is none, not program.else

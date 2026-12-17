@@ -1,6 +1,7 @@
 # Definitions that replace, clash with or are checked against earlier names, and their warnings.
 (import toy)
 (def (f g) g |> id)
+# --- later text
 (def (f n:num g) g |> (repeat n id))
 
 # expect error: f is defined before as (f g:a) a; a later definition replaces it only with the same signature, not (f n:num g:[sym]) [sym]
@@ -8,6 +9,7 @@
 # ---
 (import toy)
 (def (f t) t |> id)
+# --- later text
 (def (f t) t |> size + 1)
 
 # expect error: f is defined before as (f t:a) a; a later definition replaces it only with the same signature, not (f t:sym) num
@@ -15,6 +17,7 @@
 # ---
 (import toy)
 (def (f t) t |> id)
+# --- later text
 (def @inline (f) id)
 
 # expect error: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
@@ -22,6 +25,7 @@
 # ---
 (import toy)
 (def (f t) t |> id)
+# --- later text
 (def @inline (f) id)
 
 # expect error: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
@@ -29,6 +33,7 @@
 # ---
 (import toy)
 (def @inline (f) id)
+# --- later text
 (def (f) id)
 
 # expect error: def (f): f is already defined as a function @inline; a later definition replaces it only with the same attributes
@@ -106,6 +111,7 @@
 # ---
 (import toy)
 (def (f g) g |> id)
+# --- later text
 (def (f g) g |> rewrite)
 (def (toy.steps g) g |> f)
 
@@ -126,6 +132,7 @@
 # ---
 (import toy)
 (def @inline (g) id)
+# --- later text
 (def @inline (g) rewrite)
 (def (toy.steps g2) g2 |> g)
 

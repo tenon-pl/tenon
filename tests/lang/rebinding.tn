@@ -5,6 +5,7 @@ o:num? = 1
 (def (written) y:num? = none |> y = 2 |> y)
 (def (inferred) y = (some 1) |> y = 2 |> y)
 (def (listed) l = (list.one 1) |> l = 2 |> l)
+# --- later text
 o = 4
 y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred listed y z)
 

@@ -205,8 +205,9 @@ f:num->num = (1 + 1)
 
 # ---
 (def (sq n:num) n * n)
-f:num->num = sq
 (def (f) 3)
+# --- later text
+f:num->num = sq
 
 # expect error: f is a function defined by def and cannot be assigned
 
@@ -214,6 +215,7 @@ f:num->num = sq
 # A later top-level item replaces a function variable only with a function value of its type.
 (def (inc n:num) n + 1)
 f:num->num = inc
+# --- later text
 f = 3
 
 # expect error: f = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
@@ -221,6 +223,7 @@ f = 3
 # ---
 (def (inc n:num) n + 1)
 f:num->num = inc
+# --- later text
 f:text->text = show
 
 # expect error: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not a function text->text
@@ -228,6 +231,7 @@ f:text->text = show
 # ---
 (def (inc n:num) n + 1)
 f = 3
+# --- later text
 f:num->num = inc
 
 # expect error: f holds num, so it cannot be bound to num->num
@@ -237,6 +241,7 @@ f:num->num = inc
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 f:num->num = inc
+# --- later text
 f:num->num = (add 5)
 (f 1)
 
@@ -256,6 +261,7 @@ y = (say 1)
 
 # ---
 y = 1
+# --- later text
 y = (print 1)
 
 # expect error: y = (print 1): print gives no value, where y is bound

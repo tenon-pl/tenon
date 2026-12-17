@@ -256,6 +256,7 @@ k=-1
 # ---
 (prefix 7 ^^)
 (def @prefix (^^ a:num) 0 + a)
+# --- later text
 (def @prefix @inline (^^ a:num) 0 + a)
 
 # expect error: def @inline @prefix (^^ a): @prefix ^^ is already defined as a function that runs on its own; a later definition replaces it only with the same attributes

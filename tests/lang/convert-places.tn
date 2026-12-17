@@ -115,6 +115,7 @@
 # ---
 (import imports.flow)
 l:[num?] = empty
+# --- later text
 l = (list.one 3)
 
 # expect error: l = (list.one 3): l holds [num?], so it cannot be bound to [num]: (one 3) gives [num]

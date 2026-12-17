@@ -155,6 +155,7 @@ c:nope->num = (case (ok v) v)
 # ---
 # A type definition is defined once in a module; it is not a foreign type or a word of the language.
 (type (maybe a) <nothing | just: a>)
+# --- later text
 (type maybe <z>)
 
 # expect error: type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter

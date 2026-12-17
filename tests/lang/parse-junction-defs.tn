@@ -134,6 +134,7 @@
 # ---
 # A definition again with the same attribute replaces the earlier one.
 (def @junction (apply step x) (step x))
+# --- later text
 (def @junction (apply step x) (step x))
 1
 

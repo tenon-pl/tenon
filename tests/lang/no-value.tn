@@ -167,12 +167,14 @@ g = (x = 3)
 # ---
 # A definition again gives a value where the one before gives one, and none where it gives none.
 (def (g n:num) (print n))
+# --- later text
 (def (g n:num) n)
 
 # expect error: def (g n): the body gives num, where its definition before gives no value
 
 # ---
 (def (g n) (print n))
+# --- later text
 (def (g n) (g n))
 1
 
@@ -180,6 +182,7 @@ g = (x = 3)
 
 # ---
 (def (g n:num) n)
+# --- later text
 (def (g n:num) (x = n))
 
 # expect error: g is defined before as (g n:num) num; a later definition replaces it only with the same signature, not (g n:num)

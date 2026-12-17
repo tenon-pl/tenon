@@ -121,6 +121,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (import imports.flow)
 (def @inline (one_more n) n + 1)
 (def (use n:num) (one_more n))
+# --- later text
 (def @inline (one_more n) n + 100)
 (def (early n:num) (later n))
 (def (later n:num) n * 2)

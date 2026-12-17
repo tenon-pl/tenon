@@ -199,6 +199,7 @@ k:num->num->num = (mk 1)
 (import imports.flow)
 (trait (eg a) (m x:a) num)
 (impl (eg (opt a)) (def (m x) 1))
+# --- later text
 (impl (eg a?) (def (m x) 2))
 (print (m (some 1)))
 

@@ -78,6 +78,7 @@ o = (list.index 5 l)
 # evaluation.md: a redefined body's result does not fit the result type known before.
 (import imports.flow)
 (def (f n:num) n + 1)
+# --- later text
 (def (f n:num) (list.one n))
 
 # expect error: def (f n): the body gives [num], where its definition before gives num
@@ -153,6 +154,7 @@ x = 1
 # traits.md: trait names.
 (import imports.flow)
 (type pretty <p>)
+# --- later text
 (trait (pretty a) (pretty x:a) text)
 
 # expect error: pretty is defined in module program as a type and as a trait
@@ -160,6 +162,7 @@ x = 1
 # ---
 (import imports.flow)
 (trait (pretty a) (pretty x:a) text)
+# --- later text
 (trait (pretty a) (pretty2 x:a) text)
 
 # expect error: trait pretty is defined again in module program, and differently: it adds the method pretty2
@@ -198,6 +201,7 @@ x = 1
 (trait (pretty a) (pretty x:a) text)
 (trait (sized a) (size_of x:a) num)
 (def (f x) (pretty x))
+# --- later text
 (def (f x) (pretty x) |> (size_of x) |> (pretty x))
 
 # expect error: def (f x): f is defined before as (f x:a) text where a: pretty; a later definition replaces it only with the same signature, not (f x:a) text where a: pretty + sized

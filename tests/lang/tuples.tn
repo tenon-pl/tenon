@@ -419,6 +419,7 @@ f:sym->num = size
 # A variable holds one type: a tuple variable cannot hold a sym.
 t = (3, 4)
 (print t)
+# --- later text
 t = (sym "x")
 
 # expect error: t = (sym "x"): t holds (num, num), so it cannot be bound to sym: (sym "x") gives sym

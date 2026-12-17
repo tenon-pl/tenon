@@ -101,6 +101,7 @@ x = (f 1)
 (import toy)
 (def (f g) g |> (k 1))
 (def (k n:num g) g |> (repeat n rewrite))
+# --- later text
 (def (k s:text g) g |> (tag s rewrite))
 
 # expect error: k is defined before as (k n:num g:[sym]) [sym]; a later definition replaces it only with the same signature, not (k s:text g:[sym]) [sym]

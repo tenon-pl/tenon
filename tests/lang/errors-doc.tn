@@ -129,6 +129,7 @@ l = (list.concat (list.one 1) (list.one 2))
 # ---
 (import imports.flow)
 (def (f) "a")
+# --- later text
 (def (f) 3)
 
 # expect error: def (f): the body gives num, where its definition before gives text
@@ -182,6 +183,7 @@ o = (list.index 5 l)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 o = (list.index 5 l)
+# --- later text
 keep = o
 
 # expect error: keep = o: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
@@ -257,6 +259,7 @@ t = (tell 1)
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
+# --- later text
 keep = (l |> inc)
 
 # expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]
@@ -264,6 +267,7 @@ keep = (l |> inc)
 # ---
 (import imports.flow)
 s = "y"
+# --- later text
 s = 8
 
 # expect error: s = 8: s holds text, so it cannot be bound to num: 8 gives num
@@ -273,6 +277,7 @@ s = 8
 l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 ns = l
+# --- later text
 keep = ns
 
 # expect error: keep = ns: keep holds num, so it cannot be bound to [num]: ns is [num]

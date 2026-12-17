@@ -337,6 +337,7 @@ x = 1 |> (print 1) = 3
 
 # ---
 x = 1
+# --- later text
 (def @inline (x) 1)
 
 # expect error: def @inline (x): the name of a variable

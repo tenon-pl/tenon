@@ -27,6 +27,7 @@
 (import toy)
 (def (f n:num g2) g2 |> (repeat n (sym "a")))
 (def (g g2) g2 |> (f 1))
+# --- later text
 (def (f k:num g2) g2 |> (repeat k (sym "b")))
 (sym "x") |> g |> main |> show
 
@@ -37,6 +38,7 @@
 (def (f g2) g2 |> (repeat 1 (sym "a")))
 (def (g g2) g2 |> f)
 (sym "x") |> g |> main |> show
+# --- later text
 (def (f g2) g2 |> (repeat 1 (sym "b")))
 
 # expect value: b
@@ -45,6 +47,7 @@
 (import toy)
 (def (f s:text t) t |> (print s) |> ((sym "a")))
 (def (g t) t |> (f "relate"))
+# --- later text
 (def (f t:text t2) t2 |> (print t) |> ((sym "b")))
 (sym "x") |> g |> main |> show
 

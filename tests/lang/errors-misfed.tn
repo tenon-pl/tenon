@@ -427,6 +427,7 @@ o = (opt.some inc)
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (f t:text) 1)
+# --- later text
 (def (f t:text) t |> inc)
 
 # expect error: def (f t): inc takes n:num; here it gets a text: (inc n:num) num
@@ -499,6 +500,7 @@ f:num->num = (add 1)
 # A variable bound to a function where none is written.
 (def (add k:num n:num) n + k)
 keep = 1
+# --- later text
 keep = add
 
 # expect error: keep = add: keep holds num, so it cannot be bound to num->num->num: add is num->num->num

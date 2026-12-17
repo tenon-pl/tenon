@@ -48,6 +48,7 @@
 # ---
 # The call is of the definition that runs, the last of its name.
 (def (down n:num) (if (n == 0) 0 (down (n - 1)) n))
+# --- later text
 (def (down n:num) (if (n == 0) 1 (down (n - 1)) n))
 (down 1000000)
 

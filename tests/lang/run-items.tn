@@ -45,6 +45,7 @@
 (import toy)
 n = 2
 (print n)
+# --- later text
 n = 3
 
 # expect stderr: 3
@@ -52,6 +53,7 @@ n = 3
 # ---
 (import toy)
 r = (sym "x")
+# --- later text
 r = 5
 
 # expect error: r = 5: r holds sym, so it cannot be bound to num: 5 gives num; write 5s

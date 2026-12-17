@@ -3,6 +3,7 @@
 (import imports.flow)
 (def (inc n:num) n + 1)
 (print ("a" + 1))
+# --- later text
 inc = 3
 
 # expect error: inc = 3: inc names a function or a definition, not a variable

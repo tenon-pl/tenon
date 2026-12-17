@@ -3,9 +3,10 @@
 //!
 //! A language file holds programs separated by `# ---` lines, each read, checked and run in a
 //! child process of the test, so that what it writes to its output channel, stderr, is
-//! captured. What a program gives is compared with the `# expect ...` lines that end it, and each
-//! `# expect signature NAME: SIGNATURE` line with the signature the check gave the `def` or the
-//! type of the global variable `NAME`. Where the program run with its code made `naively` gives
+//! captured. A `# --- later text` line in a program starts a source text of its own, read after
+//! the one before (`read_texts`). What a program gives is compared with the `# expect ...` lines
+//! that end it, and each `# expect signature NAME: SIGNATURE` line with the signature the check
+//! gave the `def` or the type of the global variable `NAME`. Where the program run with its code made `naively` gives
 //! something else, a line `# expect naively: ...` says what. `UPDATE_GOLDEN=1` rewrites them, keeping the names of the
 //! signature lines. A program that runs longer than `LIMIT` is ended, as a crash.
 //!
@@ -15,7 +16,7 @@
 //! file of lines fed to `repl` on stdin. Times, panic thread ids and `.exe` are masked.
 //! `UPDATE_GOLDEN=1` rewrites them.
 
-use crate::{Compiled, Library, Options, Program, execute, install};
+use crate::{Compiled, Error, Library, Options, Program, execute, install};
 pub use crate::interp::exec::naively;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -26,6 +27,7 @@ use std::time::Duration;
 
 const EXPECT: &str = "# expect ";
 const SEPARATOR: &str = "# ---";
+const LATER: &str = "# --- later text";
 const SIGNATURE: &str = "signature ";
 const LIMIT: Duration = Duration::from_secs(60);
 
@@ -52,15 +54,26 @@ fn sections(text: &str) -> Vec<String> {
     out
 }
 
+/// Reads the program `source` of a language file into `program`: its source texts in order.
+pub fn read_texts(program: &mut Program, source: &str) -> Result<(), Error> {
+    let mut text = String::new();
+    for l in source.lines() {
+        if l.trim_end() == LATER {
+            program.read(std::mem::take(&mut text))?;
+            continue;
+        }
+        text.push_str(l);
+        text.push('\n');
+    }
+    program.read(text)
+}
+
 /// Runs program `section` of the file `path`, without its `# expect` lines, and writes its
 /// warnings, value and error to stdout, one per line, tagged `warning: `, `value: ` and `error: `.
 fn run_child(files: &LangFiles, path: &Path, section: usize) {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).replace("\r\n", "\n");
-    let mut parts = sections(&text);
+    let parts = sections(&text);
     let (source, block) = split_block(&parts[section]);
-    let len = source.len();
-    let mut source = parts.swap_remove(section);
-    source.truncate(len);
     std::thread::spawn(|| {
         std::thread::sleep(LIMIT);
         eprintln!("ended after {LIMIT:?}");
@@ -68,7 +81,7 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     });
     install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
     let mut program = Program::new();
-    let read = program.read(source).and_then(|_| program.finish());
+    let read = read_texts(&mut program, source).and_then(|_| program.finish());
     for name in signature_names(&block) {
         let sig = read.as_ref().ok().and_then(|(c, _)| c.signature(name));
         println!("{SIGNATURE}{name}: {}", sig.as_deref().unwrap_or("(none)"));

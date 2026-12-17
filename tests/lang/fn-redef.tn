@@ -5,6 +5,7 @@
 (def (g n:num) (f n))
 (def (h l:[num]) l |> (filter (f > 2)))
 (print (g 1) ((list.one 2) |> h))
+# --- later text
 (def (f n:num) n * 10)
 (print (g 1) ((list.one 2) |> h))
 
@@ -15,6 +16,7 @@
 # The new body may be more general; the signature stays the original one.
 (import imports.flow)
 (def (f g:[num]) g)
+# --- later text
 (def (f g) g)
 (print (f (list.one 1)))
 
@@ -24,6 +26,7 @@
 # ---
 (import imports.flow)
 (def (f g:[num]) g)
+# --- later text
 (def (f n:num g:[num]) g)
 
 # expect error: f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]
@@ -31,6 +34,7 @@
 # ---
 (import imports.flow)
 (def (f g:[num]) g)
+# --- later text
 (def (f g) (show g))
 
 # expect error: def (f g): the body gives text, where its definition before gives [num]
@@ -39,6 +43,7 @@
 # Definitions with and without @inline do not replace each other.
 (import imports.flow)
 (def (f n:num) n)
+# --- later text
 (def @inline (f n:num) n)
 
 # expect error: def @inline (f n): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
@@ -46,6 +51,7 @@
 # ---
 (import imports.flow)
 (def @inline (f n:num) n)
+# --- later text
 (def (f n:num) n)
 
 # expect error: def (f n): f is already defined as a function @inline; a later definition replaces it only with the same attributes
@@ -55,6 +61,7 @@
 (import imports.flow)
 (def @inline (f n:num) n + 1)
 a = (f 1)
+# --- later text
 (def @inline (f n:num) n + 100)
 (print a (f 1))
 
@@ -63,8 +70,9 @@ a = (f 1)
 # ---
 # A function name repeats no name of the module; another module may have the name.
 (import imports.flow)
-v = 1
 (def (v) 2)
+# --- later text
+v = 1
 
 # expect error: v = 1: v is a function: a source file defines it as (def (v ...) ...)
 
@@ -269,11 +277,13 @@ cap = 0
 (def @inline (m x:num) x + 1)
 (def @inline (w x) (m x))
 (def (a n) (w n))
+# --- later text
 (def @inline (m x:text) (x, 5))
 (def @inline (w x) (m x))
 (def (b n) (w n))
 (print (a 1) (b "z"))
 (print (a 1) (w "y"))
+# --- later text
 (def @inline (m x) 0)
 (print (a 1) (w "y") (m 3))
 
@@ -283,9 +293,10 @@ cap = 0
 # expect warning: def @inline (m x): parameter x is never used in the body
 
 # ---
-# So do the items of a group, also one whose @inline definitions stand between them.
+# So do the items of a group, also one with an @inline definition between them.
 (import imports.flow)
 (def @inline (m x:num) x + 1)
+# --- later text
 (def (a n:num) (if (n == 0) (m n) (b n) 0))
 (def @inline (m x:num) x + 100)
 (def (b n:num) (m n) |> (a 0))
@@ -297,6 +308,7 @@ cap = 0
 # ---
 (import imports.flow)
 (def @inline (m x:num) x + 1)
+# --- later text
 (def (a n:num) (if (n == 0) (m n) (b n) 0))
 (def @inline (m x:text) x)
 (def (b n:num) (m "a") |> (a 0))
@@ -309,6 +321,7 @@ cap = 0
 # ---
 (import imports.flow)
 (def @inline (m x:num) x + 1)
+# --- later text
 (def (a n:num k) (if (n == 0) (m k) (b (n - 1) "q" k) 0))
 (def @inline (m x:text) (x, 5))
 (def (b n:num t k) (c:text, d) = (m t) |> (a n k) + d)
@@ -319,12 +332,14 @@ cap = 0
 
 # ---
 (import imports.flow)
-(def @inline (m x) (go x))
+(def @inline (m x) x)
+# --- later text
 (def (go x:num) (if (x == 0) 0 (g2 (x - 1)) 0))
 (def (g1 x:num) (m x))
 (def @inline (m x:text) (g1 0))
 (def (g2 x:num) (m "a") + x)
 (def (g3 x:num) (m "b") + x)
+# --- later text
 (def @inline (m x) (x, (go 1)))
 (print (m 3))
 
@@ -334,14 +349,15 @@ cap = 0
 
 # ---
 (import imports.flow)
+(def @inline (m x:num) x + 7)
+# --- later text
 (def (f x:num) (if (x == 0) 7 (h x) 0))
-(def @inline (m x:num) (f x))
 (def (g x:num) (m x))
 (def @inline (m x:text) (m 0) + (m 0))
 (def (h x:num) (m "a"))
 (print (f 1) (g 2) (h 5) (m "q"))
 
-# expect stderr: 14 14 14 14
+# expect stderr: 14 9 14 14
 # expect warning: def @inline (m x): parameter x is never used in the body
 # expect warning: def (h x): parameter x is never used in the body
 
@@ -349,6 +365,7 @@ cap = 0
 (import imports.flow)
 (infix left 5 ~~)
 (def @inline (~~ a:num b) a + b)
+# --- later text
 (def (f x:num) (if (x ~~ 1 == 1) 7 (h x) 0))
 (def @inline (~~ a:text b) (f b))
 (def (h x:num) "a" ~~ 0)
@@ -361,9 +378,11 @@ cap = 0
 # ---
 (import imports.flow)
 (def @inline (m x:num) x + 1)
+# --- later text
 (def (f x:num) (if (x == 0) (m x) (h (x - 1)) 0))
 (def @inline (m x:text) (f 0))
 (def (h x:num) (m "a"))
+# --- later text
 (def @inline (m x) (m "b") + x)
 (def (f x:num) (if (x == 0) 1 (h (x - 1)) 0) + 100)
 (print (f 0) (f 2) (m 5))
@@ -375,6 +394,7 @@ cap = 0
 # ---
 (import imports.flow)
 (def @inline (m x) x + 1)
+# --- later text
 (def (go n) (if (n == 0) (m n) (go (n - 1)) 0))
 (def @inline (m x) (go x))
 (def (go2 n) (if (n == 0) (m n) (go2 (n - 1)) 0))
@@ -386,6 +406,7 @@ cap = 0
 # An @inline definition may call the one before it, of other types.
 (import imports.flow)
 (def @inline (m x:num) x + 1)
+# --- later text
 (def @inline (m x:text) (m 3))
 (print (m "a"))
 
@@ -395,10 +416,13 @@ cap = 0
 # ---
 (import imports.flow)
 (def @inline (m x) x + 1)
+# --- later text
 (def @inline (m x) (m (m x)))
+# --- later text
 (def @inline (m x) (m (m x)))
 (print (m 1))
 (def (s) (m 1))
+# --- later text
 (def @inline (m x) "t")
 (print s (m 1))
 
@@ -411,6 +435,7 @@ cap = 0
 (import imports.flow)
 (trait (t a) (g x:a) num)
 (def @inline (m x:num) x + 1)
+# --- later text
 (impl (t num) (def (g x) (m x)))
 (def @inline (m x:text) x)
 (impl (t text) (def (g x) (m x) |> 7))
@@ -423,6 +448,7 @@ cap = 0
 (import imports.flow)
 (infix left 5 ~~)
 (def @inline (~~ a b) a + b)
+# --- later text
 (def (f) 1 ~~ 2)
 (def @inline (~~ a b) (a, b))
 (def (h) 1 ~~ "x")
@@ -434,6 +460,7 @@ cap = 0
 # The call in the group that does not fit the definition before it.
 (import imports.flow)
 (def @inline (m x:num) x + 1)
+# --- later text
 (def (a n:num) (if (n == 0) (m "a") (b n) 0))
 (def @inline (m x:text) 0)
 (def (b n:num) (m "a") + (a 0))

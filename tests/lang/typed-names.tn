@@ -166,8 +166,10 @@ g:(num->num)? = (some inc)
 (import imports.flow)
 a:num = 1
 (print a)
+# --- later text
 a = 5
 b = 2
+# --- later text
 b:num = 6
 (def (get) a)
 1 |> a:num = 7 |> (print a get) |> a:_ = 8 |> (print a)
@@ -439,12 +441,14 @@ t:(num?, num) = (1, 2)
 
 # ---
 x:num = 3
+# --- later text
 x:text = "a"
 
 # expect error: x:text = "a": x holds num, so it cannot be bound to text
 
 # ---
 x:num = 3
+# --- later text
 x = "a"
 
 # expect error: x = "a": x holds num, so it cannot be bound to text: "a" gives text
@@ -463,12 +467,14 @@ x:num = 3
 
 # ---
 x:num = 3
+# --- later text
 x:num->num = (id + 1)
 
 # expect error: x holds num, so it cannot be bound to num->num
 
 # ---
 f:num->num = (id + 1)
+# --- later text
 f:num = 3
 
 # expect error: f:num = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
@@ -526,6 +532,7 @@ x:num->num = inc
 # ---
 (def (add k:num n:num) n + k)
 keep:num = 3
+# --- later text
 keep = (add 1)
 
 # expect error: keep = (add 1): keep holds num, so it cannot be bound to num->num: (add 1) gives num->num
@@ -592,6 +599,7 @@ xs:[_] = empty
 
 # ---
 (def (inc n:num) n + 1)
+# --- later text
 inc:num = 1
 
 # expect error: inc:num = 1: inc names a function or a definition, not a variable

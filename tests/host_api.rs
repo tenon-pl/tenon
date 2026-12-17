@@ -186,7 +186,7 @@ fn caught<T>(f: impl FnOnce() -> T) -> Option<T> {
 fn a_panic_of_a_host_function_ends_the_scopes_it_leaves() {
     let defs = "(def @junction (apply step x) (step x))\nk = 3\ng = \"out\"\n(def (get n:num) (n + k, g))\n";
     let c = read(&format!("{defs}(def (f n:num) k = k + 1 |> g = \"in\" |> (if (n == 0) (burst n) (f (n - 1)) 0))\n(def (deep n:num) k = 9 |> (if (n == 0) (f 3) 1 + (deep (n - 1)) 0))\n(get 0)"));
-    let wrong = read(&format!("{defs}k = 50\n(def (f n:num) k = 60 |> (burst n))\n(f 0)"));
+    let wrong = read(&format!("{}(def (f n:num) k = 60 |> (burst n))\n(f 0)", defs.replace("k = 3", "k = 50")));
     execute_then(&c, &Options::default(), || {
         let (k, g) = (c.global("program.k").unwrap(), c.global("program.g").unwrap());
         let now = || (k.word(), matches!(g.value(), Value::Str(s) if &**s == "out"));

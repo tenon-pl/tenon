@@ -7,6 +7,7 @@ toy.keep = keep * 2
 
 # ---
 n = 2
+# --- later text
 n = n + 1
 
 # expect error: n = n + 1 reads n, the name it defines
@@ -21,6 +22,7 @@ toy.keep = limit
 # ---
 a = 1
 b = a + 1
+# --- later text
 a = b
 
 # expect error: a = b reads b before it is defined
@@ -29,6 +31,7 @@ a = b
 # A replacing definition runs where the one it replaces was, before what that one reads is defined.
 p = 1
 q = 2
+# --- later text
 p = q * 2
 
 # expect error: p = q * 2 reads q before it is defined
@@ -46,6 +49,7 @@ keep = 3
 (def (f) 1)
 x = f
 keep = 3
+# --- later text
 (def (f) keep + 1)
 
 # expect error: x = f reads keep before it is defined

@@ -48,7 +48,7 @@ fn each_checked(dir: &Path, check: impl Fn(&tenon_lang::Compiled, &str, usize) -
         let text = std::fs::read_to_string(p).unwrap().replace("\r\n", "\n");
         for (i, src) in programs(&text).iter().enumerate() {
             let mut prog = Program::new();
-            let Ok((c, _)) = prog.read(src.clone()).and_then(|_| prog.finish()) else { continue };
+            let Ok((c, _)) = tenon_lang::testing::read_texts(&mut prog, src).and_then(|_| prog.finish()) else { continue };
             count += 1;
             if let Some(e) = check(&c, src, failed.len()) {
                 failed.push((format!("{} [{}]", p.file_name().unwrap().to_string_lossy(), i + 1), e));

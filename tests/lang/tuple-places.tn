@@ -64,6 +64,7 @@ t = ((some 1), 1) |> t = (2, 1) |> y = (some 1) |> (y, k) = (3, 4) |> (a:num?, _
 # ---
 (import imports.flow)
 t:(num?, num) = (1, 2)
+# --- later text
 t = (3, 4)
 t
 
@@ -86,6 +87,7 @@ t
 # ---
 (import imports.flow)
 (def (f n:num) ((some n), n))
+# --- later text
 (def (f n:num) (n, n))
 (f 1)
 

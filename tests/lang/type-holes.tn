@@ -244,6 +244,7 @@ q:_ = 4
 (def (ap g:num->num n) (g n))
 (def (f x) (ap x 1))
 (print (f (id + 1)))
+# --- later text
 (def (f x:_) (ap x 1))
 
 # expect error: f is defined before as (f x:num->num) num; a later definition replaces it only with the same signature, not (f x:num) num
@@ -252,6 +253,7 @@ q:_ = 4
 (import imports.flow)
 (def (f x:num g) g |> h:num->num = g |> (h x))
 (print (f 1 (id + 1)))
+# --- later text
 (def (f x:num g:_) g |> h:num->num = g |> (h (x + 1)))
 (print (f 1 (id + 1)))
 
@@ -262,6 +264,7 @@ q:_ = 4
 # ---
 (import imports.flow)
 (def (f x:num g) g |> h:num->num = g |> (h x))
+# --- later text
 (def (f x:num g:_) g |> h:num->num = g |> (h x) |> g)
 (print (f 1 (id + 1)))
 
@@ -428,6 +431,7 @@ both
 (def (f g:[num]) g |> (list.concat g))
 (def (h p:num->num x) (p x))
 (print (f (list.one 1)) (h (id + 1) 1))
+# --- later text
 (def (f g:[_]) g)
 (def (h p:_->_ x:_) (p (p x)))
 
@@ -436,12 +440,14 @@ both
 # ---
 (import imports.flow)
 (def (f g:[num]) g |> (list.concat g))
+# --- later text
 (def (f g:_?) g)
 
 # expect error: def (f g): the body gives a?, where its definition before gives [num]
 
 # ---
 (def (f x:[num] n:num) n)
+# --- later text
 (def (f x:_? n:num) (case (some _) n none n x))
 
 # expect error: f is defined before as (f x:[num] n:num) num; a later definition replaces it only with the same signature, not (f x:a? n:num) num
@@ -484,6 +490,7 @@ g:num->(lz _) = (count 5)
 (import imports.flow)
 f:_->num = (id + 1)
 (print (f 1))
+# --- later text
 f:text->num = 3
 
 # expect error: f holds num->num, so it cannot be bound to text->num

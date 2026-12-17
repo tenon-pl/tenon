@@ -44,6 +44,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 # ---
 # A later definition of the same name must have the same attributes.
 (def @junction (j step x) (step x))
+# --- later text
 (def @convert (j x) (opt.some x))
 
 # expect error: def @convert (j x): j is already defined as a function @junction; a later definition replaces it only with the same attributes
