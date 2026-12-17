@@ -28,7 +28,7 @@ Each file covers one topic.
 
 | File | Contents |
 |---|---|
-| [Examples](examples.md) | complete programs by task: lists, `X?`, sum types, records, tuples, recursion, function values, traits, settings, modules; junctions of a program's own, stopping at the first error, objects, operators, a generic tree, an expression evaluator, a state machine; hosting from Rust and Python |
+| [Examples](examples.md) | complete programs by task: lists, `X?`, sum types, records, tuples, patterns, recursion, function values, traits, settings, modules; junctions of a program's own, stopping at the first error, objects, operators, a generic tree, an expression evaluator, a state machine; hosting from Rust and Python |
 | [Programs](program.md) | programs and top-level items; the program's libraries, prelude and host; running and run settings; the command `tenon`, its arguments and exit status |
 | [Lexical structure and syntax](syntax.md) | lexical structure (names, symbol strings, numbers, strings, comments, tokens); one item per line; grammar; how types are written; the three levels and operator expressions; call or group, reserved words, argument counts; operator declarations |
 | [Names and modules](modules.md) | kinds of names (variables and functions); modules and full names; `import`, `@qualified` and opening; statements in imported modules; name lookup and ambiguity; redefining names of other modules; printing names; items only registered sources may write, operator names and declarations |

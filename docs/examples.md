@@ -166,8 +166,61 @@ A tuple puts a few values of any types together. `(q, r) = ...` takes it apart, 
 
 Rules: [Tuples](tuples.md#binding) sections 3 and 4, [Evaluation](evaluation.md#missing-args) section 1
 
+<a id="patterns"></a>
+## 7. Match values by patterns
+
+A pattern can hold patterns: a tag, what it carries, the positions of a tuple and the fields of a tag, to any depth. The branches of `case` are tried in order, so `tell` finds the kind of event, whether something was clicked and which shape that is in one `case`. A tuple written as the value takes two values apart at once, as in `total`. A name binds what stands at its place, and `_` takes anything. The check tells every value the branches leave out. A tuple that always fits needs no `case`: `((a, b), c) = ...` takes it apart.
+
+```tenon program
+(def @junction (apply step x) (step x))
+
+(type @derive show shape <circle: (r: num) | rect: (w: num, h: num)>)
+(type event <click: ((num, num), shape?) | key: text | close>)
+(type @derive show stack <end | on: (num, stack)>)
+
+(def (tell e:event)
+  (case (click (_, none)) (print "clicked on nothing")
+        (click ((x, y), (some (circle (r = .r))))) (print "a circle of radius" r "at" x y)
+        (click (_, (some (rect (w = .w, h = .h))))) (print "a rectangle of area" (w * h))
+        (key k) (print "key" k)
+        _ (print "something else") e))
+
+(def (total a:num? b:num?)
+  (case ((some x), (some y)) x + y
+        ((some x), none) x
+        (none, (some y)) y
+        _ 0 (a, b)))
+
+(def (add_top s:stack)
+  (case (on (a, (on (b, rest)))) (on (a + b, rest))
+        _ s s))
+
+(tell (click ((3, 4), (some (circle (.r = 5))))))
+(tell (click ((0, 0), (some (rect (.w = 2, .h = 6))))))
+(tell (click ((9, 9), none)))
+(tell (key "q"))
+(tell close)
+(print (total (some 1) (some 2)) (total none (some 2)) (total none none))
+(print (add_top (on (1, (on (2, (on (3, end))))))) (add_top (on (1, end))))
+((a, b), c) = ((1, 2), 3)
+(print a b c)
+```
+
+```text
+a circle of radius 5 at 3 4
+a rectangle of area 12
+clicked on nothing
+key q
+something else
+3 2 0
+(on (3, (on (3, end)))) (on (1, end))
+1 2 3
+```
+
+Rules: [Sum types, case and type definitions](sums.md#case) sections 4 and 8, [Tuples](tuples.md#binding) section 3
+
 <a id="recursion"></a>
-## 7. Loop with recursion
+## 8. Loop with recursion
 
 A loop is a function that calls itself. `(if C A B x)` runs `C` on `x`, then `A` or `B` on `x`; a branch that is a value just gives it. A call that is the last thing a function does adds no level, so `count_down` runs a million rounds.
 
@@ -190,7 +243,7 @@ A loop is a function that calls itself. `(if C A B x)` runs `C` on `x`, then `A`
 Rules: [Function definitions](functions.md#redefinition-recursion) section 6, [The standard library (std)](std.md#num) section 5
 
 <a id="functions"></a>
-## 8. Pass functions around and make new ones
+## 9. Pass functions around and make new ones
 
 A call that leaves out its last parameters is a function value: `(add 10)` adds 10, `(between 3 8)` tests a number. An expression written where a function is taken, such as `(id * 2 < 10)`, is a function of the value it is given. `adder` gives a function that keeps its `k`.
 
@@ -224,7 +277,7 @@ plus3:num->num = (adder 3)
 Rules: [Evaluation](evaluation.md#partial) section 8, [Function definitions](functions.md#function-values) section 8, [Function definitions](functions.md#calls-closures) section 3
 
 <a id="traits"></a>
-## 9. Give several types one operation
+## 10. Give several types one operation
 
 A trait names an operation, and each `impl` writes it for one type. `@derive` writes `eq`, `ord` and `show` for a type. `total` works for a list of anything with `points`; its constraint `where a: points` is inferred, not written.
 
@@ -257,7 +310,7 @@ hearts 0 1
 Rules: [Traits and impls](traits.md#trait) sections 1–3 and [8](traits.md#derive)
 
 <a id="settings"></a>
-## 10. Change a setting for part of a run
+## 11. Change a setting for part of a run
 
 A variable defined at the top level is global, and a function reads the value its callers last gave it. An assignment inside parentheses or inside a function lasts only to their end. A number used as a switch is on when it is not 0.
 
@@ -287,7 +340,7 @@ net 50 tax 10
 Rules: [Variables and scope](variables.md#global-scope) sections 1 and [4](variables.md#switches)
 
 <a id="modules"></a>
-## 11. Split a program into files
+## 12. Split a program into files
 
 `(import geometry)` reads `geometry.tn` from the program's directory and makes its names visible. Junctions are no exception: each file uses only the junctions it defines or imports, so both files import `flow.tn`. Save the three blocks as `flow.tn`, `geometry.tn` and a program file beside them.
 
@@ -325,7 +378,7 @@ ps = [p, origin]
 Rules: [Names and modules](modules.md#import) section 3
 
 <a id="junctions"></a>
-## 12. Choose how values flow between steps
+## 13. Choose how values flow between steps
 
 A program can hand values on in more ways than `apply` and `map`. With these four junctions a number goes to a step as it is; a list goes element by element, and the results are collected (`map`), joined where the step gives a list (`each`), or kept only where the step gives a value (`keep_some`). For each step the most specific junction that fits is chosen before the program runs.
 
@@ -358,7 +411,7 @@ A program can hand values on in more ways than `apply` and `map`. With these fou
 Rules: [Evaluation](evaluation.md#junctions) section 3, [Function definitions](functions.md#junction-defs) section 10
 
 <a id="trace"></a>
-## 13. Trace every step of a pipeline
+## 14. Trace every step of a pipeline
 
 A junction is ordinary code that runs between two steps, so it can do more than call the step. This `apply` prints each value before handing it on.
 
@@ -381,7 +434,7 @@ A junction is ordinary code that runs between two steps, so it can do more than 
 Rules: [Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#passing) section 2
 
 <a id="errors"></a>
-## 14. Stop a pipeline at the first error
+## 15. Stop a pipeline at the first error
 
 Here each check gives a `result`. The junction `then` hands the value inside an `ok` to the next check, and `lift` does the same for steps that give a plain number. An `err` is passed on as it is, and the steps after it are not run. `check` itself is a plain pipeline.
 
@@ -413,7 +466,7 @@ Here each check gives a `result`. The junction `then` hands the value inside an 
 Rules: [Evaluation](evaluation.md#examples) section 9, [Function definitions](functions.md#junction-defs) section 10
 
 <a id="objects"></a>
-## 15. Bind data and functions together
+## 16. Bind data and functions together
 
 A field can hold a function, so a value can carry its own methods, like an object. `square` and `rect` each fill `scale` with a function that remembers their sizes and builds a new shape of their own kind. The code that uses a shape does not know which kind it has. For the same with a trait, see [section 9](#traits).
 
@@ -445,7 +498,7 @@ square 9
 Rules: [Sum types, case and type definitions](sums.md#fields) section 8, [Function definitions](functions.md#function-values) section 8, [recursive types](sums.md#type-definitions) section 2
 
 <a id="operators"></a>
-## 16. Define your own operators
+## 17. Define your own operators
 
 An `impl` of `plus` gives `+` to a new type, and one of `arith` gives `- * / %`. An `(infix ...)` declaration makes a new operator, with its associativity and level: `<.>` binds tighter than `+`, and `..` builds a range.
 
@@ -486,7 +539,7 @@ q = (v (3, 4))
 Rules: [Lexical structure and syntax](syntax.md#fixity) section 7, [Traits and impls](traits.md#builtin-traits) section 7, [Function definitions](functions.md#def) section 1
 
 <a id="tree"></a>
-## 17. Write a generic data structure
+## 18. Write a generic data structure
 
 A type can take a type parameter and refer to itself. No types are written in `insert`: the check infers `(insert x:a t:(tree a)) (tree a) where a: ord`, so one tree holds numbers and another text.
 
@@ -520,7 +573,7 @@ nums = [5, 2, 8, 2]
 Rules: [Sum types, case and type definitions](sums.md#type-definitions) section 2, [Function definitions](functions.md#untyped-params) section 2.3, [Traits and impls](traits.md#constraints) section 3
 
 <a id="expressions"></a>
-## 18. Evaluate and differentiate expressions
+## 19. Evaluate and differentiate expressions
 
 An expression is a tree of a recursive sum type. `eval` computes it for a value of `var`, and `deriv` gives its derivative, with `plus` and `times` dropping the terms that are 0 and the factors that are 1.
 
@@ -559,7 +612,7 @@ f = (add ((mul (var, var)), (mul ((lit 3), var))))
 Rules: [Sum types, case and type definitions](sums.md#case) section 4, [Traits and impls](traits.md#derive) section 8
 
 <a id="state-machine"></a>
-## 19. Run a state machine over a list of events
+## 20. Run a state machine over a list of events
 
 `next` takes a state and one event, and its `case` takes the two apart at once; `_` keeps the state for every other event. The junction `run` folds a whole list of events through it, so `(opened, press)` and `(opened, events)` go to the same step.
 
@@ -591,16 +644,16 @@ closed
 Rules: [Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junction-site) section 3.1, [Sum types, case and type definitions](sums.md#case) section 4
 
 <a id="rust-host"></a>
-## 20. Run Tenon from a Rust program
+## 21. Run Tenon from a Rust program
 
 A Rust program installs std and its own libraries, then reads, checks and runs programs, and collects what they print. The example of [How a host registers](host.md) section 2 registers a library, and that of section 6 runs a program; both are taken from the tests. To compile a Tenon program to Rust instead, see [How a host registers](host.md#rust) section 10.
 
 <a id="python-host"></a>
-## 21. Run Tenon from Python
+## 22. Run Tenon from Python
 
 The Python module `tenon` runs a program and gives its value as a Python value: `tenon.run("1 + 2")` gives `3`. How to build and install it is in [Python bindings](python.md#build) section 1, and its functions and their examples in [section 2](python.md#api).
 
 <a id="rust-crates"></a>
-## 22. Call a Rust crate from Tenon
+## 23. Call a Rust crate from Tenon
 
 A `.tn` file can declare a Rust crate and the functions it uses, and `tenonc build` builds a program that calls them, with no glue code. [Using Rust libraries: tenonc](tenonc.md#example) section 1 shows a program using the `regex` crate, and [`examples/regex`](https://github.com/tenon-pl/tenon/tree/master/examples/regex) holds one to build.
