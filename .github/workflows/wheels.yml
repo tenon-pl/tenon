@@ -111,10 +111,39 @@ jobs:
           path: dist
           if-no-files-found: error
 
-  # PyPI trusts this workflow in the environment `pypi`, so there is no token.
+  # What cargo packs of each crate builds without the repository.
+  crates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+      - run: cargo publish --dry-run -p tenon-lang -p tenon-std -p tenon-rust -p tenon-py
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unknown && rustup default 1.100.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - run: python3 -I scripts/npm-package.py
+      - run: node --test tenon-web/tests/package.test.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm
+          path: target/npm
+          if-no-files-found: error
+
+  # The three below run for a tag, once all above is built and tested, each after an approval in its
+  # environment. The registries trust this workflow and that environment, so there is no token. A version
+  # is uploaded once for good, so a job that runs again leaves out what is there already.
   publish:
     if: github.ref_type == 'tag'
-    needs: dist
+    needs: [dist, crates, npm]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -128,3 +157,61 @@ jobs:
           name: dist
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+  publish-crates:
+    if: github.ref_type == 'tag'
+    needs: [dist, crates, npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/tenon-lang
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - name: Publish, a crate after those it needs
+        run: |
+          for crate in tenon-lang tenon-std tenon-rust tenon-py; do
+            if curl -sSf "https://index.crates.io/te/no/$crate" | grep -qF "\"vers\":\"${GITHUB_REF_NAME#v}\""; then
+              echo "$crate ${GITHUB_REF_NAME#v} is there already"
+            else
+              cargo publish --no-verify -p "$crate"
+            fi
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  publish-npm:
+    if: github.ref_type == 'tag'
+    needs: [dist, crates, npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/tenon-lang
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm
+          path: npm
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: |
+          test "$(node -p 'require("./npm/package.json").version')" = "${GITHUB_REF_NAME#v}"
+          if npm view "tenon-lang@${GITHUB_REF_NAME#v}" version 2>/dev/null | grep -q .; then
+            echo "tenon-lang ${GITHUB_REF_NAME#v} is there already"
+          else
+            npm publish ./npm
+          fi
