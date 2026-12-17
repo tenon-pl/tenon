@@ -27,7 +27,8 @@ description = "Tenon, a general-purpose functional language: its reader, type ch
 readme = "README.md"
 keywords = ["language", "functional", "interpreter", "type-inference", "compiler"]
 categories = ["compilers", "development-tools"]
-include = ["/src", "/docs", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+# The source distribution of tenon-py builds from these with the targets below still named, so with their files.
+include = ["/src", "/tests/lang_files.rs", "/docs", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

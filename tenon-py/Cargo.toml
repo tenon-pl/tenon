@@ -1,7 +1,7 @@
 [package]
 name = "tenon-py"
 description = "Python bindings of the Tenon language (pyo3), for the module tenon and hosts' own modules"
-readme = "../README.md"
+readme = "PYPI.md"
 keywords = ["language", "python", "pyo3", "bindings"]
 categories = ["compilers", "development-tools::ffi"]
 version.workspace = true

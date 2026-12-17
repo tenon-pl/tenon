@@ -13,6 +13,7 @@ See also: [Interactive sessions](repl.md); [How a host registers](host.md) for t
 Each Python module is built with maturin into one extension module that works with Python 3.8 and every later version.
 
 - Each module has one `pyproject.toml`; module `tenon` has `tenon-py/pyproject.toml`, where its package is named `tenon-lang` (the name `tenon` on PyPI is another project's): `pip install tenon-lang`, then `import tenon`.
+- PyPI has a wheel for Linux with glibc 2.17 or later (x86-64, arm64), macOS (arm64, x86-64) and Windows (x86-64). Elsewhere pip builds the source distribution, which needs Rust 1.95 or later. The workflow `.github/workflows/wheels.yml` builds and tests all of these for a tag `v*`.
 
 | Command | Does |
 |---|---|
