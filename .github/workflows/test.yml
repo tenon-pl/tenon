@@ -1,0 +1,110 @@
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One version for all but the job `oldest`, so that a new Rust fails no unchanged code.
+  RUSTUP_TOOLCHAIN: "1.100.0"
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build
+        run: cargo test --workspace --no-run 2>&1 | tee test.log
+      - name: Test
+        run: cargo test --workspace --no-fail-fast 2>&1 | tee test.log
+      - name: Show what failed
+        if: failure()
+        run: python -I scripts/ci-failures.py test.log
+
+  clippy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --workspace --all-targets -- -D warnings 2>&1 | tee test.log
+      - name: Show what failed
+        if: failure()
+        run: python3 -I scripts/ci-failures.py test.log
+
+  # The rust-version of Cargo.toml.
+  oldest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: "1.95.0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo check --workspace 2>&1 | tee test.log
+      - name: Show what failed
+        if: failure()
+        run: python3 -I scripts/ci-failures.py test.log
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: python -I scripts/py-tests.py 2>&1 | tee test.log
+      - name: Show what failed
+        if: failure()
+        run: python -I scripts/ci-failures.py test.log
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: python3 -I scripts/npm-package.py 2>&1 | tee test.log
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 18
+      - run: node --test tenon-web/tests/package.test.mjs 2>&1 | tee test.log
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - run: node --test tenon-web/tests/package.test.mjs 2>&1 | tee test.log
+      - name: Show what failed
+        if: failure()
+        run: python3 -I scripts/ci-failures.py test.log
