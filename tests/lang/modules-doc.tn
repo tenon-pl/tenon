@@ -34,10 +34,10 @@ list = 3
 # expect stderr: 3 [3] 5
 
 # ---
-# modules.md section 3: every program opens opt, list, pipe, num, io and time.
-(print (else 0 (some 1)) (one 2) (id 3) !0 (show 4) ((clock) >= 0))
+# modules.md section 3: every program opens opt, list, pipe, num and io.
+(print (else 0 (some 1)) (one 2) (id 3) !0 (show 4))
 
-# expect stderr: 1 [2] 3 1 4 1
+# expect stderr: 1 [2] 3 1 4
 
 # ---
 # modules.md section 3: the examples with m.tn. A file is read once; importing it again opens it.

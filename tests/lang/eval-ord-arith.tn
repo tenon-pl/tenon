@@ -165,7 +165,7 @@ x |> (if (1 && size > 2) (print "big") id) |> size
 # expect value: 5
 
 # ---
-# toy's time_limit is a time in ms of clock, unlimited for none; past it toy's built-ins give their
+# toy's time_limit is a time in ms of its clock, unlimited for none; past it toy's built-ins give their
 # input. A program's definition of it replaces the one of toy.tn where that one stands,
 # before the program's steps.
 (import toy)

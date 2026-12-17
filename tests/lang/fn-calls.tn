@@ -221,9 +221,9 @@ xs = (list.concat (list.one 3) (list.one 5))
 # ---
 (import imports.flow)
 x = 1
-(clock x)
+(empty x)
 
-# expect error: clock takes 0 arguments: (clock) num
+# expect error: empty takes 0 arguments: (empty) [a]
 
 # ---
 # A list written for a text parameter.

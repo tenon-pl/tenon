@@ -2,11 +2,11 @@
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
-- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`time`、`f64`，合称 **std**。
-- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
+- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`，合称 **std**。
+- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
 - 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 8 节）。
+- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
@@ -23,7 +23,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 内置函数的签名用 `extern` 声明在登记的源里，函数体在 Rust 里实现。
 
-- 这些源是语言的七个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
+- 这些源是语言的六个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
 - 宿主用 `Library::opens` 列出每个程序都打开的模块，别的模块的函数要在程序 `import` 它之后才看得见。
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
@@ -159,7 +159,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 
 - `TYPE...` 只写在函数参数上（任何函数类型，不看结果是什么）和没有结果的函数的最后一个参数上；它收任意个实参。
 - 调用少写最后一个参数时由上一步的输出填入；也可以写出（《[函数定义](functions_cn.md#calls-closures)》 第 3 节）。
-- 不写返回类型的声明（`(extern (print x:a...) where a: show)`、`(extern (assert c:num msg:text))`）没有返回值，作一步时原样传下收到的值。没有参数的声明（`(extern (empty) [a])`、`(extern (clock) num)`）是一个值；每次求值时调用它的代码。
+- 不写返回类型的声明（`(extern (print x:a...) where a: show)`、`(extern (assert c:num msg:text))`）没有返回值，作一步时原样传下收到的值。没有参数的声明（`(extern (empty) [a])`）是一个值；每次求值时调用它的代码。
 
 <details>
 <summary>例子</summary>
@@ -234,7 +234,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 **`@pure`**
 
 - std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty index distinct map flat_map filter_map one concat`；`pipe` 的 `id union same`；`f64` 的全部。
-- `first`、`if`、`clock`、`print`、`assert` 不带。
+- `first`、`if`、`print`、`assert` 不带。
 - 检查由它推出一个表达式是不是纯的（《[求值](evaluation_cn.md#model)》 第 0 节）：
   - 字面量、变量的读、元组、运算符、`@pure` 内置函数和函数体是纯的 `def` 的调用，参数也都是纯的时是纯的；
   - 赋值、函数值的应用不算；
@@ -462,7 +462,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个 std 模块一个模块。
 
-- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`time`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。`u8` …… `i64` 的在 `tenon_std::int`。
+- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。`u8` …… `i64` 的在 `tenon_std::int`。
 - crate 的根里还有列表的 Rust 类型 `tenon_std::List` 和 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
 - 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
@@ -894,29 +894,8 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 
 </details>
 
-<a id="time"></a>
-## 7. 模块 time
-
-时钟。
-
-```
-(extern (time.clock) num)
-```
-
-- `clock` 是进程第一次读时钟以来的毫秒数。
-- 没有参数，不带 `@pure`：每次调用读时钟。
-- 程序用它和自己的变量写时限（《[变量与作用域](variables_cn.md#time)》 第 3 节）。
-
-<details>
-<summary>细节</summary>
-
-- 时钟是 std 的 Rust：`tenon_std::time::clock` 给毫秒，`tenon_std::time::clock_ns` 给同一个时钟的纳秒。宿主的库用它和自己的时限比（《[宿主怎样登记](host_cn.md)》 第 8 节）。
-- 核心没有时钟，也没有截止时间。
-
-</details>
-
 <a id="f64"></a>
-## 8. 模块 f64
+## 7. 模块 f64
 
 浮点数取整到整数值。
 

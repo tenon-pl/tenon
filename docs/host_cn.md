@@ -28,7 +28,7 @@
 | 视图 | `Expr`、`Module` |
 | 签名 | `Sig`、`Param`、`Ty`、`Operator` |
 | 名字 | `Sym`、`Full` |
-| 文本 | `quoted`；时钟是 std 的 `tenon_std::time::clock_ns` |
+| 文本 | `quoted` |
 | 命令行和测试 | `shell::main`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
 
 **宏**：`rust_path!`、`typed!`、`run_dict!` 由 `#[macro_export]` 放在 crate 的根上（宿主写 `tenon_lang::typed!`）。
@@ -1122,8 +1122,8 @@ fn past() -> bool {
 
 **时钟和时限**
 
-- `clock_ns()`（std 的 Rust，`tenon_std::time::clock_ns`）是进程第一次读时钟以来的纳秒数，语言的 `clock` 给出的是它的毫秒。
-- 时间限制是库自己的事：核心没有截止时间。库从它的全局变量读限制、用 std 的时钟比。
+- 语言没有时钟：要时钟的库自己有。玩具宿主的 `clock_ns()` 是进程第一次读时钟以来的纳秒数，它的 `extern` `clock`（`toy.clock`）给出的是它的毫秒。
+- 时间限制是库自己的事：核心没有截止时间。库从它的全局变量读限制、用自己的时钟比。
 - “不限”也是库自己定的值（玩具宿主的 `unlimited`，最大的数）。
 
 </details>

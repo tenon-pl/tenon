@@ -29,6 +29,9 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_type("lap") {
         l.word::<u64>("lap", "u64");
     }
+    if !l.has_code("toy.clock") {
+        l.typed("toy.clock", tenon_lang::Named { f: crate::toy::clock, path: "crate::toy::clock" });
+    }
     if !l.has_code("toy.sym_of") {
         l.typed("toy.sym_of", tenon_lang::Named { f: crate::toy::sym_of, path: "crate::toy::sym_of" });
     }

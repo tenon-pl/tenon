@@ -99,10 +99,10 @@ A global variable holds a value of the type of the right side that defines it; n
 <a id="time"></a>
 ## 3. Time
 
-The language has no time limit: the core does not check the time between steps and does not skip steps.
+The language has no clock and no time limit: the core does not check the time between steps and does not skip steps.
 
-- `(clock)` in module `time` gives the milliseconds since the process first read the clock.
-- It is compared and computed like any other number, so a deadline can be kept in an ordinary global variable (`deadline = clock + 2000`) and checked by the library's own functions.
+- A clock is a function of a host's library: the toy host's `clock` (module `toy`) gives the milliseconds since the process first read the clock.
+- Its value is compared and computed like any other number, so a deadline can be kept in an ordinary global variable (`deadline = clock + 2000`, or the toy's `time_limit`) and checked by the library's own functions ([How a host registers](host.md#globals) section 8).
 
 <a id="switches"></a>
 ## 4. Switches

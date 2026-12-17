@@ -57,7 +57,7 @@ r = 5
 # expect error: r = 5: r holds sym, so it cannot be bound to num: 5 gives num; write 5s
 
 # ---
-# toy's time_limit holds a deadline in the ms of clock.
+# toy's time_limit holds a deadline in the ms of its clock.
 (import toy)
 toy.time_limit = clock + 60000
 (print (time_limit > clock) ((time_limit - clock) <= 60000))

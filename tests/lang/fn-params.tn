@@ -346,9 +346,9 @@ v = 1
 
 # ---
 (import imports.flow)
-(clock 1)
+(empty 1)
 
-# expect error: clock takes 0 arguments: (clock) num
+# expect error: empty takes 0 arguments: (empty) [a]
 
 # ---
 # When an argument is wrong, only that argument's error is reported.

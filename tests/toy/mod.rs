@@ -10,7 +10,6 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCond, RunStep, Start, Step, Tail, TailParam, Value, typed};
 use tenon_std::List;
-use tenon_std::time::clock_ns;
 
 /// The value of the toy's `unlimited`: no limit.
 const UNLIMITED: u64 = u64::MAX;
@@ -442,6 +441,16 @@ pub fn pair_name<A, P: Step<A, u64>>(cx: &Cx, p: &P, _: u64) -> Arc<str> {
 
 pub fn step_names<P: Step<List<Sym>, List<Sym>>>(cx: &Cx, ps: &[P], _: List<Sym>) -> Arc<str> {
     ps.iter().map(|p| p.name(cx)).collect::<Vec<_>>().join(" ").into()
+}
+
+pub fn clock() -> u64 {
+    clock_ns() / 1_000_000
+}
+
+/// Nanoseconds since the process first read the clock.
+fn clock_ns() -> u64 {
+    static EPOCH: LazyLock<std::time::Instant> = LazyLock::new(std::time::Instant::now);
+    EPOCH.elapsed().as_nanos() as u64
 }
 
 fn past() -> bool {

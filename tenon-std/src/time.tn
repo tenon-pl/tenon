@@ -1,8 +1,0 @@
-# The module time: the clock. Every program opens it.
-
-(import num)
-
-(rust tenon_std::time)
-
-# The time in ms since the process first read the clock.
-(extern (clock) num)
