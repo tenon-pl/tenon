@@ -167,7 +167,7 @@ impl<'a> Faults<'_, 'a> {
         Some(match all {
             _ if all == 0 || all == args => format!("{f} is {t}, and here it is called as {w}"),
             _ if self.text.calls(x, Some(n.p)).contains(&all) => format!("{f} is called with {} and with {args}: write {f}:TYPE", arguments(all)),
-            _ => format!("{f} is called with {} here and goes where {t} is taken: write {f}:TYPE", arguments(args)),
+            _ => format!("{f} is called with {} here and goes where {t} is taken: {}", arguments(args), write_found(&f, &t)),
         })
     }
 
@@ -179,6 +179,6 @@ impl<'a> Faults<'_, 'a> {
             return None;
         }
         let f = stage(e.p);
-        Some(format!("{f} is called with {} and goes where {w} is taken: write {f}:TYPE", arguments(ps.len())))
+        Some(format!("{f} is called with {} and goes where {w} is taken: {}", arguments(ps.len()), write_found(&f, w)))
     }
 }

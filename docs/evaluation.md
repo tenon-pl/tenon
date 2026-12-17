@@ -515,6 +515,17 @@ When a choice depends on a type not yet decided (which junction, which conversio
 - When only choices that wait are left, a value whose type nothing tells gets the type of the place it goes to, as it is: `(def (f n) (inc n))` is `(f n:num) num`, and `(def (f g) (list.one g) |> inc)` is `(f g:num) [num]`. Then a place whose type nothing tells gets the type of the value.
 - A value of unknown type is one of any type the place takes, so the empty list goes where any list is taken: with `(def (len l:[num]) 1)`, both `(len empty)` and `empty |> len` are 1, and `(def (first_of l) l |> (index 0) |> (else 0))` is `(first_of l:[num]) num`.
 - A value that goes to two such places takes one type for both, or it is an error (below).
+- **A name alone where a function is taken** (a parameter or variable with no type written, where a function of one parameter is taken) is that function or a value, then the function that always gives it (section 5). It takes the type of that place only after the values above have taken those of theirs. So where it also goes where a type that is no function is taken, one whose outermost form is a type definition, a number, text, a list, a tuple or a foreign type, it is of that type, and where the function is taken the function that always gives it, as with `x:_` written ([Function definitions](functions.md#untyped-params) section 2.3). Here `case` takes `t` apart and the inner `if` gives it on:
+
+  ```
+  (def (insert x t)
+    (case leaf (node (leaf, x, leaf))
+          (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))
+  # (insert x:a t:(tree a)) (tree a) where a: ord, for (type (tree a) <leaf | node: ((tree a), a, (tree a))>)
+  ```
+
+  - Where that place is of a type variable, a function goes there too, and the name is of the type of the function: in `(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))`, `f` goes to the `x:a` of `list.one`, and it is `num->num`.
+  - Where it goes only where functions are taken, it is a function: `(def (pick c n m) (if c n m 0))` is `(pick c:num->num n:num->a m:num->a) a`.
 - A field that several types have waits for the type of the value it is read or changed of. The uses of what it holds tell that type only where nothing else does, after all of the above ([Sum types, case and type definitions](sums.md#fields) section 8).
 
 **The choice holds for the final types**
@@ -534,6 +545,7 @@ When a choice depends on a type not yet decided (which junction, which conversio
 
 - `union gets [[num]] by @junction apply and @junction each alike: write (union id id X), X the whole [[num]]`: after `ll = (list.one (list.one 1))`, `ll |> (union id id)`.
 - `g goes where inc takes n:num and where twice takes g:[num]: write g:TYPE`: after `(def (twice g:[num]) g |> (list.concat g))`, `(def (a3 g) (inc g) + (else 0 (list.index 0 (twice g))))`.
+- Where the type to write has type variables, which a program does not write, the hint writes them `_`: `t goes where sz takes t:(tree a) and where concat takes x:[(tree a)] here, for x:[a] and ...: write t:TYPE, as in t:(tree _), with _ for a part the check infers`, for `(def (sz t:(tree _)) ...)` and `(def (both t) (sz t) + (else leaf (list.index 0 (list.concat t t)) |> sz))`.
 - `def (f p g): with g:[num] written, the type found for it, id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`: the `f` above.
 - `def (f p l): p gives [num], which only what follows tells: write p:TYPE`: `(def (f p:num->_ l:[num]) l |> p |> rows)`, for a `rows` that takes `[[num]]`.
 - `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`: `(def (h p) 5 |> (p inc))`.

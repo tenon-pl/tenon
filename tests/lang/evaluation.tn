@@ -593,6 +593,94 @@ ll |> (union id id)
 # expect value: [4]
 
 # ---
+# 3.5 A name that goes where a value of a type that is no function is taken and where a function is
+# taken is of the first type, and the function that always gives it at the second.
+(import imports.flow)
+(type @derive show (tree a) <leaf | node: ((tree a), a, (tree a))>)
+(def (insert x t)
+  (case leaf (node (leaf, x, leaf))
+        (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))
+(print (leaf |> (insert 3) |> (insert 1) |> (insert 5) |> (insert 3)))
+
+# expect stderr: (node ((node (leaf, 1, leaf)), 3, (node (leaf, 5, leaf))))
+# expect signature insert: (insert x:a t:(tree a)) (tree a) where a: ord
+
+# ---
+# 3.5 The same with t:_ written.
+(import imports.flow)
+(type @derive show (tree a) <leaf | node: ((tree a), a, (tree a))>)
+(def (insert x t:_)
+  (case leaf (node (leaf, x, leaf))
+        (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))
+(print (leaf |> (insert 3) |> (insert 1) |> (insert 5) |> (insert 3)))
+
+# expect stderr: (node ((node (leaf, 1, leaf)), 3, (node (leaf, 5, leaf))))
+
+# ---
+# 3.5 A list that is also a branch of if, in a def and in an @inline one.
+(import imports.flow)
+(def (pad xs n) (if (n > 0) xs (list.one 0) n) |> (list.concat xs))
+(def @inline (pad2 xs n) (if (n > 0) xs (list.one 0) n) |> (list.concat xs))
+(print (pad (list.one 7) 1) (pad (list.one 7) 0) (pad2 (list.one 7) 1) (pad2 (list.one 7) 0))
+
+# expect stderr: [7, 7] [7, 0] [7, 7] [7, 0]
+# expect signature pad: (pad xs:[num] n:num) [num]
+
+# ---
+# 3.5 Where it goes only where a function is taken, it is a function.
+(import imports.flow)
+(def (pick c n m) (if c n m 0))
+(print (pick 1 (id + 1) (id * 2)) (pick 0 (id + 1) (id * 2)))
+
+# expect stderr: 1 0
+# expect signature pick: (pick c:num->num n:num->a m:num->a) a
+
+# ---
+# 3.5 A place of a type variable takes a function too: the function where one is taken.
+(import imports.flow)
+(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))
+(print (pair_up (id + 1) 5) (pair_up (id + 1) 0))
+
+# expect stderr: 6 0
+# expect signature pair_up: (pair_up f:num->num n:num) num
+# expect warning: pair_up: variable fs is bound and never read
+
+# ---
+# 3.5 Places of a value that take two types are an error still.
+(import imports.flow)
+(def (inc n:num) n + 1)
+(def (two t) (if 1 t id 0) + (inc t) + (else 0 (list.index 0 (list.concat t t))))
+
+# expect error: def (two t): t goes where inc takes n:num and where concat takes x:[num] here, for x:[a] and where concat takes y:[num] here, for y:[a]: write t:TYPE
+
+# ---
+# 3.5 The type asked for has parts the check infers: _ writes them.
+(import imports.flow)
+(type (tree a) <leaf | node: ((tree a), a, (tree a))>)
+(def (sz t:(tree _)) (case leaf 0 (node _) 1 t))
+(def (both t) (sz t) + (else leaf (list.index 0 (list.concat t t)) |> sz))
+
+# expect error: def (both t): t goes where sz takes t:(tree a) and where concat takes x:[(tree a)] here, for x:[a] and where concat takes y:[(tree a)] here, for y:[a]: write t:TYPE, as in t:(tree _), with _ for a part the check infers
+
+# ---
+# 3.5 With it written so.
+(import imports.flow)
+(type (tree a) <leaf | node: ((tree a), a, (tree a))>)
+(def (sz t:(tree _)) (case leaf 0 (node _) 1 t))
+(def (both t:(tree _)) (sz t) + (else leaf (list.index 0 (list.concat t t)) |> sz))
+(print (both leaf) (both (node (leaf, 1, leaf))))
+
+# expect stderr: 0 2
+
+# ---
+# So does the hint for a parameter called with another number of arguments than its other use needs.
+(import imports.flow)
+(def (ap2 g:_->_->_ x) (g x x))
+(def (u f) (f 1) + (ap2 f 2))
+
+# expect error: def (u f): f is called with 1 argument and goes where num->num->a is taken: write f:TYPE, as in f:num->num->_, with _ for a part the check infers
+
+# ---
 # 4. Rule 1: where a function type is wanted, the function value.
 (import imports.flow)
 (def (inc n:num) n + 1)

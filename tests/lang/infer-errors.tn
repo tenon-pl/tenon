@@ -34,12 +34,12 @@
 # expect warning: (def (f n p t) ...) is never used: it runs only where a later item calls it
 
 # ---
-# A function value goes to no step that takes a list.
+# A name the step that takes a list is handed and that goes where a function is taken is a list.
 (import toy)
 (def (f g) g |> (best 1 g))
 
-# expect signature f: (none)
-# expect error: def (f g): g goes where best takes g:[sym] and where best takes p:[sym]->[sym]...
+# expect signature f: (f g:[sym]) [sym]
+# expect warning: (def (f g) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import toy)

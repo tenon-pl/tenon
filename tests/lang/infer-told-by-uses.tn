@@ -260,7 +260,7 @@ f:num->num = (h id)
 (def (h p x) a = (p (x |> inc)) |> a + (tk1 p) + (tk x))
 (h tk inc)
 
-# expect error: def (h p x): x goes where inc takes n:num and where tk takes g:num->num
+# expect error: h takes x:num; inc is num->num (the program starts with no previous output)
 
 # ---
 (import imports.flow)
