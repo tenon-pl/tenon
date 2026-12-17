@@ -124,6 +124,9 @@ pub(crate) enum Last<'a> {
 pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
     let scope = Scope::now();
     let all = checked(&scope, read)?;
+    // Those of the group call each other: what they need grows until it stays.
+    read.iter().for_each(|d| _ = d.wheres.set_needs(Vec::new()));
+    while read.iter().zip(&all).fold(false, |changed, (d, (types, _))| d.wheres.set_needs(crate::types::traits::own_needs(&types.obs)) | changed) {}
     Ok(read.iter().zip(all).map(|(d, (types, draft))| {
         let _ = d.wheres.1.set(crate::types::traits::SyncArc::new(draft));
         types

@@ -246,6 +246,8 @@ pub(crate) struct Solver {
     loose: Vec<(Id, Vec<Reader>, T)>,
     /// Those that waited for the type of the value and for that of its place.
     untold: Vec<Id>,
+    /// The types that need a trait, which no function type has.
+    traited: Vec<T>,
     /// The times a constraint was looked at.
     #[cfg(test)]
     looks: usize,
@@ -283,6 +285,7 @@ impl Solver {
         self.assumed.clear();
         self.loose.clear();
         self.untold.clear();
+        self.traited.clear();
         Some(self)
     }
 
@@ -340,6 +343,17 @@ impl Solver {
             c.kind = Kind::Equal { have: *from, want: *to };
             self.look_again([id]);
         }
+    }
+
+    /// `t` needs a trait, so it is no function.
+    pub(crate) fn has_trait(&mut self, t: T) {
+        self.traited.push(t);
+    }
+
+    /// Whether `t` is of a type that needs a trait.
+    pub(super) fn no_function(&self, t: T) -> bool {
+        let r = self.types.root(t);
+        self.traited.iter().any(|u| self.types.root(*u) == r)
     }
 
     fn add(&mut self, at: At, kind: Kind) -> Id {

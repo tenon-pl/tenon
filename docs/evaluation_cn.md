@@ -529,6 +529,13 @@ l |> (double + 1)          # [11, 15]：map
   ```
 
   - 那个地方的类型是类型变量时，函数也能去那里，名字取函数的类型：`(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))` 里 `f` 去 `list.one` 的 `x:a`，它是 `num->num`。
+  - 那个类型变量要 trait 时，函数不去那里，因为函数类型没有 impl（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：名字是那个类型的值，要函数的地方是总给出它的函数。类型变量在这里要 trait，是指运算符或 `extern` 函数用它的 `where` 要，或者之前定义的函数由它自己的调用同样地要；只经由为含这个变量的类型写的 impl 才要的 trait，或者同一组的函数要的 trait，不算。这里 `x` 和 `y` 去 `<` 的 `a: ord`：
+
+    ```tenon
+    (def (big x y) (if (x < y) y x 0))   # (big x:a y:a) a where a: ord
+    (big 3 5)                            # 5
+    ```
+
   - 只去要函数的地方时，它是函数：`(def (pick c n m) (if c n m 0))` 是 `(pick c:num->num n:num->a m:num->a) a`。
 - 几个类型都有的字段，等取它或换它的那个值的类型。别的都说不出时，上面这些做完以后，才由字段里的值的用法定（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。
 
