@@ -1,0 +1,23 @@
+# Numbers put in a red-black tree, whose balance is four patterns of three tags each.
+# bench: scale = 10000
+scale = 300
+(type color <red | black>)
+(type tree <leaf | node: (color, tree, num, tree)>)
+(def (balance c0:color l0:tree v0:num r0:tree) (case
+  (black, (node (red, (node (red, a, x, b)), y, c)), z, d) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (black, (node (red, a, x, (node (red, b, y, c)))), z, d) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (black, a, x, (node (red, (node (red, b, y, c)), z, d))) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (black, a, x, (node (red, b, y, (node (red, c, z, d))))) (node (red, (node (black, a, x, b)), y, (node (black, c, z, d))))
+  (c, l, v, r) (node (c, l, v, r))
+  (c0, l0, v0, r0)))
+(def (ins x:num t:tree) (case
+  leaf (node (red, leaf, x, leaf))
+  (node (c, l, v, r)) (if (x < v) (balance c (ins x l) v r) (if (v < x) (balance c l v (ins x r)) (node (c, l, v, r)) 0) 0)
+  t))
+(def (black_top t:tree) (case (node (_, l, v, r)) (node (black, l, v, r)) leaf leaf t))
+(def (depth t:tree) (case leaf 0 (node (_, l, _, r)) (more (depth l) (depth r)) t))
+(def (more a:num b:num) (if (a < b) b a 0) + 1)
+(def (fill n:num x:num t:tree) (if (n < 1) t (fill (n - 1) ((x * 7919 + 13) % 100003) (black_top (ins x t))) 0))
+(depth (fill scale 1 leaf))
+
+# expect value: 11

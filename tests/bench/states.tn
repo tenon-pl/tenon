@@ -1,0 +1,17 @@
+# A state machine: a case takes the state and the event apart at once, as a tuple written for it.
+# bench: scale = 300000
+scale = 3000
+(type state <idle | run: num | done>)
+(type event <tick | stop: num | start>)
+(def (next s:state e:event) (case
+  (idle, start) (run 0)
+  ((run k), tick) (run (k + 1))
+  ((run k), (stop m)) (if (k < m) done (run m) 0)
+  (done, start) idle
+  (other, _) other
+  (s, e)))
+(def (event n:num) (if (n % 3 < 1) start (if (n % 3 < 2) tick (stop (n % 7)) 0) 0))
+(def (go n:num s:state seen:num) (if (n < 1) seen (go (n - 1) (next s (event n)) (seen + (case idle 1 (run k) k done 2 s))) 0))
+(go scale idle 0)
+
+# expect value: 3287
