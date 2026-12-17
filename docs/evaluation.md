@@ -5,10 +5,16 @@ See also: [Values, types and pipelines](pipeline.md); [Function definitions](fun
 **About the examples**
 
 - The value of one step goes to the next step only through the `@junction` and `@convert` definitions that the program reads in (section 3).
-- The examples in sections 0–8 all first write the set of junction definitions from section 3.2 (`tests/lang/imports/flow.tn` is the same set) and the lines below; they are left out here. Section 9 uses its own set of definitions.
+- The examples in sections 0–8 run after the set of junction definitions from section 3.2 (`tests/lang/imports/flow.tn` is the same set) and the lines below. Section 9 adds its own set of definitions.
 - The examples run in `tests/lang/evaluation.tn`, `eval-partial.tn` and `eval-sequence-examples.tn`; lists are written as printed, `[1, 2]`.
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))
+(def @junction (map step l) (list.map step l))
+(def @junction (each step l) (list.flat_map step l))
+(def @junction (keep_some step l) (list.filter_map step l))
+(def @convert (some x) (opt.some x))
+(def @convert (one x) (list.one x))
 (def (inc n:num) n + 1)
 (def (add k n:num) n + k)
 (def (dup n:num) (list.concat (list.one n) (list.one n)))
@@ -32,7 +38,7 @@ Functions have only parameters; a pipeline handles only two things: the output o
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 5 |> inc          # 6
 5 |> (inc)        # 6: the same call as inc
 3 |> (add 1)      # 4: k is written, n is filled by 3
@@ -89,8 +95,8 @@ When a call leaves out its last few arguments, the previous step's output fills 
 - A call with its last argument written does not take the previous step's output. A written argument is handed to its parameter as it is, not through a junction: `(inc xs)` is an error, not a call on each element.
 - Every call in a step without its last argument, however deeply nested, is filled from the previous step's output on its own; calls in the other arguments read the same value the step receives.
 
-```
-(print (add 1 2))      # 3
+```tenon
+(print (add 1 2))      # writes 3
 2 |> (add 1)            # 3
 (3, 4) |> add           # 7
 3 |> add                # error: add takes (k:num, n:num); here it gets a num: ...
@@ -99,7 +105,7 @@ When a call leaves out its last few arguments, the previous step's output fills 
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 5 |> (add inc)      # 11: add is missing n, filled by 5; inc in the k position reads 5 too, so k is 6
 xs |> (add inc)     # [3, 5]: map hands each element to the whole step: (add (inc 1) 1), (add (inc 2) 2)
 5 |> (add 1 inc)    # 7: n is written, so add takes nothing; inc is missing its argument and reads 5
@@ -111,9 +117,9 @@ xs |> (add inc)     # [3, 5]: map hands each element to the whole step: (add (in
 <details>
 <summary>Details</summary>
 
-```
+```tenon
 t = 3
-(inc t) |> show    # 4, same as t |> inc |> show
+(inc t) |> show    # "4", same as t |> inc |> show
 ```
 
 **A written last argument**
@@ -129,7 +135,7 @@ t = 3
 - `(f x g)` and `g |> (f x)` can differ: in the latter, `x` reads `g`.
 - This is the same for all types, builtin functions and `def`:
 
-```
+```tenon
 r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 5 |> (list.index (id - 4) r)    # 2: id reads 5
 ```
@@ -148,7 +154,7 @@ r = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 - The previous step's output fills the missing parameters or none of them; when it does not fit all of them together, it is an error:
 
-```
+```tenon
 "a" |> (times 3)     # error: times takes (p:num->num, x:num); here it gets a text: ...
 ```
 
@@ -166,13 +172,13 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
 - The value may be a number, text, list, foreign value, none, tuple or function value (section 8). A pipeline gives the value its last step gives, in function bodies too.
 - **A step that gives a value** passes its value to the next step, whether or not it read the previous step's output:
 
-  ```
+  ```tenon
   "x" |> 1 |> (add 1) |> (add 1)       # 3
   ```
 
 - **Steps with no value** (`print`, `assert`, assignment, calls of functions with no result, top-level `(import ...)`) run as usual, and the core passes the value they receive on to the next step as it is, not through a junction:
 
-  ```
+  ```tenon
   2 |> (print "a") |> k = 5 |> (assert (k > 0) "positive") |> (add k)   # writes a, gives 7
   ```
 
@@ -183,7 +189,7 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 5 |> (print "got" id) |> inc    # writes got 5, gives 6: print passes 5 on
 5 |> x = inc |> (add x)         # 11: x = inc reads 5 and binds 6; the assignment passes 5 on
 5 |> 7 |> inc                   # 8, with a warning: 7 does not read the previous step's output, which is dropped
@@ -203,7 +209,7 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
 
 **A step that gives a value**
 
-```
+```tenon
 3 |> show |> (id == "3")            # 1: show gives the text 3
 ```
 
@@ -217,32 +223,32 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
 
 - A parenthesized pipeline that starts with a value does not read the previous step's output from outside:
 
-  ```
-  1 |> (2 |> (print "a")) |> show          # writes a, gives 2
+  ```tenon
+  1 |> (2 |> (print "a")) |> show          # writes a, gives "2"
   ```
 
-  ```
+  ```tenon
   (def (sum t:(num, num)) (a, b) = t |> a + b)
   "x" |> ((1, 2) |> (print "a")) |> sum    # writes a, gives 3
   ```
 
 **A pipeline can start from any value**: a variable, number, string, tuple, or a fully written call; a pipeline in parentheses too.
 
-```
+```tenon
 "ab" |> (id < "b")    # 1
 ```
 
-```
+```tenon
 x = (1 |> (add 1))
-(print x ((1) |> (add 1)) (1 |> (add 1)))   # 2 2 2
+(print x ((1) |> (add 1)) (1 |> (add 1)))   # writes 2 2 2
 (1 |> (add 1)) |> (add 1)                   # 3
 ```
 
-```
+```tenon
 (def (sum t:(num, num)) (a, b) = t |> a + b)
-(print ((1, 2) |> sum))           # 3
+(print ((1, 2) |> sum))           # writes 3
 t = 7
-t |> show                         # 7
+t |> show                         # "7"
 ```
 
 **Reading the previous step's output**
@@ -252,9 +258,9 @@ t |> show                         # 7
 - Dropping is the same for all values: `1 |> 2` gives 2, `"a" |> (inc 4)` gives 5, `(1, 2) |> 3` gives 3.
 - When the value of the step before is dropped this way without anyone having read it, the check warns (below):
 
-  ```
-  (def (f g) g |> inc |> (inc 4))
-  3 |> f      # warning f: (inc 4) does not read the previous step's output, ..., gives 5
+  ```tenon
+  (def (f g) g |> inc |> (inc 4))   # warning: f: (inc 4) does not read the previous step's output, which is dropped
+  3 |> f      # 5
   ```
 
 - There is no warning at the start of a pipeline, or after an assignment that read the value (`R = id`) or a `print` (`g |> (print inc) |> (inc 4)`).
@@ -338,7 +344,7 @@ A junction site uses the most specific `@junction` definition that matches it, t
 - a list is handed to the step element by element, with the results collected into a list, concatenated, or with nones removed;
 - where `X?` is needed the value is made into `some`, and where `[X]` is needed it is made into a list holding only it.
 
-```
+```tenon
 (def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
 (def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
 (def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
@@ -389,7 +395,8 @@ From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` 
 - `X?` has no junction in this set. To get the value it holds, write a `case` (`o |> (case some inc none 0)`) or `(else D X)` (section 3.3).
 - A program that wants junctions for `X?` can write `(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))` and `(def @junction (bind step o) (case (some v) (step v) none none o))` (`tests/lang/eval-junction-bodies.tn`).
 
-```
+```tenon
+(def (big n:num) (list.index 0 (filter (id > 1) (list.one n))))
 1 |> (union id (list.one 1) (list.one 2)) |> inc              # [2, 2, 3]
 1 |> (union id (list.one 1) (list.one 2)) |> inc |> distinct   # [2, 3]
 0 |> (union id (list.one 2)) |> big                           # [2]: 0 has no result (none)
@@ -428,7 +435,7 @@ When a value is put into a place whose type is known and the types do not fit, i
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (takes_list l:[num]) l)
 3 |> takes_list     # [3]: apply hands 3 over, and one makes it [3]
 (takes_list 3)      # [3]: a written argument converts the same way
@@ -467,14 +474,11 @@ There are no list literals: `[5, 7]` is only how a list prints, so the examples 
 - The step's parameter is the value the junction hands it; each reading call is filled on its own by section 3.3, converting only when the types do not fit.
 - When there is no reading call (`n + 1`), the step does not read the previous step's output and is evaluated on its own.
 
-```
+```tenon
 (def (hd l:[num]) (else 0 (list.index 0 l)))
 l = (list.concat (list.one 5) (list.one 7))    # [5, 7]
 3 |> (hd + 1)         # 4: apply hands it 3, and hd reads [3] through one
 l |> (hd + 1)         # 6: apply hands it the whole list
-```
-
-```
 (def (double n:num) n * 2)
 3 |> (double + 1)          # 7: the expression is a num->num step, apply fills 3
 l |> (double + 1)          # [11, 15]: map
@@ -517,11 +521,11 @@ When a choice depends on a type not yet decided (which junction, which conversio
 - A value that goes to two such places takes one type for both, or it is an error (below).
 - **A name alone where a function is taken** (a parameter or variable with no type written, where a function of one parameter is taken) is that function or a value, then the function that always gives it (section 5). It takes the type of that place only after the values above have taken those of theirs. So where it also goes where a type that is no function is taken, one whose outermost form is a type definition, a number, text, a list, a tuple or a foreign type, it is of that type, and where the function is taken the function that always gives it, as with `x:_` written ([Function definitions](functions.md#untyped-params) section 2.3). Here `case` takes `t` apart and the inner `if` gives it on:
 
-  ```
+  ```tenon
+  (type (tree a) <leaf | node: ((tree a), a, (tree a))>)
   (def (insert x t)
     (case leaf (node (leaf, x, leaf))
-          (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))
-  # (insert x:a t:(tree a)) (tree a) where a: ord, for (type (tree a) <leaf | node: ((tree a), a, (tree a))>)
+          (node (l, v, r)) (if (x < v) (node ((insert x l), v, r)) (if (v < x) (node (l, v, (insert x r))) t) t) t))   # (insert x:a t:(tree a)) (tree a) where a: ord
   ```
 
   - Where that place is of a type variable, a function goes there too, and the name is of the type of the function: in `(def (pair_up f n) fs = (list.one f) |> (if (n > 0) f (id * 2) n))`, `f` goes to the `x:a` of `list.one`, and it is `num->num`.
@@ -587,25 +591,25 @@ A function name written with no arguments is read by the fill rules: in a functi
 
 - The result or function value obtained is handed to its position as usual; when the types do not fit, the check reports a type error, the same as for other values.
 
-```
+```tenon
 (def (small n) n <= 1)
-xs |> (filter small)    # rule 1: [1]
+xs |> (filter small)    # [1]: rule 1
 ```
 
-```
+```tenon
 (def (h n) n * 2)
-3 |> (print inc h (inc + 1) dup)         # rule 2: writes 4 6 5 [3, 3]
-1 |> (print "a" id) |> (print (1 + id))   # rule 2: id is filled by 1, writes a 1, then writes 2
+3 |> (print inc h (inc + 1) dup)         # writes 4 6 5 [3, 3], gives 3: rule 2
+1 |> (print "a" id) |> (print (1 + id))   # writes a 1, then 2, gives 1: rule 2, id is filled by 1
 ```
 
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (small n:num) n <= 1)
-(filter small xs)     # [1]: c of filter needs a function, and small is given as it is
-5 |> (print small)    # writes 0: print takes a value, so small is filled by 5
 (print small)         # error: print writes small: num->num has no show: function values have no impls
+(filter small xs)     # [1]: c of filter needs a function, and small is given as it is
+5 |> (print small)    # writes 0, gives 5: print takes a value, so small is filled by 5
 ```
 
 </details>
@@ -625,26 +629,31 @@ xs |> (filter small)    # rule 1: [1]
 
 **More examples**
 
-```
+```tenon
 (def (sq n:num) n * n)    # (sq n:num) num: only the last parameter n is missing
-xs |> (filter (sq < 3))    # rule 2: applied to each element in the condition, gives [1]
+xs |> (filter (sq < 3))    # [1]: rule 2, applied to each element in the condition
 ```
 
-```
+```tenon
 (def (under k:num n:num) n <= k)
-(print inc)               # rule 2, no previous step's output: inc is a function value, print writes inc: num->num has no show: function values have no impls
-3 |> (print under)         # rule 2, under lacks k and n: error: under takes (k:num, n:num); here it gets a num: ...
+# rule 2, no previous step's output: inc is a function value
+(print inc)               # error: print writes inc: num->num has no show: function values have no impls
+# rule 2, under lacks k and n
+3 |> (print under)         # error: under takes (k:num, n:num); here it gets a num: ...
 ```
 
-```
-inc              # error: the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+```tenon
 inc + 1          # error: + needs a num; inc is num->num (the program starts with no previous output)
+# as a file's program value: error: the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show
+inc              # num->num: a session writes a function value as its type
 ```
 
-```
-1 |> print         # same as 1 |> (print): writes 1, passes on 1
-1 |> assert        # assert is missing c and msg, needs (num, text), 1 does not fit: error: assert takes (c:num, msg:text); here it gets a num: ...
-1 |> (id print)    # print is filled by 1 and evaluated, no result: print gives no value, where id takes x:a
+```tenon
+1 |> print         # writes 1, gives 1: same as 1 |> (print), passes on 1
+# assert is missing c and msg, needs (num, text), 1 does not fit
+1 |> assert        # error: assert takes (c:num, msg:text); here it gets a num: ...
+# print is filled by 1 and evaluated, no result
+1 |> (id print)    # error: print gives no value, where id takes x:a
 ```
 
 - At evaluation, junctions apply as usual by section 3: in `xs |> (print inc)`, `inc` gets a list, goes through `map`, and writes `[2, 3]`.
@@ -668,9 +677,9 @@ inc + 1          # error: + needs a num; inc is num->num (the program starts wit
 - When an argument gives a function value, or a value that holds one (a tuple position, a list element, `X?`, a sum type value), the same error is reported. A function variable, or a parameter with a function type written, is called where there is a previous step's output, as any function is.
 - Only after all arguments are evaluated in the written order is each value written, with the `show` implementation the check decided for its type.
 
-```
+```tenon
 t = (list.concat (list.one 1) (list.one 2))
-(print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # writes inner, then writes [2, 3] 1 7
+(print (t |> inc) (else 0 (list.index 0 t)) (7 |> (print "inner")))   # writes inner, then [2, 3] 1 7
 ```
 
 **"There is a previous step's output" is static** (section 6)
@@ -702,9 +711,9 @@ Operands of an operator are values evaluated at the call site, while a step writ
   - the condition `c:a->num` of `filter`, `any` and `all`: given each element, evaluated for each;
   - the condition `c:a->num` of `if`: given the value of the last parameter `x` of `if`; for a list, the whole list.
 
-```
-(print (xs |> (filter (id <= 1))))                          # [1]
-(print (xs |> (if (any (id <= 1)) (filter (id > 1)) id)))   # [2]
+```tenon
+(print (xs |> (filter (id <= 1))))                          # writes [1]
+(print (xs |> (if (any (id <= 1)) (filter (id > 1)) id)))   # writes [2]
 ```
 
 <details>
@@ -727,9 +736,10 @@ Operands of an operator are values evaluated at the call site, while a step writ
 
 **Errors**
 
-```
-xs |> (if (inc > 1) empty id)    # if takes c:[num]->num here, for c:a->num; inc > 1 gives [num], not a num
-1 && inc                         # at program start: && needs a value; inc is num->num (the program starts with no previous output)
+```tenon
+xs |> (if (inc > 1) empty id)    # error: if takes c:[num]->num here, for c:a->num; inc > 1 gives [num], not a num
+# at program start
+1 && inc                         # error: && needs a value; inc is num->num (the program starts with no previous output)
 ```
 
 - The start of a `def` function body has no previous step's output; `(def (under k) inc <= k)` is a type error, see [Function definitions](functions.md#def) section 1.
@@ -747,14 +757,14 @@ The top-level statements of a program are joined into **one sequence**, and they
 - **The program's value** is the value the last step gives or passes on. It is written with the `show` of its type (to stdout when the program runs), the same as `print`, so it cannot be a function value, nor hold one.
 - The top-level statements of an imported module are that module's own sequence, run once at the position of the `import`; for the importing program, `(import ...)` is a step with no value.
 
-```
+```tenon
 3
-(print inc)         # 4
-show                # the program's value: 3
+(print inc)         # writes 4, gives 3
+show                # "3": the program's value
 ```
 
-```
-7 |> (print "a")     # writes a, the program's value is 7
+```tenon
+7 |> (print "a")     # writes a, gives 7: the program's value is 7
 ```
 
 <details>
@@ -769,7 +779,7 @@ show                # the program's value: 3
 - For the importing program, `(import ...)` counts as a step with no value in the sequence, and the value it receives is passed on as it is (section 2).
 - It is itself not a function but an item handled when the program is read in ([Names and modules](modules.md#import) section 3).
 
-```
+```text
 7
 (import m)     # the statements of m.tn run here; the values they give are not passed on
 inc                   # gets 7, gives 8
@@ -781,19 +791,20 @@ inc                   # gets 7, gives 8
 - Function values are fine where something takes them (a step that takes a function, function-type positions); `print` does not take them (section 4).
 - In the statements of an imported module the note names that module.
 
-  ```
+  ```tenon
   (print "hello")                  # writes hello, the program has no value
   ```
 
-  ```
-  (add 1)                          # all arguments written except the last: a function value of num->num, an error as the program's value
+  ```tenon
+  # all arguments written except the last: a function value of num->num, an error as the program's value
+  (add 1)                          # num->num: a session writes a function value as its type
   ```
 
 - Bare function names and function variables are function values here (section 8): when `inc` or `dup` alone is the last statement, the program's value is a function value and the check reports an error (below).
 - `(print inc)` and, after `(def (double n:num) n * 2)`, `inc |> double` are errors too (below).
 
-  ```
-  m = (inc (add 1)) * 3     # m = (inc (add 1)) * 3: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
+  ```tenon
+  m = (inc (add 1)) * 3     # error: m = (inc (add 1)) * 3: inc takes n:num; (add 1) gives num->num (the program starts with no previous output)
   ```
 
 **Each statement continues**
@@ -806,7 +817,7 @@ inc                   # gets 7, gives 8
 
 - A variable whose type its item does not tell is an error there; write the type:
 
-  ```
+  ```tenon
   t = empty              # error: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
   t:[num] = empty        # an empty list of numbers
   ```
@@ -820,8 +831,8 @@ inc                   # gets 7, gives 8
 - When no step ever gave a value, the program has no value. A program with only `(import m)` has no value either, whatever the statements of `m.tn` give.
 - Signatures and types of functions are shown by the host's tools that print programs and list declarations.
 
-  ```
-  7 |> k = 5           # the program's value is 7
+  ```tenon
+  7 |> k = 5           # 7: the program's value
   ```
 
 **Errors**
@@ -844,14 +855,14 @@ Tuples pass between steps like other values, and each position of a tuple is rea
 - After a step that gives a tuple, a function whose last parameter takes the same kind of tuple is filled by the tuple, and so is a call missing several parameters that together form the same kind of tuple (section 3.1: `(3, 4) |> add`).
 - For how tuples are written, their types, `index`, destructuring binds and functions that take tuples, see [Tuples](tuples.md).
 
-```
+```tenon
 (def (mk n) (n + 1, n))
 (def (swap t:(num, num)) (a, b) = t |> (b, a))
 (def (sum t:(num, num)) (a, b) = t |> a + b)
 (def (pair n:num g:[num]) (g, n))
 (def (fst t:([num], num)) (g, n) = t |> g)
-(print (3 |> (inc, dup)))                              # (4, [3, 3])
-(print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # writes a, then writes (2, 3) 7
+(print (3 |> (inc, dup)))                              # writes (4, [3, 3])
+(print ((mk 2) |> (print "a") |> swap) ((3, 4) |> sum))  # writes a, then (2, 3) 7
 (list.one 5) |> (pair 4) |> fst                         # [5]
 ```
 
@@ -864,9 +875,10 @@ Tuples pass between steps like other values, and each position of a tuple is rea
 - A function whose last parameter takes the tuple reads its positions with the destructuring binding `(a, b) = t` ([Tuples](tuples.md#reading) section 2).
 - Other steps take the tuple by the junction rules, and when no junction fits it is an error.
 
-```
+```tenon
 (def (pair n:num g:[num]) (g, n))
-(list.one 5) |> (pair 3) |> inc               # error: inc takes n:num; here it gets ([num], num): no junction fits
+# no junction fits
+(list.one 5) |> (pair 3) |> inc               # error: inc takes n:num; here it gets ([num], num): (inc n:num) num
 (list.one 5) |> (pair 3) |> (list.index 0)    # ([5], 3): index takes l:[a], the tuple becomes a list holding only it through @convert one (section 3.3)
 ```
 
@@ -888,7 +900,7 @@ A call with parameters missing, where no value comes from a step before, is a fu
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 f:num->num->num = (add3 1)    # a is written; b and c are left
 (f 2 3)                       # 123
@@ -956,16 +968,19 @@ f:num->num->num = (add3 1)    # a is written; b and c are left
 - A function value handed to a step that takes no function is an error at that step, as any value is.
 - When a written argument does not fit, the error names the types:
 
-```
+```tenon
+(def (f1 x:num p:[num]->[num] g:[num]) g |> p |> (print x))
+(def (h x) (f1 x))
 (def (f2 g:[num]) g)
 (list.one 1) |> (f1 3) |> f2     # error: f1 takes (p:[num]->[num], g:[num]); here it gets [num]: ...
-w:num->([num]->[num])->[num]->[num] = h   # error: w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num])
+w:num->([num]->[num])->[num]->[num] = h   # error: w holds num->([num]->[num])->[num]->[num]; h is num->(([num]->[num])->[num]->[num]): write w:num->(([num]->[num])->[num]->[num])
 ```
 
-```
+```tenon
 (def (mix n:num h:num->num t:(num, num)) (a, b) = t |> (print n (h a) b))
-inc |> (mix 1 (2, 3))    # the last parameter of mix is a tuple: mix takes t:(num, num); inc is num->num (the program starts with no previous output)
-(3, 4) |> (mix 1 inc)    # writes 1 4 4
+# the last parameter of mix is a tuple
+inc |> (mix 1 (2, 3))    # error: mix takes t:(num, num); inc is num->num (the program starts with no previous output)
+(3, 4) |> (mix 1 inc)    # writes 1 4 4, gives (3, 4)
 ```
 
 **Inference**: when a parameter with no written type is called with arguments (`(def (k h) (h 3 twice))`), the written arguments are all its parameters.
@@ -1004,7 +1019,7 @@ This section takes one set of definitions through each rule of sections 0–8.
 
 - The examples run in `tests/lang/eval-sequence-examples.tn`: first comes this set of definitions, then a line (or a few lines) of the program to look at, with its value or error after `#`.
 
-```
+```tenon setup
 (type @derive show (res a) <err: text | ok: a>)
 (def @junction (apply step x) (step x))                                       # hand to the step as it is
 (def @junction (map step l) (list.map step l))                                # list: call once for each element
@@ -1028,9 +1043,9 @@ This section takes one set of definitions through each rule of sections 0–8.
 l = (list.concat (list.one 1) (list.one 2))
 ```
 
-**No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step that reads the value before it is an error.
+**No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step that reads the value before it is an error. This block is shown, not run: the examples of this page run with the junctions above.
 
-```
+```text
 5 |> (inc 1) |> (inc 2)    # 3, two warnings: (inc 1) and (inc 2) do not read the previous step's output
 (inc (inc 5))            # 7
 5 |> inc                  # error: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...
@@ -1038,7 +1053,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 **A name is a call** (section 0): `f` and `(f)` are the same call.
 
-```
+```tenon
 5 |> inc |> inc            # 7: apply twice
 5 |> (inc)                # 6
 5 |> (add 2)              # 7: missing 1 parameter
@@ -1046,7 +1061,7 @@ l = (list.concat (list.one 1) (list.one 2))
 
 **Choosing a junction** (section 3.2): the most specific one; an error when they cannot be told apart.
 
-```
+```tenon
 l |> inc                  # [2, 3]: apply needs inc to receive [num], which does not fit; only map
 l |> dup                  # [1, 1, 2, 2]: both map and each fit, each is more specific
 l |> id                   # error: id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
@@ -1054,14 +1069,14 @@ l |> id                   # error: id gets [num] by @junction apply and @junctio
 
 **No conversion first, convert only when the types do not fit** (sections 3.2 and 3.3):
 
-```
+```tenon
 l |> twice                # [1, 2, 1, 2]: apply fits as it is, map plus one is not considered
 3 |> twice                # [3, 3]: does not fit as it is, the 3 handed over by apply becomes [3] through one
 ```
 
 **Missing several parameters needs one tuple** (section 3.1):
 
-```
+```tenon
 (3, 4) |> add             # 7: missing 2 parameters, the tuple fills them in order
 (3, 4) |> pair            # 34
 3 |> pair                 # error: pair takes (a:num, b:num); here it gets a num: ...
@@ -1069,13 +1084,13 @@ l |> twice                # [1, 2, 1, 2]: apply fits as it is, map plus one is n
 
 **Steps that do not read the value pass it on** (section 2): assignment and `print` run as usual, and the next step still gets the value they received.
 
-```
-5 |> x = inc |> (print x) |> inc     # prints 6, value 6: x = inc reads 5, and after print the value passed on is still 5
+```tenon
+5 |> x = inc |> (print x) |> inc     # writes 6, gives 6: x = inc reads 5, and after print the value passed on is still 5
 ```
 
 **Reading calls read the value the junction hands over, each converting on its own** (sections 1 and 3.4):
 
-```
+```tenon
 3 |> (add (inc))          # 7: add receives 3, and the inc in its argument reads the same 3
 3 |> (add (head))         # 6: head needs [num], and turns 3 into [3] through one on its own
 l |> (add (inc))          # [3, 5]: map hands over each element x, computing (add (inc x) x)
@@ -1083,7 +1098,7 @@ l |> (add (inc))          # [3, 5]: map hands over each element x, computing (ad
 
 **An expression is one step** (section 3.4): every reading call receives the value the junction hands over, as it is or through one `@convert`.
 
-```
+```tenon
 3 |> inc * 2              # 8
 3 |> (inc) + (head)       # 7: inc receives 3, head receives [3] through one
 (3, 4) |> (pair) + (inc)  # 39: pair receives (3, 4), inc receives 4 through second; without second it is an error
@@ -1091,21 +1106,21 @@ l |> (add (inc))          # [3, 5]: map hands over each element x, computing (ad
 
 **A call with all arguments written is not a junction site** (section 1): the calls with missing parameters in its arguments are each a junction site.
 
-```
+```tenon
 3 |> (add inc 10)         # 14: inc receives 3 through apply
 l |> (add inc 10)         # error: add takes k:num; inc gives [num], not a num: write (inc X), X one num of [num]
 ```
 
 **Each position of a tuple is evaluated on its own** (section 7): each call with missing parameters is a junction site and chooses its junction on its own; value positions do not read the previous step's output.
 
-```
+```tenon
 5 |> (1, inc, (add 10), inc * 2)    # (1, 6, 15, 12)
 l |> (1, inc)                       # (1, [2, 3]): the inc position chooses map on its own
 ```
 
 **Junction function bodies are written by libraries** (section 3.6): a Result error is passed on, and later steps are not called.
 
-```
+```tenon
 5 |> pos |> inc            # (ok 6): pos gives a Result and goes through then (more specific), inc goes through lift
 5 |> pos |> pos            # (ok 5)
 0 |> pos |> inc            # (err not positive)
@@ -1114,7 +1129,7 @@ l |> (1, inc)                       # (1, [2, 3]): the inc position chooses map 
 
 **Function-type positions** (section 4): a bare name is given as it is, a written step can have its result converted, and a constant is a step that gives its value.
 
-```
+```tenon
 (ap inc)                 # error: ap takes f:num->[num]; inc is num->num
 (ap (inc |> id))          # [3]: the result goes through one
 (ap two)                 # [2]
@@ -1122,19 +1137,19 @@ l |> (1, inc)                       # (1, [2, 3]): the inc position chooses map 
 
 **Parameters with no written type wait for other constraints** (section 3.5): the `n` of `inc2` is decided as `num` by `+`, and then the junction is chosen.
 
-```
+```tenon
 l |> inc2                 # [2, 3]
 ```
 
 **`X?` given where `X` is needed** (section 3.3): the hint follows the `@default` on the type definition.
 
-```
+```tenon
 (inc (list.index 0 l))   # error: inc takes n:num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 ```
 
 **The top level** (section 6): the items are the same as the steps of a pipeline.
 
-```
+```tenon
 5
 inc
 x = (add 10)

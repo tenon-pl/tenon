@@ -6,8 +6,19 @@
 - **实现**（`impl`）给一个类型写出这些方法。
 - 调用方法时，用哪个实现由检查按参数的类型定下；运行时不按值查类型。
 - 用到方法的 `def` 不必知道具体的类型：它的签名带一个**约束**（`where a: pretty`），由推断推出，程序不写。调用它的地方再按那里的类型定下实现。
+- 本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义、一个函数，以及下面的 trait `pretty`、它的实现和 `show_it` 之后运行：
 
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (inc n:num) n + 1)
 ```
+
+```tenon setup
 (trait (pretty a)
   (pretty x:a) text)
 
@@ -17,15 +28,16 @@
 (impl (pretty a?)                         # a? 即 (opt a)
   (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 
-(def (twice x) (pretty x) |> (pretty))     # 错误：pretty: text has no pretty（第 6 节）
 (def (show_it x) (pretty x))              # (show_it x:a) text where a: pretty
+```
 
+```tenon
+(def (twice x) (pretty x) |> (pretty))     # 错误：def (twice x): pretty: text has no pretty: ...
 (show_it (some 3))                        # "a number"
-(some 3) |> pretty                         # 同上
+(some 3) |> pretty                         # "a number"：同上
 ```
 
 - 语言自己的 trait `eq`（`==` 是它的方法）、`ord`（`<`、`<=`）、`arith`（`+ - * /` 和前缀的 `-`）和 `show`（`print` 照它写出值）：第 7 节。`@derive`：第 8 节。
-- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`。
 - 例子在 `tests/lang/traits-doc.tn`、`parse-trait.tn`、`infer-trait.tn`、`eval-eq.tn`、`eval-ord-arith.tn` 和 `eval-trait.tn` 里运行。
 
 <a id="trait"></a>
@@ -33,7 +45,7 @@
 
 trait 是顶层的一项，任何源都可以写，写出一个类型参数和在它上面的一个或多个方法签名。
 
-```
+```text
 (trait [@ROLE] [@rust PATH] (NAME a)
   METHOD
   ...)
@@ -121,7 +133,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 实现是顶层的一项，任何源都可以写，给一个类型写出一个 trait 的每个方法。
 
-```
+```text
 (impl (TRAIT TYPE)
   (def (MNAME PARAM ...) BODY)
   ...)
@@ -214,7 +226,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - 调用一个方法要它的 trait 对那个类型的实现：`(pretty 3)` 要 `pretty num`。类型在检查时定下，所以实现也在检查时定下；没有实现是检查错误（第 6 节）。
 - 一个 `def` 在自己签名的类型变量上调用方法（直接，或经过别的带约束的函数），推出的签名带上这个约束，写在结果后面：
 
-  ```
+  ```tenon
   (def (show_it x) (pretty x))                 # (show_it x:a) text where a: pretty
   (def (pair_it x y) ((pretty x), (pretty y))) # (pair_it x:a y:b) (text, text) where a: pretty, b: pretty
   ```
@@ -228,11 +240,11 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 用本文开头的 trait `pretty`、它的两个实现和 `show_it`：
 
-```
+```tenon
 (show_it 3)                              # "a number"
 (show_it (some (some 3)))                # "a number"：a? 的实现对它带的值调用 pretty，两层
 (show_it (list.index 5 (list.one 3)))    # "none"
-(show_it "a")                            # 报错：show_it: text has no pretty: write (impl (pretty text) ...)
+(show_it "a")                            # 错误：show_it: text has no pretty: write (impl (pretty text) ...)
 ```
 
 </details>
@@ -282,9 +294,9 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - 约束在**一个源读完之后**一起定下：这个源的每个 `def` 的约束、每个 `impl` 的上下文。所以同一个源里，一个 `impl` 的函数体可以调用后面才定义的 `def`，那个 `def` 又可以在别的类型上用这个 `impl`。
 - **歧义**：要的实现落在一个什么都定不下的类型上，是检查错误，没有默认，没有例外。在 `def` 里是签名里没有的类型变量，在顶层是没有定下的类型。
 
-  ```
-  (pretty none)                     # pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
-  (def (f g) g |> (if ((pretty none) == "") id id))    # 同上，在 f 里：none 带的类型定不下
+  ```tenon
+  (pretty none)                     # 错误：pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+  (def (f g) g |> (if ((pretty none) == "") id id))    # 错误：def (f g): pretty needs pretty for a type nothing tells: ...
   ```
 
 <details>
@@ -349,7 +361,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 
 语言的源声明五个 trait，管相等、先后、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前四个；`number` 见《[语言的模块](std_cn.md#num)》 第 5 节。
 
-```
+```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 num：x 等于 y 时为 1
 (trait @order (ord a)                       # 模块 num：x 在 y 之前、x 在 y 之前或等于 y 时为 1
   @pure (< x:a y:a) num @pure (<= x:a y:a) num)
@@ -369,12 +381,12 @@ trait 和实现的错误都在检查时报，求值不出错。
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 l = (list.concat (list.one 1) (list.one 2))
 (def (txt n:num) (show n))
-(show l)                   # [1, 2]：一段文本
+(show l)                   # "[1, 2]"：一段文本
 l |> txt                   # [1, 2]：两段文本的列表
-l |> show                  # 报错：show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]
+l |> show                  # 错误：show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]
 (print 1 "a" (1, "x"))     # 写出 1 a (1, x)
 (1, 2) < (1, 3)            # 1：元组逐个位置比
 ```
@@ -455,7 +467,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 - 只用比较、算术的没写类型的参数，类型由检查给，签名带约束；字面量定下类型：
 
-  ```
+  ```tenon
   (def (lt m n) m < n)     # (lt m:a n:a) num where a: ord
   (def (add m n) m + n)    # (add m:a n:a) a where a: arith
   (def (inc n) n + 1)      # (inc n:num) num
@@ -463,7 +475,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 **用到它们的内置函数**带约束：
 
-```
+```text
 (extern @pure (distinct l:[a]) [a] where a: eq)
 (extern (first p:[a]->[a]... l:[a]) [a] where a: eq)   # "和收到的值不同"逐个元素按 eq 比
 (extern @pure (same r:a? x:a?) num where a: eq)
@@ -521,7 +533,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 类型定义上的 `@derive TRAIT` 给它生成那个 trait 的一个普通的实现。
 
-```
+```tenon
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (type @derive eq @derive show (list a) <nil | cons: (a, (list a))>)
 ```
@@ -536,7 +548,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
   | `ord` | 先按标签的名字排（和类型的标签没有先后，所以只能按名字）；标签相同时按带的值的 `<`、`<=`；不带值的标签相同时 `<` 是 0、`<=` 是 1 |
   | `show` | 不带值的标签写名字；带值的写 `(TAG VALUE)`，带的值照它的类型的 `show` 写；标签有字段名时写 `(TAG (.FIELD = VALUE, ...))`，字段照定义的次序，各照它的类型的 `show` 写（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）；标签只写名字，不写模块 |
 
-  ```
+  ```tenon
   (type @derive ord (shape a) <dot | box: a | circle: (a, a)>)
   (box 9) < (circle (1, 1))           # 1
   (circle (1, 2)) < (circle (1, 3))   # 1

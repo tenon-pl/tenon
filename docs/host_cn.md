@@ -973,7 +973,7 @@ pub fn show_sym(s: &Sym) -> String {
 }
 ```
 
-```
+```text
 (foreign @clone @rust crate::toy::Sym sym obj)
 (impl @structural (eq sym) (extern @rust crate::toy::eq @pure (== x:sym y:sym) num))
 (impl @structural (show sym) (extern @rust crate::toy::show_sym @pure (show s:sym) text))

@@ -2,9 +2,15 @@
 
 See also: [Evaluation](evaluation.md#reading-expressions) sections 3.4 and 5 for what value a call in an expression that does not write the last parameter reads; [Traits and impls](traits.md#builtin-traits) section 7 for the traits `eq`, `ord` and `arith`; [The language's modules (std)](std.md) for std's functions.
 
-Every example in this file first writes the junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then the lines below:
+The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2 and the lines after it:
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2
@@ -24,7 +30,7 @@ An operator expression is a call written infix or prefix.
 
 **std's operators** are all functions written by module `num`, with these declarations:
 
-```
+```text
 (infix left 1 ||)
 (infix left 2 &&)
 (prefix 3 !)
@@ -44,7 +50,7 @@ An operator expression is a call written infix or prefix.
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 l |> (map (1 && (id > 1)))              # [0, 1]: id > 1 reads each element, not the 1
 l |> (filter (id == 1 || id > 1))       # [1, 2]
 ```
@@ -178,7 +184,7 @@ A numeric function (a function that gives a number) computes on each call and st
 - `(any C)`: some element on its own satisfies `C`. `(all C)`: the list is not empty and every element on its own satisfies it. `C` is `a->num`; both give 0 on an empty list.
 - **Variables as operands**: a variable used as an operand reads its currently bound value: `l |> (filter (id <= keep))` is `[1]` when `keep = 1`.
 
-```
+```tenon
 l |> inc                                      # [2, 3]
 l |> big                                      # [0, 0]
 (list.index 1 l) |> (case some inc none 0)    # 3
@@ -188,7 +194,7 @@ l |> big                                      # [0, 0]
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (else 7 (list.index 5 l))                         # 7
 l |> (index 0) |> (else 7)                        # 1
 (same (list.index 0 l) (list.index 0 l))          # 1
@@ -239,10 +245,10 @@ For the functions of the language's modules, see [The language's modules (std)](
 - It runs starting from the previous step's output; `(t |> inc |> inc)`, which starts with a value, starts from that value. In `filter`, `any` and `all`, it runs on each element separately.
 - Its steps are steps of the run they are in: they read and write the local variables and parameters of that run (after `((t = inc |> inc) > 0)`, `t` can be read).
 
-```
-3 |> ((t = inc |> inc) > 0) |> (print t)            # writes 4
+```tenon
+3 |> ((t = inc |> inc) > 0) |> (print t)            # writes 4, gives 1
 (print (3 |> big) "B" (3 |> (keep = 5 |> big)))     # writes 1 B 0
-3 |> n = (keep = 5 |> big) |> (print "B" n)         # writes B 0
+3 |> n = (keep = 5 |> big) |> (print "B" n)         # writes B 0, gives 3
 ```
 
 <details>

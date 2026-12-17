@@ -89,7 +89,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 With `m.tn` in the program's directory:
 
-```
+```text
 # m.tn
 keep = 2
 (def (step n:num) n * keep)
@@ -97,13 +97,13 @@ keep = 2
 (print "m runs")
 ```
 
-```
+```text
 (import m)
 (import m)
 (print (twice 3))       # m runs, then 6: the second import only opens m again
 ```
 
-```
+```text
 (import @qualified m)
 (print (m.twice 3))     # m runs, then 6
 ```
@@ -186,7 +186,7 @@ The top-level statements of an imported module are **a sequence of their own** a
 - `print` writes, `assert` checks, and global variables are defined and assigned as usual, at that time, like any other statement.
 - The sequence starts with no previous step's output, like the start of a program ([Evaluation](evaluation.md#top-level) section 6), and the values its statements give are not given to the program that imports it.
 - `(import ...)` is, like an assignment, a step with no value: the value it receives is passed on unchanged ([Evaluation](evaluation.md#passing) section 2).
-  ```
+  ```text
   7
   (import m)
   inc              # gets 7, whatever the statements of m.tn give
@@ -240,7 +240,7 @@ A name without a module is looked up in every visible module; a full name only i
 
 With the `m.tn` of section 3:
 
-```
+```text
 (import m)
 (def (twice n:num) n + n)
 (print (twice 3))       # error: twice is ambiguous: program.twice and m.twice are both visible; write one of them
@@ -276,7 +276,7 @@ A definition without a module always belongs to this module; a full name redefin
 - An `impl` of the same trait for the same type that this module already has, written again, replaces the bodies of its methods, as a `def` defined again does ([Function definitions](functions.md#redefinition-recursion) section 6): every call, also one read before it, runs the later body, and values made before go on. It writes `@structural` as before (else `(impl (show t)) is defined again in module program, and differently: it is @structural`), and each method of the trait, as any `impl` does; a method's body needs no more of the impl's type parameters than before (`def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized`). One that needs less keeps what it needed.
 - This is how `:load` and `:reload` read a module again ([Interactive sessions](repl.md#commands) section 2).
 - To redefine a name of another module, write the full name. A program that imports `m.tn`, which defines `keep` and `(def (step n:num) ...)`, writes:
-  ```
+  ```text
   (def (m.step n:num) n * m.keep)
   m.keep = 5
   ```
@@ -287,7 +287,7 @@ A definition without a module always belongs to this module; a full name redefin
 
 With the `m.tn` of section 3:
 
-```
+```text
 (import m)
 (def (m.step n:num) n * m.keep + 1)
 m.keep = 5

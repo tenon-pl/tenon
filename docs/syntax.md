@@ -2,6 +2,17 @@
 
 See also: [Names and modules](modules.md) for how names are looked up; [Values, types and pipelines](pipeline.md#foreign) section 4 for foreign types and the types of literals.
 
+The examples in this file run after the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2:
+
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+```
+
 <a id="lexical"></a>
 ## 1. Lexical structure: names, symbol strings, numbers, floats, strings and tokens
 
@@ -24,7 +35,7 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 
 - A **field** is a `.` with a name right after it, one token: `.balance`, or with its type before it `.account.balance`, with no white space inside ([Sum types, case and type definitions](sums.md#fields) section 8). The `.` is a run of its own only where no other symbol character stands beside it: `|>.x` is the operator name `|>.` and `x`; write `|> .x`, and `, .x`, `-(.x)`. A field stands apart from a value before it: `(f x).b` is an error; write `(.b (f x))`.
 - Every other run is an **operator name**: `+`, `==`, `||`, `|`, `+.`, `<=>`, `=-` are each one operator name. So:
-  ```
+  ```text
   a+b       # three words: a, +, b
   !!3       # the operator name !! and 3 (an error); write !(!3)
   !-a       # !- and a; write !(-a)
@@ -41,9 +52,9 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 
 Each line run on its own:
 
-```
-(print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # 31 3 1500.0 0.002 1.5
-(print "a # b; (c)" "say \"hi\"")       # a # b; (c) say "hi"
+```tenon
+(print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # writes 31 3 1500.0 0.002 1.5
+(print "a # b; (c)" "say \"hi\"")       # writes a # b; (c) say "hi"
 x=-1                                    # error: =- is no infix operator here: no visible (infix ...) declares it
 x = 1_000                               # error: 1_000: a suffix is a name after the digits, and _ does not group digits
 ```
@@ -88,7 +99,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 - More forms: `0.5`, `3.0`, `007.25`. The exponent is `e` or `E`, optionally `+` or `-`, then decimal digits (`1.5e3`, `2.0e-3`, `1.0E+5`).
 - These are not floats:
-  ```
+  ```text
   1.       # the number 1 followed by . (an error)
   .5       # an error
   1e3      # no point: 1 with suffix e3 (an error; write 1_e3)
@@ -164,7 +175,7 @@ A program is read by lines: a top-level item runs to the end of the line, and ne
   - continuing with `|>`: when a line ends with `|>`, or the next line starts with `|>`, the next line is read on; blank lines and comments between are skipped either way.
 - `;` does not separate items (it is an error).
 
-```
+```text
 3
   |> (print "a")
   |> show
@@ -177,7 +188,7 @@ This is one item: it writes `a` and gives the text `3` (using the junctions of [
 
 The grammar of items, steps, expressions and types.
 
-```
+```text
 source  := item*                           # a program ([Programs](program.md#program) section 1), each item to the end of its line (section 2)
 item    := def | NAME (':' TYPE)? '=' arg | '(' 'import' '@qualified'? MODULE ')' | literal | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
 MODULE  := NAME ('.' NAME)*                # a module's name ([Names and modules](modules.md#modules) section 2)
@@ -272,7 +283,7 @@ In the type of a name a program binds, `_` stands for a part that is not written
 - Each `_` is a part of its own: `_->_` ties its two parts no more than `a->b` does. In a polymorphic `def` a part may come out as a type variable, which a program cannot write: `_` is how a name that holds a function of such a type is bound.
 - **How a name is read depends only on what is written**, never on what is inferred: `f:_->_` is a function of one parameter, `x:_` a value.
 
-```
+```tenon
 (def (ap g:_->_ x:_) (g x))                                    # (ap g:a->b x:a) b
 (def (first_of l:[_]) (index 0 l))                             # (first_of l:[a]) a?
 f:_->num = (id + 1)                                            # f is num->num
@@ -362,7 +373,7 @@ How source splits into steps, calls and operator expressions depends only on wha
   3. operator expressions: several operands and operators written as a run (`n * 3/4 + 1`, `!c`). Within this level, what binds first is given by the visible `(infix ...)` and `(prefix ...)` declarations, levels 0–9, larger is tighter (section 7).
 - std's levels: `||` 1, `&&` 2, `!` 3, comparisons 4, `+ -` 5, `* /` 6, prefix `-` 7 ([The language's modules (std)](std.md#num) section 5).
 - Declarations only set levels within the third level and cannot change the relation of the three levels. So how a piece of source splits into steps, and which call each step is, does not change with the modules opened:
-  ```
+  ```text
   (union a b |> c)    # (union a b) |> c
   (filter id > 2)     # (filter (id > 2))
   (index n - 1 l)     # (index (n - 1) l)
@@ -377,12 +388,12 @@ How source splits into steps, calls and operator expressions depends only on wha
 
 Each line run on its own:
 
-```
-(print 1 + 2 * 3)    # 7
-(print 7 - 2 - 1)    # 4
-(print !1 < 2)       # 0: !(1 < 2)
-(print (!1) < 2)     # 1
-(print 1 !0)         # 1 1
+```tenon
+(print 1 + 2 * 3)    # writes 7
+(print 7 - 2 - 1)    # writes 4
+(print !1 < 2)       # writes 0: !(1 < 2)
+(print (!1) < 2)     # writes 1
+(print 1 !0)         # writes 1 1
 (print 1 -1)         # error: 1 -1: write 1 - 1 or 1 (-1)
 ```
 
@@ -412,7 +423,7 @@ An operator expression is first read as a flat run of operands and operators; re
 - with `none` both sides take only levels greater than N, and chaining at the same level is an error;
 - the operand of `(prefix N S)` takes infix operators of levels greater than N.
 
-```
+```text
 !a < b     # !(a < b)
 !a && b    # (!a) && b
 -a * b     # (-a) * b: std's prefix - is level 7, tighter than every infix
@@ -462,9 +473,9 @@ An operator expression is first read as a flat run of operands and operators; re
 
 - When a function is written alone in step position, or with parameters left out, a junction fills in the missing parameters; with no previous step's output it is a function value of the remaining parameters, and when no junction fits it is an error ([Evaluation](evaluation.md#bare-names) section 4, section 8).
 - Too many arguments are reported by count, and the message says the last argument may be given by `|>`:
-  ```
+  ```tenon
   (def (inc n:num) n + 1)
-  (inc 2 x)     # too many arguments
+  (inc 2 x)     # error: inc takes 1 argument; |> gives the last: (inc n:num) num
   ```
 - The count is written `N arguments` (a parameter written `...` takes any number, so it is never too many); when the last parameter is a tuple or a function, the message has no second half.
 - Calls of builtin functions and of `def` report alike; when an argument itself is wrong, only that argument's error is reported.
@@ -483,7 +494,7 @@ An operator expression is first read as a flat run of operands and operators; re
 
 Declaration items set the associativity and level of operator names.
 
-```
+```text
 (infix left|right|none N SYM ...)    # N is one digit 0–9; SYM is an operator name of this module
 (prefix N SYM ...)
 ```
@@ -497,16 +508,16 @@ Declaration items set the associativity and level of operator names.
 <details>
 <summary>Examples</summary>
 
-```
+```tenon
 (infix left 5 ~~)
 (def (~~ a b) a - b)
-(print 10 ~~ 3 ~~ 2)     # 5: (10 ~~ 3) ~~ 2
+(print 10 ~~ 3 ~~ 2)     # writes 5: (10 ~~ 3) ~~ 2
 (infix right 5 ^^)
 (def (^^ a b) a - b)
-(print 10 ^^ 3 ^^ 2)     # 9: 10 ^^ (3 ^^ 2)
+(print 10 ^^ 3 ^^ 2)     # writes 9: 10 ^^ (3 ^^ 2)
 (prefix 7 ~~)
 (def @prefix (~~ a) a + 100)
-(print (~~1 ~~ 1))       # 100: (~~1) ~~ 1
+(print (~~1 ~~ 1))       # writes 100: (~~1) ~~ 1
 ```
 
 Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`.
@@ -558,7 +569,7 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 
 `(literal ...)` items give numbers, floats and strings their types and values.
 
-```
+```text
 (literal integer TYPE)               # the type of integers without a suffix: TYPE's carrier is word
 (literal integer SUFFIX MODULE.FN)   # integers with suffix SUFFIX: FN converts, and the type is FN's result type
 (literal float TYPE)                 # the type of floats without a suffix: TYPE's carrier is float
@@ -581,8 +592,8 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 
 With std, each line run on its own:
 
-```
-(print 255u8 (-1i8))    # 255 -1
+```tenon
+(print 255u8 (-1i8))    # writes 255 -1
 (print 256u8)           # error: 256u8: number too large; u8 literals are at most 255
 (print 3u7)             # error: unknown literal suffix u7 in 3u7
 ```

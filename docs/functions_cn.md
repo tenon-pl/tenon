@@ -4,9 +4,15 @@
 
 `def` 定义带参数的函数，调用起来和内置函数一样。签名由函数体推出，不用写，可以是多态的（第 2 节）。
 
-本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面这几行。签名写在 `#` 后，同打印程序时 `def` 前的注释：
+本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和下面这几行之后运行。签名写在 `#` 后，同打印程序时 `def` 前的注释：
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (sq n:num) n * n)                        # (sq n:num) num
 (def (add k:num n:num) n + k)                 # (add k:num n:num) num
 (def (grow g:[num]) g |> (union id id))        # (grow g:[num]) [num]：列表接上它自己
@@ -19,7 +25,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 
 `def` 是给出名字、参数和函数体的顶层项；写法有这些：
 
-```
+```text
 (def (NAME PARAM ...) BODY)                    # 调用是一次运行（第 4 节）
 (def (NAME PARAM ...))                         # 没有函数体：没有结果的函数
 (def (NAME PARAM ... g) g |> BODY)              # 最后一个参数 g：少写时由上一步的输出填入
@@ -41,7 +47,7 @@ xs = (list.concat (list.one 3) (list.one 5))  # [3, 5]
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (twice g) g |> grow |> grow)
 xs |> twice                  # [3, 5, 3, 5, 3, 5, 3, 5]：g 是上一步的输出
 (twice xs)                   # [3, 5, 3, 5, 3, 5, 3, 5]：写出了 g
@@ -75,10 +81,10 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 - `g |> grow |> head` 给出数。`g |> sq` 在 `g` 是列表时经 `map` 对每个元素运行，给出 `[num]`，同顶层（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - 只有一步的管线也一样，运算符表达式、字面量、调用都是：
 
-  ```
+  ```tenon
   (def (k3 g) g |> sq)          # (k3 g:num) num
   (def (f g) (index 0 g))       # (f g:[a]) a?
-  (def (f n) n + 1)             # (f n:num) num
+  (def (f1 n) n + 1)            # (f1 n:num) num
   (def (q) "x + 1")             # (q) text
   (def (fv) (list.one 3))       # (fv) [num]
   ```
@@ -97,7 +103,7 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 - 最后一个参数单独写在函数体开头时：
   - 没写类型时，它的类型由接收它的那一步按接点的规则推出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；接收它的函数的最后一个参数是类型变量时，它也是类型变量：
 
-    ```
+    ```tenon
     (def (f p:[num]->[num] g) g |> p |> grow)   # (f p:[num]->[num] g:[num]) [num]
     (def (h g) g |> sq)                         # (h g:num) num
     (def (kk g) g)                              # (kk g:a) a
@@ -218,13 +224,13 @@ xs |> head |> (add 10)       # 13：(add 10) 即 (add 10 3)
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 (def (ap f:num->num t:num) (f t) + 0)
 (ap (add 1) 4)               # 5：(add 1) 是函数值
 (ap 4 1)                     # 4：常量函数
 (def (mk n:num) (print "mk") |> (add n))
-(ap (mk 2) 4)                # 写 mk，给出 6：(mk 2) 求值一次，传的是它给出的函数
+(ap (mk 2) 4)                # 写出 mk，给出 6：(mk 2) 求值一次，传的是它给出的函数
 ```
 
 </details>
@@ -260,10 +266,12 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 - 写出的元组交给元组类型的参数时，它的各位置照参数的类型在那个位置上的类型同样读（《[元组](tuples_cn.md#syntax)》 第 1 节）。
 - 类型是类型变量的参数是值参数（第 2.3 节）。一组里，任何一个函数体说出的都算：
 
-  ```
+  ```tenon
+  :{
   (def (a n g) g |> (if (n > 0) (b grow (n - 1)) id))
   (def (b p n g) g |> p |> (a n))
-  xs |> (a 2)                                    # 8 个元素
+  :}
+  xs |> (a 2)                                    # [3, 5, 3, 5, 3, 5, 3, 5]：8 个元素
   ```
 
   - 不管谁先写，`b` 的函数体说出 `p` 是 `[num]->[num]`，所以 `grow` 是函数值。
@@ -289,10 +297,10 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
   - 不限于函数：类型由结合处说出，而类型先知道时那里会有几个选择（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）。
 - 这条规则说的是全部一起写出。只写出一部分时，别的参数可能找出别的类型：别的都说不出的类型，取值去的地方的类型或给那里的值的类型（同一节），而写出的类型更早说出它。有把一个值作成它的 some 的 `@convert` 时（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：
 
-  ```
+  ```tenon
   (def (g x y) (g (opt.some 1) 2) + (g y 3))           # (g x:num? y:num) a where a: arith
   (def (g x:num? y:num) (g (opt.some 1) 2) + (g y 3))   # 同上
-  (def (g x:num? y) (g (opt.some 1) 2) + (g y 3))       # (g x:num? y:num?) a where a: arith
+  (def (g2 x:num? y) (g2 (opt.some 1) 2) + (g2 y 3))    # (g2 x:num? y:num?) a where a: arith
   ```
 
 - 检查对打印的程序写出的类型也守住这条规则（第 1 节）：不是 `@inline`、`@junction`、`@convert` 的函数里，没写类型的参数找到的、不含类型变量的类型。只写出这些就会改变程序怎么读时，同上是错误。
@@ -305,14 +313,14 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (f n) n + 1)            # (f n:num) num
 (def (ap p g) g |> p)        # (ap p:a->b g:a) b：p 在步骤的位置上，所以是函数
 (def (both x y) (x, y))      # (both x:a y:b) (a, b)：没有什么定下类型
 (def (add2 m n) m + n)       # (add2 m:a n:a) a where a: arith
 (ap sq 4)                    # 16
 (both 1 "a")                 # (1, a)
-(add2 "a" "b")               # 报错：add2: text has no arith: write (impl (arith text) ...)
+(add2 "a" "b")               # 错误：add2: text has no arith: write (impl (arith text) ...)
 ```
 
 </details>
@@ -341,10 +349,11 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 
 - 带参数调用的参数的结果、它的参数也一样推广（第 8 节）：
 
-  ```
+  ```tenon
   (def (f3 p r g) g |> p |> r)          # (f3 p:a->b r:b->c g:a) c
   (def (kk g) g)                        # (kk g:a) a
-  (def (f2 n p g) g |> cap = n |> p)    # (f2 n:num p:a->b g:a) b，有全局变量 cap = 0 时
+  cap = 0
+  (def (f2 n p g) g |> cap = n |> p)    # (f2 n:num p:a->b g:a) b
   (def (ap f) (f 1))                    # (ap f:num->a) a
   ```
 
@@ -358,7 +367,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
   | `+`、`-`、`*`、`/` | `arith` |
   | `print` | `show` |
 
-  ```
+  ```tenon
   (def (lt m n) m < n)                  # (lt m:a n:a) num where a: ord
   (def (has x l) l |> (any (id == x)))  # (has x:a l:[a]) num where a: eq
   (def (say x) (print "say" x))         # (say x:a) where a: show
@@ -416,7 +425,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (k p:[num]->[num] g:[num]) g |> p)
 (def (f n g) g |> (k (if (head <= n) grow id)))
 xs |> (f 3)                  # [3, 5, 3, 5]：条件在 k 里运行，读的是 f 的 n
@@ -486,12 +495,12 @@ xs |> (f 2)                  # [3, 5]
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 cap = 0
 (def (lim2 n p:[num]->[num] g) g |> cap = n |> p)
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
-xs |> (lim2 2 grow) |> (print cap)   # 写出 0：lim2 的运行在返回时撤销它的赋值
-xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列结束
+xs |> (lim2 2 grow) |> (print cap)   # 写出 0，给出 [3, 5, 3, 5]：lim2 的运行在返回时撤销它的赋值
+xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` 的赋值持续到序列结束
 ```
 
 </details>
@@ -515,15 +524,15 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
   - 没有上一步输出时（比如在不带 `@inline` 的 `def` 函数体开头），调用是函数值：`(under 20)` 是 `sq <= 20` 在那里给出的函数值，`(say 1)` 也是函数值。
 - **别的函数体只有头里写的参数。** 缺的由上一步填，全写出时调用不需要上一步：`(def @inline (cube n:num) n * n * n)`。没有结果时，用法同任何没有结果的函数（《[求值](evaluation_cn.md#passing)》 第 2 节）：值经过 junction 和最多一个 `@convert`，几个参数由一个元组填，这一步传下它收到的值。
 
-  ```
+  ```tenon
   (def @inline (isay x) (print x))
   (def @inline (check c:num m:text) (print c m))
-  3 |> isay              # 写 3，传下 3
-  7 |> (isay 5)          # 写 5，传下 7
-  (isay 5)               # 写 5，没有值
-  (1, "a") |> check      # 写 1 a，传下 (1, a)
-  (1, "a", 9) |> check   # 报错：check takes (c:num, m:text); here it gets (num, text, num)
-  isay                   # 在程序开头报错：`@inline` 函数不是函数值
+  isay                   # 错误：isay is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; ...
+  3 |> isay              # 写出 3，给出 3：传下 3
+  7 |> (isay 5)          # 写出 5，给出 7：传下 7
+  (isay 5)               # 写出 5：没有值
+  (1, "a") |> check      # 写出 1 a，给出 (1, a)：传下 (1, a)
+  (1, "a", 9) |> check   # 错误：check takes (c:num, m:text); here it gets (num, text, num): (check c:num m:text)
   ```
 
 - 没写类型的参数单独写成函数体的第一步时是它的值，和不带 `@inline` 的 `def` 一样，不算读了调用处的值：`(def @inline (k x y) x |> (print y))`。写了函数类型的 `x:num->num` 在那里对调用处的值调用。`x:_` 也是值。
@@ -619,7 +628,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 - 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。嵌套的调用多于这次运行设定的层数（默认 2000）时，运行以错误结束。
 - 不带 `@inline` 的 `def` 在函数体的尾位置调用它自己时，这次调用不另算一层，栈也不随次数增长，所以递归写的循环没有次数的限制：
 
-  ```
+  ```tenon
   (def (count n:num acc:num) (if (n == 0) id (count (n - 1) (acc + 1)) acc))
   (count 1000000 0)  # 1000000
   ```
@@ -675,10 +684,10 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 
 - 一个调用的值参数在进入这个调用、算它这一层之前求值（不管最后一个参数写没写出），所以实参里的调用和这个调用在同一层：
 
-  ```
+  ```tenon
   (def (pred n:num) n - 1)
   (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
-  (deep 1999 0)      # 每个 pred 和它的结果交给的 deep 一样深；最深的调用正好是第 2000 层，不超
+  (deep 1999 0)      # 2000：每个 pred 和它的结果交给的 deep 一样深；最深的调用正好是第 2000 层，不超
   ```
 
 **自尾调用**
@@ -748,7 +757,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2：`lim` 的赋值持续到序列
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (f g:[num]) g |> k = 10 |> h:num->num = (add k) |> k = 20 |> h)
 xs |> f                      # [13, 15]：h 留着绑定时捕获的 k
 ```
@@ -805,10 +814,10 @@ xs |> f                      # [13, 15]：h 留着绑定时捕获的 k
 - 函数值在造出时复制它读到的变量，函数参数做成的函数值也一样：`h:num->num = q` 复制 `q` 的实参这时读到的调用处的变量。
 - 它的函数体给这些副本赋值时，这个赋值只在这一次调用里看得见：每次调用都从造出时复制的值开始，函数值没有可变的状态。
 
-  ```
+  ```tenon
   (def (twice q:num->num) h:num->num = q |> (h 0) + (h 0))
   (def (t n:num) c = n |> (print (twice (c = c + 1 |> c))) |> c)
-  (t 10)     # 打印 22（h 的两次调用都从 c 为 10 开始），给出 10
+  (t 10)     # 写出 22，给出 10：h 的两次调用都从 c 为 10 开始
   ```
 
 - 函数参数本身被调用时（`(q 0)`、`0 |> q`，写在哪里都一样，`if` 的分支里也是）照第 3 节在调用处的运行里运行，给调用处的变量赋值：把 `(h 0) + (h 0)` 换成 `(q 0) + (q 0)` 时，和是 23，`c` 成为 12。
@@ -833,27 +842,37 @@ xs |> f                      # [13, 15]：h 留着绑定时捕获的 k
 
 **例子**（各段都能读进来，`#` 后是签名或程序的值）
 
-```
+```tenon
 (def (keep_if pred g:[num]) g |> (filter pred))    # (keep_if pred:num->num g:[num]) [num]
 xs |> grow |> (keep_if (sq <= 20))                   # [3, 3]
+```
 
+```tenon
 (def (under k t) (sq t) <= k)                     # (under k:num t:num) num
 xs |> grow |> (filter (under 20)) |> (if (head |> (under 9)) grow id)   # [3, 3, 3, 3]
+```
 
+```tenon
 (def (each_of f:num->num g:[num]) g |> f)
 xs |> (each_of (add 1)) |> f:num->num = (sq <= 20) |> (filter f) |> h:num->num = (add 10) |> (each_of h)   # [14]
+```
 
+```tenon
 (def (pick pred t) t |> (if ((pred t) > 5) grow id))   # pred 推成 [num]->num
-xs |> (pick (head * 2))                                # 对 t 求值：t 的第一个元素的两倍是 6，给出 [3, 5, 3, 5]
+xs |> (pick (head * 2))                                # [3, 5, 3, 5]：对 t 求值，t 的第一个元素的两倍是 6
+```
 
+```tenon
 cap = 0
 (def (with_cap n p:[num]->[num] g) g |> cap = n |> p |> (print cap))
 (def (app p:[num]->[num] g:[num]) g |> p)
-xs |> (app (with_cap 8 grow))                          # def 少写最后一个参数：写 8，给出 [3, 5, 3, 5]
+xs |> (app (with_cap 8 grow))                          # 写出 8，给出 [3, 5, 3, 5]：def 少写最后一个参数
+```
 
+```tenon
 (def (keep_if pred g:[num]) g |> (filter pred))
 (def (small_only n g) g |> small:num->num = (sq <= n) |> (union id grow) |> (keep_if small))
-xs |> (small_only 20)                                  # small 在 keep_if 里读 small_only 的 n：[3, 3, 3]
+xs |> (small_only 20)                                  # [3, 3, 3]：small 在 keep_if 里读 small_only 的 n
 ```
 
 **报错**
@@ -874,39 +893,55 @@ xs |> (small_only 20)                                  # small 在 keep_if 里�
 
 每段是一个独立的例子：
 
-```
+```tenon
 (def (twice g) g |> grow |> grow)
 (def @inline (lb) sq |> (add 1))
-xs |> lb |> twice                       # 即 xs |> sq |> (add 1) |> twice：[10, 26, 10, 26, 10, 26, 10, 26]
+xs |> lb |> twice                       # [10, 26, 10, 26, 10, 26, 10, 26]：即 xs |> sq |> (add 1) |> twice
+```
 
+```tenon
 cap = 1
 (def (scaled g:[num]) g |> (add cap))
 (def (try_without p g) g |> (union p (cap = 0 |> p)))
-xs |> (try_without scaled)             # 即 (union scaled (cap = 0 |> scaled))，在 try_without 的运行里：[4, 6, 3, 5]
+xs |> (try_without scaled)             # [4, 6, 3, 5]：即 (union scaled (cap = 0 |> scaled))，在 try_without 的运行里
+```
 
+```tenon
 (def (hold r:[num] p g) g |> p |> (union id r))   # (hold r:[num] p:a->[num] g:a) [num]
 xs |> t = (union id) |> (hold t grow)             # [3, 5, 3, 5, 3, 5]
+```
 
+```tenon
 (def (f p:[num]->[num] g) g |> t = (union id) |> p |> t)
-xs |> t = (union id) |> (f (t |> grow))   # 参数里的 t 读调用处的 t，f 最后的 t 读 f 自己的 t（警告：f: t does not read the previous step's output, which is dropped）：[3, 5]
+xs |> t = (union id) |> (f (t |> grow))   # [3, 5]：参数里的 t 读调用处的 t，f 最后的 t 读 f 自己的 t（警告：f: t does not read the previous step's output, which is dropped）
+```
 
+```tenon
 (def (if_small k p g) g |> (if (head <= k) p id))
 (def (f n g) g |> (if_small (n * 2) (grow |> (filter (id <= n)))))
-xs |> (f head)                          # n 是调用时上一步输出的第一个元素 3；filter 在 if_small 里运行，读 f 的 n：[3, 3]
+xs |> (f head)                          # [3, 3]：n 是调用时上一步输出的第一个元素 3；filter 在 if_small 里运行，读 f 的 n
+```
 
+```tenon
 cap = 0
 (def @inline (lim n p:[num]->[num]) cap = n |> p)
-xs |> (lim (head - 1) grow) |> (print cap)    # cap 的赋值作用到序列末尾，print 也读到：写 2，给出 [3, 5, 3, 5]
+xs |> (lim (head - 1) grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：cap 的赋值作用到序列末尾，print 也读到
+```
 
+```tenon
 (def (tagged n p:[num]->[num] g) g |> (assert 1 n) |> p)   # (tagged n:text p:[num]->[num] g:[num]) [num]
 xs |> (tagged "first" grow)
+```
 
+```tenon
 (def (f p:[num]->[num] g:[num]) g |> p)          # 最后一个参数 g：(f grow) 在管线里即 (f grow <上一步的列表>)
 (def (twice p g) (p (p g)))                     # (twice p:a->a g:a) a
 (def (big k g:[num]) (head g) > k)              # (big k:num g:[num]) num
-xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)   # u：16 个元素
+xs |> (f grow) |> t = (union id) |> u = (twice grow t) |> (if (big 2) u id)   # [3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5]：u，16 个元素
+```
 
-(def (first_after g:[num]) g |> grow |> (else 0 (index 0)))       # 最后一步给出数：(first_after g:[num]) num
+```tenon
+(def (first_after g:[num]) g |> grow |> (else 0 (index 0)))       # (first_after g:[num]) num：最后一步给出数
 (def (h g:[num]) g |> sq |> head > 3)
 (def @inline (k p:[num]->[num] g:[num]) g |> p |> (union id g))
 xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq |> grow)))   # [3, 5]
@@ -923,13 +958,13 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - 由函数体推出的签名定它用在哪里：流过来的值和下一步的类型套得上它时才用；几个都套得上取最具体的（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - 函数体里不选接点：`|>` 后面读前一步的值的一步是错误，同没有接点定义时一样。函数体用写出参数的调用，如 `(step x)`。它不能递归；要循环就调用普通的递归 `def`（下面的 `fold_from`）。
 
-```
-(def @junction (apply step x) (step x))                  # @junction (apply step:a->b x:a) b
-(def @junction (each step l) (list.flat_map step l))     # @junction (each step:a->[b] l:[a]) [b]
-(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))   # @junction (when step:a->b o:a?) b?
+```tenon
+(def @junction (apply step x) (step x))                  # (apply step:a->b x:a) b
+(def @junction (each step l) (list.flat_map step l))     # (each step:a->[b] l:[a]) [b]
+(def @junction (when step o) (case (some v) (opt.some (step v)) none none o))   # (when step:a->b o:a?) b?
 (def (fold_from f st es i) (case (some e) (fold_from f (f (st, e)) es (i + 1)) none st (index i es)))
-(def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))       # @junction (machine step:(a, b)->a t:(a, [b])) a
-(def @convert (wrap x) (opt.some x))                     # @convert (wrap x:a) a?
+(def @junction (machine step t) (st, es) = t |> (fold_from step st es 0))       # (machine step:(a, b)->a t:(a, [b])) a
+(def @convert (some x) (opt.some x))                     # (some x:a) a?
 ```
 
 <details>
@@ -943,14 +978,14 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 | `each` | 对列表的每个元素调用下一步，给出的列表接起来 | 流过来的是列表，下一步收一个元素、给出列表 |
 | `when` | 有值才调用下一步，结果包成 `X?`；none 时给 none | 流过来的是 `X?`，下一步收 `X` |
 | `machine` | 流过来的是状态和一串事件，逐个事件调用下一步得新状态（循环在普通的递归 `def` `fold_from` 里） | 流过来的是 `(状态, [事件])`，下一步收 `(状态, 事件)`、给出状态 |
-| `wrap`（`@convert`） | 把值包成 `X?` | 要 `X?` 的地方给的是 `X` |
+| `some`（`@convert`） | 把值包成 `X?` | 要 `X?` 的地方给的是 `X` |
 
 - 在接点处怎样选（流过来的值和下一步的类型套进签名，取最具体的，填进去的值合不上时至多一个 `@convert`）：《[求值](evaluation_cn.md#choosing)》 第 3.2、3.3 节。
 - Result、状态机、解析器的例子在 `tests/lang/eval-junction-bodies.tn`。
 
 **名字是自己取的**
 
-- 接点和转换的名字（上面的 `apply`、`each`、`when`、`machine`、`wrap`）和参数名（`step`、`x`、`l`、`o`、`t`）都是写定义的人取的，不是语言的标识。换成别的名字行为不变：`(def @junction (apply next v) (next v))` 和上面的 `apply` 一样。
+- 接点和转换的名字（上面的 `apply`、`each`、`when`、`machine`、`some`）和参数名（`step`、`x`、`l`、`o`、`t`）都是写定义的人取的，不是语言的标识。换成别的名字行为不变：`(def @junction (apply next v) (next v))` 和上面的 `apply` 一样。
 - 核心只认三样：
   1. 属性 `@junction` 或 `@convert`；
   2. 参数的位置；

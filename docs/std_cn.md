@@ -10,9 +10,15 @@
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
-例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行，`#` 后是程序的值或写到 stderr 的：
+例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和下面几行之后运行：
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 (def (dup n:num) (list.concat (list.one n) (list.one n)))
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
@@ -27,7 +33,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - 宿主用 `Library::opens` 列出每个程序都打开的模块，别的模块的函数要在程序 `import` 它之后才看得见。
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
-```
+```text
 (extern [@ATTR ...] (NAME [@tail | @closure | @mut] [@rust RTYPE] PARAM:TYPE ... LAST:TYPE) [RESULT] [where a: TRAIT + ..., b: TRAIT])
 ```
 
@@ -52,7 +58,7 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 - 一个源至多写一项 `(rust MODULE)`。它的 `extern` 默认的路径是 `MODULE::NAME`，在名字是 Rust 的标识符时（运算符和 `impl` 的方法名一般写不成）；Rust 关键字写成 `r#NAME`（《[名字和模块](modules_cn.md#registered-only)》 第 7 节）。外部类型没有 `@rust` 时同样取 `MODULE::NAME`。它别的项（类型定义和它的标签、trait 和它的方法、`def`）没有 Rust 路径。
 - 属性 `@rust PATH` 写在 `extern`、`foreign` 的其他属性中间，给这一项另写路径：
 
-```
+```text
 (extern @rust tenon_std::pipe::if_then (if ...) b)
 (impl (eq num) (extern @rust tenon_std::num::eq_num @pure (== x:num y:num) num))
 (foreign @clone @rust crate::toy::Sym sym obj)
@@ -164,8 +170,8 @@ l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 <details>
 <summary>例子</summary>
 
-```
-l |> print                                     # 写 [1, 2]，给出 [1, 2]：l 填进 x:a...
+```tenon
+l |> print                                     # 写出 [1, 2]，给出 [1, 2]：l 填进 x:a...
 l |> (first)                                   # []：没有分支
 l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不同的列表
 ```
@@ -392,7 +398,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 外部类型由登记的源里的 `(foreign ...)` 项声明；项前紧挨着的一行注释是它的说明。
 
-```
+```text
 (foreign [@ATTR] [@rust PATH] NAME CARRIER)       # 不带参数：(foreign @rust u64 num word)
 (foreign [@rust PATH] (NAME PARAM ...) CARRIER)   # 带类型参数：(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)
 ```
@@ -497,7 +503,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 
 可能没有的值：`X?` 是 `(opt X)` 的写法，也照它打印（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节）。
 
-```
+```text
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 @inline (opt.else d:a x:a?) a
 ```
@@ -505,7 +511,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 - `(opt a)`：`a` 的一个值（`some v`）或 none；`case` 拆开它。
 - `(else d x)`：`x` 有值时给出它，none 时给出 `d`；见《[表达式](expressions_cn.md#numeric-functions)》 第 3 节。
 
-```
+```tenon
 (else 0 (list.index 5 l))      # 0
 l |> (index 1) |> (else 0)       # 2
 ```
@@ -525,7 +531,7 @@ l |> (index 1) |> (else 0)       # 2
 
 列表：一种类型的值的有序序列，第一个在前，不去重（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）。`[a]` 是 `(array a)` 的写法，也照它打印。
 
-```
+```text
 (foreign @written "[_]" (array a) obj)
 (extern @pure (list.filter c:a->num l:[a]) [a])
 (extern @pure (list.any c:a->num l:[a]) num)
@@ -558,11 +564,11 @@ l |> (index 1) |> (else 0)       # 2
 - `map`、`flat_map`、`filter_map` 是普通的函数；例子那组接点里的 `map`、`each`、`keep_some` 就是用它们写的。
 - `concat` 拿走 `x`，把 `y` 接在它后面，只在别处还持有 `x` 时才复制它；所以在前一个列表的最后一次使用处用 `concat` 加长列表（比如在循环里）时，花费是接上的那部分的长度，而不是整个列表的长度。
 
-```
+```tenon
 l |> (filter (id > 1))                         # [2]
-(print (any (id > 1) l) (all (id > 1) l))     # 1 0
+(print (any (id > 1) l) (all (id > 1) l))     # 写出 1 0
 l |> (concat (list.one 1)) |> distinct          # [1, 2]
-(print (l |> (flat_map dup)) (l |> (map dup)))  # [1, 1, 2, 2] [[1, 1], [2, 2]]
+(print (l |> (flat_map dup)) (l |> (map dup)))  # 写出 [1, 1, 2, 2] [[1, 1], [2, 2]]
 (list.filter_map (index 1) (list.one l))      # [2]
 ```
 
@@ -571,7 +577,7 @@ l |> (concat (list.one 1)) |> distinct          # [1, 2]
 
 管线的组合子。
 
-```
+```text
 (extern @pure (pipe.id x:a) a)
 (extern @pure (pipe.union p:[a]->[b]... l:[a]) [b])
 (extern (pipe.first p:[a]->[a]... l:[a]) [a] where a: eq)
@@ -589,7 +595,7 @@ l |> (concat (list.one 1)) |> distinct          # [1, 2]
 - `... |> t` 从变量 `t` 的值开始，丢掉前一步的值（《[求值](evaluation_cn.md#passing)》 第 2 节）。
 - 循环是递归写的 `def`，语言没有循环的语法。在尾位置调用自己的 `def` 不算层，循环的次数不受限制（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 
-```
+```tenon
 l |> (union id (filter (id > 1)))                # [1, 2, 2]
 l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
@@ -599,7 +605,7 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 
 数的类型、比较和算术、条件、数之间的转换。
 
-```
+```text
 (foreign num word)
 (literal integer num)
 (foreign f64 float)
@@ -692,7 +698,7 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 - 浮点到整数向 0 取整并饱和；NaN 是 0。
 - 到浮点是最近的那个。
 
-```
+```tenon
 (u8 300)          # 44
 (u8 (-1i32))      # 255
 (num (-1i8))      # 18446744073709551615
@@ -710,8 +716,8 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 - `(if C a b)` 对 `x` 求 `C`，真时运行 `a`，否则运行 `b`（什么都不做就写 `id`），给出它给出的值；两个分支给同一个类型，条件读整个 `x`，一个列表就是整个列表。`a`、`b` 带 `@tail`：`if` 在尾位置时，运行的分支也在尾位置。它属于 num，同用它写的条件 `&&`、`||` 一样。
 - 各运算给出什么（回绕、除以 0）见《[表达式](expressions_cn.md#arithmetic)》 第 2 节；运算符表达式怎样读见同一文件第 1 节。
 
-```
-(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 18446744073709551614 18446744073709551615 18446744073709551615 1
+```tenon
+(print (5 - 7) (7 / 0) (-1) (1 < 2 && 2 < 3))   # 写出 18446744073709551614 18446744073709551615 18446744073709551615 1
 l |> (if (any (id > 1)) (map inc) id)            # [2, 3]
 l |> (id != 1)                                   # [0, 1]
 ```
@@ -719,9 +725,9 @@ l |> (id != 1)                                   # [0, 1]
 <details>
 <summary>例子</summary>
 
-```
-(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # -1 -128 -1 255 -3
-(print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # inf 1 0.1 0.10000000149011612
+```tenon
+(print 255i8 (-(-128i8)) (7i32 / 0i32) (7u8 / 0u8) ((-7i32) / 2i32))   # 写出 -1 -128 -1 255 -3
+(print (1.0 / 0.0) (0.0 == -0.0) 0.1_f32 (f64 0.1_f32))             # 写出 inf 1 0.1 0.10000000149011612
 ```
 
 </details>
@@ -815,7 +821,7 @@ l |> (id != 1)                                   # [0, 1]
 
 文本，程序写出和检查的。
 
-```
+```text
 (foreign text str)
 (literal string text io.of_literal)
 (extern @pure (io.of_literal @literal s) text)
@@ -840,11 +846,12 @@ l |> (id != 1)                                   # [0, 1]
 | `(assert C "MSG")` | 没有返回值：求一次 `C`，不是 0 时收到的值原样传下；是 0 时这次运行以错误 `MSG` 结束（运行时错误，和其他错误一样返回，不 panic，《[检查与警告](errors_cn.md#runtime)》） |
 | `show` | trait `show` 的方法：值的写法，`print` 和程序的值用它（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节） |
 
-```
-l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，给出 [1, 2]
-(print "x") |> (assert 0 "stop")                          # 写 x，运行以错误 stop 结束
+```tenon
+l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3，给出 [1, 2]
+(print "x") |> (assert 0 "stop")                          # 错误：stop
 ```
 
+- 第二项写出 `x`，然后它的运行以错误 `stop` 结束。
 - `print` 先按写出的顺序求出各个值，再逐个照它的类型的 `show` 写出（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）：文本原样，列表写成 `[a, b, ...]`，none 写 `none`。
 - 写到运行的输出口（`Cx::output`，《[宿主怎样登记](host_cn.md)》 第 4、6 节）；宿主没给时是 stderr。
 - `num` 和 `u8`……`i64` 的 `show` 写十进制；`f64`、`f32` 写出读回来是同一个值的最短的文本，总带小数点。
@@ -902,7 +909,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 - 类型 `f64`、它的字面量、运算符、`inf`、`nan` 和数之间的转换在 `num`、`io` 里（第 5、6 节），每个程序都看得见。
 - 这个模块没有库打开。程序写 `(import f64)` 后用短名，或 `(import @qualified f64)` 后写全名 `f64.round`。
 
-```
+```text
 (extern @pure (f64.round x:f64) f64)
 (extern @pure (f64.floor x:f64) f64)
 (extern @pure (f64.ceil x:f64) f64)
@@ -916,9 +923,9 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写 l [1, 2] 3，�
 - 它们只收 `f64`；`f32` 先转成 `f64`（无损）。取整后要 `f32` 再转回去：`(f32 (round (f64 x)))`。
 - 要整数类型时用转换函数，它们饱和（第 5 节）：`(num (round x))`、`(i64 (floor x))`。
 
-```
+```tenon
 (import f64)
-(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 3.0 3 -2.0 -1 2 0
+(print (round 2.5) (num (round 2.5)) (floor (-1.5)) (i64 (ceil (-1.5))) (num 2.7) (num nan))   # 写出 3.0 3 -2.0 -1 2 0
 ```
 
 <details>

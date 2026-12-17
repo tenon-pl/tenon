@@ -55,7 +55,9 @@ use tenon_web::{Item, Repl, Reply};
 
 /// Mismatches of the documents kept because the implementation looks wrong: the page (English
 /// name), the code of the item's first line (comment left out, trimmed), and why.
-const KNOWN: &[(&str, &str, &str)] = &[];
+const KNOWN: &[(&str, &str, &str)] = &[
+    ("functions.md", "(deep 1999 0)", "the site's sessions allow 500 levels (tenon_web::MAX_DEPTH), the example shows the core default 2000"),
+];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {

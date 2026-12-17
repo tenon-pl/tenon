@@ -2,6 +2,17 @@
 
 另见：名字怎样查找见《[名字和模块](modules_cn.md)》；外部类型和字面量的类型见《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节。
 
+本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义之后运行：
+
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+```
+
 <a id="lexical"></a>
 ## 1. 词法：名字、符号串、数、浮点数、字符串和记号
 
@@ -24,7 +35,7 @@
 
 - **字段**是 `.` 加紧接着的名字，是一个记号：`.balance`，前面带类型时是 `.account.balance`，中间没有空白（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。`.` 旁边有别的符号字符时不自成一串：`|>.x` 是运算符名 `|>.` 和 `x`；写 `|> .x`，还有 `, .x`、`-(.x)`。字段不能紧接在一个值后面：`(f x).b` 是错误，写 `(.b (f x))`。
 - 别的串都是**运算符名**：`+`、`==`、`||`、`|`、`+.`、`<=>`、`=-` 各是一个运算符名。所以：
-  ```
+  ```text
   a+b       # 三个词：a、+、b
   !!3       # 运算符名 !! 和 3（错误）；写 !(!3)
   !-a       # !- 和 a；写 !(-a)
@@ -41,11 +52,11 @@
 
 每行单独运行：
 
-```
-(print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # 31 3 1500.0 0.002 1.5
-(print "a # b; (c)" "say \"hi\"")       # a # b; (c) say "hi"
-x=-1                                    # error: =- is no infix operator here: no visible (infix ...) declares it
-x = 1_000                               # error: 1_000: a suffix is a name after the digits, and _ does not group digits
+```tenon
+(print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # 写出 31 3 1500.0 0.002 1.5
+(print "a # b; (c)" "say \"hi\"")       # 写出 a # b; (c) say "hi"
+x=-1                                    # 错误：=- is no infix operator here: no visible (infix ...) declares it
+x = 1_000                               # 错误：1_000: a suffix is a name after the digits, and _ does not group digits
 ```
 
 </details>
@@ -88,7 +99,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 - 别的写法：`0.5`、`3.0`、`007.25`。指数是 `e` 或 `E`，可带 `+`、`-`，再接十进制的数字（`1.5e3`、`2.0e-3`、`1.0E+5`）。
 - 这些不是浮点数：
-  ```
+  ```text
   1.       # 数 1 后接 .（错误）
   .5       # 错误
   1e3      # 没有小数点：1 带后缀 e3（错误；写 1_e3）
@@ -164,7 +175,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
   - 用 `|>` 接：行尾是 `|>`，或下一行以 `|>` 开头，都接着读下一行；两种都跳过中间的空行和注释。
 - `;` 不分项（是错误）。
 
-```
+```text
 3
   |> (print "a")
   |> show
@@ -177,7 +188,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 项、步骤、表达式和类型的文法。
 
-```
+```text
 source  := item*                           # 程序（《[程序](program_cn.md#program)》 第 1 节），每项到行尾为止（第 2 节）
 item    := def | NAME (':' TYPE)? '=' arg | '(' 'import' '@qualified'? MODULE ')' | literal | typedef | trait | impl | fixity | statement   # NAME 可以是全名 M.n（《[名字和模块](modules_cn.md#modules)》 第 2 节）
 MODULE  := NAME ('.' NAME)*                # 模块的名字（《[名字和模块](modules_cn.md#modules)》 第 2 节）
@@ -272,7 +283,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - 每个 `_` 各是各的：`_->_` 的两部分没有联系，和 `a->b` 一样。在多态的 `def` 里，一部分可以推成类型变量，这是程序写不出来的：存这种类型的函数的名字就靠 `_` 绑定。
 - **名字怎么读只看写了什么**，从不看推断出什么：`f:_->_` 是一个参数的函数，`x:_` 是值。
 
-```
+```tenon
 (def (ap g:_->_ x:_) (g x))                                    # (ap g:a->b x:a) b
 (def (first_of l:[_]) (index 0 l))                             # (first_of l:[a]) a?
 f:_->num = (id + 1)                                            # f 是 num->num
@@ -362,7 +373,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
   3. 运算符表达式：几个操作数和运算符写成一串（`n * 3/4 + 1`、`!c`）。这一层里谁先结合由看得见的 `(infix ...)`、`(prefix ...)` 声明给出，0–9 级，大的紧（第 7 节）。
 - std 的级别：`||` 1、`&&` 2、`!` 3、比较 4、`+ -` 5、`* /` 6、前缀的 `-` 7（《[语言的模块（std）](std_cn.md#num)》 第 5 节）。
 - 声明只能在第三层里定级别，改不了三层的关系。所以一段源分成哪几步、每步是哪个调用不随打开的模块变：
-  ```
+  ```text
   (union a b |> c)    # (union a b) |> c
   (filter id > 2)     # (filter (id > 2))
   (index n - 1 l)     # (index (n - 1) l)
@@ -377,13 +388,13 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 每行单独运行：
 
-```
-(print 1 + 2 * 3)    # 7
-(print 7 - 2 - 1)    # 4
-(print !1 < 2)       # 0：!(1 < 2)
-(print (!1) < 2)     # 1
-(print 1 !0)         # 1 1
-(print 1 -1)         # error: 1 -1: write 1 - 1 or 1 (-1)
+```tenon
+(print 1 + 2 * 3)    # 写出 7
+(print 7 - 2 - 1)    # 写出 4
+(print !1 < 2)       # 写出 0：!(1 < 2)
+(print (!1) < 2)     # 写出 1
+(print 1 !0)         # 写出 1 1
+(print 1 -1)         # 错误：1 -1: write 1 - 1 or 1 (-1)
 ```
 
 </details>
@@ -412,7 +423,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `none` 两边都只收大于 N 的，同级连写是错误；
 - `(prefix N S)` 的操作数收级别大于 N 的中缀。
 
-```
+```text
 !a < b     # !(a < b)
 !a && b    # (!a) && b
 -a * b     # (-a) * b：std 的前缀 - 是 7 级，比所有中缀都紧
@@ -462,9 +473,9 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 - 函数单独写在步骤位置、或少写了参数时，缺的参数由接点填入；没有上一步的输出时是剩下参数的函数值，没有接点接得上时是错误（《[求值](evaluation_cn.md#bare-names)》 第 4 节，第 8 节）。
 - 多写了参数时按个数报，消息里说最后一个参数可以由 `|>` 给出：
-  ```
+  ```tenon
   (def (inc n:num) n + 1)
-  (inc 2 x)     # 多写了参数
+  (inc 2 x)     # 错误：inc takes 1 argument; |> gives the last: (inc n:num) num
   ```
 - 个数写成 `N arguments`（写 `...` 的参数接任意多个，所以不会过多）；最后一个参数是元组或函数时消息没有后半句。
 - 内置函数和 `def` 的调用一样报；参数本身出错时只报那个参数的错误。
@@ -483,7 +494,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 声明项给运算符名定结合和级别。
 
-```
+```text
 (infix left|right|none N SYM ...)    # N 是 0–9 的一个数字；SYM 是本模块的运算符名
 (prefix N SYM ...)
 ```
@@ -497,16 +508,16 @@ f:_->num = (id + 1)                                            # f 是 num->num
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (infix left 5 ~~)
 (def (~~ a b) a - b)
-(print 10 ~~ 3 ~~ 2)     # 5：(10 ~~ 3) ~~ 2
+(print 10 ~~ 3 ~~ 2)     # 写出 5：(10 ~~ 3) ~~ 2
 (infix right 5 ^^)
 (def (^^ a b) a - b)
-(print 10 ^^ 3 ^^ 2)     # 9：10 ^^ (3 ^^ 2)
+(print 10 ^^ 3 ^^ 2)     # 写出 9：10 ^^ (3 ^^ 2)
 (prefix 7 ~~)
 (def @prefix (~~ a) a + 100)
-(print (~~1 ~~ 1))       # 100：(~~1) ~~ 1
+(print (~~1 ~~ 1))       # 写出 100：(~~1) ~~ 1
 ```
 
 没有声明时，`(def (~~ a b) a - b)` 是错误 `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`。
@@ -558,7 +569,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 `(literal ...)` 项给数、浮点数和字符串定类型和值。
 
-```
+```text
 (literal integer TYPE)               # 不带后缀的整数的类型：TYPE 的载体是 word
 (literal integer SUFFIX MODULE.FN)   # 带后缀 SUFFIX 的整数：FN 转换，类型是 FN 的结果类型
 (literal float TYPE)                 # 不带后缀的浮点数的类型：TYPE 的载体是 float
@@ -581,10 +592,10 @@ f:_->num = (id + 1)                                            # f 是 num->num
 
 用 std，每行单独运行：
 
-```
-(print 255u8 (-1i8))    # 255 -1
-(print 256u8)           # error: 256u8: number too large; u8 literals are at most 255
-(print 3u7)             # error: unknown literal suffix u7 in 3u7
+```tenon
+(print 255u8 (-1i8))    # 写出 255 -1
+(print 256u8)           # 错误：256u8: number too large; u8 literals are at most 255
+(print 3u7)             # 错误：unknown literal suffix u7 in 3u7
 ```
 
 </details>

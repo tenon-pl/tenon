@@ -4,9 +4,15 @@
 
 另见：《[求值](evaluation_cn.md)》；《[变量与作用域](variables_cn.md)》；《[函数定义](functions_cn.md)》；《[trait 和实现](traits_cn.md)》；《[和类型、case 和类型定义](sums_cn.md)》。
 
-**例子的前提**：本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行：
+**例子的前提**：本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和下面几行之后运行：
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2

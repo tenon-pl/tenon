@@ -4,9 +4,15 @@ The catalog of every error and warning; each entry links to the document that ho
 
 See also: [Evaluation](evaluation.md); [Variables and scope](variables.md); [Function definitions](functions.md); [Traits and impls](traits.md); [Sum types, case and type definitions](sums.md).
 
-**Setup of the examples**: every example in this file first writes the set of junction definitions of [Evaluation](evaluation.md#choosing) section 3.2, then these lines:
+**Setup of the examples**: every example in this file runs after the set of junction definitions of [Evaluation](evaluation.md#choosing) section 3.2 and these lines:
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2

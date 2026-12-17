@@ -5,9 +5,20 @@
 - **和类型**的值是几个选项之一：每个选项有一个**标签**，可以带一个值。
 - `case` 按标签把值拆开。
 - **类型定义** `(type NAME <...>)` 定义一个和类型：它的标签、标签的构造子，以及写这个类型、打印它用的名字。每个类型定义是一个自己的类型；递归的类型由它写出。
-- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`、`(def (add k:num n:num) n + k)`。
+- 本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和两个函数之后运行：
 
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
+(def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
 ```
+
+```tenon
 (type (list a) <nil | cons: (a, (list a))>)
 (type result <ok: num | err: text>)
 
@@ -67,7 +78,7 @@
 
 类型定义定义一个和类型；它的属性生成实现、给出它的写法、标出它是 Rust 的 `Option` 或给出提示用的函数，它的右边可以引用它自己。
 
-```
+```text
 (type NAME <...>)                 # 不带参数
 (type (NAME a b ...) <...>)       # 带参数：各不相同、不带模块的名字，怎么拼都行
 (type @derive eq @derive show (NAME a ...) <...>)   # 带生成的 eq、show 的实现
@@ -162,7 +173,7 @@
 - 构造子的全名是 `模块.标签`：`(type (maybe a) <nothing | just: a>)` 写在模块 `m` 里就定义了 `m.nothing`、`m.just`。查找、全名、打开、歧义同别的函数（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 带值的标签取一个参数 `v`，不带值的标签没有参数，同 `empty`：
 
-  ```
+  ```text
   (some v:a) a?
   (none) a?
   (cons v:(a, (list a))) (list a)
@@ -187,7 +198,7 @@
 
 各带自己的函数的规则，和读到才算出其余部分的流：
 
-```
+```tenon
 (type rule <rule: (text, num->num)>)
 rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("add one", (id + 1)))))
 (def (apply_rule n:num r:rule) r |> (case (rule (name, f:num->num)) (name, (f n))))
@@ -205,7 +216,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 任何类型的惰性列表。其余部分这个函数的类型 `num->(lz a)` 里有类型变量，程序写成 `_`（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）：
 
-```
+```tenon
 (type (lz a) <nil | cons: (a, num->(lz a))>)
 (def (from n:num) (cons (n, (id + n |> (id + 1) |> from))))
 (def (take k:num l)
@@ -264,7 +275,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 `case` 把和类型的值拆开，运行它的标签的分支。
 
-```
+```text
 (case PAT BODY PAT BODY ... [_ BODY] [X])
 ```
 
@@ -283,7 +294,8 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 <details>
 <summary>例子</summary>
 
-```
+```tenon
+(type result <ok: num | err: text>)
 (ok 3) |> (case (ok v) v (err e) 0)        # 3：项数是偶数，上一步的输出是 X
 (case (ok v) v (err e) 0 (err "x"))        # 0：项数是奇数，最后一项是 X
 (some 3) |> (case some inc none 0)         # 4：some 的分支读带的 3
@@ -434,7 +446,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 类型定义上的 `@default F` 给出一个函数：这个类型的值用在要它带的类型的地方时，报错提示用它。
 
-```
+```text
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # 模块 opt
 ```
 
@@ -482,7 +494,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 
 标签带的元组，它的位置可以有名字，就是标签的字段；这时造值、取值、换值、拆值都可以按字段写，也可以照旧按位置写。
 
-```
+```tenon
 (type @derive show account <acc: (name: text, balance: num)>)
 
 ann = (acc (.name = "ann", .balance = 0))                                  # (acc (.name = ann, .balance = 0))
@@ -492,7 +504,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 (def (deposit n:num a) a |> (.balance = .balance + n))                     # (deposit n:num a:account) account
 (ann |> (deposit 5))                                                       # (acc (.name = ann, .balance = 5))
 (ann |> (.name = "bob", .balance = 7))                                     # (acc (.name = bob, .balance = 7))
-(case (acc (who = .name)) who ann)                                         # ann
+(case (acc (who = .name)) who ann)                                         # "ann"
 (acc ("bob", 7))                                                           # (acc (.name = bob, .balance = 7))：按位置写，同没有名字时
 ```
 
@@ -517,7 +529,7 @@ ann = (acc (.name = "ann", .balance = 0))                                  # (ac
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (type rule <rule: (name: text, run: num->num)>)
 (type @derive show shape <circle: (r: num) | rect: (w: num, h: num) | dot>)
 
@@ -529,7 +541,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 (area (rect (.h = 2, .w = 5)))                                             # 10
 ```
 
-```
+```tenon
 (type person <per: (name: text, age: num)>)
 (type dog <dog: (name: text)>)
 (type (box a) <box: (v: a, n: num)>)
@@ -537,7 +549,7 @@ double = (rule (.run = (id * 2), .name = "double"))
 
 p = (per ("ann", 30))
 (.age p)                                                                   # 30
-(.name p)                                                                  # ann：p 是 person
+(.name p)                                                                  # "ann"：p 是 person
 (p |> (.name, .age))                                                       # (ann, 30)
 (def (first_name a) (.person.name a))                                      # (first_name a:person) text：只写 .name 也可能是 dog 的
 (def (about a) ((.name a), (.age a)))                                      # (about a:person) (text, num)：dog 没有 age
@@ -547,11 +559,11 @@ age_of:person->num = .age
 (list.map age_of (list.one p))                                             # [30]
 ```
 
-```
-(type person <per: (name: text, age: num)>)
-(type dog <dog: (name: text, owner: person)>)
+```tenon
+(type @derive show person <per: (name: text, age: num)>)
+(type @derive show dog <dog: (name: text, owner: person)>)
 (type (box a) <box: (v: a, n: num)>)
-(type event <start: (at: num) | stop: (why: text, at: num)>)
+(type @derive show event <start: (at: num) | stop: (why: text, at: num)>)
 
 rex = (dog ("rex", (per ("ann", 30))))
 (rex |> (.name = "max"))                                                   # (dog (.name = max, .owner = (per (.name = ann, .age = 30))))

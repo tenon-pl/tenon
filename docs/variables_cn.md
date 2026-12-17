@@ -6,9 +6,15 @@
 - 全局变量由顶层的 `NAME = VALUE` 定义（第 7 节），沿调用链动态查找。
 - 局部变量按词法查找，每次运行一套；分值变量和函数变量。
 - 任何变量的名字后面都可以写类型：`n:num = 3`（第 8 节）。
-- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，再写下面几行：
+- 本文件的例子都在《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义和其后几行之后运行：
 
-```
+```tenon setup
+(def @junction (apply step x) (step x))                       # (apply step:a->b x:a) b
+(def @junction (map step l) (list.map step l))                # (map step:a->b l:[a]) [b]
+(def @junction (each step l) (list.flat_map step l))          # (each step:a->[b] l:[a]) [b]
+(def @junction (keep_some step l) (list.filter_map step l))   # (keep_some step:a->b? l:[a]) [b]
+(def @convert (some x) (opt.some x))                          # (some x:a) a?
+(def @convert (one x) (list.one x))                           # (one x:a) [a]
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
@@ -32,14 +38,14 @@ s = "y"
 <details>
 <summary>例子</summary>
 
-```
+```tenon
 (def (get) keep)
-(print (keep = 5 |> get) get)                    # 5 2：绑定随分组序列结束
+(print (keep = 5 |> get) get)                    # 写出 5 2：绑定随分组序列结束
 (def (set_and_get) keep = 9 |> get)
-(print set_and_get get)                          # 9 2：get 读到调用者的绑定，调用返回时它结束
-(print (keep = 5 |> (keep = 6 |> get) |> get))   # 5：里层的绑定不改外层的
-(print (3 |> (if 1 (keep = 1) id) |> get))       # 1：if 不是作用域
-(print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # 2：分组序列是
+(print set_and_get get)                          # 写出 9 2：get 读到调用者的绑定，调用返回时它结束
+(print (keep = 5 |> (keep = 6 |> get) |> get))   # 写出 5：里层的绑定不改外层的
+(print (3 |> (if 1 (keep = 1) id) |> get))       # 写出 1：if 不是作用域
+(print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # 写出 2：分组序列是
 ```
 
 </details>
@@ -114,11 +120,11 @@ s = "y"
 - 读它的是管线（`(if use_double double id)`），或者作参数传给函数。
 - 赋值照第 1 节到所在作用域结束：
 
-```
+```tenon
 use_double = 1
 (def (double n:num) n * 2)
 (def (gate n:num) n |> use_double = use_double && n > 1 |> (if use_double double id))
-(print (l |> (if use_double double id)) (l |> (use_double = 0 |> (if use_double double id))))   # [2, 4] [1, 2]：第二个只在分组序列里关掉
+(print (l |> (if use_double double id)) (l |> (use_double = 0 |> (if use_double double id))))   # 写出 [2, 4] [1, 2]：第二个只在分组序列里关掉
 l |> gate                                    # [1, 4]：按收到的值关掉，已经关掉的仍然关着
 ```
 
@@ -143,17 +149,17 @@ l |> gate                                    # [1, 4]：按收到的值关掉，
 - 局部变量**按词法**查找：每次运行（顶层的程序、`def` 的调用……）有自己的一套。被调用的 `def` 看不到调用处的局部变量。
 - 局部变量读之前**一定**要绑定过，在运行前检查。写在某个调用的参数里（比如 `if` 的分支里）的绑定只在那个参数自己后面的各步里算数。
 
-```
+```tenon
 l |> n = (else 0 (index 0)) |> inc |> (filter (id > n))   # [2, 3]：inc 的结果比原来的第一个元素大才留下
 l |> t = (union id) |> inc |> t = (union t id) |> t       # [1, 2, 2, 3]：t 是 inc 前后的元素
-l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # 写 [2, 3]，给出 2；ns 是 [num]
+l |> ns = (l |> inc) |> (print ns) |> ns |> (index 0)       # 写出 [2, 3]，给出 2；ns 是 [num]
 ```
 
 <details>
 <summary>例子</summary>
 
-```
-l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n               # 报错：the program reads variable n where it may be unbound: ...
+```tenon
+l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n               # 错误：the program reads variable n where it may be unbound: ...
 l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n 在 if 之前绑定过
 ```
 
@@ -285,10 +291,14 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - 右边在它执行的位置求值，所以定义不能读它自己定义的名字，也不能读定义在它后面执行的变量。
 - 它定义的是全局变量（第 1 节）：`def` 里也读得到，管线里可以给它赋值。
 
-```
+文件里下面三行写出 3；会话按输入的次序执行每一项，所以要放在 `:{` 和 `:}` 之间一起读（《[交互式会话](repl_cn.md)》）：
+
+```tenon
+:{
 n = 2
-(print n)      # 3
+(print n)      # 写出 3：n = 3 在 n = 2 的位置替换它
 n = 3
+:}
 ```
 
 <details>
@@ -347,13 +357,13 @@ n = 3
 - 所以写出的类型定下值没有定下的：`xs:[num] = empty`、`o:num? = none`。它不给字面量别的类型：字面量的类型就是它自己的写法给的，所以 `3` 写在哪里都是 `num`，作实参时也是，`x:u8` 要 `3u8`；报错说出要写的后缀。
 - 一个变量一种类型：再绑定变量、给全局变量赋值时写的类型，要是它已有的类型。
 
-```
+```tenon
 xs:[num] = empty                              # [num]；xs = empty 是错误
 o:num? = none                                 # num?
 (def (first_two r) (a:num, b:[_]) = r |> b)   # (first_two r:(num, [a])) [a]
 (def (or0 m) (case (some v:num) v none 0 m))  # (or0 m:num?) num
 h:_->_ = inc                                  # num->num，函数变量
-n:num = 1 |> (print n)                        # 写 1：一条语句，同新名字的 n = 1 |> ...
+n:num = 1 |> (print n)                        # 写出 1：一条语句，同新名字的 n = 1 |> ...
 ```
 
 <details>
