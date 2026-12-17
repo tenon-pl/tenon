@@ -2,7 +2,7 @@
 
 The reference for the Tenon language: programs, names and modules, the data model, syntax, evaluation, variables and scope, function definitions, tuples, sum types, traits, expressions, static checks, and the functions of the language's modules (std).
 
-See also: [How a host registers](host.md) for the host side (Rust registration and run interfaces); [Using Rust libraries: tenonc](tenonc.md) for calling Rust libraries from Tenon alone; [Python bindings](python.md) for the Python side.
+See also: [How a host registers](host.md) for the host side (Rust registration and run interfaces); [Using Rust libraries: tenonc](tenonc.md) for calling Rust libraries from Tenon alone; [Python bindings](python.md) for the Python side; [Tenon in JavaScript](web.md) for the npm package.
 
 **The language in brief**
 
@@ -19,7 +19,7 @@ See also: [How a host registers](host.md) for the host side (Rust registration a
 - Each rule is written in one place only: the topic index (section 3) gives the file and section of each topic, and other places that use it write one line and link there.
 - Each document has a Chinese version `NAME_cn.md` (e.g. [README_cn.md](README_cn.md)).
 - Examples are blocks of items, each with its result in a comment: `# VALUE`, `# writes OUT, gives VALUE`, `# error: MESSAGE` (`...` stands for any text), then `:` and an explanation where one is needed. Each block runs as a new session of `tenon repl` ([Interactive sessions](repl.md)) after the page's setup block (marked as setup, near the top), so an item that fails does not stop the next ones; the whole programs of [Examples](examples.md) run as `tenon FILE.tn`. Blocks that are not Tenon to run (grammar, commands, fragments) are marked `text`. The test `tenon-web/tests/doc_runs.rs` runs every example and checks its comment.
-- On the documents' site, each Tenon code block can be edited and run in the browser, which writes what `tenon repl` writes for each item, or `tenon` for a whole program, except the programs that import files of their own; its REPL page is a session of `tenon repl` without the commands that use files, time items or end the session ([Interactive sessions](repl.md)). The crate `tenon-web` holds the runner.
+- On the documents' site, each Tenon code block can be edited and run in the browser, which writes what `tenon repl` writes for each item, or `tenon` for a whole program, except the programs that import files of their own; its REPL page is a session of `tenon repl` without the commands that use files, time items or end the session ([Interactive sessions](repl.md)). The crate `tenon-web` holds the runner, the npm package `tenon-lang` ([Tenon in JavaScript](web.md)).
 
 <a id="files"></a>
 ## 1. Files
@@ -46,6 +46,7 @@ Each file covers one topic.
 | [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); parameters marked `@closure`, `@mut` or `@rust TYPE`; nested values and trait objects (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>`); declarations that do not fit; borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`, `tenonc python`; unsupported signatures |
 | [How a host registers](host.md) | the Rust side: `Library` registration, `install`, typed host functions (`typed!`, `Cx`, `Step`, `Fun`), foreign values, run entry points, `shell::main` of the command `tenon`; compiling to Rust (`tenon-rust`, `tenonc`, how to write `build.rs`, the generated code) |
 | [Python bindings](python.md) | the crate `tenon-py`: the module `tenon`, host modules; `run`, `check`, `Program`, `Session`; conversion between values and Python values; warnings, output sinks |
+| [Tenon in JavaScript](web.md) | the npm package `tenon-lang` (crate `tenon-web`): installing and building; `load`, `run`, `repl`, `session`; `loadWorker`, `stop`, `terminate`; `TenonError`, `TenonStopped`; what differs from the command `tenon` |
 
 <a id="overview"></a>
 ## 2. Names, values and functions
@@ -95,6 +96,11 @@ The file and section where each topic is written.
 | conversion between values and Python values, `Tagged`, `Foreign`, `Function` | [python.md #values](python.md#values) |
 | `Session` in Python | [python.md #session](python.md#session) |
 | a host's own Python module | [python.md #host-module](python.md#host-module) |
+| the npm package `tenon-lang`: installing, building with `scripts/npm-package.py` | [web.md #install](web.md#install) |
+| JavaScript: `load`, `run`, `repl`, `session`, `Repl` | [web.md #api](web.md#api) |
+| JavaScript in a worker: `loadWorker`, `stop`, `terminate` | [web.md #worker](web.md#worker) |
+| JavaScript errors: `TenonError`, `TenonStopped`, a new instance after a trap | [web.md #errors](web.md#errors) |
+| the package and the site against the command `tenon`: no files, refused commands, depth 500 | [web.md #differences](web.md#differences) |
 | the program's value, the top-level sequence, no previous output at the start | [evaluation.md #top-level](evaluation.md#top-level) |
 | lexical structure: names, how full names are written, symbol strings and operator names, numbers, strings, comments, tokens | [syntax.md #lexical](syntax.md#lexical) |
 | one item per line, spanning lines, `;` | [syntax.md #lines](syntax.md#lines) |

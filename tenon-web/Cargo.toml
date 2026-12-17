@@ -1,6 +1,6 @@
 [package]
 name = "tenon-web"
-description = "Tenon programs and sessions run in a web page through WebAssembly, for the documents' site"
+description = "Tenon programs and sessions run from JavaScript through WebAssembly: the npm package tenon-lang and the documents' site"
 publish = false
 version.workspace = true
 edition.workspace = true
