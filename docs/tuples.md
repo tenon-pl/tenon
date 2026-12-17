@@ -21,7 +21,7 @@ A tuple is written as values separated by commas inside parentheses, and each po
 - Each position is read by the same rules as the right side of an assignment ([Variables and scope](variables.md#assignment-rhs) section 6). Its type is the type the check gives that value, regardless of what the function written there returns.
 - **A function written alone** at a position is filled in by the previous step's value, the same value for every position ([Evaluation](evaluation.md#tuples) section 7): `3 |> (inc, dbl)` gives `(4, 6)`.
 - **A pipeline** containing `|>` needs parentheses: `(a |> b, 1)` is an error.
-- **Where a tuple type is taken, each position of a tuple written there is a place of its own**, as an argument is: it is read by the type taken at that position, and its value goes there as it is or through one `@convert` ([Evaluation](evaluation.md#convert) section 3.3). After `(def (f t:(num?, num)) t)`, `(f (2, 1))` gives `((some 2), 1)`.
+- **Where a tuple type is taken, each position of a tuple written there is a place of its own**, as an argument is: it is read by the type taken at that position, and its value goes there as it is or through one `@convert` ([Evaluation](evaluation.md#convert) section 3.3). After `(def (f t:(num?, num)) t)`, `(f (2, 1))` gives `(2, 1)` of type `(num?, num)`.
 
 <details>
 <summary>Examples</summary>
@@ -75,12 +75,14 @@ A tuple is written as values separated by commas inside parentheses, and each po
 - When the called function's signature is known at read time, this applies at once.
 - When the called `def` is in the same group as the body that writes the call, and that parameter has no written type in the head, each position is read by the type inferred for it, as any argument ([Function definitions](functions.md#function-params). Example: `(def (score fs n g) g |> (h:num->num, k) = fs |> ...)` and `(def (again n g) g |> (score (inc, 2) n))` are one group; `fs` is inferred as `(num->num, num)`, and `inc` is a function, the same as when `fs` has a written type.
 - A tuple is taken by a parameter, by a variable whose type is written or that is bound before, by a function body whose result is known, and by what a function taken gives. Names on the left side of `(a:num?, y) = (2, 3)` take the positions written on the right the same way.
-- Any other tuple is one value: after `t = (2, 1)`, `(f t)` is an error, as is `(f (3 |> (id, 1)))`. Where a tuple type is not the type taken but that of a type variable, the tuple is one value too ([Evaluation](evaluation.md#convert) section 3.3).
+- A tuple written as the last step of a pipeline in parentheses is taken the same way: `(f (3 |> (id, 1)))` gives `(3, 1)`, its position 0 `num?`.
+- Any other tuple is one value: after `t = (2, 1)`, `(f t)` is an error. Where a tuple type is not the type taken but that of a type variable, the tuple is one value too ([Evaluation](evaluation.md#convert) section 3.3).
 - What is written at a function-type position is read as a function parameter's argument is: what a step or a constant gives goes through one `@convert` where it needs to, and a function written alone is given as it is. At position 0 of `fs:(num->[num], num)`, write `(id + 0)` or `list.one`, not `id`.
 
 **Errors**
 
-- `position 0 of the tuple takes num; "a" gives text, not a num`: `(f ("a", 1))` where `f` takes `t:(num, num)`, and `(a:num, b) = ("a", 1)`.
+- `position 0 of the tuple takes num; "a" gives text, not a num`: `(f ("a", 1))` where `f` takes `t:(num, num)`.
+- `a holds num, so it cannot be bound to text: "a" gives text`: `(a:num, b) = ("a", 1)`.
 - `position 0 of the tuple takes num->num; show is a->text`: the step at a function-type position does not fit.
 - `position 0 of the tuple takes num->[num]; id is a->a`: `id` at position 0 of `fs:(num->[num], num)`.
 
@@ -201,7 +203,7 @@ Tuples are values like any other: parameters, results and the values passed betw
 
 **Passing between steps**
 
-- When other parameters are left out, it gives a function value: after `(def (mix a:num b:num t:(num, num)) a)`, `(1, 2) |> (mix 5)` is `num->(num, num)->num`.
+- When other parameters are left out too, the tuple is to fill all of them together ([Evaluation](evaluation.md#partial) section 8): after `(def (mix a:num b:num t:(num, num)) a)`, `(3, (1, 2)) |> (mix 5)` gives 5, and `(1, 2) |> (mix 5)` is an error, `mix takes (b:num, t:(num, num)); here it gets (num, num): (mix a:num b:num t:(num, num)) num`.
 - In the arguments and right sides of steps that pass a tuple on unchanged (`print`, `assert`, assignment), a call that does not write its last parameter gets the tuple and takes it by the junction rules. When it does not fit, it is an error: `p |> (pair 3) |> (print inc)` reports `inc takes n:num; here it gets ([num], num): (inc n:num) num`.
 - Parentheses are not special: a pipeline in parentheses that gives a tuple is a tuple too, wherever it is written: `(a, b) = ((mk 8) |> (print "x"))`, `t = ((mk 1) |> k = 7)`, `((1, 2) |> (print "a"))`.
 - A printed program writes such pipelines as written: `(mk a) |> (print a) |> swap`.

@@ -112,7 +112,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `pretty is defined in module program as a type and as a trait`
 - `trait pretty is defined again in module program, and differently: it adds the method pretty2`
 - `trait num has the name of a type`
-- `m is defined in module program as a method of other and as a method of eg`；`m is defined in module program as a tag of maybe and as a method of eg`
+- `m is defined in module program as a method of other and as a method of eg`（`(trait (eg a) (m x:a) text)` 之后写 `(trait (other a) (m x:a) text)`）；`m is defined in module program as a tag of maybe and as a method of eg`（它之后写 `(type maybe <m | n>)`），类型写在前面时是 `m is defined in module program as a method of eg and as a tag`
 - `def (m x): m is a method of eg; impls give it, not a definition`（`def` 用方法的名字）
 - `pretty is a method of pretty; impls give it, not a definition`（重新定义方法）
 
@@ -347,7 +347,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 <a id="builtin-traits"></a>
 ## 7. 语言的 trait：`eq`、`ord`、`arith` 和 `show`
 
-语言的源声明四个 trait，管相等、先后、算术和写出，每个程序都看得见（模块 `num`、`io` 都是打开的）。
+语言的源声明五个 trait，管相等、先后、算术、写出和数的转换读的东西，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲前四个；`number` 见《[语言的模块](std_cn.md#num)》 第 5 节。
 
 ```
 (trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 num：x 等于 y 时为 1
@@ -356,6 +356,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 (trait (arith a)                            # 模块 num：x 加、减、乘、除 y，0 减 x
   @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
 (trait @display (show a) @pure (show x:a) text)   # 模块 io：x 写成的文本
+(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # 模块 num：x 的位、最近的 f64、它的种类
 ```
 
 - `==`、`<`、`<=`、`+ - * /` 和前缀的 `-` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
@@ -485,7 +486,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 
 **歧义**
 
-- 别的情形：`empty |> distinct`；`(print none)` 里 `none` 是 `a?` 的标签。
+- 别的情形：`(print (empty |> distinct))`；`(print none)` 里 `none` 是 `a?` 的标签。
 - 写出类型的写法：给参数写类型的 `def`（`(def (unset x:(opt num)) x)`，`(print (unset none))`），或让别的步骤定下它（`l |> (filter 0)` 在 `l` 是 `[num]` 时是 `[num]`）。
 
 **结构化的实现**
@@ -511,7 +512,7 @@ l |> show                  # 报错：show gets [num] by @junction apply and @ju
 - `print writes inc: num->num has no show: function values have no impls`（`(print inc)`）；`print writes (inc, 1): num->num has no show: function values have no impls`（`(print (inc, 1))`）
 - `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`（最后一步给出 `inc` 的程序）
 - `f: num->num has no show: function values have no impls`（上面的 `(f inc)`）
-- `distinct needs eq for a type nothing tells: ...`（`empty |> distinct`）；`empty == empty needs eq for a type nothing tells: ...`；`print writes none needs show for a type nothing tells: ...`（`(print none)`）
+- `distinct needs eq for a type nothing tells: ...`（`(print (empty |> distinct))`）；`empty == empty needs eq for a type nothing tells: ...`；`print writes none needs show for a type nothing tells: ...`（`(print none)`）
 
 </details>
 

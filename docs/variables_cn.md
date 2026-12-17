@@ -12,6 +12,7 @@
 
 ```
 (def (inc n:num) n + 1)
+(def (add k:num n:num) n + k)
 l = (list.concat (list.one 1) (list.one 2))     # [1, 2]
 keep = 2
 s = "y"
@@ -214,7 +215,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 
 **报错**
 
-- `... gives num->num, a function value: a variable holds one where a function type is written for it`（左边没写函数类型的函数值）
+- `inc is num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...`（`f = inc |> 1`，左边没写函数类型的函数值）
 - `n holds num?, so it cannot be bound to [num]: (union id) gives [num]`（`l |> n = (index 0) |> inc |> n = (union id) |> n`）
 - `y holds num, so it cannot be bound to num?: (some 1) gives num?: write (else D (some 1))`（`y = 2 |> y = (some 1)`）
 - `t is bound to num and to num?: write t:TYPE where it is bound first`（`(def (f r) t = r |> t = 3 |> t = (some 4) |> t)`）
@@ -368,9 +369,9 @@ n:num = 1 |> (print n)                        # 写 1：一条语句，同新名
 - `x:foo = 3: unknown type foo; known: ...`、`a:foo in (a:foo, b) = ...: unknown type foo; known: ...`、`v:foo in (some v:foo): unknown type foo; known: ...`
 - `x holds num, so it cannot be bound to text: "a" gives text`（`x:num = "a"`）；`x holds u8, so it cannot be bound to num: 3 gives num; write 3u8`（`x:u8 = 3`）
 - `x holds num, so it cannot be bound to text`（`x:num = 3 |> x:text = "a"`，`x` 是全局变量时也一样）
-- `position 0 of the tuple takes num; "a" gives text, not a num`（`(a:num, b) = ("a", 1)`）
+- `a holds num, so it cannot be bound to text: "a" gives text`（`(a:num, b) = ("a", 1)`）
 - `v holds num; the value it is bound to is text`（对 `text?` 写 `(some v:num)`）
-- `x holds num, so it cannot be bound to num->num: inc gives num->num`（`x:num = inc`）；`inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...`（`x:_ = inc`）
+- `x holds num, so it cannot be bound to num->num: inc is num->num`（`x:num = inc`）；`inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...`（`x:_ = inc`）
 - `xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...`
 - `expected = after x:num, found the end`（单独的 `x:num`：类型写在绑定名字的地方）
 - `_:num in (a, _:num) = ...: _ binds nothing, so no type is written for it`

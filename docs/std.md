@@ -7,7 +7,7 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - The modules are `opt`, `list`, `pipe`, `num`, `io`, `time` and `f64`, together called **std**.
 - Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,time,f64}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` imports nothing, and the others import `num` ([Names and modules](modules.md#import) section 3).
+- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, and the others import `num` ([Names and modules](modules.md#import) section 3).
 - Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` is not opened: a program writes `(import f64)` or `(import @qualified f64)` (section 8).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
@@ -61,7 +61,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 ```
 
 - `PATH` is `NAME::NAME...`, starting with a crate name; a path starting with `crate::` names the crate that registers it.
-- Each std source writes `(rust tenon_std::MODULE)`, and the functions are in the crate `tenon_std` (section 1.2).
+- Each std source that declares an `extern` or a `foreign` writes `(rust tenon_std::MODULE)` (`f64` writes `(rust tenon_std::float)`), and the functions are in the crate `tenon_std` (section 1.2); `opt` declares none and writes no `(rust ...)`.
 
 <details>
 <summary>Details</summary>

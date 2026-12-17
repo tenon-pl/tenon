@@ -7,7 +7,7 @@
 - **和类型**的值是几个选项之一：每个选项有一个**标签**，可以带一个值。
 - `case` 按标签把值拆开。
 - **类型定义** `(type NAME <...>)` 定义一个和类型：它的标签、标签的构造子，以及写这个类型、打印它用的名字。每个类型定义是一个自己的类型；递归的类型由它写出。
-- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`。
+- 本文件的例子都先写《[求值](evaluation_cn.md#choosing)》 第 3.2 节的那组接点定义，和 `(def (inc n:num) n + 1)`、`(def (add k:num n:num) n + k)`。
 
 ```
 (type (list a) <nil | cons: (a, (list a))>)
@@ -462,7 +462,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 **`X` 是函数类型时**
 
 - `else` 照常用（`(else inc o)`，`o:(num->num)?`，给出 `num->num`）。
-- `else` 的 `d` 是类型变量的值参数，单独写在那里的函数名照《[求值](evaluation_cn.md#bare-names)》 第 4 节规则 2 读：没有上一步的输出时是它的函数值；有上一步的输出、又有接点接得上时由它填入（`1 |> (else inc o)` 里 `inc` 由 `1` 填入，于是 `case` 的分支给出不同的类型）。
+- `else` 的 `d` 是类型变量的值参数，单独写在那里的函数名照《[求值](evaluation_cn.md#bare-names)》 第 4 节规则 2 读：没有上一步的输出时是它的函数值；有上一步的输出、又有接点接得上时由它填入（`1 |> (else inc o)` 里 `inc` 由 `1` 填入，于是 `a` 是 `num`，`o` 不合）。
 - 要在那里给函数，先存进函数变量，或用 `case` 的函数变量拆它。
 
 **核心不带 `X?` 的接点**
@@ -475,7 +475,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - `maybe: @default pick is (pick d:num x:num) num; ...`（形状不对）
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)`（`(type @default else (two a b) ...)`）
 - `a type has @default once`
-- `the branches of case give num->num and num`（`1 |> (else inc o)`）
+- `else takes x:num? here, for x:a?; o is (num->num)?`（`1 |> (else inc o)`）
 
 </details>
 

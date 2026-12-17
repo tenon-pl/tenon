@@ -7,7 +7,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 - A value of a **sum type** is one of several options: each option has a **tag** and may carry a value.
 - `case` takes a value apart by tag.
 - A **type definition** `(type NAME <...>)` defines a sum type: its tags, their constructors, and the name the type is written and printed by. Each type definition is a type of its own; recursive types are written through it.
-- Each example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)`.
+- Each example in this file first writes the set of junction definitions from [Evaluation](evaluation.md#choosing) section 3.2, and `(def (inc n:num) n + 1)` and `(def (add k:num n:num) n + k)`.
 
 ```
 (type (list a) <nil | cons: (a, (list a))>)
@@ -462,7 +462,7 @@ A value of a sum type is a tag and the value it carries.
 **When `X` is a function type**
 
 - `else` is used as usual (`(else inc o)`, `o:(num->num)?`, giving `num->num`).
-- The `d` of `else` is a value parameter of a type variable, and a function name written alone there is read by rule 2 of [Evaluation](evaluation.md#bare-names) section 4: with no previous step's output it is its function value; with a previous step's output and a junction that fits, it is filled in by it (in `1 |> (else inc o)`, `inc` is filled in by `1`, and the branches of `case` then give different types).
+- The `d` of `else` is a value parameter of a type variable, and a function name written alone there is read by rule 2 of [Evaluation](evaluation.md#bare-names) section 4: with no previous step's output it is its function value; with a previous step's output and a junction that fits, it is filled in by it (in `1 |> (else inc o)`, `inc` is filled in by `1`, so `a` is `num` and `o` does not fit).
 - To give a function there, first store it in a function variable, or take it apart with a function variable of `case`.
 
 **No `X?` junctions in the core**
@@ -475,7 +475,7 @@ A value of a sum type is a tag and the value it carries.
 - `maybe: @default pick is (pick d:num x:num) num; ...` (wrong shape)
 - `two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)` (`(type @default else (two a b) ...)`)
 - `a type has @default once`
-- `the branches of case give num->num and num` (`1 |> (else inc o)`)
+- `else takes x:num? here, for x:a?; o is (num->num)?` (`1 |> (else inc o)`)
 
 </details>
 

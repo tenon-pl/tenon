@@ -150,7 +150,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `unclosed string`: a string not closed at the end of the line
 - `line 1: unclosed form: (print (1`: a parenthesis not closed at the end of the source
 - `1 + "x" has operands of two types: num and text` (`(1 + "x")`)
-- `filter takes c:a->num; "x" gives text, not a num`: a string in a position of function type (`(filter "x" l)`)
+- `filter takes c:a->num; "x" gives text, not a num`: a string in a position of function type (`(filter "x" empty)`)
 - `inf is ambiguous: program.inf and num.inf are both visible; write one of them`
 - `unexpected character ';' in pipeline`
 
@@ -181,7 +181,9 @@ The grammar of items, steps, expressions and types.
 
 ```
 source  := item*                           # a program ([Programs](program.md#program) section 1), each item to the end of its line (section 2)
-item    := def | NAME (':' TYPE)? '=' VALUE | '(' 'import' '@qualified'? STRING ')' | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
+item    := def | NAME (':' TYPE)? '=' arg | '(' 'import' '@qualified'? MODULE ')' | literal | typedef | trait | impl | fixity | statement   # NAME may be a full name M.n ([Names and modules](modules.md#modules) section 2)
+MODULE  := NAME ('.' NAME)*                # a module's name ([Names and modules](modules.md#modules) section 2)
+literal := '(' 'literal' ('integer' | 'float') NAME FN? ')' | '(' 'literal' 'string' NAME FN ')'   # binding literals (section 8): a type, or a suffix; FN the function that converts, a full name MODULE.FN
 fixity  := '(' 'infix' ('left' | 'right' | 'none') DIGIT OP+ ')' | '(' 'prefix' DIGIT OP+ ')'   # operator declarations (section 7)
 typedef := '(' 'type' ('@derive' NAME | '@default' NAME)* (NAME | '(' NAME PARAM+ ')') SUM ')'   # type definitions ([Sum types, case and type definitions](sums.md#type-definitions) section 2); a registered source may also write '@written' STRING and '@rust' 'Option'
 trait   := '(' 'trait' '(' NAME PARAM ')' method+ ')'          # traits ([Traits and impls](traits.md#trait) section 1); PARAM is a name without a module, the parameters of a head distinct
@@ -194,25 +196,25 @@ step    := NAME                            # a function without parameters (incl
          | READ                            # the function that reads a field ([Sum types, case and type definitions](sums.md#fields) section 8)
          | CHANGE                          # gives the value before it with those fields changed ([Sum types, case and type definitions](sums.md#fields) section 8)
          | expr                            # a written value: a literal or an operator expression ([Expressions](expressions.md#operators) section 1)
-         | NAME (':' TYPE)? '=' item       # assign to a global variable: the right side is the argument of a value parameter of that variable's type; bind a local variable: the right side is a step ([Variables and scope](variables.md#assignment-rhs) section 6); the type is checked against the value, a function type binds a function variable ([Variables and scope](variables.md#typed-names) section 8)
-         | '(' BIND (',' BIND)+ ')' '=' item   # take a tuple apart ([Tuples](tuples.md#binding) section 3)
+         | NAME (':' TYPE)? '=' arg        # assign to a global variable: the right side is the argument of a value parameter of that variable's type; bind a local variable: the right side is a step ([Variables and scope](variables.md#assignment-rhs) section 6); the type is checked against the value, a function type binds a function variable ([Variables and scope](variables.md#typed-names) section 8)
+         | '(' BIND (',' BIND)+ ')' '=' arg    # take a tuple apart ([Tuples](tuples.md#binding) section 3)
          | '(' FUNC arg* last? ')'         # a function call ([Function definitions](functions.md#calls-closures) section 3)
          | '(' program ')'                 # a group: a nested sequence
-         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_', BIND := NAME (':' TYPE)? | '_', TAKE := BIND '=' FIELD, BODY and X are each one item
+         | '(' 'case' (PAT BODY)+ X? ')'   # take apart a value of a sum type by tag ([Sum types, case and type definitions](sums.md#case) section 4); PAT := TAG | '(' TAG BIND ')' | '(' TAG '(' BIND (',' BIND)+ ')' ')' | '(' TAG '(' TAKE (',' TAKE)* ')' ')' | '_', BIND := NAME (':' TYPE)? | '_', TAKE := BIND '=' FIELD, BODY and X are each one arg
 last    := NAME | '(' program ')'          # the last argument written out ([Function definitions](functions.md#calls-closures) section 3)
 expr    := operand (OP operand)*          # an operator expression: calls written infix and prefix ([Expressions](expressions.md#operators) section 1); first read only literally as a flat run, its structure given by the visible declarations (sections 5 and 7)
 operand := OP* atom                        # an operator right next to its operand is prefix
 atom    := NUM | STRING                    # literals
-         | item                            # an operand: the argument of a value parameter, its type given by the check
-item    := NAME | NUM | STRING | TUPLE     # an item: a name, a literal, a tuple ([Tuples](tuples.md))
+         | arg                             # an operand: the argument of a value parameter, its type given by the check
+arg     := NAME | NUM | STRING | TUPLE     # an argument: a name, a literal, a tuple ([Tuples](tuples.md))
          | '(' FUNC arg* last? ')'         # a call
          | READ                            # a function value, as a function's name
          | CHANGE                          # a function value, or the value before it changed
-         | '(' TAG '(' FIELD '=' item (',' FIELD '=' item)* ')' ')'   # the call of a tag that has these fields ([Sum types, case and type definitions](sums.md#fields) section 8)
+         | '(' TAG '(' FIELD '=' arg (',' FIELD '=' arg)* ')' ')'   # the call of a tag that has these fields ([Sum types, case and type definitions](sums.md#fields) section 8)
          | '(' program ')'                 # a pipeline in parentheses: a sequence, giving the value of its last step
 FIELD   := '.' NAME                        # one token, no white space after the '.' (section 1)
 READ    := FIELD | '.' TYPENAME FIELD      # one token; TYPENAME a type definition's name, may have a module M.NAME; FUNC may be a READ
-CHANGE  := '(' READ '=' item (',' READ '=' item)* ')'
+CHANGE  := '(' READ '=' arg (',' READ '=' arg)* ')'
 OP      := operator name, may have a module M.SYM   # a symbol string that is not a reserved symbol string (section 1)
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a function ([Function definitions](functions.md)); with no body there is no result
 ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)

@@ -778,7 +778,7 @@ xs |> f                      # [13, 15]：h 留着绑定时捕获的 k
 - **写在函数类型位置的表达式或管线**：里面没写最后一个参数的调用读这个函数被给的值（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - **函数变量**：函数变量是存函数值的局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：`small:num->num = (sq <= 20)`、`f:num->num = (under 20)`、`g:[num]->[num] = (union id grow)`。
   - 右边照那个类型的参数的实参读（[第 2.2 节](#three-cases)）：函数体、它给出的函数（在绑定变量的地方求值一次）、或常量。
-  - 写的类型可以把一部分留给检查：`p` 是 `a->b` 的 `def` 里的 `h:_->_ = p`。右边照它读，和任何一个参数的类型一样：`(def (mk n:num) (add n))` 之后，`h:_->_ = (mk 2)` 是 `(mk 2)` 给出的函数，类型 `num->num`，除非别的用处把 `h` 定成别的类型：后面有 `j:text->num->num = h` 时，`h` 是 `text->num->num`，对任何文本都给出 `(mk 2)`。
+  - 写的类型可以把一部分留给检查：`p` 是 `a->b` 的 `def` 里的 `h:_->_ = p`。右边照它读，和任何一个参数的类型一样：`(def (mk n:num) (add n))` 之后，`h:_->_ = (mk 2)` 是 `(mk 2)` 给出的函数，类型 `num->num`，别的用处不会把 `h` 定成别的类型：后面的 `j:text->num->num = h` 是错误 `j holds text->num->num; h is num->num`。
   - 不写函数类型时是值变量（《[变量与作用域](variables_cn.md#typed-names)》 第 8 节），没写类型时类型是右边给出的值的类型：上一步给出 `[num]` 时，`f = (index 0)` 是 `num?`，`t = grow` 是 `[num]`；右边给出函数值时报错。
     - 这条规则看检查在写变量的地方给右边的类型。多态的 `def` 里这个类型可以是类型变量，不是函数类型，所以变量不用写类型；`def` 的实例把那个类型变量定成函数类型、变量存的是函数值时也是这样：`(def (hold r) t = r |> t)` 是 `(hold r:a) a`，`g:num->num->num = (hold add)` 可以运行。写了 `r:num->num->num` 时，`t` 要写成 `t:num->num->num`。
   - 同一个名字只能存一种。
@@ -865,8 +865,8 @@ xs |> (small_only 20)                                  # small 在 keep_if 里�
 - `tk takes g:num->num; on the num it is given, (mk inc) gives num->num, not a num`：`(def (mk n:num) (add n))`、`(def (tk g:num->num) (g 1))` 之后的 `(tk (mk inc))`。`inc` 缺参数，所以 `(mk inc)` 是 `g` 的函数体，要给出 `num`；`h:num->num = (mk inc)` 报 `h holds num->num; on the num ...`。
 - `f is a function variable, so it cannot hold the value 3 gives`；`t is a value variable, so it cannot hold a function value`：同一个名字只存一种。
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`：`(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`。
-- `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`：`f:num->num = sq` 之后的 `xs |> (union f)`；报错写出两边的类型。
-- `f holds num->num; (union grow) is [a]->[b]`：`xs |> f:num->num = (union grow)`。
+- `union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num`：`f:num->num = sq` 之后的 `xs |> (union f)`；报错写出两边的类型。
+- `f holds num->num; (union grow) gives [num], not a num`：`xs |> f:num->num = (union grow)`。右边是 `num->num` 的函数体，读这个函数被给的 `num`（[第 2.2 节](#three-cases)），给出的是列表。
 - `... has no show: function values have no impls`：打印函数值。
 
 </details>

@@ -777,7 +777,7 @@ xs |> f                      # [13, 15]: h keeps the k it captured when it was b
 - **An expression or pipeline written in a function-type position**: calls inside it that leave out the last parameter read the value this function is given ([Evaluation](evaluation.md#operator-reading) section 5).
 - **Function variables**: a function variable is a local variable that stores a function value ([Variables and scope](variables.md#locals) section 5): `small:num->num = (sq <= 20)`, `f:num->num = (under 20)`, `g:[num]->[num] = (union id grow)`.
   - The right side is read as an argument for a parameter of that type is ([section 2.2](#three-cases)): the body of the function, the function it gives, evaluated once where the variable is bound, or a constant.
-  - The type written can leave parts to the check: `h:_->_ = p` in a `def` whose `p` is `a->b`. The right side is read by it as by any type with one parameter: after `(def (mk n:num) (add n))`, `h:_->_ = (mk 2)` is the function `(mk 2)` gives, a `num->num`, unless other uses make `h` another type: with `j:text->num->num = h` after it, `h` is `text->num->num` and gives `(mk 2)` for any text.
+  - The type written can leave parts to the check: `h:_->_ = p` in a `def` whose `p` is `a->b`. The right side is read by it as by any type with one parameter: after `(def (mk n:num) (add n))`, `h:_->_ = (mk 2)` is the function `(mk 2)` gives, a `num->num`, and other uses do not make `h` another type: `j:text->num->num = h` after it is an error, `j holds text->num->num; h is num->num`.
   - Without a function type written it is a value variable ([Variables and scope](variables.md#typed-names) section 8), of the type of the value the right side gives where none is written: when the step before gives `[num]`, `f = (index 0)` is `num?` and `t = grow` is `[num]`; a right side that gives a function value is an error.
     - The rule looks at the type the check gives the right side where the variable is written. In a polymorphic `def` that type may be a type variable, which is no function type, so the variable needs no written type, also where an instance of the `def` makes that variable a function type and the variable holds a function value: `(def (hold r) t = r |> t)` is `(hold r:a) a`, and `g:num->num->num = (hold add)` runs. With `r:num->num->num` written, `t` must be written `t:num->num->num`.
   - One name can store only one kind.
@@ -864,8 +864,8 @@ xs |> (small_only 20)                                  # small reads small_only'
 - `tk takes g:num->num; on the num it is given, (mk inc) gives num->num, not a num`: `(tk (mk inc))` after `(def (mk n:num) (add n))` and `(def (tk g:num->num) (g 1))`. `inc` lacks its parameter, so `(mk inc)` is the body of `g` and must give a `num`; `h:num->num = (mk inc)` reports `h holds num->num; on the num ...`.
 - `f is a function variable, so it cannot hold the value 3 gives`; `t is a value variable, so it cannot hold a function value`: one name stores one kind.
 - `f binds k to a function value that assigns c, a variable of the run where k is bound: ...`: `(def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)`.
-- `union takes p:[a]->[b]...: (union p:[a]->[b]... l:[a]) [b]; f is num->num`: `xs |> (union f)` after `f:num->num = sq`; the error writes both types.
-- `f holds num->num; (union grow) is [a]->[b]`: `xs |> f:num->num = (union grow)`.
+- `union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num`: `xs |> (union f)` after `f:num->num = sq`; the error writes both types.
+- `f holds num->num; (union grow) gives [num], not a num`: `xs |> f:num->num = (union grow)`. The right side is the body of a `num->num`, which reads the `num` it is given ([section 2.2](#three-cases)), and it gives a list.
 - `... has no show: function values have no impls`: printing a function value.
 
 </details>

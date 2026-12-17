@@ -112,7 +112,7 @@ A trait name is a type name, and each method is a function of the trait's module
 - `pretty is defined in module program as a type and as a trait`
 - `trait pretty is defined again in module program, and differently: it adds the method pretty2`
 - `trait num has the name of a type`
-- `m is defined in module program as a method of other and as a method of eg`; `m is defined in module program as a tag of maybe and as a method of eg`
+- `m is defined in module program as a method of other and as a method of eg` (`(trait (other a) (m x:a) text)` after `(trait (eg a) (m x:a) text)`); `m is defined in module program as a tag of maybe and as a method of eg` (`(type maybe <m | n>)` after it), and with the type first, `m is defined in module program as a method of eg and as a tag`
 - `def (m x): m is a method of eg; impls give it, not a definition` (a `def` with a method's name)
 - `pretty is a method of pretty; impls give it, not a definition` (redefining a method)
 
@@ -347,7 +347,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 <a id="builtin-traits"></a>
 ## 7. The language's traits: `eq`, `ord`, `arith` and `show`
 
-The language's sources declare four traits, for equality, order, arithmetic and writing out, visible to every program (modules `num` and `io` are both open).
+The language's sources declare five traits, for equality, order, arithmetic, writing out and what the conversions of numbers read, visible to every program (modules `num` and `io` are both open). This section is about the first four; `number` is in [The language's modules (std)](std.md#num) section 5.
 
 ```
 (trait @equality (eq a) @pure (== x:a y:a) num)   # module num: 1 when x equals y
@@ -356,6 +356,7 @@ The language's sources declare four traits, for equality, order, arithmetic and 
 (trait (arith a)                            # module num: x plus, minus, times, divided by y; 0 minus x
   @pure (+ x:a y:a) a @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @prefix @pure (- x:a) a)
 (trait @display (show a) @pure (show x:a) text)   # module io: the text x is written as
+(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # module num: the bits of x, the nearest f64, its kind
 ```
 
 - `==`, `<`, `<=`, `+ - * /` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
@@ -485,7 +486,7 @@ The sources also write `@rust` for each (section 1):
 
 **Ambiguity**
 
-- Other cases: `empty |> distinct`; in `(print none)`, `none` is a tag of `a?`.
+- Other cases: `(print (empty |> distinct))`; in `(print none)`, `none` is a tag of `a?`.
 - To fix the type, write a `def` that writes the parameter's type (`(def (unset x:(opt num)) x)`, `(print (unset none))`), or let another step fix it (`l |> (filter 0)` is `[num]` when `l` is `[num]`).
 
 **Structural impls**
@@ -511,7 +512,7 @@ The sources also write `@rust` for each (section 1):
 - `print writes inc: num->num has no show: function values have no impls` (`(print inc)`); `print writes (inc, 1): num->num has no show: function values have no impls` (`(print (inc, 1))`)
 - `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show` (a program whose last step gives `inc`)
 - `f: num->num has no show: function values have no impls` (`(f inc)` above)
-- `distinct needs eq for a type nothing tells: ...` (`empty |> distinct`); `empty == empty needs eq for a type nothing tells: ...`; `print writes none needs show for a type nothing tells: ...` (`(print none)`)
+- `distinct needs eq for a type nothing tells: ...` (`(print (empty |> distinct))`); `empty == empty needs eq for a type nothing tells: ...`; `print writes none needs show for a type nothing tells: ...` (`(print none)`)
 
 </details>
 
