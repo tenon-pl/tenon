@@ -123,7 +123,9 @@ impl ByText {
 
 impl<'t, 'a> Faults<'t, 'a> {
     pub(super) fn new(j: &'t Judge<'a>, s: &'t Solver, roles: &'t Roles) -> Faults<'t, 'a> {
-        Faults { j, text: Text::of(j), s, roles, w: s.written(0), undecided: None, by_text: None, failed: None }
+        let mut w = s.written(0);
+        j.elements.iter().for_each(|(e, first)| w.write_as(*e, *first));
+        Faults { j, text: Text::of(j), s, roles, w, undecided: None, by_text: None, failed: None }
     }
 
     /// The message of the first of what is wrong in the text, `all` found by the solver, with the

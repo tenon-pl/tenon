@@ -288,6 +288,9 @@ struct Judge<'a> {
     open: Vec<Open>,
     /// The types of variables that hold no function, as none is written for them.
     values: Vec<(u32, T)>,
+    /// The element type of each bracket literal read where nothing told it, and the type of its first
+    /// element, which an error writes it as while the element type is not decided yet.
+    elements: Vec<(T, T)>,
     /// The parameters written alone that are called on what stands before them, and whether that is the
     /// value at the call.
     called: Vec<(u32, bool)>,

@@ -13,7 +13,7 @@
 1
 
 # expect signature each: @junction (each step:a->[b] l:[a]) [b]
-# expect signature map: @junction (program.map step:a->b l:[a]) [b]
+# expect signature map: @junction (map step:a->b l:[a]) [b]
 # expect value: 1
 
 # ---
@@ -31,7 +31,7 @@
 (def @convert (some x) (opt.some x))
 1
 
-# expect signature some: @convert (program.some x:a) a?
+# expect signature some: @convert (some x:a) a?
 # expect value: 1
 
 # ---

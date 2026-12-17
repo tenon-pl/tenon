@@ -1315,7 +1315,7 @@ impl Sig {
 
     /// `(NAME PARAM:TYPE ... LAST:TYPE) RESULT` with the name `name`, the type variables
     /// named by first appearance.
-    fn written(&self, name: &str) -> String {
+    pub(crate) fn written(&self, name: &str) -> String {
         self.written_as(name, false)
     }
 

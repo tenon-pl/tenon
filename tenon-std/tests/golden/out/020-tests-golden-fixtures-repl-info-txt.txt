@@ -142,6 +142,36 @@ f64 is a module
 # and the conversions are num's and io's, which every program opens.
 # read from the registered source f64: the language
 (import f64)
+> # A value as the list of it alone.
+> (def @convert (one x) (list.one x))
+> :i apply
+apply is a @junction definition of module tests.golden.fixtures.repl.lib
+# A module the sessions of the snapshots load.
+# @junction (apply step:a->b x:a) b
+(def @junction (apply step x) (step x))
+> :i one
+one is a built-in function of module list
+# The list of x alone.
+(extern @pure (list.one x:a) [a])
+one is a @convert definition of module program
+# A value as the list of it alone.
+# @convert (one x:a) [a]
+(def @convert (one x) (list.one x))
+> :i program.one
+program.one is a @convert definition of module program
+# A value as the list of it alone.
+# @convert (one x:a) [a]
+(def @convert (one x) (list.one x))
+> :show
+(import tests.golden.fixtures.repl.uses)
+(type @derive eq color <blue>)
+(trait (size a) (size x:a) num)
+(import tests.golden.fixtures.repl.lib)
+(import f64)
+# (program.index l:[num]) num
+(def (index l:[num]) 1)
+# @convert (one x:a) [a]
+(def @convert (one x) (list.one x))
 ==== stderr
 error: unknown name [_]
 lib runs
