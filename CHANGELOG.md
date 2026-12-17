@@ -8,6 +8,10 @@
   comes to.
 - A tuple written as the value of a `case` is made only in a branch that reads it whole.
 - `((a, b), c) = t` takes a tuple in a tuple apart.
+- One source text defines a name once: a second `k = VALUE` or `(def (k ...) ...)` in the same file, module, or
+  `:{` ... `:}` block of a session is an error that gives the line of the first, as are a second type, trait,
+  `impl`, operator declaration and `(literal ...)` item. A later source text (a program that imports the
+  module, the next item of a session) may define it again as before.
 
 ## 0.1.0
 

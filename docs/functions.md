@@ -622,10 +622,10 @@ The return type is the type of the body, written at the end of the inferred sign
 <a id="redefinition-recursion"></a>
 ## 6. Names, redefinition, calling before definition, and recursion
 
-Function names belong to modules; a later `def` of a name replaces the earlier one everywhere, `def`s may be called before they are defined, and they may call themselves.
+Function names belong to modules; one source text defines a name once, and a `def` of the name in a later source text replaces the earlier one everywhere. `def`s may be called before they are defined, and they may call themselves.
 
 - A function name cannot repeat the name of a variable or function (builtin, or a defined `def`) in the same module. Different modules can have functions with the same name. `(def (f) ...)` without a module defines this module's `f`; `(def (m.f g) ...)` redefines module `m`'s `f` ([Names and modules](modules.md#define-in-module) section 5).
-- The program is first read and checked in full, then executed. A call of a `def` without `@inline` takes the **last** definition of this full name at run time: a later `def` of the same name replaces all its calls, including calls read before it. The new definition must keep the original signature.
+- The program is first read and checked in full, then executed. A call of a `def` without `@inline` takes the **last** definition of this full name at run time: a `def` of the same name in a later source text replaces all its calls, including calls read before it. A second one in the same source text is an error ([Programs](program.md#define-once) section 1.1). The new definition must keep the original signature.
 - The order of definitions does not affect types, and no types need to be written for it: in one source text, earlier items and bodies can call `def`s defined later, and `def`s can call each other.
 - Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively. When nested calls go deeper than the depth set for this run (2000 by default), the run ends with an error.
 - When a `def` without `@inline` calls itself in tail position of its body, the call does not count as a new level and the stack does not grow, so loops written as recursion have no limit on the number of rounds:
@@ -640,12 +640,12 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 **Names**
 
-- `def @inline` can redefine an existing `@inline` function, with another signature too: items after it use the new definition, and those before it the earlier one, also where they call each other.
+- `def @inline` in a later source text can redefine an existing `@inline` function, with another signature too: items after it use the new definition, and those before it the earlier one, also where they call each other.
 - Definitions with and without `@inline` cannot replace each other.
 
 **A `def` without `@inline` is global by full name and takes its definition at call time**
 
-- A later `def` of the same name may be in the same or a later source text, or a file brought in by `import`. The calls it replaces include those in other functions' bodies, in imported modules, and in function parameters passed to builtin functions.
+- A later `def` of the same name is in another source text: that of a program, redefining a function of a module it imports, or a later item of a session. The calls it replaces include those in other functions' bodies, in imported modules, and in function parameters passed to builtin functions.
 - The new definition is checked against the original signature: parameters and result are first fixed to the original types, then the body is inferred.
   - The new body can be more general: when `(def (f g) g)` replaces `(f g:[num]) [num]`, the signature stays the original one.
   - When the parameter count or kinds do not match, the error writes both signatures (parameter names may differ).
@@ -707,7 +707,8 @@ Function names belong to modules; a later `def` of a name replaces the earlier o
 
 **Errors**
 
-- `list.empty is a built-in function`, `the name of a variable`: a function name repeats a built-in function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` after `x = 1`).
+- `f is already defined at line 1: a source text defines a name once`: a second `def` of `f`, or a `def` and a variable `f`, in one source text.
+- `list.empty is a built-in function`, `the name of a variable`: a function name repeats a built-in function's or a variable's name in the same module (`(def (list.empty) 1)`, `(def @inline (x) 1)` where an earlier source text has `x = 1`).
 - `def (case x): case is a word of the language`: the name is a word of the language ([Lexical structure and syntax](syntax.md#call-or-group) section 6); so is `def (_ x)`, and a parameter `_` is `def (f _): parameter _ is a word of the language`.
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`, and the other way round `... as a function @inline; ...`.
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
@@ -731,6 +732,7 @@ Errors are reported before the program runs; warnings do not stop it. [Checks an
 - a function written on the left of `=` (`f is a function and cannot be assigned`);
 - the type a function gives does not fit its position (a function returning a list written in an expression: `(l1 3) + 1 has operands of two types: [num] and num`);
 - a list given where a number is wanted ([Evaluation](evaluation.md#junctions) section 3);
+- a name defined twice in one source text;
 - a different signature or attributes when redefining a `def`;
 - reading an unbound local variable (each `def` body is checked on its own, with parameters counted as bound).
 
@@ -1001,7 +1003,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 **How to write**
 
 - `@junction` and `@convert` are not written together.
-- A later definition of the same name must have the same attributes (section 6), and the later replaces the earlier.
+- One source text defines a name once; a later source text's definition of the same name must have the same attributes (section 6), and replaces the earlier.
 
 **The names are not in the ordinary name space**
 

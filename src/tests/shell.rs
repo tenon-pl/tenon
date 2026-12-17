@@ -52,6 +52,17 @@ fn ctrl_c_at_the_prompt_drops_the_input_under_way() {
 }
 
 #[test]
+fn an_item_defines_a_name_again_and_a_block_defines_it_once() {
+    let again = ["k = 1", "k", "k = 10", "k", "(def (f n:num) n + k)", "(def (f n:num) n + k + 1)", "(f 1)", "(def @inline (f2 n:num) n)", "(def @inline (f2 n:num) n + 5)", "(f2 1)", "g:num->num = inc", "g:num->num = (id + 5)", "(g 1)"];
+    let (out, err, _) = drive(again.map(line).into());
+    assert_eq!((out.as_str(), err.as_str()), ("1\n10\n12\n6\n6\n", ""));
+    let block = ["k = 1", ":{", "k = 2", "(print k)", "k = 3", ":}", "k", ":{", "k = 4", "1 |> k = k + 1", ":}", "k", ":{", "(def (f) 1)", "(def (f) 2)", ":}", "f"];
+    let (out, err, _) = drive(block.map(line).into());
+    assert_eq!(out, "1\n1\n5\n", "a block that fails leaves nothing");
+    assert_eq!(err, "error: k is already defined at line 1: a source text defines a name once\nerror: f is already defined at line 1: a source text defines a name once\nerror: unknown name f\n");
+}
+
+#[test]
 fn the_end_of_input_or_q_ends_the_loop() {
     let (out, _, given) = drive(vec![line("(inc"), Input::End, line("3")]);
     assert_eq!(out, "");

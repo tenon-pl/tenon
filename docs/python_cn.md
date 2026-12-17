@@ -88,7 +88,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 'no'
 
 **全局变量**
 
-- 赋值 `NAME = VALUE` 照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在原来的定义的位置替换它，类型要相同（《[程序](program_cn.md#run-api)》 第 3 节）。
+- 对别的模块的变量，`M.NAME = VALUE` 照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在模块 `M` 的定义的位置替换它，类型要相同（《[程序](program_cn.md#run-api)》 第 3 节）。
 - 要用不同的值跑，就读不同的源。
 
 **输出口**

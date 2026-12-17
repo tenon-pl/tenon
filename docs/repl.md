@@ -11,6 +11,7 @@ A session is one program in module `program`; each item you enter is its next it
 
 - Earlier items are not checked or run again. The functions, global variables and top-level local variables they defined all stay.
 - A statement continues from the value the previous statement gave or passed on, like one top-level sequence in a file ([Evaluation](evaluation.md#top-level) section 6): enter `20`, then `inc`, and you get 21 (when a junction hands the value to `inc`). After a value `inc` does not take, such as `"a"`, it is an error; `:t inc` writes its type whatever came before (section 2).
+- Each item is a source text of its own, so it may define a name an earlier item defined. The lines between `:{` and `:}` are one source text, in which a name is defined once ([Programs](program.md#define-once) section 1.1).
 - Redefining a `def` replaces it in place, as in [Function definitions](functions.md#redefinition-recursion) section 6 (the signature must be the same); functions defined earlier call the new definition from then on.
 - `NAME = VALUE` or `NAME:TYPE = VALUE` with a new name defines a global variable ([Variables and scope](variables.md#top-level-definitions) section 7).
 - **Errors leave nothing behind**: after an item with a read or check error or a runtime failure (`assert`, recursion depth, a library function's failure), the program, the values of global variables and top-level local variables, and the previous statement's value all go back to what they were before the item.
@@ -58,7 +59,7 @@ x                                     # 5
 **Redefinition**
 
 - `@inline`, `@junction` and `@convert` definitions have no late binding: a new definition affects only items read afterwards; earlier items keep the original (the expanded body, the chosen junction).
-- `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `toy.limit = 5`) is an assignment run at this point; its type must be the definition's. (In a file it would run at the earlier position, but in a session that item has already run and stays as it was.)
+- `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `toy.limit = 5`) is an assignment run at this point; its type must be the definition's. (The item that defined it has already run and stays as it was.)
 
 **Errors**
 

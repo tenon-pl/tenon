@@ -107,7 +107,7 @@ A trait name is a type name, and each method is a function of the trait's module
 **Trait names**
 
 - `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
-- In one module a trait and a type definition do not share a name, and a trait defined again in its module is written alike ([Names and modules](modules.md#define-in-module) section 5).
+- In one module a trait and a type definition do not share a name, and a trait defined again in its module, by a later source text, is written alike ([Names and modules](modules.md#define-in-module) section 5).
 - A trait cannot have the name of a foreign type of its own module: in one module a foreign type, a type definition and a trait do not share a name ([Values, types and pipelines](pipeline.md#foreign) section 4). A trait of another module may have it, as a program's `num`.
 
 **Method names**
@@ -192,7 +192,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   | `X?` (a type definition of `opt`) | `opt` |
 
 - std's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
-- The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own, unless it is that impl of its module defined again, which replaces the bodies of its methods ([Names and modules](modules.md#define-in-module) section 5).
+- The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own, unless it is that impl of its module defined again in a later source text, which replaces the bodies of its methods ([Names and modules](modules.md#define-in-module) section 5).
 - Each type definition is a type of its own: one with the tags of `X?` (`(type (back a) <some: a | none>)`) has none of the impls of `a?`, and its own impls do not clash with them.
 - An impl takes effect everywhere in the program that reads it, whether or not its module is opened: impls are not names, and only one is ever found.
 

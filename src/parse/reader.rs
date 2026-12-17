@@ -176,6 +176,19 @@ pub(crate) fn typed_value<'t>(toks: &'t [Token<'t>], src: &'t str) -> Option<sup
     Some(super::source::TopAssignment { name, ty: Some(ty), value: src[r.end_pos()..].trim() })
 }
 
+/// The name of the item `NAME:TYPE = VALUE` `toks` hold, lexed from `src`; `None` for any other,
+/// and for one of more steps.
+pub(crate) fn typed_name(toks: &[Token<'_>], src: &str) -> Option<Sym> {
+    let r = Reader::new(toks, src);
+    if !matches!(r.tok(0), Some(Tok::Name(_))) || !r.typed_at(1) {
+        return None;
+    }
+    match statement(toks, src).ok()?.single()?.node {
+        Node::Assign(Lhs::Typed(name, _), _) => Some(name),
+        _ => None,
+    }
+}
+
 /// Where `parts` start with a prefix operator written after an operand of the same step with
 /// white space before it only, and the operator is also infix here: the error that asks for the
 /// infix call or parentheses, `a -b: write a - b or a (-b)`; `before` writes the item at a token.
@@ -528,6 +541,19 @@ pub(crate) enum Literals {
     Strings(Sym, Full),
     /// `(literal "[_]" MODULE.EMPTY MODULE.PUSH)` and `(literal "{_}" ...)`, by the opening delimiter.
     Brackets(u8, Full, Full),
+}
+
+impl Literals {
+    /// The kind of literal it binds.
+    pub(crate) fn kind(&self) -> super::names::LitKind<'static> {
+        use super::names::LitKind;
+        match self {
+            Literals::Numbers(f, _) => LitKind::Number(*f),
+            Literals::Suffix(f, s, _) => LitKind::Suffix(*f, s.as_str()),
+            Literals::Strings(..) => LitKind::Str,
+            Literals::Brackets(o, ..) => LitKind::Bracket(*o),
+        }
+    }
 }
 
 /// The `(literal ...)` item `toks` hold, lexed from `item`.
@@ -2365,7 +2391,7 @@ mod tests {
                 PARAMS.with(|p| p.borrow_mut().clear());
             } else if !it.starts_with("(import") {
                 let p = statement(&toks, it).unwrap();
-                // A whole item `NAME = VALUE` defines `NAME`, and a later one replaces it in place.
+                // A whole item `NAME = VALUE` defines `NAME`.
                 if top_assignment(it).is_none() || p.stages.len() > 1 {
                     tops.extend(p.stages.iter().map(|s| call(s.items.iter().map(item).collect())));
                 }

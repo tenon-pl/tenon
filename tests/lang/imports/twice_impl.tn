@@ -1,0 +1,8 @@
+# A module whose text gives two impls of a trait for a type, the first of them read last: it uses get,
+# which waits for k.
+(trait (sized a) (bulk x:a) num)
+(impl (sized num) (def (bulk x) x + get))
+(print "k")
+k = 1
+(impl (sized num) (def (bulk x) x))
+(def (get) k)

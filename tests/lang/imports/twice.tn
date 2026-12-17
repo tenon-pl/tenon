@@ -1,0 +1,4 @@
+# A module whose text defines a variable twice.
+k = 1
+(def (get) k)
+k = 2

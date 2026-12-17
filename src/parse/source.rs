@@ -195,7 +195,7 @@ impl Compiled {
     /// so that the bodies read call them; then the bodies are checked together
     /// (`judge::check_defs`), which picks how what depends on the types left open is read; then
     /// they call the functions as defined (`defs::Settled`). An `@inline` one is seen from what
-    /// stands after it, up to the next one of its name. An error gives the item it is for.
+    /// stands after it. An error gives the item it is for.
     fn forms(&mut self, group: &[usize], items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
         use crate::sema::defs::{self, Settled};
         let toks = |k: usize| lexed[k].as_deref().map_err(|e| (k, e.clone()));
@@ -265,7 +265,7 @@ impl Compiled {
         let mut settled = Settled::default();
         for (d, slot) in definitions.iter().zip(&slots).skip(inline) {
             let def = || std::sync::Arc::new(Def::of(d, std::sync::Arc::new(crate::sema::ast::given_value()), Some(*slot)));
-            settled.real.entry(Some(*slot)).or_insert_with(def);
+            settled.real.insert(Some(*slot), def());
         }
         for (k, name) in &roles {
             let d = defs.get_role(*name).and_then(|n| n.def.clone()).expect("the function read");
@@ -368,7 +368,7 @@ impl Compiled {
                 false => {
                     let k = group[0];
                     super::names::read_at((text_at, k));
-                    self.item(items[k].1, lexed[k].as_deref().ok(), defs, lets).map_err(|e| (k, e))
+                    self.item(items[k].1, lexed[k].as_deref().ok(), defs, lets).map_err(|e| (super::names::with(|s| s.at.1), e))
                 }
                 true => self.forms(group, items, &lexed, text_at, defs, lets),
             };
@@ -1087,6 +1087,13 @@ impl From<&str> for Written {
     }
 }
 
+impl Written {
+    /// The line of its text it starts at.
+    pub(crate) fn line(&self) -> usize {
+        1 + super::lexer::newlines(&self.text.as_bytes()[..self.at as usize])
+    }
+}
+
 impl PartialEq for Written {
     fn eq(&self, other: &Written) -> bool {
         self.as_str() == other.as_str()
@@ -1301,6 +1308,55 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
 /// An item lexed.
 type Lexed<'a> = Result<std::borrow::Cow<'a, [Token<'a>]>, String>;
 
+/// What a source text defines at most once (`order`); a later text may define it again.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Once {
+    /// A function, a global variable or a top-level function variable, by full name.
+    Name(Full),
+    /// A `@junction` or `@convert` function, by full name.
+    Role(Full),
+    /// A type or a trait, by full name.
+    Type(Full),
+    /// An operator, written prefix where `true`.
+    Operator(Sym, bool),
+    Literal(super::names::LitKind<'static>),
+}
+
+impl Once {
+    /// What the item `item`, lexed as `toks`, defines where it is neither a `def` nor the
+    /// definition of a global variable, which `order` tells, nor an `impl`.
+    fn of(item: &str, toks: &[Token<'_>]) -> Vec<Once> {
+        use super::{names, reader};
+        let one = match item_word(item) {
+            Some(ItemWord::Type) => reader::type_item(toks, item).ok().map(|t| Once::Type(names::written_full(t.name))),
+            Some(ItemWord::Trait) => reader::trait_item(toks, item).ok().map(|t| Once::Type(names::written_full(t.name))),
+            Some(ItemWord::Infix | ItemWord::Prefix) => {
+                let Ok((f, syms)) = reader::fixity_item(toks) else { return Vec::new() };
+                return syms.into_iter().map(|s| Once::Operator(s, f.assoc == names::Assoc::Prefix)).collect();
+            }
+            Some(ItemWord::Literal) => reader::literal_item(toks, item).ok().map(|l| Once::Literal(l.binds.kind())),
+            None => reader::typed_name(toks, item).map(|n| Once::Name(names::written_full(n))),
+            _ => None,
+        };
+        one.into_iter().collect()
+    }
+
+    /// The error of an item that defines it after the one at the line `line` did.
+    fn again(self, line: usize) -> String {
+        match self {
+            Once::Name(f) | Once::Role(f) | Once::Type(f) => {
+                let name = if f.module == super::names::own() { f.name.to_string() } else { f.to_string() };
+                format!("{name} is already defined at line {line}: a source text defines a name once")
+            }
+            Once::Operator(s, prefix) => {
+                let kind = if prefix { "prefix" } else { "infix" };
+                format!("{s} is already declared {kind} at line {line}: a source text declares an operator once")
+            }
+            Once::Literal(k) => format!("{} already bound at line {line}: a source text binds a kind of literal once", k.are()),
+        }
+    }
+}
+
 /// What an item of a source text defines, for the order of its items (`order`).
 #[derive(Clone, PartialEq)]
 enum Defines {
@@ -1327,8 +1383,10 @@ enum Defines {
 /// each item uses. The functions (`def` without `@inline`) of the text are seen from every
 /// item, and a global variable's definition from the bodies of `def`s; statements, definitions
 /// of variables and imports keep their order, and an `@inline` function is seen from the items
-/// after it, an item that uses one before a later definition of it read first. Where items
-/// other than functions use each other, an error for one of them.
+/// after it, an item before it that uses one of an earlier text read first. Where an item defines
+/// what one before it does (`Once`), and where items other than functions use each other, an
+/// error for one of them. Two `impl`s of a trait for a type are found where their types are read
+/// (`traits::impl_item`).
 #[allow(clippy::type_complexity)]
 fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(Lists, Vec<bool>, Vec<Full>, Lists), (usize, String)> {
     let n = items.len();
@@ -1338,57 +1396,76 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
     // the `=` of a variable's definition.
     let mut starts = Vec::with_capacity(n);
     let mut params: Vec<Vec<Sym>> = Vec::with_capacity(n);
-    let mut assigned: FastMap<Full, ()> = FastMap::default();
+    let mut once: FastMap<Once, usize> = FastMap::default();
     let mut roles = Vec::with_capacity(n);
     for (k, (_, item)) in items.iter().enumerate() {
         let toks = lexed[k].as_deref().unwrap_or(&[]);
         let mut own_params = Vec::new();
         let mut role = false;
+        let mut defines = Vec::new();
         let word = item_word(item);
         let (kind, start) = if matches!(word, Some(ItemWord::Import)) {
             (Defines::Import, 0)
-        } else if matches!(word, Some(ItemWord::Type | ItemWord::Trait | ItemWord::Infix | ItemWord::Prefix)) {
-            (Defines::Type, 0)
         } else if matches!(word, Some(ItemWord::Impl)) {
             (Defines::Impl, 0)
         } else if matches!(word, Some(ItemWord::Def)) {
-            let head = super::reader::head_at(toks, item);
-            let full = head.and_then(|(h, at)| Some((super::names::defined(h.name).ok()?, h, at)));
-            match full.map(|(f, h, at)| (h.kind, h.role, h.params, f, at)) {
-                Some((kind, r, ps, f, at)) => {
-                    own_params = ps;
-                    role = r.is_some();
-                    (if kind == DefKind::Run { Defines::Function(f) } else { Defines::Inline(f) }, at)
+            match super::reader::head_at(toks, item) {
+                Some((h, at)) => {
+                    let full = super::names::written_full(h.name);
+                    role = h.role.is_some();
+                    defines.push(if role { Once::Role(full) } else { Once::Name(full) });
+                    match super::names::defined(h.name) {
+                        Ok(f) => {
+                            own_params = h.params;
+                            (if h.kind == DefKind::Run { Defines::Function(f) } else { Defines::Inline(f) }, at)
+                        }
+                        Err(_) => (Defines::Other, 0),
+                    }
                 }
                 None => (Defines::Other, 0),
             }
-        } else if let Some((_, f, value)) = top_assignment(item).map(|a| (Sym::of(a.name), a.value)).and_then(|(name, v)| super::names::defined(name).ok().map(|f| (name, f, v))).filter(|(name, f, _)| {
-            let known = assigned.contains_key(f) || parsed_defines(*f) || super::names::qualified(name).is_some() || super::names::with(|s| s.sees(*name));
+        } else if let Some((name, value)) = top_assignment(item).map(|a| (Sym::of(a.name), a.value)).filter(|(name, _)| {
+            let full = super::names::written_full(*name);
+            let known = once.contains_key(&Once::Name(full)) || parsed_defines(full) || super::names::qualified(name).is_some() || super::names::with(|s| s.sees(*name));
             known || !super::reader::statement(toks, item).is_ok_and(|p| p.stages.len() > 1)
         }) {
-            assigned.insert(f, ());
-            let at = value.as_ptr() as usize - item.as_ptr() as usize;
-            (Defines::Global(f), toks.partition_point(|t| (t.start as usize) < at))
+            defines.push(Once::Name(super::names::written_full(name)));
+            match super::names::defined(name) {
+                Ok(f) => {
+                    let at = value.as_ptr() as usize - item.as_ptr() as usize;
+                    (Defines::Global(f), toks.partition_point(|t| (t.start as usize) < at))
+                }
+                Err(_) => (Defines::Other, 0),
+            }
         } else {
-            (Defines::Other, 0)
+            defines = Once::of(item, toks);
+            let declares = matches!(word, Some(ItemWord::Type | ItemWord::Trait | ItemWord::Infix | ItemWord::Prefix));
+            (if declares { Defines::Type } else { Defines::Other }, 0)
         };
+        for d in defines {
+            if let Some(j) = once.insert(d, k) {
+                return Err((k, d.again(items[j].0)));
+            }
+        }
         kinds.push(kind);
         roles.push(role);
         starts.push(start);
         params.push(own_params);
     }
-    let (mut functions, mut globals, mut inline) = (FastMap::<Full, usize>::default(), FastMap::<Full, usize>::default(), FastMap::<Full, Vec<usize>>::default());
+    let (mut functions, mut globals, mut inline) = (FastMap::<Full, usize>::default(), FastMap::<Full, usize>::default(), FastMap::<Full, usize>::default());
     for (k, d) in kinds.iter().enumerate() {
         match d {
             Defines::Function(f) => {
-                functions.entry(*f).or_insert(k);
+                functions.insert(*f, k);
             }
             Defines::Global(f) => {
-                globals.entry(*f).or_insert(k);
+                globals.insert(*f, k);
             }
             // A @junction or @convert def is under no name a program writes.
             Defines::Inline(_) if roles[k] => {}
-            Defines::Inline(f) => inline.entry(*f).or_default().push(k),
+            Defines::Inline(f) => {
+                inline.insert(*f, k);
+            }
             _ => {}
         }
     }
@@ -1447,10 +1524,10 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
             ns
         })
         .collect();
-    let mut inlines = FastMap::<Full, Vec<usize>>::default();
-    for (j, d) in kinds.iter().enumerate() {
+    let mut inlines = FastMap::<Full, ()>::default();
+    for d in &kinds {
         if let Defines::Inline(f) = d {
-            inlines.entry(*f).or_default().push(j);
+            inlines.insert(*f, ());
         }
     }
     let mut mentioned = FastMap::<Full, Vec<usize>>::default();
@@ -1483,14 +1560,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
         }
         match &kinds[k] {
             Defines::Import => import = Some(k),
-            Defines::Function(f) => deps.items.extend(functions.get(f).filter(|j| **j != k)),
-            Defines::Inline(f) => {
-                let (by, same) = (mentioned.get(f), inlines.get(f));
-                let mut js: Vec<usize> = by.into_iter().chain(same).flatten().copied().filter(|j| *j < k).collect();
-                js.sort_unstable();
-                js.dedup();
-                deps.items.extend(js);
-            }
+            Defines::Inline(f) => deps.items.extend(mentioned.get(f).into_iter().flatten().filter(|j| **j < k)),
             _ => {}
         }
         for m in &mentions[k] {
@@ -1501,7 +1571,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                 deps.push(j);
             }
             match inline.get(m) {
-                Some(js) if let Some(&j) = js.iter().rev().find(|j| **j < k) => deps.push(j),
+                Some(&j) if j < k => deps.push(j),
                 Some(_) if body && defs.get_full(*m).is_none() => {
                     let what = match matches!(&kinds[k], Defines::Inline(f) if f == m) {
                         true => "it cannot call itself: define it without @inline",
@@ -1533,13 +1603,10 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
         }
         together.push(both);
     }
-    let mut seen = FastMap::<(bool, Full), ()>::default();
-    let new = kinds.iter().enumerate().filter_map(|(k, d)| match d {
-        Defines::Function(f) if defs.get_full(*f).is_none() && functions.get(f) == Some(&k) => Some(*f),
-        Defines::Inline(f) => {
-            let earlier = if roles[k] { defs.get_role(*f) } else { defs.get_full(*f) };
-            let first = seen.insert((roles[k], *f), ()).is_none();
-            (earlier.is_none() && first).then_some(*f)
+    let new = kinds.iter().zip(&roles).filter_map(|(d, role)| match d {
+        Defines::Function(f) | Defines::Inline(f) => {
+            let earlier = if *role { defs.get_role(*f) } else { defs.get_full(*f) };
+            earlier.is_none().then_some(*f)
         }
         _ => None,
     });

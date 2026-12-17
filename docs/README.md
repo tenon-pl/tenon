@@ -29,7 +29,7 @@ Each file covers one topic.
 | File | Contents |
 |---|---|
 | [Examples](examples.md) | complete programs by task: lists, `X?`, sum types, records, tuples, patterns, recursion, function values, traits, settings, modules; junctions of a program's own, stopping at the first error, objects, operators, a generic tree, an expression evaluator, a state machine; hosting from Rust and Python |
-| [Programs](program.md) | programs and top-level items; the program's libraries, prelude and host; running and run settings; the command `tenon`, its arguments and exit status |
+| [Programs](program.md) | programs and top-level items; one definition of a name in a source text; the program's libraries, prelude and host; running and run settings; the command `tenon`, its arguments and exit status |
 | [Lexical structure and syntax](syntax.md) | lexical structure (names, symbol strings, numbers, strings, comments, tokens); one item per line; grammar; how types are written; the three levels and operator expressions; call or group, reserved words, argument counts; operator declarations |
 | [Names and modules](modules.md) | kinds of names (variables and functions); modules and full names; `import`, `@qualified` and opening; statements in imported modules; name lookup and ambiguity; redefining names of other modules; printing names; items only registered sources may write, operator names and declarations |
 | [Values, types and pipelines](pipeline.md) | values and types; lists `[X]`; `X?`; foreign types (`@written`, type parameters); types of literals; equality and printing; semantics of pipelines and assignment |
@@ -135,6 +135,7 @@ The file and section where each topic is written.
 | `import`, `@qualified`, opening, module names and file paths | [modules.md #import](modules.md#import) |
 | statements in imported modules | [modules.md #module-statements](modules.md#module-statements) |
 | name lookup, ambiguity (`is ambiguous`) | [modules.md #lookup](modules.md#lookup) |
+| defining a name once in a source text | [program.md #define-once](program.md#define-once) |
 | redefining names of other modules (`M.NAME`) | [modules.md #define-in-module](modules.md#define-in-module) |
 | printing names (shortest form) | [modules.md #printing-names](modules.md#printing-names) |
 | `extern`, `foreign` only in registered sources; operator names as names | [modules.md #registered-only](modules.md#registered-only) |
@@ -166,7 +167,7 @@ The file and section where each topic is written.
 | switches | [variables.md #switches](variables.md#switches) |
 | local variables, value variables, function variables, definite assignment | [variables.md #locals](variables.md#locals) |
 | the right side of an assignment | [variables.md #assignment-rhs](variables.md#assignment-rhs) |
-| defining global variables at the top level, replacement, definition order | [variables.md #top-level-definitions](variables.md#top-level-definitions) |
+| defining global variables at the top level, replacement by a later source text, definition order | [variables.md #top-level-definitions](variables.md#top-level-definitions) |
 | the type of a name a program binds, `NAME:TYPE` | [variables.md #typed-names](variables.md#typed-names) |
 | `def`, function bodies, functions without a result, the last parameter | [functions.md #def](functions.md#def) |
 | value parameters | [functions.md #value-params](functions.md#value-params) |

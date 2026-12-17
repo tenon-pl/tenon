@@ -58,7 +58,7 @@ Global variables follow one scope rule:
 - Global variables include those a library defines. The host's Rust code can also read some of them.
 - A global variable holds a value of any type except a function value (a tuple, list or sum it holds may hold function values); its type is the type of the right side that defines it.
 - A local variable can hold a value of any type or a function value, is looked up lexically, and has one set per run.
-- A top-level `NAME = VALUE` is the **definition** of a variable: a binding in the outermost scope of the program. Defining the same name again replaces the earlier one (section 7). It is undone when the program ends.
+- A top-level `NAME = VALUE` is the **definition** of a variable: a binding in the outermost scope of the program. A later source text that defines the same name replaces the earlier one (section 7). It is undone when the program ends.
 
 **Scopes**
 
@@ -283,22 +283,29 @@ The right side of an assignment is read once, in a way decided by whether the le
 <a id="top-level-definitions"></a>
 ## 7. Top-level definitions of global variables
 
-A top-level `NAME = VALUE` always **defines** the global variable `NAME`, of the type written (`NAME:TYPE = VALUE`, section 8) or else of the right side; a later definition of the same name replaces it in its place.
+A top-level `NAME = VALUE` always **defines** the global variable `NAME`, of the type written (`NAME:TYPE = VALUE`, section 8) or else of the right side. One source text defines a name once; a definition of the same name in a later source text replaces it in its place.
 
 - With no type written it is the type the check gives the right side, and the definition must fix it: `n = 3` is `num`, `s = "y"` is `text`; `e = empty` is an error, `e:[num] = empty` is not.
 - A function value on the right side is an error. To hold a function value, write its function type: `f:num->num = inc` is a top-level function variable.
-- When the same name is defined again at the top level, the later definition replaces the earlier one **in the earlier one's place** (as a later `def` replaces an earlier one), so every place that reads the name, before or after, reads the last definition. It must give a value of the same type.
+- A second definition of the name in the same source text is an error ([Programs](program.md#define-once) section 1.1).
+- When a later source text defines the name again (the program, a variable of a module it imports), the later definition replaces the earlier one **in the earlier one's place** (as a later `def` replaces an earlier one), so every place that reads the name, before or after, reads the last definition. It must give a value of the same type.
 - The right side is evaluated where it runs, so a definition cannot read the name it defines, nor a variable whose definition runs after it.
 - The variable is a global variable (section 1): a `def` can read it, and a pipeline can assign to it.
 
-In a file the three lines below write 3; a session runs each item as it is entered, so it reads them together between `:{` and `:}` ([Interactive sessions](repl.md)):
+A program that imports `m.tn`, which has `n = 2` and then `(print n)`, replaces `n`; `m` writes 3:
+
+```text
+(import m)
+m.n = 3        # runs in the place of n = 2, before m's print
+```
+
+In a session each item is a source text of its own and has run when the next is read; the lines between `:{` and `:}` are one text ([Interactive sessions](repl.md)):
 
 ```tenon
-:{
 n = 2
-(print n)      # writes 3: n = 3 replaces n = 2 in its place
+(print n)      # writes 2
 n = 3
-:}
+(print n)      # writes 3
 ```
 
 <details>
@@ -323,11 +330,11 @@ n = 3
   | `s = "y"` | `text` |
 
 - The right side is read like the argument of a value parameter, of the type written, else of the type it has itself.
-- When the name is not yet defined, `NAME = A |> B` is a statement: `(NAME = A) |> B`, where `NAME` is a top-level local variable. When a definition already exists, it is an error.
+- When the name is not yet defined, `NAME = A |> B` is a statement: `(NAME = A) |> B`, where `NAME` is a top-level local variable. When a definition already exists, in this source text or an earlier one, it is an error.
 
 **Order**
 
-- A top-level step (a definition or a statement) cannot read a variable whose definition runs after it: after `a = 1` and `b = 2`, `a = b * 2` runs in the place of `a = 1`, before `b` is defined.
+- A top-level step (a definition or a statement) cannot read a variable whose definition runs after it: where a module `m` has `a = 1` and then `b = 2`, `m.a = b * 2` runs in the place of `a = 1`, before `b` is defined.
 - This is checked at check time, over the variables the step reads directly and those read by the bodies of the functions it calls (by their last definitions), minus those the step binds itself.
 - A definition of a new name is placed at the end and can read all earlier definitions.
 - A misspelled name (`kep = 3`) defines a new variable of this module, pointed out by a warning ([Checks and warnings](errors.md)).
@@ -335,12 +342,13 @@ n = 3
 
 **Errors**
 
-- `NAME holds A, so it cannot be bound to B: ...` (a replacing definition of another type); for example `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
+- `k is already defined at line 1: a source text defines a name once`
+- `NAME holds A, so it cannot be bound to B: ...` (a replacing definition of another type); for example, after an earlier source text with `s = "y"`, `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B` (replacing a top-level function variable)
 - `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
 - `f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...`
-- `unexpected |> after the pipeline` (`NAME = A |> B` when `NAME` is already defined)
-- `n = n * 2 reads n, the name it defines` (after `n = 2`)
+- `unexpected |> after the pipeline` (`NAME = A |> B` when an earlier source text defines `NAME`)
+- `n = n * 2 reads n, the name it defines` (`m.n = n * 2`, where the module `m` has `n = 2`)
 - `a = b * 2 reads b before it is defined`
 - warning: `kep is defined and never read; did you mean keep?`
 
@@ -369,7 +377,7 @@ n:num = 1 |> (print n)                        # writes 1: a statement, as n = 1 
 <details>
 <summary>Details</summary>
 
-- At the top level `NAME:TYPE = VALUE` defines a global variable as `NAME = VALUE` does (section 7): in the place of an earlier definition, with the full name for a variable of another module (`m.keep:num = 3`), and as a statement where the name is new and the item goes on with `|>`. With a function type it is a statement that binds a top-level function variable.
+- At the top level `NAME:TYPE = VALUE` defines a global variable as `NAME = VALUE` does (section 7): once in a source text, in the place of an earlier text's definition, with the full name for a variable of another module (`m.keep:num = 3`), and as a statement where the name is new and the item goes on with `|>`. With a function type it is a statement that binds a top-level function variable.
 - **How a name is read depends only on what is written** ([Lexical structure and syntax](syntax.md#inferred-parts) section 4). A variable written `x:_` holds a value: where its type comes out as a function type it is the error of a variable with no type (section 5), and in a polymorphic `def` an instance may make it one.
 - A name taken from a tuple, by `(a, b) = t` or a branch of `case`, has the type of its position: nothing is converted there, also where the name is bound before (section 5). The value a branch `(TAG NAME:TYPE)` binds is converted as an argument is.
 - The right side is read as without a type (section 6), except that the type written reads the positions of a tuple written out and gives a parameter alone on the right side its type.

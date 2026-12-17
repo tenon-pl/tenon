@@ -272,9 +272,9 @@ keep = 2
 不带模块的定义总是本模块的；写全名可以重新定义别的模块的名字。
 
 - 不带模块的 `(def (n) ...)`、`n = VALUE` 总是定义**本模块**的 `n`，即使打开的模块里也有 `n`。那样两个都在，之后不带模块写 `n` 有歧义。
-- 本模块已有 `n` 时是重新定义它（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节、《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
-- 本模块已有的类型、trait、运算符声明、`(literal ...)` 项不重新定义。照原样再写一次，就是把这一项再读一遍，模块留着已有的那个，连同它的值和函数：类型的参数个数、标签、每个标签带的东西、字段名和属性都一样，标签的先后不论；trait 的方法、方法的先后和签名都一样；声明的结合方式和优先级一样；字面量项绑定的一样。写得不一样就是错误，说出改了什么：`type account is defined again in module mm, and differently: it adds the tag closed`。
-- 本模块已有的同一个 trait 对同一个类型的 `impl` 再写一次，替换它的方法的函数体，和 `def` 再定义一样（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）：每个调用，在它之前读入的也算，都执行后来的函数体，之前做出的值照常可用。`@structural` 要和以前一样（否则 `(impl (show t)) is defined again in module program, and differently: it is @structural`），trait 的每个方法都要写，和任何 `impl` 一样；方法的函数体对 impl 的类型参数的要求不能比以前多（`def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized`）。要求少了的，留着以前的要求。
+- 先前的源文本已给了本模块 `n` 时是重新定义它；一个源文本里一个名字只定义一次（《[程序](program_cn.md#define-once)》 第 1.1 节）。所以本节的重新定义是程序对它导入的模块的、会话里之后的项的，和再读一个模块时的（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节、《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
+- 本模块已有的类型、trait、运算符声明、`(literal ...)` 项不重新定义。之后的源文本照原样再写一次，就是把这一项再读一遍，模块留着已有的那个，连同它的值和函数：类型的参数个数、标签、每个标签带的东西、字段名和属性都一样，标签的先后不论；trait 的方法、方法的先后和签名都一样；声明的结合方式和优先级一样；字面量项绑定的一样。写得不一样就是错误，说出改了什么：`type account is defined again in module mm, and differently: it adds the tag closed`。
+- 本模块已有的同一个 trait 对同一个类型的 `impl` 在之后的源文本里再写一次，替换它的方法的函数体，和 `def` 再定义一样（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）：每个调用，在它之前读入的也算，都执行后来的函数体，之前做出的值照常可用。`@structural` 要和以前一样（否则 `(impl (show t)) is defined again in module program, and differently: it is @structural`），trait 的每个方法都要写，和任何 `impl` 一样；方法的函数体对 impl 的类型参数的要求不能比以前多（`def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized`）。要求少了的，留着以前的要求。
 - `:load` 和 `:reload` 就这样再读一个模块（《[交互会话](repl_cn.md#commands)》 第 2 节）。
 - 重新定义别的模块的名字要写全名。导入 `m.tn`（定义了 `keep` 和 `(def (step n:num) ...)`）的程序写：
   ```text

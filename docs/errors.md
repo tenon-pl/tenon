@@ -34,7 +34,7 @@ o = (list.index 5 l)                            # num?, none
 
 The check runs after the program is read; on an error it rejects the whole program.
 
-- Only the first error is reported; within one source, errors come in reading order.
+- Only the first error is reported; within one source, errors come in reading order, after that of a name defined twice in it (section 1.1).
 - The items after the first error are still read, to settle the constraints of signatures, but their errors are not reported ([Traits and impls](traits.md#constraints) section 3).
 - Errors and warnings write the head of a `def` with the names of its parameters, `def (f p q)`; with more than 12 parameters, the first 4 and how many there are: `def (f p0 p1 p2 p3 ... (4000 parameters))`. Printed programs and signatures keep the whole head.
 
@@ -45,7 +45,12 @@ The check runs after the program is read; on an error it rejects the whole progr
 
 - The top level reads a local variable that may not be bound: `the program reads variable t where it may be unbound: ...`
 - `import` written outside the top level; no registered source or file of the module; an import cycle.
-- A later definition of the same variable holds another kind of value ([Variables and scope](variables.md#top-level-definitions) section 7):
+- One source text defines something twice ([Programs](program.md#define-once) section 1.1); the error is at the second definition and gives the line of the first:
+  - a function, a variable, a type or a trait: `k is already defined at line 1: a source text defines a name once`
+  - an operator's declaration: `~~ is already declared infix at line 1: a source text declares an operator once`
+  - a kind of literal: `integer literals are already bound at line 1: a source text binds a kind of literal once`
+  - an `impl`: `(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
+- A definition of the same variable in a later source text holds another kind of value ([Variables and scope](variables.md#top-level-definitions) section 7):
   - a global variable and a top-level function variable swapped: `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
   - a global variable changing type: `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - The definition of a global variable does not settle its type: `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
@@ -55,8 +60,8 @@ The check runs after the program is read; on an error it rejects the whole progr
 
 These are errors at check time, whether the step reads the name directly or in the body of a function it calls:
 
-- A step reads the name it defines itself: `n = n * 2 reads n, the name it defines`
-- A step reads a variable whose definition runs after it: a replacing definition runs at the position of the one it replaces, so after `p = 1` and `q = 2`, `p = q * 2` reports `p = q * 2 reads q before it is defined`
+- A step reads the name it defines itself: `n = n * 2 reads n, the name it defines` (`m.n = n * 2`, where the module `m` has `n = 2`)
+- A step reads a variable whose definition runs after it: a replacing definition runs at the position of the one it replaces, so where a module `m` has `p = 1` and then `q = 2`, `m.p = q * 2` reports `p = q * 2 reads q before it is defined`
 - A variable never defined is an unknown name: `(print keep2)` reports `unknown name keep2; did you mean keep?`
 - Two items that use each other through a global variable, as `x = (f 1)` after `(def (f n:num) n + x)`: `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other` ([Function definitions](functions.md#redefinition-recursion) section 6)
 
@@ -283,7 +288,7 @@ Errors in traits, impls and constraints, and in std's `eq`, `ord`, `plus`, `arit
 
 - A trait head that is not one parameter, a name without a module; a trait name written with a module.
 - Type variables other than the trait's parameter, or unknown types, in a method signature; a parameter written `x:a...`; a method attribute other than `@pure`; repeated method names.
-- A trait name the same as a type definition; a trait defined again otherwise; an `impl` defined again with another `@structural`, or whose methods need more than before.
+- A trait name the same as a type definition; a trait defined again otherwise in a later source text; an `impl` defined again there with another `@structural`, or whose methods need more than before.
 - A method with the same name as a function, variable, `def` or tag of this module; a redefined method.
 - An unknown trait.
 - `where` written in a program.
@@ -345,7 +350,7 @@ Errors in sum types, type definitions, tags and `case` ([Sum types, case and typ
 - A type definition whose right side is not a sum `<...>` (another type, another type definition's name).
 - Parameters that are not distinct names without a module.
 - Unknown types on the right side; the wrong number of parameters.
-- The same name as a foreign type; defined again in one module otherwise; a name written with a module.
+- The same name as a foreign type; defined again in one module otherwise by a later source text; a name written with a module.
 - Recursion not inside a sum; recursive parameters that are not its own parameters; a recursive type with no finite values.
 
 **Tags**

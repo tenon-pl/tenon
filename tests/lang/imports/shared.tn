@@ -1,0 +1,4 @@
+# Names tests/lang/defined-once.tn defines too, and defines again.
+k = 1
+(def (f n:num) n + k)
+(def (both) (f 1))

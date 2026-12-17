@@ -29,7 +29,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 文件 | 内容 |
 |---|---|
 | [例子](examples_cn.md) | 按任务排的完整程序：列表、`X?`、和类型、记录、元组、模式、递归、函数值、trait、设定、模块；程序自己的接点、在第一个错误处停下、对象、运算符、泛型的树、表达式求值、状态机；在 Rust 和 Python 里运行 |
-| [程序](program_cn.md) | 程序和顶层项；程序的库、序言和宿主；运行和运行的设定；命令 `tenon`、它的参数和退出状态 |
+| [程序](program_cn.md) | 程序和顶层项；一个源文本里一个名字只定义一次；程序的库、序言和宿主；运行和运行的设定；命令 `tenon`、它的参数和退出状态 |
 | [词法和语法](syntax_cn.md) | 词法（名字、符号串、数、字符串、注释、记号）；一行一项；文法；类型的写法；三层和运算符表达式；调用还是分组、保留字、参数个数；运算符的声明 |
 | [名字和模块](modules_cn.md) | 名字的种类（变量和函数）；模块和全名；`import`、`@qualified` 和打开；导入的模块里的语句；名字解析和歧义；重新定义别的模块的名字；名字的打印；只有登记的源能写的项，运算符名和声明 |
 | [值、类型和管线](pipeline_cn.md) | 值和类型；列表 `[X]`；`X?`；外部类型（`@written`、类型参数）；字面量的类型；相等和打印；管线和赋值的语义 |
@@ -135,6 +135,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `import`、`@qualified`、打开、模块名和文件路径 | [modules_cn.md #import](modules_cn.md#import) |
 | 导入的模块里的语句 | [modules_cn.md #module-statements](modules_cn.md#module-statements) |
 | 名字解析、歧义（`is ambiguous`） | [modules_cn.md #lookup](modules_cn.md#lookup) |
+| 一个源文本里一个名字只定义一次 | [program_cn.md #define-once](program_cn.md#define-once) |
 | 重新定义别的模块的名字（`M.NAME`） | [modules_cn.md #define-in-module](modules_cn.md#define-in-module) |
 | 名字的打印（最短写法） | [modules_cn.md #printing-names](modules_cn.md#printing-names) |
 | `extern`、`foreign` 只在登记的源；运算符名作名字 | [modules_cn.md #registered-only](modules_cn.md#registered-only) |
@@ -166,7 +167,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 开关 | [variables_cn.md #switches](variables_cn.md#switches) |
 | 局部变量、值变量、函数变量、明确赋值 | [variables_cn.md #locals](variables_cn.md#locals) |
 | 赋值的右边 | [variables_cn.md #assignment-rhs](variables_cn.md#assignment-rhs) |
-| 顶层定义全局变量、替换、定义次序 | [variables_cn.md #top-level-definitions](variables_cn.md#top-level-definitions) |
+| 顶层定义全局变量、由之后的源文本替换、定义次序 | [variables_cn.md #top-level-definitions](variables_cn.md#top-level-definitions) |
 | 程序绑定的名字的类型，`NAME:TYPE` | [variables_cn.md #typed-names](variables_cn.md#typed-names) |
 | `def`、函数体、没有结果的函数、最后一个参数 | [functions_cn.md #def](functions_cn.md#def) |
 | 值参数 | [functions_cn.md #value-params](functions_cn.md#value-params) |

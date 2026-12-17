@@ -58,7 +58,7 @@ s = "y"
 - 全局变量包括库定义的。宿主的 Rust 代码也可以读其中一些。
 - 全局变量存任何类型的值（函数值除外，但它存的元组、列表或和里可以有函数值），类型是定义它的右边的类型。
 - 局部变量任何类型的值和函数值都可以存，按词法查找，每次运行一套。
-- 顶层的 `NAME = VALUE` 是变量的**定义**：程序最外层的作用域里的绑定。同一个名字再定义时替换前一个（第 7 节）。程序结束时撤销。
+- 顶层的 `NAME = VALUE` 是变量的**定义**：程序最外层的作用域里的绑定。之后的源文本定义同一个名字时替换前一个（第 7 节）。程序结束时撤销。
 
 **作用域**
 
@@ -283,22 +283,29 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 <a id="top-level-definitions"></a>
 ## 7. 顶层定义全局变量
 
-顶层的 `NAME = VALUE` 总是**定义**全局变量 `NAME`，类型是写出的类型（`NAME:TYPE = VALUE`，第 8 节），没写时是右边的类型；同一个名字后面的定义在它的位置替换它。
+顶层的 `NAME = VALUE` 总是**定义**全局变量 `NAME`，类型是写出的类型（`NAME:TYPE = VALUE`，第 8 节），没写时是右边的类型。一个源文本里一个名字只定义一次；之后的源文本里同一个名字的定义在它的位置替换它。
 
 - 没写类型时是检查给右边的类型，要由定义定下：`n = 3` 是 `num`，`s = "y"` 是 `text`；`e = empty` 报错，`e:[num] = empty` 可以。
 - 右边是函数值时报错。要存函数值就写它的函数类型：`f:num->num = inc` 是顶层的函数变量。
-- 同一个名字在顶层再定义一次时，后面的定义**在前一个的位置**替换它（同后面的 `def` 替换前面的），所以读这个名字的地方，在前在后，读到的都是最后的定义。它要给出同一类型的值。
+- 同一个源文本里再定义这个名字是错误（《[程序](program_cn.md#define-once)》 第 1.1 节）。
+- 之后的源文本再定义这个名字时（如程序定义它导入的模块的变量），后面的定义**在前一个的位置**替换它（同后面的 `def` 替换前面的），所以读这个名字的地方，在前在后，读到的都是最后的定义。它要给出同一类型的值。
 - 右边在它执行的位置求值，所以定义不能读它自己定义的名字，也不能读定义在它后面执行的变量。
 - 它定义的是全局变量（第 1 节）：`def` 里也读得到，管线里可以给它赋值。
 
-文件里下面三行写出 3；会话按输入的次序执行每一项，所以要放在 `:{` 和 `:}` 之间一起读（《[交互式会话](repl_cn.md)》）：
+`m.tn` 里有 `n = 2`，接着是 `(print n)`；导入它的程序替换 `n`，`m` 就写出 3：
+
+```text
+(import m)
+m.n = 3        # 在 n = 2 的位置执行，在 m 的 print 之前
+```
+
+会话里每一项自己是一个源文本，读下一项时它已经执行过；`:{` 和 `:}` 之间的各行是一个文本（《[交互式会话](repl_cn.md)》）：
 
 ```tenon
-:{
 n = 2
-(print n)      # 写出 3：n = 3 在 n = 2 的位置替换它
+(print n)      # 写出 2
 n = 3
-:}
+(print n)      # 写出 3
 ```
 
 <details>
@@ -327,7 +334,7 @@ n = 3
 
 **先后**
 
-- 一个顶层的步骤（定义或语句）不能读一个定义在它后面执行的变量：`a = 1`、`b = 2` 之后的 `a = b * 2` 在 `a = 1` 的位置执行，那时 `b` 还没有定义。
+- 一个顶层的步骤（定义或语句）不能读一个定义在它后面执行的变量：模块 `m` 里有 `a = 1`，接着是 `b = 2` 时，`m.a = b * 2` 在 `a = 1` 的位置执行，那时 `b` 还没有定义。
 - 这条规则在检查时用，看步骤直接读的变量，也看它调用的函数体（按最后的定义）读的变量，减去这一步自己绑定的。
 - 新的名字的定义写在最后，读得到之前的所有定义。
 - 写错名字（`kep = 3`）定义本模块的一个新的变量，由警告指出（《[检查与警告](errors_cn.md)》）。
@@ -335,12 +342,13 @@ n = 3
 
 **报错**
 
-- `NAME holds A, so it cannot be bound to B: ...`（替换的定义类型不同）；如 `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
+- `k is already defined at line 1: a source text defines a name once`
+- `NAME holds A, so it cannot be bound to B: ...`（替换的定义类型不同）；如先前的源文本里有 `s = "y"` 时，`s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`（替换顶层的函数变量）
 - `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
 - `f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...`
-- `unexpected |> after the pipeline`（`NAME` 已有定义时的 `NAME = A |> B`）
-- `n = n * 2 reads n, the name it defines`（`n = 2` 之后）
+- `unexpected |> after the pipeline`（先前的源文本定义了 `NAME` 时的 `NAME = A |> B`）
+- `n = n * 2 reads n, the name it defines`（`m.n = n * 2`，模块 `m` 里有 `n = 2`）
 - `a = b * 2 reads b before it is defined`
 - 警告：`kep is defined and never read; did you mean keep?`
 
@@ -369,7 +377,7 @@ n:num = 1 |> (print n)                        # 写出 1：一条语句，同新
 <details>
 <summary>细节</summary>
 
-- 顶层的 `NAME:TYPE = VALUE` 同 `NAME = VALUE` 一样定义全局变量（第 7 节）：在前一个定义的位置替换它，别的模块的变量写全名（`m.keep:num = 3`），名字是新的、后面还有 `|>` 时是一条语句。写函数类型时是一条语句，绑定一个顶层的函数变量。
+- 顶层的 `NAME:TYPE = VALUE` 同 `NAME = VALUE` 一样定义全局变量（第 7 节）：一个源文本里只一次，在先前的文本的定义的位置替换它，别的模块的变量写全名（`m.keep:num = 3`），名字是新的、后面还有 `|>` 时是一条语句。写函数类型时是一条语句，绑定一个顶层的函数变量。
 - **名字怎么读只看写了什么**（《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）。写成 `x:_` 的变量存值：它的类型推成函数类型时，是没写类型的变量的那条错误（第 5 节）；多态的 `def` 的实例可以把它定成函数类型。
 - 从元组取的名字，不管是 `(a, b) = t` 还是 `case` 的分支，类型就是它的位置的类型：那里不做转换，名字前面绑定过时也是（第 5 节）。分支 `(TAG NAME:TYPE)` 绑定的值同实参一样转换。
 - 右边的读法同没写类型时一样（第 6 节），只是写出的类型用来读写出的元组的各个位置，也给右边单独一个参数定下类型。

@@ -34,7 +34,7 @@ o = (list.index 5 l)                            # num?，none
 
 读完程序后检查，出错时拒绝整个程序。
 
-- 只报第一个错误；一个源里按读的次序。
+- 只报第一个错误；一个源里按读的次序，一个名字定义了两次的错误在先（第 1.1 节）。
 - 第一个错误后面的项仍读完，好定下签名的约束，但它们的错误不报（《[trait 和实现](traits_cn.md#constraints)》 第 3 节）。
 - 报错和警告写 `def` 的头时写出各参数的名字，`def (f p q)`；参数多于 12 个时写前 4 个和总数：`def (f p0 p1 p2 p3 ... (4000 parameters))`。打印出的程序和签名仍写整个头。
 
@@ -45,7 +45,12 @@ o = (list.index 5 l)                            # num?，none
 
 - 读了顶层不一定绑定过的局部变量：`the program reads variable t where it may be unbound: ...`
 - `import` 写在顶层以外；没有这个模块的登记的源或文件；成环。
-- 同一个变量再定义时存的是另一种值（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）：
+- 一个源文本里定义了两次（《[程序](program_cn.md#define-once)》 第 1.1 节）；错误报在第二个定义上，写出第一个的行号：
+  - 函数、变量、类型或 trait：`k is already defined at line 1: a source text defines a name once`
+  - 运算符的声明：`~~ is already declared infix at line 1: a source text declares an operator once`
+  - 一种字面量：`integer literals are already bound at line 1: a source text binds a kind of literal once`
+  - `impl`：`(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
+- 之后的源文本再定义同一个变量时存的是另一种值（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）：
   - 全局变量和顶层的函数变量互换：`NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
   - 全局变量换了类型：`s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - 全局变量的定义定不下类型：`e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
@@ -55,8 +60,8 @@ o = (list.index 5 l)                            # num?，none
 
 下面几条直接读或在它调用的函数体里读，都在检查时报错：
 
-- 一步读它自己定义的名字：`n = n * 2 reads n, the name it defines`
-- 一步读一个定义在它之后执行的变量：替换的定义在被替换的位置执行，所以 `p = 1`、`q = 2` 之后，`p = q * 2` 报 `p = q * 2 reads q before it is defined`
+- 一步读它自己定义的名字：`n = n * 2 reads n, the name it defines`（`m.n = n * 2`，模块 `m` 里有 `n = 2`）
+- 一步读一个定义在它之后执行的变量：替换的定义在被替换的位置执行，所以模块 `m` 里有 `p = 1`，接着是 `q = 2` 时，`m.p = q * 2` 报 `p = q * 2 reads q before it is defined`
 - 没有定义过的变量是未知的名字：`(print keep2)` 报 `unknown name keep2; did you mean keep?`
 - 两项经由全局变量互相用到，如 `(def (f n:num) n + x)` 之后的 `x = (f 1)`：`this item uses the item at line N, which uses it: only functions (def without @inline) may use each other`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
 
@@ -283,7 +288,7 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 
 - trait 的头不是一个参数（不带模块的名字）；trait 名带模块。
 - 方法签名里有 trait 的参数以外的类型变量或未知的类型；参数写成 `x:a...`；方法的属性不是 `@pure`；方法名重复。
-- trait 名和类型定义同名；trait 再定义时写得不一样；`impl` 再定义时 `@structural` 不一样，或方法比以前要求多。
+- trait 名和类型定义同名；trait 在之后的源文本里再定义时写得不一样；`impl` 在那里再定义时 `@structural` 不一样，或方法比以前要求多。
 - 方法和本模块的函数、变量、`def`、标签同名；重新定义方法。
 - 未知的 trait。
 - 程序里写 `where`。
@@ -345,7 +350,7 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 - 类型定义的右边不是和 `<...>`（别的类型、别的类型定义的名字）。
 - 参数不是各不相同、不带模块的名字。
 - 右边有未知的类型；参数个数不对。
-- 和外部类型同名；一个模块里再定义时写得不一样；名字带模块。
+- 和外部类型同名；一个模块里之后的源文本再定义时写得不一样；名字带模块。
 - 递归不在和里；递归的参数不是它自己的参数；递归类型没有有限的值。
 
 **标签**

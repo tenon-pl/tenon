@@ -320,6 +320,8 @@ pub struct ImplDef {
     methods: OnceLock<Vec<Method>>,
     lazy: Option<SyncArc<Lazy>>,
     pub item: Written,
+    /// The place of its item.
+    at: crate::parse::names::Place,
     pub seq: u64,
     /// The constraints on the letters the methods need, settled with the source it is in.
     context: WhereCell,
@@ -1621,8 +1623,9 @@ pub(crate) struct Read {
 
 /// Reads the item `(impl ...)` of the module of the parse under way, its `def` methods to be
 /// held from the place `slot` of the program; `registered` where the source may write
-/// `extern` methods; the names of the functions its methods use are added to `used`. One its
-/// module defines again takes the place of the earlier one, and its methods the places of theirs.
+/// `extern` methods; the names of the functions its methods use are added to `used`. One a later
+/// text of its module defines again takes the place of the earlier one, and its methods the places
+/// of theirs; one its own text defines again is an error at the item written last (`names::read_at`).
 pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::sema::defs::Defs, slot: usize, registered: bool, used: &mut Vec<Sym>) -> Result<Read, String> {
     // What `install` read of an item of a registered source: its head and parts as read here.
     let installed = toks.filter(|_| registered).and_then(|t| crate::host::registry::impl_read(t, item));
@@ -1674,8 +1677,15 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     if own != tr.module && own != module {
         return Err(format!("{} is written in module {own}; an impl is written in the module of {} ({}) or of {head_text} ({module})", shown(), tr.shown(), tr.module));
     }
+    let at = crate::parse::names::with(|s| s.at);
     let again = match crate::parse::names::with(|s| s.impls.of(&tr, &head).find(|i| overlaps(&i.head, &head)).cloned()) {
         Some(o) if o.module == own && o.head == head && !o.derived => {
+            if o.at.0 == at.0 {
+                // The items of a text are read by what they use, so this may be the one written first.
+                let (first, later) = if o.at < at { (o.item.line(), at) } else { (crate::parse::source::written(item).line(), o.at) };
+                crate::parse::names::read_at(later);
+                return Err(format!("{} is already defined at line {first}: a source text implements a trait for a type once", shown()));
+            }
             if o.marked != marked {
                 return Err(format!("{} is defined again in module {own}, and differently: it is {}@structural", shown(), if marked { "" } else { "not " }));
             }
@@ -1751,7 +1761,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         written[k] = Some((j, stoks, e));
     }
     if let Some(lazy) = installed.and_then(|i| lazy_methods(i, &written, head_text, own)) {
-        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
         LAZY.lock().unwrap_or_else(|e| e.into_inner()).push(imp.clone());
         put(&imp);
         return Ok(Read { imp, defs: Vec::new() });
@@ -1798,7 +1808,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before }));
         methods.push(Method::Def { def, vars, cell: Default::default() });
     }
-    let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+    let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
     put(&imp);
     Ok(Read { imp, defs: out })
 }
@@ -1973,6 +1983,7 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[De
         methods: OnceLock::from(tr.methods.iter().map(|_| Method::Derived { tags: tags.clone(), recipes: OnceLock::new() }).collect::<Vec<_>>()),
         lazy: None,
         item: format!("(impl ({} {alias}))", tr.shown()).as_str().into(),
+        at: crate::parse::names::with(|s| s.at),
         seq: next_seq(),
         context: WhereCell::default(),
         derived: true,

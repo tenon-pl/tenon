@@ -1,0 +1,420 @@
+# program.md section 1: a source text defines a name once. A global variable, with a type written or
+# without.
+k = 1
+(print k)
+k = 10
+(print k)
+
+# expect error: k is already defined at line 3: a source text defines a name once
+
+# ---
+k:num = 1
+k = 10
+
+# expect error: k is already defined at line 1: a source text defines a name once
+
+# ---
+k = 1
+
+k:num = 10
+
+# expect error: k is already defined at line 1: a source text defines a name once
+
+# ---
+# Also word for word.
+k = 1
+k = 1
+
+# expect error: k is already defined at line 2: a source text defines a name once
+
+# ---
+# Another type: the first definition tells where the name is taken.
+k = 1
+k = "a"
+
+# expect error: k is already defined at line 2: a source text defines a name once
+
+# ---
+# A function variable of the top level.
+(def (inc n:num) n + 1)
+f:num->num = inc
+(print (f 1))
+f:num->num = (id + 2)
+
+# expect error: f is already defined at line 3: a source text defines a name once
+
+# ---
+(def (inc n:num) n + 1)
+f:num->num = inc
+f = inc
+
+# expect error: f is already defined at line 2: a source text defines a name once
+
+# ---
+f = 3
+f:num->num = (id + 1)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+# A definition with more steps is the second one too.
+k = 1
+k = 2 |> (id + 1)
+
+# expect error: k is already defined at line 2: a source text defines a name once
+
+# ---
+# A function, also one that calls itself and one of a group.
+(def (f n:num) n)
+(def (g n:num) (f n))
+(def (f n:num) n + 1)
+
+# expect error: f is already defined at line 2: a source text defines a name once
+
+# ---
+(def (even n:num) (n == 0) || (odd (n - 1)))
+(def (odd n:num) (n != 0) && (even (n - 1)))
+(def (odd n:num) (n != 0))
+
+# expect error: odd is already defined at line 2: a source text defines a name once
+
+# ---
+(def @inline (f n:num) n)
+(print (f 1))
+(def @inline (f n:num) n + 1)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+(def (f n:num) n)
+(def @inline (f n:num) n)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+(def @inline (f n:num) n)
+(def (f n:num) n)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+# A variable and a function are names of one kind.
+(def (f) 1)
+f = 1
+
+# expect error: f is already defined at line 2: a source text defines a name once
+
+# ---
+f = 1
+(def (f) 1)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+(def (f) 1)
+f:num->num = (id + 1)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+(def @junction (apply step x) (step x))
+(def @junction (apply step x) (step x))
+
+# expect error: apply is already defined at line 1: a source text defines a name once
+
+# ---
+(def @convert (one x) (list.one x))
+(def @convert (one x) (opt.some x))
+
+# expect error: one is already defined at line 1: a source text defines a name once
+
+# ---
+(def @junction (j step x) (step x))
+(def @convert (j x) (opt.some x))
+
+# expect error: j is already defined at line 1: a source text defines a name once
+
+# ---
+# A @junction or @convert def is under no name a program writes, so a function may have its name.
+(def @junction (j step x) (step x))
+(def (j n:num) n + 1)
+(1 |> j)
+
+# expect value: 2
+
+# ---
+# An operator written before its operand and one between operands are two functions.
+(prefix 7 ^^)
+(infix left 5 ^^)
+(def @prefix (^^ a:num) a * 10)
+(def (^^ a:num b:num) a + b)
+(1 ^^ ^^2)
+
+# expect value: 21
+
+# ---
+(prefix 7 ^^)
+(def @prefix (^^ a:num) a * 10)
+(def @prefix (^^ a:num) a * 100)
+
+# expect error: @prefix ^^ is already defined at line 2: a source text defines a name once
+
+# ---
+(infix left 5 ^^)
+(def (^^ a:num b:num) a + b)
+(def @inline (^^ a:num b:num) a - b)
+
+# expect error: ^^ is already defined at line 2: a source text defines a name once
+
+# ---
+# The full name is the name: written with the module or not, of this module or another.
+k = 1
+program.k = 2
+
+# expect error: k is already defined at line 2: a source text defines a name once
+
+# ---
+(def (program.f) 1)
+(def (f) 2)
+
+# expect error: f is already defined at line 1: a source text defines a name once
+
+# ---
+(import @qualified imports.shared)
+imports.shared.k = 3
+imports.shared.k = 4
+
+# expect error: imports.shared.k is already defined at line 2: a source text defines a name once
+
+# ---
+(import @qualified imports.shared)
+(def (imports.shared.f n:num) n)
+(def (imports.shared.f n:num) n + 1)
+
+# expect error: imports.shared.f is already defined at line 2: a source text defines a name once
+
+# ---
+# One definition for a name of another module replaces that module's, in its place; the same name in this
+# module is another.
+(import @qualified imports.shared)
+imports.shared.k = 3
+(def (imports.shared.f n:num) n + imports.shared.k + 10)
+k = 5
+(def (f n:num) n + k)
+(imports.shared.both, imports.shared.k, (f 1), k)
+
+# expect value: (14, 3, 6, 5)
+
+# ---
+# The line is the one of the module's own text.
+(import imports.twice)
+
+# expect error: imports/twice.tn: line 4: k is already defined at line 2: a source text defines a name once
+
+# ---
+(import imports.twice_impl)
+
+# expect error: imports/twice_impl.tn: line 7: (impl (sized num)) is already defined at line 4: a source text implements a trait for a type once
+
+# ---
+# An assignment in a pipeline is no definition.
+k = 1
+1 |> k = 2 |> (print k) |> k = 3
+(k = 4)
+(def (f) k = 5 |> k = 6 |> k)
+(print f k)
+
+# expect stderr: 2
+# expect stderr: 6 4
+# expect warning: f: k is assigned again before anything reads it
+# expect value: 1
+
+# ---
+# Nor is a top-level pipeline that binds a local variable.
+x = 1 |> (print x)
+x = 2 |> (print x)
+(a, b) = (1, 2)
+(a, b) = (3, 4)
+(print x a b)
+
+# expect stderr: 1
+# expect stderr: 2
+# expect stderr: 2 3 4
+# expect warning: variable a is bound again before its value is read
+# expect warning: variable b is bound again before its value is read
+
+# ---
+# A type or a trait, also word for word.
+(type lamp <dark | lit>)
+(type lamp <dark | lit>)
+
+# expect error: lamp is already defined at line 2: a source text defines a name once
+
+# ---
+(type (pair_of a) <pair_of: (a, a)>)
+(type pair_of <none_of>)
+
+# expect error: pair_of is already defined at line 1: a source text defines a name once
+
+# ---
+(trait (sized a) (bulk x:a) num)
+(trait (sized a) (bulk x:a) num)
+
+# expect error: sized is already defined at line 1: a source text defines a name once
+
+# ---
+(type sized <sized>)
+(trait (sized a) (bulk x:a) num)
+
+# expect error: sized is already defined at line 1: a source text defines a name once
+
+# ---
+# A type and a function are names of two kinds.
+(type lamp <dark | lit>)
+(def (lamp) lit)
+(case dark 0 lit 1 lamp)
+
+# expect value: 1
+
+# ---
+# An impl of a trait for a type, however the type is written.
+(type lamp <dark | lit>)
+(trait (sized a) (bulk x:a) num)
+(impl (sized lamp) (def (bulk x) 1))
+(impl (sized num) (def (bulk x) x))
+(impl (sized lamp) (def (bulk x) 1))
+
+# expect error: (impl (sized lamp)) is already defined at line 4: a source text implements a trait for a type once
+
+# ---
+(trait (sized a) (bulk x:a) num)
+(impl (sized a?) (def (bulk x) 1))
+(impl (sized (opt b)) (def (bulk y) 2))
+
+# expect error: (impl (sized (opt b))) is already defined at line 2: a source text implements a trait for a type once
+
+# ---
+(type lamp <dark | lit>)
+(impl (show lamp) (def (show x) "a"))
+(impl (io.show lamp) (def (show x) "b"))
+
+# expect error: (impl (show lamp)) is already defined at line 2: a source text implements a trait for a type once
+
+# ---
+# The declaration of an operator, alike or not; infix and prefix are two.
+(infix left 5 ~~)
+(infix left 5 ~~)
+
+# expect error: ~~ is already declared infix at line 2: a source text declares an operator once
+
+# ---
+(infix left 5 ~~ ^^)
+(infix right 6 ^^)
+
+# expect error: ^^ is already declared infix at line 1: a source text declares an operator once
+
+# ---
+(prefix 7 ~~)
+(infix left 5 ~~)
+(prefix 7 ~~)
+
+# expect error: ~~ is already declared prefix at line 1: a source text declares an operator once
+
+# ---
+# The literals of one kind; a suffix of integers and one of floats are two kinds.
+(literal integer w num.u8_literal)
+(literal float w num.f32_literal)
+(literal integer v num.u16_literal)
+(1w, 1.5w, 2v)
+
+# expect value: (1, 1.5, 2)
+
+# ---
+(literal integer w num.u8_literal)
+(literal integer w num.u8_literal)
+
+# expect error: the literal suffix w is already bound at line 1: a source text binds a kind of literal once
+
+# ---
+(literal "{_}" list.empty list.push)
+(literal "{_}" list.empty list.push)
+
+# expect error: "{_}" literals are already bound at line 1: a source text binds a kind of literal once
+
+# ---
+# A name defined twice is told before the other errors of the text.
+(print nosuch)
+k = 1
+k = 2
+
+# expect error: k is already defined at line 3: a source text defines a name once
+
+# ---
+# Each later text may define the names again, each once: the last definitions hold, in their places.
+(type lamp <dark | lit>)
+(trait (sized a) (bulk x:a) num)
+(impl (sized lamp) (def (bulk x) 1))
+(infix left 5 ~~)
+(prefix 7 ~~)
+(literal integer w num.u8_literal)
+(def (~~ a:num b:num) a + b)
+(def @prefix (~~ a:num) a + 1)
+(def @inline (twice n:num) n + n)
+(def (f n:num) n)
+k = 1
+(print (bulk dark) (2 ~~ 3) (~~2) 7w (twice 5) (f 1) k)
+# --- later text
+(type lamp <dark | lit>)
+(trait (sized a) (bulk x:a) num)
+(impl (sized lamp) (def (bulk x) 2))
+(infix left 5 ~~)
+(prefix 7 ~~)
+(literal integer w num.u8_literal)
+(def (~~ a:num b:num) a * b)
+(def @prefix (~~ a:num) a + 2)
+(def @inline (twice n:num) n * 20)
+(def (f n:num) n + 10)
+k:num = 2
+# --- later text
+(def (f n:num) n + 100)
+k = 3
+(print (bulk dark) (2 ~~ 3) (~~2) 7w (twice 5) (f 1) k)
+
+# expect stderr: 2 6 4 7 10 101 3
+# expect stderr: 2 6 4 7 100 101 3
+
+# ---
+# The second definition in a later text is an error as in the first.
+k = 1
+# --- later text
+(print k)
+k = 2
+k = 3
+
+# expect error: k is already defined at line 2: a source text defines a name once
+
+# ---
+# A junction and a conversion of a later text take the places of the earlier ones.
+(def @junction (j step x) (step x))
+(def @convert (c x:num) (opt.some x))
+(def (or_zero x:num?) (else 0 x))
+(print (1 |> or_zero))
+# --- later text
+(def @junction (j step x) (step x))
+(def @convert (c x:num) (opt.some (x + 1)))
+(print (1 |> or_zero))
+
+# expect stderr: 2
+# expect stderr: 2
+
+# ---
+# A function variable of a later text.
+(def @junction (apply step x) (step x))
+f:num->num = (id + 1)
+(print (f 1))
+# --- later text
+f:num->num = (id + 2)
+(print (f 1))
+
+# expect stderr: 2
+# expect stderr: 3

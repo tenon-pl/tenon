@@ -623,10 +623,10 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 <a id="redefinition-recursion"></a>
 ## 6. 名字、重新定义、先调用后定义和递归
 
-函数名属于模块；同一个名字后面的 `def` 处处替换前面的，`def` 可以在定义之前调用，也可以调用自己。
+函数名属于模块；一个源文本里一个名字只定义一次，之后的源文本里同一个名字的 `def` 处处替换前面的。`def` 可以在定义之前调用，也可以调用自己。
 
 - 函数名和同一个模块里的变量、函数（内置的和已定义的 `def`）不能重复。不同模块可以有同名的函数。不带模块的 `(def (f) ...)` 定义本模块的 `f`；`(def (m.f g) ...)` 重新定义模块 `m` 的 `f`（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
-- 程序先整个读完、检查，再执行。不带 `@inline` 的 `def` 的调用在运行时取这个全名**最后的**定义：后面的 `def` 重新定义同一个名字时替换它的所有调用，也包括在它之前读好的调用。新的定义要守住原来的签名。
+- 程序先整个读完、检查，再执行。不带 `@inline` 的 `def` 的调用在运行时取这个全名**最后的**定义：之后的源文本里同一个名字的 `def` 替换它的所有调用，也包括在它之前读好的调用。同一个源文本里的第二个是错误（《[程序](program_cn.md#define-once)》 第 1.1 节）。新的定义要守住原来的签名。
 - 定义的先后不影响类型，不用为此写类型：同一个源文本里，前面的项和函数体可以调用后面才定义的 `def`，`def` 可以互相调用。
 - 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。嵌套的调用多于这次运行设定的层数（默认 2000）时，运行以错误结束。
 - 不带 `@inline` 的 `def` 在函数体的尾位置调用它自己时，这次调用不另算一层，栈也不随次数增长，所以递归写的循环没有次数的限制：
@@ -641,12 +641,12 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 **名字**
 
-- `def @inline` 可以重新定义已有的 `@inline` 函数，签名也可以不同：写在它后面的项用新的定义，写在它前面的用原来的，互相调用时也一样。
+- 之后的源文本里的 `def @inline` 可以重新定义已有的 `@inline` 函数，签名也可以不同：写在它后面的项用新的定义，写在它前面的用原来的，互相调用时也一样。
 - 带不带 `@inline` 的定义不能互相替换。
 
 **不带 `@inline` 的 `def` 按全名是全局的，调用时才取定义**
 
-- 后面的同名 `def` 可以在同一个或之后的源文本里，或在 `import` 的文件里。它替换的调用包括别的函数的函数体里的、导入的模块里的、传给内置函数的函数参数里的。
+- 后面的同名 `def` 在另一个源文本里：程序重新定义它导入的模块的函数，或会话里之后的项。它替换的调用包括别的函数的函数体里的、导入的模块里的、传给内置函数的函数参数里的。
 - 新的定义按原来的签名检查：参数和结果先定成原来的类型，再推函数体。
   - 新的函数体可以更一般：`(def (f g) g)` 替换 `(f g:[num]) [num]` 时签名仍是原来的。
   - 参数的个数和种类对不上时报错写出两个签名（参数名可以不同）。
@@ -708,7 +708,8 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 **报错**
 
-- `list.empty is a built-in function`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，`x = 1` 之后的 `(def @inline (x) 1)`）。
+- `f is already defined at line 1: a source text defines a name once`：一个源文本里有 `f` 的两个 `def`，或有 `f` 的 `def` 和变量 `f`。
+- `list.empty is a built-in function`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，先前的源文本里有 `x = 1` 时的 `(def @inline (x) 1)`）。
 - `def (case x): case is a word of the language`：名字是语言的词（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）；`def (_ x)` 也这样，参数写 `_` 是 `def (f _): parameter _ is a word of the language`。
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`，反过来是 `... as a function @inline; ...`。
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
@@ -732,6 +733,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 - 函数写在 `=` 左边（`f is a function and cannot be assigned`）；
 - 函数给出的类型接不上所在的位置（返回列表的函数写在表达式里：`(l1 3) + 1 has operands of two types: [num] and num`）；
 - 要数的地方给了列表（《[求值](evaluation_cn.md#junctions)》 第 3 节）；
+- 一个源文本里一个名字定义两次；
 - 重新定义 `def` 时签名或属性不同；
 - 读没绑定的局部变量（每个 `def` 的函数体单独检查，参数算已绑定）。
 
@@ -1002,7 +1004,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 **写法**
 
 - `@junction` 和 `@convert` 不同时写。
-- 之后再定义同一个名字要带同样的属性（第 6 节），后面的替换前面的。
+- 一个源文本里一个名字只定义一次；之后的源文本里同一个名字的定义要带同样的属性（第 6 节），替换前面的。
 
 **名字不在普通的名字空间里**
 

@@ -19,6 +19,7 @@
 | 语句 | 任何步骤或管线：`(print "hello world")`、`1 + 2`、`(1, 2) \|> (print "a")` |
 
 - `import` 只能写在顶层；模块自己的语句在那里执行，自成一条序列（《[名字和模块](modules_cn.md#module-statements)》 第 3.1 节）。
+- **一个源文本里一个名字只定义一次**：同一个文本里的第二个定义是错误，报出第一个的行号（第 1.1 节）。
 - 语句的值不管是什么类型，照它的类型的 `show` 写出。
 - 顶层的语句连成一条序列，开头没有上一步的输出。每条语句怎样接着前一条给出的值走、程序的**结果**是什么：《[求值](evaluation_cn.md#top-level)》 第 6 节。
 
@@ -33,6 +34,53 @@
 **语句**
 
 - 导入的模块的语句不在程序的序列里。
+
+</details>
+
+<a id="define-once"></a>
+### 1.1 一个源文本里只定义一次
+
+同一个源文本里，一个名字只定义一次，两个定义一字不差也不行。之后的源文本可以再定义它。一个文件的文本：
+
+```text
+k = 1
+k = 10                               # 错误：k is already defined at line 1: a source text defines a name once
+```
+
+会话里每一项自己是一个源文本：
+
+```tenon
+k = 1
+k = 10                               # 替换 k = 1
+k                                    # 10
+```
+
+- **源文本**是一次读入的一段：程序的文本（一个文件、`-e` 的 `SOURCE`、标准输入），每个模块的文件或登记的源，会话里输入的每一项，`:{` 和 `:}` 之间的各行（《[交互式会话](repl_cn.md)》），宿主交给程序或会话的每段文本。模块的文本和导入它的程序的文本是两个。
+- 只定义一次的是：
+
+| 定义 | 什么时候算同一个 |
+|---|---|
+| 函数（`def`，带不带 `@inline`）、全局变量、顶层的函数变量（`f:num->num = inc`） | 全名相同：程序里的 `k` 和 `program.k`，或对模块 `m` 的变量写两次 `m.k`。函数和变量共用名字；一个符号的中缀函数和 `@prefix` 函数是两个 |
+| `@junction` 或 `@convert` 的定义 | 全名相同；另外可以有一个同名的函数 |
+| 类型或 trait | 名字相同；类型和 trait 共用名字 |
+| 声明 `(infix ...)` 或 `(prefix ...)` | 符号相同，且都是中缀或都是前缀 |
+| `(literal ...)` 项 | 同一种字面量：整数、浮点数、字符串、一对括号、带同一个后缀的整数或浮点数 |
+| `impl` | 同一个 trait 和同一个类型，不论怎样写 |
+
+- 之后的源文本里的定义做什么：函数和变量替换前一个（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节、《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）；别的项见《[名字和模块](modules_cn.md#define-in-module)》 第 5 节。
+- 管线里的赋值（`1 |> k = 2`、`(k = 2)`）不是定义，写多少次都可以；新的名字的 `NAME = A |> B` 也不是，它绑定局部变量。
+
+<details>
+<summary>细节</summary>
+
+**报错**
+
+这些错误先于文本里别的错误报出，只有 `impl` 的除外，它的类型要先读：
+
+- `k is already defined at line 1: a source text defines a name once`
+- `~~ is already declared infix at line 1: a source text declares an operator once`
+- `integer literals are already bound at line 1: a source text binds a kind of literal once`
+- `(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
 
 </details>
 
@@ -94,7 +142,7 @@
 
 **全局变量**
 
-- `NAME = VALUE` 照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在原来的定义的位置替换它，类型要相同。
+- 对别的模块的变量，`M.NAME = VALUE` 照《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节在模块 `M` 的定义的位置替换它，类型要相同。
 - 编译成 Rust 的程序（《[宿主怎样登记](host_cn.md)》 第 6 节）在编译时就读入、检查完，运行时不再改它的源。生成的 `Settings` 给类型的载体是 `word`、`float` 或 `str` 的全局变量一个值（`set_word`、`set_float`、`set_str`）：
   - 这个值在那个变量的定义处代替右边，右边不求值；
   - 结果和在源里写同样的 `NAME = 字面量` 替换它相同。

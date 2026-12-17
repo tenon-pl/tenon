@@ -128,7 +128,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 - `(type cons ...)` does not clash with the tag `cons`.
 - It is looked up like a function name: `list` without a module is looked up in this module and in opened modules; when several modules have it, it is ambiguous: write `m.list`.
 - A program may define its own `opt`, or its own `num`, named like std's foreign type; after that, the name without a module is ambiguous.
-- A type definition may not have the name of a foreign type of its own module (only registered sources declare foreign types), and is not redefined: defined again in its module it is written alike ([Names and modules](modules.md#define-in-module) section 5).
+- A type definition may not have the name of a foreign type of its own module (only registered sources declare foreign types), and is not redefined: defined again in its module, by a later source text, it is written alike ([Names and modules](modules.md#define-in-module) section 5).
 
 **Use after definition**
 

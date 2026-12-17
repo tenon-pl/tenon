@@ -83,17 +83,24 @@ def test_sums():
 
 
 def test_assignments_in_source():
-    p = tenon.Program("x = 3\ny = (some 4)\nx = 5\n(x, y)")
+    p = tenon.Program("x = 5\ny = (some 4)\n(x, y)")
     assert p.value_type == "(num, num?)"
     assert p.run() == (5, 4)
+    for read in (tenon.Program, tenon.run, tenon.check, tenon.Session().feed):
+        with pytest.raises(tenon.Error, match="x is already defined at line 1: a source text defines a name once"):
+            read("x = 3\nx\nx = 5")
+    s = tenon.Session()
+    s.feed("x = 3")
+    s.feed("x = 5")
+    assert s.feed("x") == 5
     with pytest.raises(tenon.Error, match="x holds num, so it cannot be bound to text"):
-        tenon.Program('x = 3\nx\nx = "s"')
+        s.feed('x = "s"')
 
 
 def test_names_with_types():
-    p = tenon.Program('x:num = 3\nxs:[num] = empty\no:num? = none\nx:num = 5\n(def (f t) (a:num, b) = t |> b)\n(x, xs, o, (f (1, "b")))')
+    p = tenon.Program('x:num = 3\nxs:[num] = empty\no:num? = none\n(def (f t) (a:num, b) = t |> b)\n(x, xs, o, (f (1, "b")))')
     assert p.value_type == "(num, [num], num?, text)"
-    assert p.run() == (5, [], None, "b")
+    assert p.run() == (3, [], None, "b")
     with pytest.raises(tenon.Error, match="x holds num, so it cannot be bound to text"):
         tenon.run('x:num = "a"')
     with pytest.raises(tenon.Error, match="unknown type foo"):

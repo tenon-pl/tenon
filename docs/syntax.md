@@ -563,7 +563,7 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 - `unknown name +.`: a declaration but no function, by the usual name lookup
 - Messages write the function of a prefix operator as `@prefix SYM`, with its module `@prefix M.SYM`: `unknown name @prefix ~~`, `ops has no @prefix <+>: ...`; `:i @prefix ~~` in `tenon repl` names it so too
 - `num.!: a declaration names the operators of its own module, without one`
-- `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`; a module's own declaration again alike is the one it has ([Names and modules](modules.md#define-in-module) section 5)
+- `+ is declared infix twice here: num (infix left 5) and program (infix left 5)`; a module's own declaration again alike, in a later source text, is the one it has ([Names and modules](modules.md#define-in-module) section 5)
 - `~~ is written twice in one declaration`: the same symbol twice in one item
 
 </details>
@@ -690,7 +690,7 @@ These are written at the literal, like the "reported only when used" of name loo
 - `3: integer literals are bound twice here: num (literal integer num) and lits2 (literal integer num)`: more than one visible `(literal integer TYPE)` in one source
 - `12s: the literal suffix s is bound twice here: toy (literal integer s toy.sym_of) and lits (literal integer s toy.sym_of)`
 - `1.5: float literals are bound twice here: num (literal float f64) and floats2 (literal float f64)`; `string literals are bound twice here`
-- `(literal integer w num.u16_literal): the literal suffix w is bound again in module program, and differently: before as (literal integer w num.u8_literal)`: a module binds a kind of literal again otherwise; bound again alike, the item is the one it has ([Names and modules](modules.md#define-in-module) section 5)
+- `(literal integer w num.u16_literal): the literal suffix w is bound again in module program, and differently: before as (literal integer w num.u8_literal)`: a later source text of a module binds a kind of literal again otherwise; bound again alike, the item is the one it has ([Names and modules](modules.md#define-in-module) section 5)
 - `unknown literal suffix u7 in 3u7`: a suffix with no visible binding; also `unknown literal suffix t in 1.5_t` when only the integer form binds `t`
 - `no (literal integer ...) is visible: 3 has no type`; likewise `no (literal float ...) is visible: 1.5 has no type`, `no (literal string ...) is visible: "abc" has no type`, `no (literal "{_}" ...) is visible: {1, 2} has no type`
 - `[1]: "[_]" literals are bound twice here: list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)`

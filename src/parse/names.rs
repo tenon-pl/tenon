@@ -127,7 +127,7 @@ pub(crate) enum Binds {
 
 /// The kind of literal written: an integer or a float without a suffix, one with this suffix,
 /// a string.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum LitKind<'a> {
     Number(NumForm),
     Suffix(NumForm, &'a str),
@@ -137,13 +137,13 @@ pub(crate) enum LitKind<'a> {
 }
 
 impl LitKind<'_> {
-    /// What it is, as messages name it.
-    fn what(self) -> String {
+    /// What it is, as messages name it, with the verb after it.
+    pub(crate) fn are(self) -> String {
         match self {
-            LitKind::Number(f) => format!("{} literals", f.word()),
-            LitKind::Suffix(_, x) => format!("the literal suffix {x}"),
-            LitKind::Str => "string literals".to_string(),
-            LitKind::Bracket(o) => format!("{} literals", bracket(o)),
+            LitKind::Number(f) => format!("{} literals are", f.word()),
+            LitKind::Suffix(_, x) => format!("the literal suffix {x} is"),
+            LitKind::Str => "string literals are".to_string(),
+            LitKind::Bracket(o) => format!("{} literals are", bracket(o)),
         }
     }
 }
@@ -233,14 +233,8 @@ impl Space {
         match (seen.next(), seen.next()) {
             (b, None) => Ok(b),
             (Some(a), Some(b)) => {
-                let what = match k {
-                    LitKind::Number(f) => format!("{} literals are", f.word()),
-                    LitKind::Suffix(_, x) => format!("the literal suffix {x} is"),
-                    LitKind::Str => "string literals are".to_string(),
-                    LitKind::Bracket(o) => format!("{} literals are", bracket(o)),
-                };
                 let shown = |b: &LitBinding| super::source::shown(b.written.as_str());
-                Err(format!("{written}: {what} bound twice here: {} {} and {} {}", a.module, shown(a), b.module, shown(b)))
+                Err(format!("{written}: {} bound twice here: {} {} and {} {}", k.are(), a.module, shown(a), b.module, shown(b)))
             }
             (None, Some(_)) => unreachable!(),
         }
@@ -268,7 +262,7 @@ impl Space {
         if let Some(b) = self.literals.iter().find(|b| b.module == self.own && b.binds.binds(kind) && b.at < self.at) {
             return match b.binds == binds {
                 true => Ok(()),
-                false => Err(format!("{}: {} is bound again in module {}, and differently: before as {}", shown(&written), kind.what(), self.own, shown(&b.written))),
+                false => Err(format!("{}: {} bound again in module {}, and differently: before as {}", shown(&written), kind.are(), self.own, shown(&b.written))),
             };
         }
         let item = self.next_item();
@@ -960,6 +954,11 @@ pub fn defined(w: Sym) -> Result<Full, String> {
         Some((m, n)) if !s.has(m, n) => Err(format!("{m} has no {n}: a program defines new names only in its own module")),
         Some((m, n)) => Ok(Full::new(m, n)),
     })
+}
+
+/// The full name `defined` gives for `w`, whether or not its module is read and has it.
+pub(crate) fn written_full(w: Sym) -> Full {
+    split_sym(w).map_or_else(|| Full::new(own(), w), |(m, n)| Full::new(m, n))
 }
 
 /// The built-in function of the full name `f`: a declared one, a tag's constructor or a method.

@@ -88,7 +88,7 @@ tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is 'no'
 
 **Global variables**
 
-- By [Variables and scope](variables.md#top-level-definitions) section 7 an assignment `NAME = VALUE` replaces the original definition in its place, and the type must be the same ([Programs](program.md#run-api) section 3).
+- For a variable of another module, by [Variables and scope](variables.md#top-level-definitions) section 7, `M.NAME = VALUE` replaces the definition of the module `M` in its place, and the type must be the same ([Programs](program.md#run-api) section 3).
 - To run with different values, read a different source.
 
 **Output**

@@ -19,6 +19,7 @@ A **program** is a piece of source text made of top-level items, one item per li
 | a statement | any step or pipeline: `(print "hello world")`, `1 + 2`, `(1, 2) \|> (print "a")` |
 
 - `import` can only be written at the top level; the module's own statements run there, as a sequence of their own ([Names and modules](modules.md#module-statements) section 3.1).
+- **A source text defines a name once**: a second definition in the same text is an error that gives the line of the first (section 1.1).
 - A statement's value, whatever its type, is written by its type's `show`.
 - The top-level statements join into one sequence that starts with no previous step's output. How each statement follows on from the value the previous one gives, and what the program's **result** is: [Evaluation](evaluation.md#top-level) section 6.
 
@@ -33,6 +34,53 @@ A **program** is a piece of source text made of top-level items, one item per li
 **Statements**
 
 - Statements of imported modules are not in the program's sequence.
+
+</details>
+
+<a id="define-once"></a>
+### 1.1 One definition in a source text
+
+Within one source text a name is defined only once, also where the two definitions are alike word for word. A later source text may define it again. The text of one file:
+
+```text
+k = 1
+k = 10                               # error: k is already defined at line 1: a source text defines a name once
+```
+
+In a session each item is a source text of its own:
+
+```tenon
+k = 1
+k = 10                               # replaces k = 1
+k                                    # 10
+```
+
+- A **source text** is what is read in one piece: the text of a program (a file, the `SOURCE` of `-e`, stdin), the file or registered source of each module, each item entered in a session, the lines between `:{` and `:}` ([Interactive sessions](repl.md)), each text a host gives to a program or a session. The text of a module is another text than that of the program importing it.
+- What is defined once:
+
+| Definition | Two are the same when they have |
+|---|---|
+| a function (`def`, `@inline` or not), a global variable, a top-level function variable (`f:num->num = inc`) | the same full name: `k` and `program.k` in the program, or `m.k` twice for a variable of the module `m`. A function and a variable share their names; an infix function and a `@prefix` one of a symbol are two |
+| a `@junction` or a `@convert` definition | the same full name; a function beside them may have it too |
+| a type or a trait | the same name; a type and a trait share theirs |
+| a declaration `(infix ...)` or `(prefix ...)` | the same symbol, both infix or both prefix |
+| a `(literal ...)` item | the same kind of literal: integers, floats, strings, a bracket pair, integers or floats with one suffix |
+| an `impl` | the same trait and the same type, however they are written |
+
+- What a definition in a later source text does: a function or a variable replaces the earlier one ([Function definitions](functions.md#redefinition-recursion) section 6, [Variables and scope](variables.md#top-level-definitions) section 7); the other items, [Names and modules](modules.md#define-in-module) section 5.
+- An assignment in a pipeline (`1 |> k = 2`, `(k = 2)`) is no definition and may be written any number of times; nor is `NAME = A |> B` with a new name, which binds a local variable.
+
+<details>
+<summary>Details</summary>
+
+**Errors**
+
+These come before the other errors of the text, but for that of an `impl`, whose type is read first:
+
+- `k is already defined at line 1: a source text defines a name once`
+- `~~ is already declared infix at line 1: a source text declares an operator once`
+- `integer literals are already bound at line 1: a source text binds a kind of literal once`
+- `(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
 
 </details>
 
@@ -94,7 +142,7 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 
 **Global variables**
 
-- By [Variables and scope](variables.md#top-level-definitions) section 7 `NAME = VALUE` replaces the original definition in its place, and the type must be the same.
+- For a variable of another module, by [Variables and scope](variables.md#top-level-definitions) section 7, `M.NAME = VALUE` replaces the definition of the module `M` in its place, and the type must be the same.
 - A program compiled to Rust ([How a host registers](host.md) section 6) is read in and checked at compile time, and its source no longer changes at run time. Instead the generated `Settings` gives a value to global variables whose type's carrier is `word`, `float` or `str` (`set_word`, `set_float`, `set_str`):
   - the value takes the place of the right side at that variable's definition, and the right side is not evaluated;
   - the result is the same as writing `NAME = literal` in the source.

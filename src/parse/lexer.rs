@@ -43,7 +43,7 @@ pub(crate) struct Number<'s> {
 }
 
 /// Whether a number is written as an integer or as a float.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum NumForm {
     Integer,
     Float,
