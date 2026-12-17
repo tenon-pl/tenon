@@ -13,7 +13,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 每个 Python 模块用 maturin 编成一个扩展模块，用于 Python 3.8 及以后的各版本。
 
 - 每个模块一个 `pyproject.toml`；模块 `tenon` 的是 `tenon-py/pyproject.toml`，包名是 `tenon-lang`（PyPI 上的 `tenon` 是别的项目）：`pip install tenon-lang`，然后 `import tenon`。
-- PyPI 上有这些平台的 wheel：glibc 2.17 及以后的 Linux（x86-64、arm64）、macOS（arm64、x86-64）、Windows（x86-64）。别的平台上 pip 从源码包编译，要有 Rust 1.95 及以后的版本。打 tag `v*` 时，工作流 `.github/workflows/wheels.yml` 构建并测试这些文件。
+- PyPI 上有这些平台的 wheel：glibc 2.17 及以后的 Linux（x86-64、arm64）、macOS（arm64、x86-64）、Windows（x86-64）。别的平台上 pip 从源码包编译，要有 Rust 1.95 及以后的版本。打 tag `v*` 时，工作流 `.github/workflows/wheels.yml` 构建、测试这些文件并上传到 PyPI。
 
 | 命令 | 做什么 |
 |---|---|
