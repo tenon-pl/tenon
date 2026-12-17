@@ -15,9 +15,9 @@ The documents of [docs/](docs/README.md) can be read as a site: <https://tenon-p
   [sum types](docs/sums.md), [lists and `X?`](docs/pipeline.md#lists)).
 - Runs in the `tenon` interpreter or compiles to Rust, and calls Rust crates from `.tn` sources
   ([compiling to Rust](docs/host.md#rust), [tenonc](docs/tenonc.md)).
-- Rust and Python programs host it with libraries of their own. The core knows no concrete
+- Rust and Python programs host it with libraries of their own, and it runs in a browser and in Node. The core knows no concrete
   type: `std` too registers through the same `Library` API ([hosts](docs/host.md),
-  [Python](docs/python.md), [std](docs/std.md)).
+  [Python](docs/python.md), [JavaScript](docs/web.md), [std](docs/std.md)).
 
 ## Crates
 
@@ -26,22 +26,25 @@ The documents of [docs/](docs/README.md) can be read as a site: <https://tenon-p
 | [`tenon-lang`](.) | The language core | [README.md](docs/README.md) |
 | [`tenon-std`](tenon-std) | The standard library and the `tenon` command | [std.md](docs/std.md), [program.md](docs/program.md#command), [repl.md](docs/repl.md) |
 | [`tenon-rust`](tenon-rust) | Compiling to Rust and the `tenonc` command | [tenonc.md](docs/tenonc.md) |
-| [`tenon-py`](tenon-py) | Python bindings | [python.md](docs/python.md) |
+| [`tenon-py`](tenon-py) | Python bindings, on PyPI as `tenon-lang` | [python.md](docs/python.md) |
+| [`tenon-web`](tenon-web) | Tenon in JavaScript, on npm as `tenon-lang` | [web.md](docs/web.md) |
 
 ## Try it
 
-Install [Rust](https://rustup.rs) 1.95 or later, then build the two commands from a clone:
+With nothing installed: the [repl in the browser](https://tenon-pl.github.io/tenon/en/try.html). For
+the two commands, install [Rust](https://rustup.rs) 1.95 or later, then:
+
+```bash
+cargo install tenon-std     # tenon: runs programs, and a repl
+cargo install tenon-rust    # tenonc: compiles programs to Rust
+```
+
+In Python, `pip install tenon-lang`; in JavaScript, `npm install tenon-lang`. The programs below are in
+a clone of this repository:
 
 ```bash
 git clone https://github.com/tenon-pl/tenon
 cd tenon
-cargo install --path tenon-std     # tenon: runs programs, and a repl
-cargo install --path tenon-rust    # tenonc: compiles programs to Rust
-```
-
-`tenonc` builds against this clone, so keep it where it is. Then:
-
-```bash
 tenon -e '(def (fib n:num) (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n))
 (fib 20)'                          # 6765
 tenon examples/shapes.tn           # run a program
@@ -65,9 +68,9 @@ is, and a list goes element by element, its results collected or joined
 (def @junction (map step l) (list.map step l))
 (def @junction (each step l) (list.flat_map step l))
 
-(def (upto n:num) (if (n < 1) (list.one 0) (list.concat (upto (n - 1)) (list.one n)) 0))
+(def (upto n:num) (if (n < 1) [0] ((upto (n - 1)) + [n]) 0))
 (def (square n:num) n * n)
-(def (twice n:num) (list.concat (list.one n) (list.one n)))
+(def (twice n:num) [n, n])
 
 (print (3 |> square))                 # 9
 (print ((upto 3) |> square))          # [0, 1, 4, 9]
@@ -99,11 +102,11 @@ tuples are taken apart by `(a, b) = ...`; `X?` is a value or none
 (def (twice f:num->num x:num) (f (f x)))
 (print (twice (add 10) 1))                      # 21
 
-(def (divmod a:num b:num) (a / b, a - a / b * b))
+(def (divmod a:num b:num) (a / b, a % b))
 (q, r) = (divmod 17 5)
 (print q r)                                     # 3 2
 
-xs = (list.concat (list.one 4) (list.one 7))
+xs = [4, 7]
 (print (list.index 1 xs) (list.index 5 xs))    # 7 none
 (print (else 0 (list.index 5 xs)))              # 0
 ```
@@ -126,7 +129,9 @@ uses; `tenonc build` writes and builds a Rust program that calls them directly
 
 The reference is in [`docs/`](docs/README.md): the language, the standard library, how a host
 registers its library ([`docs/host.md`](docs/host.md)), compiling to Rust
-([`docs/tenonc.md`](docs/tenonc.md)) and the Python bindings ([`docs/python.md`](docs/python.md)).
+([`docs/tenonc.md`](docs/tenonc.md)), and Tenon in Python ([`docs/python.md`](docs/python.md)) and in
+JavaScript ([`docs/web.md`](docs/web.md)).
+What each version brings is in [`CHANGELOG.md`](CHANGELOG.md).
 Each document has a Chinese version next to it, `NAME_cn.md`.
 
 ## Status

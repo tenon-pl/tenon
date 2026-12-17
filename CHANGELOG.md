@@ -49,8 +49,8 @@ The commands and crates need Rust 1.95 or later. To try it with nothing installe
 ### Known limits
 
 - The language and the Rust API will change between 0.x versions, with no compatibility paths.
-- The standard library is small: text can be compared, joined with `+` and printed, but not searched or
-  split, and nothing reads files or input. A host or a Rust crate declared in a `.tn` source can add these.
+- The standard library is small: it has no sorting of lists and no maps or sets, turns no text into
+  numbers, and reads no files or input. A host or a Rust crate declared in a `.tn` source can add these.
 - Calls nest at most 2000 deep by default, 500 in JavaScript. A call of itself in tail position adds no
   level.
 - In Python, a value of a sum type with named fields arrives as a `Tagged` without the names, and a

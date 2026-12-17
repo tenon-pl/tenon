@@ -5,9 +5,9 @@
 (def @junction (map step l) (list.map step l))
 (def @junction (each step l) (list.flat_map step l))
 
-(def (upto n:num) (if (n < 1) (list.one 0) (list.concat (upto (n - 1)) (list.one n)) 0))
+(def (upto n:num) (if (n < 1) [0] ((upto (n - 1)) + [n]) 0))
 (def (square n:num) n * n)
-(def (twice n:num) (list.concat (list.one n) (list.one n)))
+(def (twice n:num) [n, n])
 
 (print (3 |> square))                 # 9: apply
 (print ((upto 3) |> square))          # [0, 1, 4, 9]: map, element by element
