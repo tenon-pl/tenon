@@ -87,7 +87,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 A trait name is a type name, and each method is a function of the trait's module.
 
-- A trait name is a type name, like a type definition ([Sum types, case and type definitions](sums.md#type-definitions) section 2): it belongs to the module that defines it, apart from functions, variables and module names, and is looked up like a type definition.
+- A trait name is a type name, like a type definition ([Sum types, case and type definitions](sums.md#type-definitions) section 2): it belongs to the module that defines it, apart from functions, variables and module names, and is looked up like a type definition where a trait is written (`impl`, `where`). Where a type is written only types are looked up: after a program defines the trait `num`, `x:num` is std's `num`.
 - A method is a function of its module: `(trait (pretty a) (pretty x:a) text)` written in module `m` defines the function `m.pretty` with signature `(pretty x:a) text where a: pretty`.
 - A trait is written before the items that use it (method calls, `impl`): every item after `(trait ...)` is read after it, as with type definitions.
 

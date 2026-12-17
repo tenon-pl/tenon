@@ -87,7 +87,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 
 trait 名是类型名，每个方法是 trait 所在模块的函数。
 
-- trait 名是类型名，同类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开，查找同类型定义。
+- trait 名是类型名，同类型定义（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）：属于定义它的模块，和函数、变量、模块名分开；在写 trait 的地方（`impl`、`where`）查找同类型定义。写类型的地方只查找类型：程序定义了 trait `num` 后，`x:num` 是 std 的 `num`。
 - 方法是所在模块的函数：`(trait (pretty a) (pretty x:a) text)` 写在模块 `m` 里就定义了函数 `m.pretty`，签名是 `(pretty x:a) text where a: pretty`。
 - trait 写在用到它的项（方法的调用、`impl`）之前：`(trait ...)` 之后的每一项都排在它后面读，同类型定义。
 

@@ -188,3 +188,12 @@ xs = (list.concat (list.one (full 1)) (list.one (full 2)))
 (print (app (id + 1) 4) (app (id + 1) (list.one 4)))
 
 # expect stderr: 5 [5]
+
+# ---
+# A trait may have the name of a foreign type of another module: where a type is written, only types are looked up.
+(trait (num a) (m s:a) text)
+(impl (num text) (def (m s) s))
+y:num = 3
+(print y (m "hi"))
+
+# expect stderr: 3 hi
