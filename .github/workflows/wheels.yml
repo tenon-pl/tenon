@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: wheels-${{ github.ref }}
-  cancel-in-progress: true
+  # A release is not cut off halfway through its upload.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 defaults:
   run:
@@ -94,8 +95,36 @@ jobs:
       - run: |
           ls -l dist
           pipx run twine check --strict dist/*
+      - name: The tag names the version of the files
+        if: github.ref_type == 'tag'
+        run: |
+          test "$(ls dist | wc -l)" -eq 6
+          for f in dist/*; do
+            case "$f" in
+              "dist/tenon_lang-${GITHUB_REF_NAME#v}-"*.whl | "dist/tenon_lang-${GITHUB_REF_NAME#v}.tar.gz") ;;
+              *) echo "::error::$f is not of the version of the tag $GITHUB_REF_NAME"; exit 1 ;;
+            esac
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist
           if-no-files-found: error
+
+  # PyPI trusts this workflow in the environment `pypi`, so there is no token.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tenon-lang/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
