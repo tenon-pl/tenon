@@ -50,6 +50,15 @@ fn tokens(s: &str) -> Vec<Token<'_>> {
     let mut i = 0;
     while i < b.len() {
         let next = |n: usize| b.get(i + n).copied().unwrap_or(0);
+        // A negative number, `(-5i64)`, is a number as `5i64` is.
+        if b[i] == b'(' && next(1) == b'-' && next(2).is_ascii_digit() {
+            let end = word(i + 2);
+            if b.get(end) == Some(&b')') {
+                out.push(Token { kind: Kind::Number, text: &s[i + 2..end], start: i });
+                i = end + 1;
+                continue;
+            }
+        }
         let (kind, end) = match b[i] {
             c if c.is_ascii_whitespace() => {
                 i += 1;
@@ -250,6 +259,8 @@ mod tests {
     fn names_and_values_do_not_count() {
         let a = keys("fn f1(l2: u64) -> u64 { let l3 = g(l2, 5u64, \"a\"); l3 }");
         assert_eq!(a, keys("/// Doc.\nfn f4(l0: u64) -> u64 { let l7 = g(l0, 6u64, \"b;\"); l7 }"));
+        assert_eq!(keys("fn f0() { g(5i64) }"), keys("fn f0() { g((-5i64)) }"));
+        assert_ne!(keys("fn f0() { g(5i64) }"), keys("fn f0() { g((-l0)) }"));
         for other in [
             "fn f1(l2: u64) -> u64 { let l3 = g(l3, 5u64, \"a\"); l3 }",
             "fn f1(l2: u64) -> u64 { let l3 = g(l2, 5u32, \"a\"); l3 }",

@@ -163,7 +163,7 @@ def whole(source):
 TYPES = {"num": "num", "fn": "num->num", "fn2": "num->num->num", "ffn": "num->(num->num)", "list": "[num]", "opt": "num?", "pair": "(num, num)",
          "ya": "ya", "yb": "(yb num)", "yv": "yv", "yf": "yf", "yj": "yj"}
 
-LEAVES = {"num": ["1", "2", "7", "1", "2", "7", "0", "18446744073709551615"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs", "xs", "el"], "opt": ["ox", "ox", "(list.index 0 el)"], "pair": ["(1, 2)"],
+LEAVES = {"num": ["1", "2", "7", "1", "2", "7", "0", "(-1)", "9223372036854775807", "(-9223372036854775808)"], "fn": ["(mk 2)", "(lmk 3)"], "fn2": ["(mk2 1)"], "ffn": ["(dp 1)"], "list": ["xs", "xs", "el"], "opt": ["ox", "ox", "(list.index 0 el)"], "pair": ["(1, 2)"],
           "ya": ["(ya (1, 2))", "(ya (.vy = 1, .vx = 7))"], "yb": ["(yb (3, 4))"], "yv": ["(yv (1, 2))", "(yw (1, 2, 3))"], "yf": ["(yf ((mk 2), 5))", "(yf (.vn = 1, .vr = inc))"], "yj": ["(yj (3, xs))"]}
 
 ANY_TYPE = """
@@ -263,8 +263,20 @@ BY_TYPE = {
 ((a5, b5) = <pair> |> (if <num> (b5, a5) (a5 + 1, b5) 0) |> sm)
 (<num> / <num>)
 (<num> * <num>)
-(num ((i64 <num>) / (i64 <num>)))
+(<num> % <num>)
+(-<num>)
+(else <num> (div <num> <num>))
+(<num> <= <num>)
+(num ((u64 <num>) / (u64 <num>)))
+(num ((u64 <num>) % (u64 <num>)))
+(num ((u64 <num>) - (u64 <num>)))
+((u64 <num>) < (u64 <num>))
 (num ((i8 <num>) * (i8 <num>)))
+(num ((i8 <num>) / (i8 <num>)))
+(num ((i8 <num>) % -3i8))
+(num (-(i8 <num>)))
+(num (f64 <num>))
+(else <num> (list.index <num> <list>))
 (num ((f64 <num>) / (f64 <num>)))
 ((f64 <num>) / (f64 <num>) <= (f64 <num>))
 (ck <num> <num>)
