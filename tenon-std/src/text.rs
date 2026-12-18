@@ -22,8 +22,12 @@ pub fn find(part: &str, s: &str) -> Option<i64> {
     s.find(part).map(|at| length(&s[..at]))
 }
 
-/// A negative position is before the first character.
+/// A negative position counts from the end, as in Python.
 pub fn slice(from: i64, to: i64, s: &str) -> Arc<str> {
-    let byte = |n: i64| usize::try_from(n.max(0)).ok().and_then(|n| s.char_indices().nth(n)).map_or(s.len(), |(at, _)| at);
-    s.get(byte(from)..byte(to)).unwrap_or_default().into()
+    let length = length(s);
+    let at = |n: i64| if n < 0 { (n + length).max(0) } else { n.min(length) };
+    let byte = |n: i64| s.char_indices().nth(n as usize).map_or(s.len(), |(at, _)| at);
+    let (from, to) = (at(from), at(to));
+    if from >= to { return "".into() }
+    s[byte(from)..byte(to)].into()
 }

@@ -20,6 +20,7 @@
 - `num`, the type of integers without a suffix, is signed: 64-bit two's complement, Rust's `i64`. `3 - 5` is -2 and
   `-1 < 0` holds. `0xffffffffffffffff` is -1.
 - The integer type `u64`, with literals `5u64`, takes the place of `i64`, which `num` is.
+- A negative position of `text.slice` counts from the end, as in Python: `(text.slice (-2) 5 "hello")` is `"lo"`.
 - Dividing an integer by 0 gives 0, and `a % 0` is `a`. A divisor written as the literal 0 (`x / 0`, `x % 0u8`) is an
   error of the check, and `(div a b)` gives a `num?`, none where `b` is 0.
 - A decimal literal of a signed type is a number of the type: `128i8` and `255i8` are errors, and `-128i8` is one

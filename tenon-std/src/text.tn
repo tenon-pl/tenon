@@ -20,6 +20,6 @@
 # The position where part first stands in s; none where it does not.
 (extern @pure (find part:text s:text) num?)
 
-# The characters of s from position from up to position to, that one left out; there are none
-# past the end or at a negative position.
+# The characters of s from position from up to position to, that one left out; a negative
+# position counts from the end (-1 is the last character), and there are none past either end.
 (extern @pure (slice from:num to:num s:text) text)

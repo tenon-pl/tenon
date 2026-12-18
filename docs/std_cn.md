@@ -1000,7 +1000,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(split SEP)` | 出现 `SEP` 的各处之间的部分，空的也算：`"a,,b"` 用 `","` 拆开是 `[a, , b]`；没有 `SEP` 的文本只有它自己一部分。`(split "")` 给出各个字符 |
 | `(join SEP)` | 列表里的文本按顺序接起来，每两个之间放 `SEP`；空列表给出 `""`。`(join SEP (split SEP S))` 就是 `S` |
 | `(find PART)` | `PART` 第一次出现的位置，给出 `num?`：没有时是 none；`""` 是 0 |
-| `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。超出末尾的位置算到末尾为止，负的从开头算；`TO` 不在 `FROM` 之后时结果是 `""` |
+| `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。负的位置从末尾倒数，同 Python：`-1` 是最后一个字符，所以 `(slice (-2) (text.length s))` 是最后两个。超出两端的位置算到那一端为止；`TO` 不在 `FROM` 之后时结果是 `""` |
 
 ```tenon
 (import @qualified text)

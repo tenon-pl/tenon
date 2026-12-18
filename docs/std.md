@@ -1000,7 +1000,7 @@ Taking texts apart and joining them.
 | `(split SEP)` | The parts between the places where `SEP` stands, empty ones too: `"a,,b"` split by `","` is `[a, , b]`, and a text without `SEP` is its only part. `(split "")` gives the characters |
 | `(join SEP)` | The texts of a list in order, `SEP` between each two; `""` for an empty list. `(join SEP (split SEP S))` is `S` |
 | `(find PART)` | The position where `PART` first stands, giving `num?`: none where it does not; 0 for `""` |
-| `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. Positions past the end stop at the end, negative ones at the start, and where `TO` is not after `FROM` the result is `""` |
+| `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. A negative position counts from the end, as in Python: `-1` is the last character, so `(slice (-2) (text.length s))` is the last two. Positions past either end stop at that end, and where `TO` is not after `FROM` the result is `""` |
 
 ```tenon
 (import @qualified text)

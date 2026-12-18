@@ -36,12 +36,15 @@
 # expect stderr: 1 2 none 0 none
 
 # ---
-# slice leaves out the last position; what is past the end or turned round is empty.
+# slice leaves out the last position; a negative one counts from the end, and what is past
+# either end stops there; what is turned round is empty.
 (import text)
-(print (slice 1 3 "abcd") (slice 1 3 "中文ab") (slice 2 99 "abcd") (slice 0 9223372036854775807 "ab") (slice (-2) 2 "abcd") (slice (-9223372036854775808) 9 "ab"))
-(print ((slice 3 1 "abcd") == "") ((slice 9 10 "ab") == "") ((slice 2 2 "abcd") == "") ((slice 0 (-1) "abcd") == "") ((slice (-3) (-1) "abcd") == ""))
+(print (slice 1 3 "abcd") (slice 1 3 "中文ab") (slice 2 99 "abcd") (slice 0 9223372036854775807 "ab") (slice (-9223372036854775808) 9 "ab"))
+(print (slice (-2) 4 "abcd") (slice 0 (-1) "abcd") (slice (-3) (-1) "abcd") (slice (-2) 4 "ab中文") (slice (-9) 2 "abcd") ((slice 1 (-9223372036854775808) "ab") == ""))
+(print ((slice 3 1 "abcd") == "") ((slice 9 10 "ab") == "") ((slice 2 2 "abcd") == "") ((slice (-1) (-3) "abcd") == "") ((slice 1 (-3) "abcd") == ""))
 
-# expect stderr: bc 文a cd ab ab ab
+# expect stderr: bc 文a cd ab ab
+# expect stderr: cd abc bc 中文 ab 1
 # expect stderr: 1 1 1 1 1
 
 # ---
