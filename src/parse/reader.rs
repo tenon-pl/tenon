@@ -42,15 +42,26 @@ struct Reader<'t> {
     seen: std::cell::Cell<usize>,
     /// Where the type of each parameter of the signature read last is written.
     types_at: Vec<super::source::Written>,
+    /// `names_at` read from each token it was tried at: so each level of `(((a, b), c), d)` or of
+    /// parentheses nested deep is tried once, not once more for each level around it.
+    names_read: crate::hash::FastMap<usize, NamesRead>,
+}
+
+/// What `names_at` read from a token: where the names end and whether a type is written in them,
+/// `None` where they are not names; and `seen` after it.
+#[derive(Clone, Copy)]
+struct NamesRead {
+    names: Option<(usize, bool)>,
+    seen: usize,
 }
 
 impl<'t> Reader<'t> {
     fn new(toks: &'t [Token<'t>], src: &'t str) -> Reader<'t> {
-        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: None, seen: std::cell::Cell::new(0), types_at: Vec::new() }
+        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: None, seen: std::cell::Cell::new(0), types_at: Vec::new(), names_read: Default::default() }
     }
 
     fn of_static(toks: &'t [Token<'static>], src: &'static str) -> Reader<'t> {
-        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: Some((toks, src)), seen: std::cell::Cell::new(0), types_at: Vec::new() }
+        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: Some((toks, src)), seen: std::cell::Cell::new(0), types_at: Vec::new(), names_read: Default::default() }
     }
 
     fn tok(&self, i: usize) -> Option<&'t Tok<'t>> {
@@ -1267,6 +1278,16 @@ impl<'t> Reader<'t> {
     /// `None`, nothing read, for anything else.
     fn typed_names(&mut self) -> Option<Vec<Bound<'t>>> {
         let start = self.at;
+        if let Some(read) = self.names_read.get(&start).copied().filter(|_| self.rest.is_none()) {
+            self.seen.set(read.seen);
+            let Some((end, true)) = read.names else { return None };
+            self.at = end;
+            let assign = matches!(self.peek(), Some(Tok::Assign));
+            self.at = start;
+            if !assign {
+                return None;
+            }
+        }
         let mut typed = false;
         let names = self.names_at(&mut typed).filter(|_| typed && matches!(self.peek(), Some(Tok::Assign)));
         if names.is_none() {
@@ -1281,6 +1302,21 @@ impl<'t> Reader<'t> {
         if !matches!(self.peek(), Some(Tok::Open)) {
             return None;
         }
+        let start = self.at;
+        if let Some(NamesRead { names: None, seen }) = self.names_read.get(&start).copied() {
+            self.seen.set(seen);
+            return None;
+        }
+        let mut own = false;
+        let names = self.names_in(&mut own);
+        let read = NamesRead { names: names.as_ref().map(|_| (self.at, own)), seen: self.seen.get() };
+        self.names_read.insert(start, read);
+        *typed |= own;
+        names
+    }
+
+    /// `names_at` past its `(`.
+    fn names_in(&mut self, typed: &mut bool) -> Option<Vec<Bound<'t>>> {
         self.bump();
         let mut names = Vec::new();
         loop {
