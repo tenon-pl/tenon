@@ -419,6 +419,17 @@ impl<'a> Elab<'a> {
         !(self.defs.contains_key(n) || known_name(n) || resolve(n).is_some() || ["def", "extern", "case", "type"].contains(&n.as_str()))
     }
 
+    /// The global variable an assignment of `n` assigns: the variable `n` names where no local
+    /// variable does; none where it names a function of an opened module, which a local hides.
+    pub(crate) fn assigned_var(&self, n: Sym) -> Option<usize> {
+        if self.values.has(&n) {
+            return None;
+        }
+        let global = |f: crate::sym::Full| crate::interp::vars::position(f).is_some_and(crate::interp::vars::is_defined);
+        let named = crate::parse::names::with(|s| s.named(n));
+        named.into_iter().any(global).then(|| var_index(n)).flatten()
+    }
+
     /// The local variable `n` here.
     pub(crate) fn local(&self, n: Sym) -> Name {
         self.apart.of(n).unwrap_or_else(|| n.into())
@@ -426,7 +437,7 @@ impl<'a> Elab<'a> {
 
     /// The global variable `n` read where there is one, else the local variable `n`.
     pub(crate) fn name_read(&self, n: Sym) -> Pipe {
-        match var_index(n) {
+        match var_index(n).filter(|_| !self.values.has(&n)) {
             Some(i) => Pipe::global(i),
             None => Pipe::Var(Slot::Local(self.local(n), Holds::Value), Default::default()),
         }
@@ -474,13 +485,13 @@ impl<'a> Elab<'a> {
         if self.param(n).is_some() {
             return Err(format!("parameter {n} cannot be assigned").into());
         }
-        if self.defs.contains_key(n) {
+        if crate::parse::names::own_has(n) && self.defs.contains_key(n) {
             return Err(format!("{n} is a function defined by def and cannot be assigned").into());
         }
         if super::defs::reserved(&n) {
             return Err(format!("{n} is a word of the language and cannot be assigned").into());
         }
-        if known_name(n) || resolve(n).is_some() {
+        if crate::parse::names::own_has(n) {
             return Err(assignable(n).err().unwrap_or_else(|| format!("{n} cannot be assigned").into()));
         }
         Ok(())
@@ -528,7 +539,7 @@ impl<'a> Elab<'a> {
         self.local_name(n)?;
         if own {
             self.values.push_own(n);
-        } else if !self.value_var(n) {
+        } else if !self.values.has(&n) {
             self.values.push(n);
         }
         Ok(Pipe::Bind(Slot::Local(self.local(n), Holds::Value), p.into(), Default::default(), ty.map(Arc::new)))
@@ -681,14 +692,15 @@ impl<'a> Elab<'a> {
                 self.value_call(Slot::Param(i, n.into(), Cell::new()), self.params[i].1.clone(), args)?
             }
             _ if let Some(t) = self.fn_var(n) => self.value_call(Slot::Local(self.local(n), Holds::Fn(t.clone(), Cell::new())), Some(t), args)?,
-            _ if self.defs.contains_key(n) => self.def_call(n, args)?,
-            _ if n == "import" => return Err(self.about(head, NO_IMPORT)),
+            _ if self.values.has(&n) && args.is_empty() => return self.paren_pipe(x.paren().expect("no tuple")),
             _ if self.value_var(n) && !args.is_empty() => {
-                return Err(self.about(head, match var_index(n) {
+                return Err(self.about(head, match var_index(n).filter(|_| !self.values.has(&n)) {
                     Some(_) => format!("{n} is a global variable, which holds a value and takes no arguments: write {n} alone"),
                     None => format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where a function type is written for it ({n}:A->B)"),
                 }));
             }
+            _ if self.defs.contains_key(n) => self.def_call(n, args)?,
+            _ if n == "import" => return Err(self.about(head, NO_IMPORT)),
             _ => match get(n) {
                 Some(s) => self.call(&s, args)?,
                 None => return self.paren_pipe(x.paren().unwrap()),
@@ -720,13 +732,13 @@ impl<'a> Elab<'a> {
 
     /// `n = ...` or `n:ty = ...`, `ty` no function type.
     pub(crate) fn assign(&mut self, n: Sym, ty: Option<Ty>, rhs: &Syn) -> Result<Pipe, CheckError> {
-        if let Some(d) = self.defs.get(n).filter(|d| d.run) {
+        if let Some(d) = self.defs.get(n).filter(|d| d.run && crate::parse::names::own_has(n)) {
             return Err(format!("{n} is a function and cannot be assigned: {}", d.sig).into());
         }
         if self.param(n).is_some() {
             return Err(format!("parameter {n} cannot be assigned").into());
         }
-        let global = var_index(n);
+        let global = self.assigned_var(n);
         let shown = global.map_or_else(|| n.to_string(), |i| crate::interp::vars::var(i).shown());
         let had = global.and_then(crate::interp::vars::type_of);
         if let (Some(had), Some(t)) = (&had, &ty)
@@ -747,7 +759,7 @@ impl<'a> Elab<'a> {
         if !ty.is_function() {
             return self.assign(n, Some(ty), rhs);
         }
-        if let Some(i) = var_index(n) {
+        if let Some(i) = self.assigned_var(n) {
             let had = crate::interp::vars::type_of(i).map_or_else(|| "a value".to_string(), |t| t.to_string());
             return Err(format!("{} holds {had}, so it cannot be bound to {ty}", crate::interp::vars::var(i).shown()).into());
         }
@@ -771,7 +783,7 @@ impl<'a> Elab<'a> {
             }
             // An assignment is a step, which only a function taken runs; to a function's name it is none.
             let step = matches!(p.ty, Ty::Fn(..)) || open && matches!(p.ty, Ty::Var(_));
-            let function = |y: &Syn| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if get(*n).is_some() || self.defs.contains_key(*n));
+            let function = |y: &Syn| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::own_has(*n) && (get(*n).is_some() || self.defs.contains_key(*n)));
             if matches!(&x.node, Node::Assign(lhs, _) if !matches!(lhs, Lhs::Field(_))) && !step || function(x) || x.paren().and_then(|p| p.single()).is_some_and(function) {
                 return Err(self.about(x, NO_ASSIGN));
             }

@@ -150,12 +150,12 @@ f3:text->result = err
 # expect error: 5:56: def (f x): case takes x:num? here, for x:a?; x is (maybe num)
 
 # ---
-# none and some of the module opt are seen in every program, and the program's own are a
-# second module's: written without a module they are ambiguous.
-(type (maybe a) <none | some: a>)
+# none and some of the module opt are seen in every program; an opened module's none and some
+# are a second pair: written without a module they are ambiguous.
+(import imports.back)
 (some 3)
 
-# expect error: 4:2: some is ambiguous: program.some and opt.some are both visible; write one of them
+# expect error: 4:2: some is ambiguous: opt.some and imports.back.some are both visible; write one of them
 
 # ---
 # A name a branch of case binds is written as the program writes it in errors, in a def and in

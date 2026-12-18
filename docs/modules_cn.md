@@ -144,7 +144,7 @@ keep = 2
 **打开**
 
 - std 的 `f64` 不打开，要 `import`（《[标准库](std_cn.md#f64)》 第 7 节）。
-- 所以 `none`、`some` 在每个程序里看得见：程序自己定义的 `none`（`(def (none) 3)`）是第二个，之后不带模块写 `none` 有歧义。
+- 所以 `none`、`some` 在每个程序里看得见：程序自己定义的 `none`（`(def (none) 3)`）是第二个，之后不带模块写的 `none` 就是它（第 4 节）；std 的写 `opt.none`。
 - 要用导入的文件打开的模块，就自己导入，同一个文件只读一次。
 - 登记的源只打开它导入的模块，从不打开每个程序都打开的或别的库打开的：std 自己的源在用到 `num` 的地方导入 `num`。所以宿主打开一个声明了 `a`（外部类型、类型定义或 trait）的模块，std 的 `a` 仍是类型变量。
 - 登记表在任何程序之前读登记的源的声明（`extern`、`foreign`、`type`、`trait`、`impl`），带着它所有 import 打开的模块；它的其他项按顺序读，从 import 那里起看得见那个模块。
@@ -174,7 +174,7 @@ keep = 2
 - `import lib.plain: the file lib/plain.tn is the source registered as plain`：登记的源的文件用了别的名字
 - `module program is read from the program and from program.tn`
 - `module link is read from sub/b.tn, which is module sub.b`：同一个文件走两条路径（`link.tn` 是指向 `sub/b.tn` 的符号链接）
-- `none is ambiguous: program.none and opt.none are both visible; write one of them`
+- `none is ambiguous: opt.none and back.none are both visible; write one of them`：程序打开了一个有自己的 `none` 的模块 `back`，自己又没有定义 `none`
 
 </details>
 
@@ -228,12 +228,18 @@ keep = 2
 <a id="lookup"></a>
 ## 4. 名字解析：不带模块的名字和全名
 
-不带模块的名字在所有看得见的模块里找；全名只在它自己的模块里找。
+不带模块的名字先在局部名字里找，再在本模块里找，最后在打开的模块里找；全名只在它自己的模块里找。
 
-- 不带模块的名字在本模块和打开的模块里找；本模块不优先。
-- 只有一个模块有它就是它。有几个就报错，要写全名。冲突在用到时才报；打开两个有同名成员的模块没有错。
+- 不带模块的名字依次在三处找，先找到的那处说了算：
+  1. 写它的地方的局部名字：参数和局部变量；
+  2. 本模块；
+  3. 打开的模块。
+- 所以本模块的名字盖过打开的模块的同名名字，局部名字也盖过打开的模块的同名名字。每种名字都这样：函数、全局变量、标签、类型定义、trait 和外部类型。被盖过的写全名。
+- 本模块没有这个名字、几个打开的模块有时报错，要写全名。冲突在用到时才报；打开两个有同名成员的模块没有错。
 - 全名 `M.n` 只在 `M` 里找。`M` 要已读入，不用打开。
-- 参数、局部变量这些局部名字不能和看得见的全局名字同名，所以也不会和它们冲突。
+- 参数和局部变量不能和本模块的函数、全局变量、标签同名。可以和打开的模块的同名，在看得见它的地方盖过那个名字。
+- 不带模块的赋值，名字照上面找到的是全局变量时就给那个变量赋值，打开的模块的也一样。否则绑定一个局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：所以函数体里的 `map = 3` 是盖过 `list.map` 的局部变量。
+- 写类型的地方只找类型定义和外部类型，写 trait 的地方只找 trait：本模块的 trait 不盖过打开的模块的外部类型（《[trait 和 impl](traits_cn.md#trait-names)》 第 1.1 节）。
 - 取字段 `.FIELD` 或换字段 `(.FIELD = VALUE)` 时，在本模块、打开的模块和本模块导入的每个模块（带 `@qualified` 的也算）的类型里查找；其中几个有它时，由检查定出是哪个（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。它不和别的名字冲突。
 
 <details>
@@ -243,11 +249,12 @@ keep = 2
 
 ```text
 (import m)
-(def (twice n:num) n + n)
-(print (twice 3))       # error: twice is ambiguous: program.twice and m.twice are both visible; write one of them
+(def (twice n:num) n)
+(print (twice 3) (m.twice 3))   # m runs，然后 3 6：twice 是 program.twice
+(def (f step:num) step + 1)     # 参数 step 在函数体里盖过 m.step
+(def (g n:num) keep = n |> (step 1))
+(print (f 1) (g 4) keep)        # 2 4 2：keep = n 在 g 的这次运行里给 m.keep 赋值，step 读到它
 ```
-
-（改写成 `(print (program.twice 3) (m.twice 3))` 时写出 `m runs`，然后 `6 6`。）
 
 </details>
 
@@ -255,10 +262,14 @@ keep = 2
 <summary>细节</summary>
 
 - 局部名字不能带 `.`。
+- 程序在用到之后才读到的 `def`，在用到的地方也是本模块的名字：`(def (index n:num) n + 1)` 之前的 `(print (index 2))` 调用程序的 `index`。
+- `case` 的分支或元组绑定绑定的名字和别的局部名字一样：`(case (some map) map none 0 o)` 绑定局部的 `map`。
 
 **报错**
 
-- `index is ambiguous: program.index and list.index are both visible; write one of them`：程序定义了自己的 `index`，又不带模块写 `index`
+- `shared is ambiguous: a.shared and b.shared are both visible; write one of them`：程序打开了都有 `shared` 的 `a` 和 `b`，自己没有定义，又不带模块写 `shared`
+- `def (f index): parameter index is the name of a variable, function or definition`：程序定义了自己的 `index`
+- `index is a function and cannot be assigned: (index n:num) num`：程序定义了自己的 `index`，函数体里又写 `index = 3`
 - `a local name has no '.': a.b`
 - `no module lst; did you mean list?`；`list has no indx; did you mean list.index?`
 - `unknown name step; step is not opened: write m.step`：读入了、没打开的模块（`@qualified` 导入的，或别的模块导入的）里有这个名字
@@ -271,7 +282,7 @@ keep = 2
 
 不带模块的定义总是本模块的；写全名可以重新定义别的模块的名字。
 
-- 不带模块的 `(def (n) ...)`、`n = VALUE` 总是定义**本模块**的 `n`，即使打开的模块里也有 `n`。那样两个都在，之后不带模块写 `n` 有歧义。
+- 不带模块的 `(def (n) ...)`、`n = VALUE` 总是定义**本模块**的 `n`，即使打开的模块里也有 `n`。那样两个都在，之后不带模块写的 `n` 是本模块的（第 4 节）。
 - 先前的源文本已给了本模块 `n` 时是重新定义它；一个源文本里一个名字只定义一次（《[程序](program_cn.md#define-once)》 第 1.1 节）。所以本节的重新定义是程序对它导入的模块的、会话里之后的项的，和再读一个模块时的（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节、《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
 - 本模块已有的类型、trait、运算符声明、`(literal ...)` 项不重新定义。之后的源文本照原样再写一次，就是把这一项再读一遍，模块留着已有的那个，连同它的值和函数：类型的参数个数、标签、每个标签带的东西、字段名和属性都一样，标签的先后不论；trait 的方法、方法的先后和签名都一样；声明的结合方式和优先级一样；字面量项绑定的一样。写得不一样就是错误，说出改了什么：`type account is defined again in module mm, and differently: it adds the tag closed`。
 - 本模块已有的同一个 trait 对同一个类型的 `impl` 在之后的源文本里再写一次，替换它的方法的函数体，和 `def` 再定义一样（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）：每个调用，在它之前读入的也算，都执行后来的函数体，之前做出的值照常可用。`@structural` 要和以前一样（否则 `(impl (show t)) is defined again in module program, and differently: it is @structural`），trait 的每个方法都要写，和任何 `impl` 一样；方法的函数体对 impl 的类型参数的要求不能比以前多（`def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized`）。要求少了的，留着以前的要求。
@@ -304,7 +315,7 @@ m.keep = 5
   - 签名或值的种类不变；
   - 原位替换；
   - 晚绑定：那个模块里的调用也取新的定义。
-- 内置函数不能重新定义，写全名也不能。不带模块时，和内置函数同名的 `def`、全局变量是本模块的名字（第 4 节）；参数和局部变量不能用这个名字。语言的词（`def`、`case`、`type` 等）不是名字（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
+- 内置函数不能重新定义，写全名也不能。不带模块时，和内置函数同名的 `def`、全局变量是本模块的名字（第 4 节），盖过内置函数；这时参数和局部变量不能用这个名字。语言的词（`def`、`case`、`type` 等）不是名字（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
 
 **报错**
 
@@ -319,8 +330,8 @@ m.keep = 5
 
 **打印**用读得回同一个东西的最短写法。
 
-- 名字的模块看得见、别的看得见的模块又没有这个名字时写短名，否则写全名。所以写 `index`，程序定义了自己的 `index` 时写 `list.index`、`program.index`。`@junction` 和 `@convert` 定义不按名字查找，所以它们的签名写短名：有 std 的 `list.one` 时也写 `@convert (one x:a) [a]`。
-- 类型定义的名字同样：只有类型定义的模块看得见（本模块或打开的模块）、别的看得见的模块又没有同名的类型定义时写短名，否则写全名。程序从没读入的模块的类型（打开的模块的 `extern` 可能给出，`signs.sign`），只由 `@qualified` 或别的模块读入的模块的类型，也是这样。外部类型的名字也照这条规则，类型定义、trait 和外部类型一起算：`tally`，toy 由 `@qualified` 读入时写 `toy.tally`，程序定义了自己的 `num` 时写 `program.num`、`num.num`。不在任何程序里时（不读程序的工具的消息），类型名都写短名。
+- 不带模块的名字照第 4 节找到的就是它时写短名，否则写全名。所以写 `index`；程序定义了自己的 `index` 时，它写 `index`，std 的写 `list.index`。`@junction` 和 `@convert` 定义不按名字查找，所以它们的签名写短名：有 std 的 `list.one` 时也写 `@convert (one x:a) [a]`。
+- 类型定义的名字同样：只有类型定义的模块看得见（本模块或打开的模块）、照第 4 节又没有留下别的模块的同名类型定义时写短名，否则写全名。程序从没读入的模块的类型（打开的模块的 `extern` 可能给出，`signs.sign`），只由 `@qualified` 或别的模块读入的模块的类型，也是这样。外部类型的名字也照这条规则，类型定义、trait 和外部类型一起算：`tally`，toy 由 `@qualified` 读入时写 `toy.tally`，程序定义了自己的 `num` 时，它写 `num`，std 的写 `num.num`。不在任何程序里时（不读程序的工具的消息），类型名都写短名。
 - 取字段或换字段写 `.FIELD`；写在一起的字段照第 4 节查找，留下的类型不止它的类型这一个时，前面带上类型名，类型名的写法如上，不管类型是写出的还是检查找到的：`.person.name`、`.zoo.dog.name`（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。
 - 运算符名同样：`a + b`，`ops` 是用 `@qualified` 读入的时候 `a ops.<+> b`。
 - 运算符的调用照打印处看得见的声明加括号（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。

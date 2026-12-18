@@ -106,7 +106,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 **trait 名**
 
-- 不带模块的 `pretty` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.pretty`。
+- 不带模块的 `pretty` 和别的名字一样查找（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：本模块有就是本模块的，否则是打开的模块的；几个打开的模块都有时报歧义，写 `m.pretty`。
 - 一个模块里 trait 和类型定义不同名，之后的源文本在它的模块里再定义这个 trait 时要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - trait 不能和它自己模块的外部类型同名：一个模块里外部类型、类型定义和 trait 互不同名（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）。别的模块的 trait 可以用这个名字，比如程序的 `num`。
 

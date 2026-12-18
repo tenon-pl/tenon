@@ -300,7 +300,7 @@ v = 1
 # expect error: 5:9: def (f v): parameter v is the name of a variable, function or definition
 
 # ---
-(import imports.flow)
+(def (inf) 1)
 (def (f inf) inf)
 
 # expect error: 2:9: def (f inf): parameter inf is the name of a variable, function or definition

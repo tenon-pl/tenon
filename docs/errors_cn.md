@@ -107,7 +107,7 @@ o = (list.index 5 l)                            # num?，none
 
 **模块**（《[名字和模块](modules_cn.md#import)》 第 3、4、5 节）
 
-- 名字有歧义：几个看得见的模块都有它。
+- 名字有歧义：本模块没有它，几个打开的模块有它。
 - 全名的模块没读入，或没有这个名字。
 - 给别的模块新建名字。
 - 局部名字带 `.`。
@@ -271,7 +271,7 @@ o = (list.index 5 l)                            # num?，none
 - 运算符名的 `def` 不是恰好两个参数（写 `@prefix` 的不是恰好一个）（《[函数定义](functions_cn.md#def)》 第 1 节）。
 - `@prefix` 写在不是运算符名的 `def` 上，或和 `@junction`、`@convert` 同写。
 - `@convert` 的 `def` 用运算符名：`def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _`（《[函数定义](functions_cn.md#def)》 第 1 节）。
-- 参数和已有的名字同名，或重复。
+- 参数和自己模块的函数、变量、标签同名，或重复。
 - 参数用作两种类型，比如既作数又作函数。
 
 **`@inline`**（《[函数定义](functions_cn.md#inline)》 第 4 节）

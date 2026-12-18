@@ -43,7 +43,7 @@ A builtin function's signature is declared with `extern` in a registered source,
 - The full signatures are those in these sources; `:browse M` of `tenon repl` lists those of module `M`, with full names.
 - The comment line just before a declaration is its description.
 - The types of a declaration may name the type definitions the registered sources declare: one of its own module or of a module its source imports by its name, any by its full name (`lights.light`). The type definitions are read before the `extern` declarations, so a declaration may name one written after it.
-  - Two visible modules with a type definition of the written name: `light is ambiguous: M.light and N.light are both visible; write one of them` (write the full name).
+  - Two modules its source imports with a type definition of the written name, its own module having none: `light is ambiguous: M.light and N.light are both visible; write one of them` (write the full name). One of its own module is the one the name names.
   - Type definitions whose bodies name each other: `ring: its body names a type whose body names ring`.
 - Assignment is not a function and has no declaration.
 
@@ -979,7 +979,7 @@ Rounding floats to integer values.
 
 - `unknown name round; round is f64.round, which this program does not import: (import f64)`: `round` written with neither import
 - `unknown name round; round is not opened: write f64.round`: `round` written after `(import @qualified f64)`
-- `round is ambiguous: program.round and f64.round are both visible; write one of them`: in a program that opens `f64` and defines its own `round`
+- `round takes x:num; 2.5 gives f64, not a num`: `(round 2.5)` in a program that opens `f64` and defines its own `(def (round x:num) x)`, which `round` without a module names
 
 </details>
 

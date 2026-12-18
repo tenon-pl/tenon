@@ -34,7 +34,7 @@
 
 - `X?` 是模块 `opt` 的类型定义 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
 - `(opt num)` 和 `num?` 是同一个类型：`case` 拆 `(list.index 0 l)` 给出的值，`(some 3)` 能给要 `num?` 的地方。
-- 标签相同的别的类型定义（`(type (maybe a) <none | some: a>)`）是另一个类型：它的值不能给要 `X?` 的地方，反过来也不行；`X?` 的实现、接点和 `else` 它都没有。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 有歧义：写 `opt.some`、`opt.none`（第 3 节）。
+- 标签相同的别的类型定义（`(type (maybe a) <none | some: a>)`）是另一个类型：它的值不能给要 `X?` 的地方，反过来也不行；`X?` 的实现、接点和 `else` 它都没有。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 是程序的：std 的写 `opt.some`、`opt.none`（第 3 节）。
 - 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`nested-patterns.tn`、`eval-opt.tn` 里运行。
 
 <a id="sum-types"></a>
@@ -126,8 +126,8 @@
 **名字**
 
 - `(type cons ...)` 和标签 `cons` 不冲突。
-- 查找同函数名：不带模块的 `list` 在本模块和打开的模块里找；几个模块都有时报歧义，写 `m.list`。
-- 程序可以定义自己的 `opt`，也可以定义和 std 的外部类型同名的 `num`；之后不带模块写这个名字报歧义。
+- 查找同函数名（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：不带模块的 `list`，本模块有就是本模块的，否则是有它的打开的模块的；几个打开的模块都有时报歧义，写 `m.list`。
+- 程序可以定义自己的 `opt`，也可以定义和 std 的外部类型同名的 `num`；之后不带模块写的这个名字是程序的，std 的写 `opt.opt`、`num.num`。写法 `X?` 仍是 std 的。
 - 类型定义不能和本模块的外部类型同名（外部类型只由登记的源码声明），不重新定义：之后的源文本在它的模块里再定义它时要照原样写（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 
 **用在后面**
@@ -156,7 +156,7 @@
 - 登记的源里：`@rust Option is declared on opt and on maybe: one type has it`；`maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`；`maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)`（只写 `opt` 时 `found opt`）；`result has no type parameters; found (result num)`
-- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`；`num is ambiguous: num.num and program.num are both visible; write one of them`（`(type num <a>)` 之后写 `x:num`）
+- `maybe is ambiguous: opt2.maybe and optderived.maybe are both visible; write one of them`：两个打开的模块都有类型 `maybe`，程序自己没有定义
 - 在声明了 `(foreign t obj)` 的登记源码 `w` 里：`type t is a foreign type of module w`（`(type t <z>)`）；`type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
 - `unknown type u in (type t <x: u>)`（`(type t <x: u>)` 在 `(type u ...)` 之前）
 - `tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)`
@@ -242,9 +242,9 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 **名字**
 
 - std 的 `(type @written "_?" (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
-- 两个看得见的模块都有 `just` 时写 `opt2.just`。程序自己的类型定义有标签 `some` 时，不带模块写 `some` 同样有歧义（`program.some and opt.some`）。
+- 两个打开的模块都有 `just` 时写 `opt2.just`。程序自己的类型定义有标签 `some` 时，不带模块写的 `some` 是程序的，std 的写 `opt.some`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 一个模块里名字不重复：两个类型定义不能有同名的标签，标签不能和函数、变量、`def` 同名，也不能重新定义。
-- 局部变量和参数不能用标签的名字。
+- 局部变量和参数不能用自己模块的标签的名字；打开的模块的标签的名字可以用，并盖过它。
 
 **接点**
 
@@ -260,7 +260,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 
 **报错**
 
-- `just is ambiguous: program.just and opt2.just are both visible; write one of them`
+- `just is ambiguous: opt2.just and optderived.just are both visible; write one of them`：两个打开的模块都有标签 `just`，程序自己没有定义
 - `just is defined in module program as a tag of other and as a tag of maybe`；`... as a tag of maybe and as a def`
 - `some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]`
 - `ok takes v:num; here it gets a text: (ok v:num) result`

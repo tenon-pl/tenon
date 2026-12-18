@@ -83,7 +83,7 @@ l = [3, 5]
 - std 声明 `num`、`f64`（模块 `num`），`text`（模块 `io`），`array`（模块 `list`，写成 `[X]`）。宿主声明自己的（《[标准库（std）](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 它们的相等和打印由声明它的源给的实现定（第 5 节）。
 - 外部类型属于声明它的源所在的模块，和这个模块别的名字一样看得见（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：模块是本模块或打开的模块时写名字（`num`、`text`，以及每个程序都打开的模块里的玩具宿主的 `sym`），否则模块读入了时写全名（`(import @qualified toy)` 之后的 `toy.tally`）。没读入的模块不给出类型：没有 `(import toy)` 时 `tally` 是 `unknown type`。
-- 两个模块可以各自声明同名的类型，程序也可以定义和别的模块的外部类型同名的类型。两者都看得见的地方，只写名字有歧义（`tally is ambiguous: w1.tally and w2.tally are both visible; write one of them`），写全名区分；看得见别的同名类型时，类型打印成全名。同一个模块里外部类型、类型定义、trait 不能同名（`type t is a foreign type of module w`）。
+- 两个模块可以各自声明同名的类型，程序也可以定义和别的模块的外部类型同名的类型。这时只写名字指写名字的模块自己的那个，它有的话（《[名字和模块](modules_cn.md#lookup)》 第 4 节）；它没有、两个打开的模块有时，只写名字有歧义（`tally is ambiguous: w1.tally and w2.tally are both visible; write one of them`），写全名区分；只写名字指不到它的地方，类型打印成全名。同一个模块里外部类型、类型定义、trait 不能同名（`type t is a foreign type of module w`）。
 - 外部类型可以带参数：`(foreign (table k v) obj)` 写成 `(table num text)`、`[(table num text)]`、`(table num text)?`。不带参数的照旧写名字：`num`。
 
 <details>

@@ -30,7 +30,7 @@
 # expect signature swap: (swap t:(two a a)) (two a a)
 # expect signature set_f: (set_f g:num->a o:(op a)) (op a)
 # expect signature reset: (reset) account->account
-# expect signature all: (program.all l:[account]) [account]
+# expect signature all: (all l:[account]) [account]
 # expect signature by: (by f:num->num a:account) account
 # expect signature named: (named f:account->text a:account) account
 # expect signature even: (even n:num a:account) account

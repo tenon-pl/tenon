@@ -43,7 +43,7 @@ l = [1, 2]                                      # [1, 2]
 - 完整的签名以这些源为准；`tenon repl` 的 `:browse M` 列出模块 `M` 的签名，写全名。
 - 声明前紧挨着的一行注释是它的说明。
 - 声明的类型可以用登记的源声明的类型定义：本模块的和它的源导入的模块的写名字，任何一个都可以写全名（`lights.light`）。类型定义在读 `extern` 声明之前读好，所以声明可以用写在它后面的类型定义。
-  - 两个看得见的模块都有写出的名字的类型定义：`light is ambiguous: M.light and N.light are both visible; write one of them`（写全名）。
+  - 它的源导入的两个模块都有写出的名字的类型定义，本模块又没有：`light is ambiguous: M.light and N.light are both visible; write one of them`（写全名）。本模块有的话，名字就是本模块的。
   - 类型定义的体互相引用：`ring: its body names a type whose body names ring`。
 - 赋值不是函数，没有声明。
 
@@ -979,7 +979,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 
 - `unknown name round; round is f64.round, which this program does not import: (import f64)`：两种导入都不写时写 `round`
 - `unknown name round; round is not opened: write f64.round`：写了 `(import @qualified f64)` 后写 `round`
-- `round is ambiguous: program.round and f64.round are both visible; write one of them`：打开了 `f64` 又自己定义 `round` 的程序里
+- `round takes x:num; 2.5 gives f64, not a num`：打开了 `f64` 又自己定义 `(def (round x:num) x)` 的程序里写 `(round 2.5)`，不带模块的 `round` 是程序自己的
 
 </details>
 

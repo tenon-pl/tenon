@@ -134,8 +134,8 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `inf`、`nan` 不是字面量，是模块 `num` 的没有参数的 `extern`，给出 `f64` 的 +∞ 和 NaN（《[标准库（std）](std_cn.md#num)》 第 5 节）。`-inf` 是前缀的 `-` 作用在 `inf` 上。
 - 名字照一般的规则查找（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：
   - 可以写全名 `num.inf`；
-  - 参数不能叫 `inf`（看得见的全局名字）；
-  - 程序在自己的模块里定义 `inf` 之后，不带模块写 `inf` 有歧义。
+  - 参数可以叫 `inf`，在函数体里就是这个参数；
+  - 程序在自己的模块里定义 `inf` 之后，不带模块写的 `inf` 是程序的，std 的写 `num.inf`。
 - `print` 和消息都把它写成 `inf`，写成 `num.inf` 的也是。
 - 空列表同样是模块 `list` 的没有参数的函数 `empty` 给出的值（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）；也写作 `[]`。
 
@@ -162,7 +162,6 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `unclosed form: (print (1`：到源的结尾还没收尾的括号
 - `1 + "x" has operands of two types: num and text`（`(1 + "x")`）
 - `filter takes c:a->num; "x" gives text, not a num`：函数类型的位置上的字符串（`(filter "x" empty)`）
-- `inf is ambiguous: program.inf and num.inf are both visible; write one of them`
 - `unexpected character ';' in pipeline`
 
 </details>
@@ -462,7 +461,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - 括号里只有一个名字时就是这个名字：`(inc)` 即 `inc`（《[求值](evaluation_cn.md#model)》 第 0 节）。
 - 开头写项的词（`import`、`def`、`extern`、`foreign`、`rust`、`crate`、`type`、`trait`、`impl`、`infix`、`prefix`、`literal`），以及 `case`、`where` 和 `_`，是语言的词，不能用作 `def` 名、变量名和参数名。
 - `_` 根本不是名字：变量、参数、函数、类型、类型参数、标签、trait、方法都不能叫 `_`，它也不是值。模式在名字的位置写它，表示不绑定：`case` 的分支 `_`、它的模式里的任何地方（`(TAG _)`、`(TAG (a, _))`）、解构绑定 `(a, _) = t` 的位置。在类型里它代表由检查推断的部分（第 4 节）。
-- 内置函数的名字照名字查找的规则（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：同名的 `def` 或全局变量是程序自己模块里的另一个，参数和局部变量不能用它。
+- 内置函数的名字照名字查找的规则（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：同名的 `def` 或全局变量是程序自己模块里的另一个，不带模块写时盖过内置函数；参数或局部变量也可以用这个名字，在看得见它的地方盖过内置函数。
 - 运算符名的函数只写成中缀或前缀，不按名字写成调用（`(+ 1 2)` 是错误），也不单独作函数值。
 
 <details>

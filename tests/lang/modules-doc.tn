@@ -145,18 +145,22 @@ list = 3
 # expect error: 3:8: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
 
 # ---
-# modules.md section 4: a local name is not the name of a visible global name.
+# modules.md section 4: a parameter may have the name of a global name of an open module, which
+# it hides; not one of this module.
 (import imports.quoted.m)
 (def (f keep) keep)
+(print (f 5) keep)
 
-# expect error: 3:9: def (f keep): parameter keep is the name of a variable, function or definition
+# expect stderr: m runs
+# expect stderr: 5 2
 
 # ---
 (import imports.flow)
 (import imports.quoted.m)
+(def (twice n:num) n)
 (def (f x) x |> (union (twice = id |> twice)))
 
-# expect error: 3:25: twice is a function and cannot be assigned: (twice n:num) num
+# expect error: 4:25: twice is a function and cannot be assigned: (twice n:num) num
 
 # ---
 # modules.md section 5: the example; twice, in m, calls the new imports.quoted.m.step, which reads the new imports.quoted.m.keep.
@@ -233,6 +237,7 @@ one = 3
 # expect stderr: 2 3
 
 # ---
+(def (index x:num) x)
 (def (f index) index)
 
-# expect error: 1:9: def (f index): parameter index is the name of a variable, function or definition
+# expect error: 2:9: def (f index): parameter index is the name of a variable, function or definition

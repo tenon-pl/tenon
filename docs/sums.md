@@ -34,7 +34,7 @@ See also: [Values, types and pipelines](pipeline.md#opt) section 3 for `X?`; [Tr
 
 - `X?` is how the type definition `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` of module `opt` is written (its notation `@written "_?"`, [Lexical structure and syntax](syntax.md#types) section 4). Every program opens `opt`, so the `some` and `none` above are its tags.
 - `(opt num)` and `num?` are the same type: `case` takes apart the value `(list.index 0 l)` gives, and `(some 3)` can be given where a `num?` is needed.
-- Another type definition with the same tags (`(type (maybe a) <none | some: a>)`) is another type: its values do not go where an `X?` is needed nor the other way round, and it has none of the impls, junctions and the `else` of `X?`. Its tags `some` and `none` are the program's own, so after it `some` and `none` without a module are ambiguous: write `opt.some`, `opt.none` (section 3).
+- Another type definition with the same tags (`(type (maybe a) <none | some: a>)`) is another type: its values do not go where an `X?` is needed nor the other way round, and it has none of the impls, junctions and the `else` of `X?`. Its tags `some` and `none` are the program's own, so after it `some` and `none` without a module are the program's: write `opt.some`, `opt.none` for std's (section 3).
 - The examples of this doc run in `tests/lang/eval-sum.tn`, `infer-sum.tn`, `parse-sum.tn`, `nested-patterns.tn` and `eval-opt.tn`.
 
 <a id="sum-types"></a>
@@ -126,8 +126,8 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 **Names**
 
 - `(type cons ...)` does not clash with the tag `cons`.
-- It is looked up like a function name: `list` without a module is looked up in this module and in opened modules; when several modules have it, it is ambiguous: write `m.list`.
-- A program may define its own `opt`, or its own `num`, named like std's foreign type; after that, the name without a module is ambiguous.
+- It is looked up like a function name ([Names and modules](modules.md#lookup) section 4): `list` without a module is this module's where it has one, else that of the opened module that has it; when several opened modules have it, it is ambiguous: write `m.list`.
+- A program may define its own `opt`, or its own `num`, named like std's foreign type; after that, the name without a module is the program's, and std's is written `opt.opt`, `num.num`. The notation `X?` stays std's.
 - A type definition may not have the name of a foreign type of its own module (only registered sources declare foreign types), and is not redefined: defined again in its module, by a later source text, it is written alike ([Names and modules](modules.md#define-in-module) section 5).
 
 **Use after definition**
@@ -156,7 +156,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 - In a registered source: `@rust Option is declared on opt and on maybe: one type has it`; `maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`; `maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)` (`found opt` when only `opt` is written); `result has no type parameters; found (result num)`
-- `opt is ambiguous: program.opt and opt.opt are both visible; write one of them`; `num is ambiguous: num.num and program.num are both visible; write one of them` (`x:num` after `(type num <a>)`)
+- `maybe is ambiguous: opt2.maybe and optderived.maybe are both visible; write one of them`: two opened modules with a type `maybe`, the program defining none
 - In a registered source `w` that declares `(foreign t obj)`: `type t is a foreign type of module w` (`(type t <z>)`); `type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter`
 - `unknown type u in (type t <x: u>)` (`(type t <x: u>)` before `(type u ...)`)
 - `tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)`
@@ -242,9 +242,9 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 **Names**
 
 - std's `(type @written "_?" (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
-- When two visible modules both have `just`, write `opt2.just`. When the program's own type definition has a tag `some`, writing `some` without a module is likewise ambiguous (`program.some and opt.some`).
+- When two opened modules both have `just`, write `opt2.just`. When the program's own type definition has a tag `some`, `some` without a module is the program's, and std's is written `opt.some` ([Names and modules](modules.md#lookup) section 4).
 - Names do not repeat within a module: two type definitions cannot have tags of the same name, and a tag cannot have the name of a function, variable or `def`, nor be redefined.
-- Local variables and parameters cannot use a tag's name.
+- Local variables and parameters cannot use the name of a tag of their own module; that of a tag of an opened module they may, and hide it.
 
 **Junctions**
 
@@ -260,7 +260,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 
 **Errors**
 
-- `just is ambiguous: program.just and opt2.just are both visible; write one of them`
+- `just is ambiguous: opt2.just and optderived.just are both visible; write one of them`: two opened modules with a tag `just`, the program defining none
 - `just is defined in module program as a tag of other and as a tag of maybe`; `... as a tag of maybe and as a def`
 - `some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]`
 - `ok takes v:num; here it gets a text: (ok v:num) result`

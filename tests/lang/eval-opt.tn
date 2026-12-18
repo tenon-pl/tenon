@@ -67,11 +67,11 @@ l = (5 |> (union id))
 # expect stderr: 3 none 4 none 6
 
 # ---
-# A program's own none is a second one: none written without a module is ambiguous.
+# A program's own none is a second one: none written without a module is the program's.
 (def (none) 3)
 none
 
-# expect error: 3:1: none is ambiguous: program.none and opt.none are both visible; write one of them
+# expect value: 3
 
 # ---
 # else is a std @inline def that takes the value apart by case: its calls in one body each bind

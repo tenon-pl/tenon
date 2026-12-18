@@ -107,7 +107,7 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 
 **Modules** ([Names and modules](modules.md#import) sections 3, 4 and 5)
 
-- An ambiguous name: several visible modules have it.
+- An ambiguous name: this module does not have it, and several open modules do.
 - A full name whose module is not read in, or has no such name.
 - Creating a new name in another module.
 - A local name with `.`.
@@ -271,7 +271,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - A `def` with an operator name that does not have exactly two parameters (exactly one with `@prefix`) ([Function definitions](functions.md#def) section 1).
 - `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
 - A `@convert` def with an operator name: `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _` ([Function definitions](functions.md#def) section 1).
-- A parameter with the same name as an existing name, or repeated.
+- A parameter with the name of a function, variable or tag of its own module, or repeated.
 - A parameter used as two types, as a number and as a function for example.
 
 **`@inline`** ([Function definitions](functions.md#inline) section 4)

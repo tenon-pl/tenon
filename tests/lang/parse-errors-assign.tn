@@ -1,20 +1,23 @@
 # Wrong assignments and old forms are errors that name the form to write.
 (import toy)
+(def (size s:sym) 1)
 (sym "x") |> main |> (if (size = 3) id id)
 
-# expect error: 3:26: an assignment is a step; compare with ==
+# expect error: 4:26: an assignment is a step; compare with ==
 
 # ---
 (import toy)
+(def (vowels s:sym) 1)
 (sym "x") |> main |> (filter (vowels = 2 || size > 1))
 
-# expect error: 2:30: an assignment is a step; compare with ==
+# expect error: 3:30: an assignment is a step; compare with ==
 
 # ---
 (import toy)
+(def (size s:sym) 1)
 (sym "x") |> main |> (if size = 3 id id)
 
-# expect error: 2:26: an assignment is a step; compare with ==
+# expect error: 3:26: an assignment is a step; compare with ==
 
 # ---
 (import toy)
@@ -23,22 +26,27 @@
 # expect error: 2:30: an assignment is a step; compare with ==
 
 # ---
+# A function of the program's own module cannot be assigned; one of an opened module is hidden by
+# a new local variable.
 (import toy)
+(def (size s:sym) 1)
 (sym "x") |> main |> size = 1
 
-# expect error: 2:22: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 5:22: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
 (import toy)
+(def (vowels s:sym) 1)
 (sym "x") |> main |> vowels = 1
 
-# expect error: 2:22: vowels is a function and cannot be assigned: (vowels s:sym) num
+# expect error: 3:22: vowels is a function and cannot be assigned: (vowels s:sym) num
 
 # ---
 (import toy)
+(def (clip t:tally s:sym) s)
 (sym "x") |> main |> clip = 1
 
-# expect error: 2:22: clip is a function and cannot be assigned: (clip t:tally s:sym) sym
+# expect error: 3:22: clip is a function and cannot be assigned: (clip t:tally s:sym) sym
 
 # ---
 (import toy)
@@ -170,19 +178,23 @@
 (import toy)
 (sym "x") |> main |> rewrite = id
 
-# expect error: 2:22: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
+# expect warning: variable rewrite is bound and never read
+# expect value: x
 
 # ---
 (import toy)
+(def (size s:sym) 1)
 (sym "x") |> main |> size = id
 
-# expect error: 2:22: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 3:22: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
 (import toy)
 (sym "x") |> main |> t = rewrite = 1
 
-# expect error: 2:26: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
+# expect warning: variable rewrite is bound and never read
+# expect warning: variable t is bound and never read
+# expect value: x
 
 # ---
 (import toy)

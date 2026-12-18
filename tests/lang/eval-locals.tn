@@ -41,9 +41,10 @@ sub |> c7 |> r = id |> (print "a closure passed on reads the local of the def it
 
 # ---
 (import toy)
+(def (size s:sym) 1)
 (def (toy.steps g) g |> main |> size = 3)
 
-# expect error: 2:33: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 3:33: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
 # Top-level local variables are checked over the whole program, as those of a def body are:

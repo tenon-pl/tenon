@@ -186,7 +186,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - The conversions in an `@inline` body are chosen once, at the definition.
 - Value variables and function variables cannot be swapped.
 - A function variable bound again has the type it had: after `h:num->num = inc`, `h:_->_ = (id + 1)` is the same type and `h:text->num = ...` an error.
-- A local variable cannot have the name of a global variable, a function, a `def` or a parameter, so it cannot shadow a global variable. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
+- A local variable cannot have the name of a function, a global variable, a `def` or a tag of its own module, or of a parameter. It may have the name of a function or tag of an opened module, which it hides where it is visible ([Names and modules](modules.md#lookup) section 4). An assignment to the name of a global variable, also one of an opened module, assigns that variable; a tuple binding of such a name is an error (`limit is a global variable; (limit, n) = ... binds local variables`), and a parameter or a name a branch of `case` binds hides it. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 
 **Reading a value variable**
 

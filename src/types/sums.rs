@@ -209,7 +209,7 @@ pub fn items_of(m: Sym) -> Vec<String> {
 /// The alias the written name `w` names where this parse sees it.
 pub fn lookup(w: &str) -> Result<Option<Arc<Alias>>, String> {
     let w = Sym::of(w);
-    crate::parse::names::with(|s| s.resolve_type(w).map(|f| f.and_then(|f| s.aliases.get(&f).cloned())))
+    crate::parse::names::with(|s| s.resolve_type(w, false).map(|f| f.and_then(|f| s.aliases.get(&f).cloned())))
 }
 
 /// How the alias of full name `f` is written here.

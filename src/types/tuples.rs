@@ -7,7 +7,6 @@ use crate::sema::elab::Elab;
 use crate::sym::Sym;
 use crate::parse::syntax::{Bound, Lhs, Node, Pipeline, Syn};
 use crate::types::Ty;
-use crate::interp::vars::var_index;
 
 /// What an item between commas is part of.
 #[derive(Clone, Copy, PartialEq)]
@@ -150,12 +149,12 @@ impl<'a> Elab<'a> {
             if let Some(k) = self.local_kind(n).filter(|k| *k != kind) {
                 return Err((Some(n), format!("{n} is a {k} variable, so it cannot hold position {i} of {}{}", positions(at), show_tuple_taken(e)).into()));
             }
-            if var_index(n).is_some() {
+            if self.assigned_var(n).is_some() {
                 return Err((Some(n), format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)).into()));
             }
             self.local_name(n).map_err(|e| (Some(n), e))?;
             match &holds {
-                Holds::Value if !self.value_var(n) => self.values.push(n),
+                Holds::Value if !self.values.has(&n) => self.values.push(n),
                 Holds::Fn(t, _) => self.fns.push((n, t.clone()), self.here.clone()),
                 _ => {}
             }

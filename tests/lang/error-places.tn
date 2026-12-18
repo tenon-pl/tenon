@@ -234,16 +234,18 @@ q = 1
 
 # ---
 # A name inside a type the check reads again from its text: the name.
-(type (opt a) <nothing | just: a>)
-(def (f x:(opt num)) x)
+(import imports.opt2)
+(import imports.optderived)
+(def (f x:(maybe num)) x)
 
-# expect error: 3:12: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
+# expect error: 4:12: type (maybe num) of parameter x: maybe is ambiguous: imports.opt2.maybe and imports.optderived.maybe are both visible; write one of them
 
 # ---
-(type (opt a) <nothing | just: a>)
-(trait (tr a) (m x:a y:(opt num)) num)
+(import imports.opt2)
+(import imports.optderived)
+(trait (tr a) (m x:a y:(maybe num)) num)
 
-# expect error: 2:25: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
+# expect error: 3:25: maybe is ambiguous: imports.opt2.maybe and imports.optderived.maybe are both visible; write one of them
 
 # ---
 (trait (tr a) (m x:a y:(opt zz)) num)

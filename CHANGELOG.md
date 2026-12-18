@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A name written without a module is looked up among the local names, then in its own module, then in the
+  opened modules, and the first that has it decides: a program's own `index`, `none`, `opt` or `num` hides
+  std's, which are written in full (`list.index`), and prints short. Where its own module does not have it and
+  several opened modules do, it is still ambiguous. A parameter or local variable may have the name of a
+  function, tag or other name of an opened module, which it hides; not one of its own module. An assignment to
+  the name of a global variable of an opened module assigns it, as before. `:i NAME` also lists the names hidden.
 - Every error with a place in a source is written as one line `PATH:LINE:COL: MESSAGE`, and one without a place
   as `MESSAGE` alone, with no `error: ` before it: read and check errors, errors in an imported file or a
   library's registered source (`std/list.tn`: the library's name and the module's path, never a path of

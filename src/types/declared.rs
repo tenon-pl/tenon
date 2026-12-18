@@ -128,11 +128,25 @@ pub(crate) fn sees(m: Sym) -> Option<bool> {
     Some(visible(&s).any(|v| v == m))
 }
 
-/// Where declarations are read, whether they see an alias named `n` of a module other than `m`;
-/// `None` elsewhere.
-pub(crate) fn seen_elsewhere(m: Sym, n: Sym) -> Option<bool> {
-    let s = scope()?;
-    Some(visible(&s).any(|v| v != m && find(Full::new(v, n), &s).is_some()))
+/// The modules the scope `s` sees whose alias or foreign type the type name `n` written without a
+/// module names: its own module alone where it has one, else those its imports open that do.
+fn having(s: &Scope, n: Sym) -> Vec<Sym> {
+    let has = |m: Sym| find(Full::new(m, n), s).is_some() || crate::types::has_foreign(m, n);
+    match has(s.0) {
+        true => vec![s.0],
+        false => visible(s).filter(|m| has(*m)).collect(),
+    }
+}
+
+/// Where declarations are read, the modules a type name `n` written without a module names a type
+/// of (`having`); `None` elsewhere.
+pub(crate) fn types_having(n: Sym) -> Option<Vec<Sym>> {
+    scope().map(|s| having(&s, n))
+}
+
+/// Where declarations are read, the module whose declarations they are; `None` elsewhere.
+pub(crate) fn own() -> Option<Sym> {
+    scope().map(|s| s.0)
 }
 
 /// An alias a name names: its full name, its parameters and its type.
@@ -143,7 +157,7 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, String>> {
     let s = scope()?;
     let found: Vec<Full> = match crate::parse::names::qualified(w) {
         Some((m, n)) => vec![Full::new(Sym::of(m), Sym::of(n))],
-        None => visible(&s).map(|m| Full::new(m, Sym::of(w))).collect(),
+        None => having(&s, Sym::of(w)).into_iter().map(|m| Full::new(m, Sym::of(w))).collect(),
     };
     let found: Vec<&Declared> = found.into_iter().filter_map(|f| find(f, &s)).collect();
     Some(match found[..] {
@@ -161,12 +175,12 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, String>> {
 /// `None` elsewhere.
 pub(crate) fn names(w: Sym) -> Option<bool> {
     let s = scope()?;
-    Some(visible(&s).any(|m| find(Full::new(m, w), &s).is_some()))
+    Some(having(&s, w).into_iter().any(|m| find(Full::new(m, w), &s).is_some()))
 }
 
 /// How the alias `f` is written where declarations are read.
 pub(crate) fn shown(f: Full) -> String {
-    match scope().is_some_and(|s| visible(&s).any(|m| m == f.module)) && !crate::types::foreign_seen(f.name) {
+    match scope().is_some_and(|s| having(&s, f.name) == [f.module]) {
         true => f.name.to_string(),
         false => f.to_string(),
     }

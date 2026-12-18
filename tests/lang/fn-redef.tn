@@ -79,9 +79,9 @@ v = 1
 # ---
 (import imports.flow)
 (def (filter) 2)
-(print filter)
+(print filter (list.filter (id > 1) [1, 2]))
 
-# expect error: 3:8: filter is ambiguous: program.filter and list.filter are both visible; write one of them
+# expect stderr: 2 [2]
 
 # ---
 # The order of definitions does not affect types: defs call each other, a body calls a def

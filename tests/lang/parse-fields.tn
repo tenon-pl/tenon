@@ -479,14 +479,14 @@ make:(text, num)->account = acc
 (type dog <dog2: (name: text)>)
 (def (f p) (.name p))
 
-# expect error: 3:12: def (f p): .name is a field of imports.zoo.dog and program.dog, and nothing tells which it is here: write p:TYPE or .TYPE.name
+# expect error: 3:12: def (f p): .name is a field of imports.zoo.dog and dog, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (import imports.zoo)
 (type dog <dog2: (name: text)>)
 (def (f p) (.dog.name p))
 
-# expect error: 3:12: .dog.name: dog is ambiguous: program.dog and imports.zoo.dog are both visible; write one of them
+# expect warning: (def (f p) ...) is never used: it runs only where a later item calls it
 
 # ---
 # Only some tags have the field, or with other types.

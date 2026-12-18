@@ -1226,7 +1226,7 @@ pub fn method(f: Full) -> Option<crate::host::builtins::BuiltinRef> {
 
 /// The trait the written name `w` names where this parse sees it.
 pub fn lookup(w: Sym) -> Result<Option<Arc<Trait>>, String> {
-    crate::parse::names::with(|s| s.resolve_type(w).map(|f| f.and_then(|f| s.traits.get(&f).cloned())))
+    crate::parse::names::with(|s| s.resolve_type(w, true).map(|f| f.and_then(|f| s.traits.get(&f).cloned())))
 }
 
 /// The items of the traits and implementations the module `m` defines, in the order read; the
@@ -1505,7 +1505,12 @@ pub(crate) fn registered_named(w: &str) -> Result<Option<Arc<Trait>>, String> {
     if crate::parse::names::qualified(w).is_some() {
         return Ok(Full::find(w).and_then(registered_trait));
     }
-    let seen: Vec<&Arc<Trait>> = registered().iter().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect();
+    let mut seen: Vec<&Arc<Trait>> = registered().iter().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect();
+    if let Some(own) = crate::types::declared::own()
+        && seen.iter().any(|t| t.module == own)
+    {
+        seen.retain(|t| t.module == own);
+    }
     match seen[..] {
         [] => Ok(None),
         [t] => Ok(Some(t.clone())),

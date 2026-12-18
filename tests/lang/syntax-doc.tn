@@ -230,11 +230,11 @@ literal = 3
 
 # ---
 # The name of a builtin function may be defined in the program's own module; written without a
-# module it is then ambiguous.
+# module it is then the program's, which hides it.
 (def (if x:num) x)
 (print (program.if 3) (if 3))
 
-# expect error: 4:24: if is ambiguous: program.if and num.if are both visible; write one of them
+# expect stderr: 3 3
 
 # ---
 if = 3

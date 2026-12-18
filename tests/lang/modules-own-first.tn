@@ -1,0 +1,251 @@
+# modules.md section 4: a name of the program's own module hides a name of an opened module.
+(import imports.flow)
+(def (index n:num) n + 1)
+(print (index 2) (else 0 (list.index 0 [5])))
+
+# expect stderr: 3 5
+
+# ---
+# A def used before the item that defines it is the program's too.
+(import imports.flow)
+(print (index 2))
+(def (index n:num) n + 1)
+
+# expect stderr: 3
+
+# ---
+# A global variable of the program's own module.
+(import toy)
+keep = 3
+(print keep toy.keep)
+
+# expect stderr: 3 2
+
+# ---
+# A function of the program's own module beside a global variable of an opened one.
+(import toy)
+(def (limit) 5)
+(print limit toy.limit)
+
+# expect stderr: 5 16
+
+# ---
+# The program's own type definition beside std's opt; X? is still std's.
+(type (opt a) <nothing | just: a>)
+(def (f x:(opt num)) x)
+(def (g x:num?) x)
+
+# expect signature f: (f x:(opt num)) (opt num)
+# expect signature g: (g x:num?) num?
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (g x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The program's own type beside a foreign type: the full name writes the other one.
+(type num <z>)
+(def (f x:num y:num.num) x)
+
+# expect signature f: (f x:num y:num.num) num
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y): parameter y is never used in the body
+
+# ---
+# The program's own tags: written alone they are its own, in a call and in a pattern.
+(import imports.flow)
+(type (maybe a) <none | some: a>)
+(def (f x) (case (some v) v none 0 x))
+(def (g x) x |> (else 0))
+(print (f (some 3)) (f none) (else 0 (opt.some 4)))
+
+# expect stderr: 3 0 4
+# expect signature f: (f x:(maybe num)) num
+# expect signature g: (g x:num?) num
+# expect warning: (def (g x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The program's own trait beside an opened one.
+(import imports.flow)
+(import imports.td_pretty1)
+(trait (pretty a) (shown x:a) text)
+(impl (pretty num) (def (shown x) "mine"))
+(type box <box: num>)
+(impl (imports.td_pretty1.pretty box) (def (pretty x) "theirs"))
+(def (f x) (shown x))
+(print (f 1) (pretty (box 1)))
+
+# expect stderr: mine theirs
+# expect signature f: (f x:a) text where a: pretty
+
+# ---
+# Where an opened module and the program have a function of one name, errors write the opened
+# one in full and the program's alone.
+(import imports.flow)
+(def (index n:num) n + 1)
+(print (list.index "a" [1]))
+
+# expect error: 5:20: list.index takes i:num; "a" gives text, not a num
+
+# ---
+# Two opened modules with the name, and none of the program: still ambiguous.
+(import imports.md_shared1)
+(import imports.md_shared2)
+(print shared)
+
+# expect error: 4:8: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
+
+# ---
+# A parameter may have the name of a function of an opened module, which it hides in the body.
+(import imports.flow)
+(def (f filter:num) filter + 1)
+(def (g map:num->num) (map 1))
+(print (f 1) (g (id * 3)) (map (id + 1) [1]))
+
+# expect stderr: 2 3 [2]
+
+# ---
+# A parameter may have the name of a global variable of an opened module.
+(import toy)
+(def (f limit:num) limit + 1)
+(print (f 1) limit)
+
+# expect stderr: 2 16
+
+# ---
+# A parameter cannot have the name of a function of the program's own module.
+(def (index n:num) n)
+(def (f index:num) index)
+
+# expect error: 3:9: def (f index): parameter index is the name of a variable, function or definition
+
+# ---
+# Nor of a global variable of the program's own module.
+x = 1
+(def (f x:num) x)
+
+# expect error: 3:9: def (f x): parameter x is the name of a variable, function or definition
+
+# ---
+# Nor of a tag of the program's own module.
+(type t <a | b>)
+(def (f a:num) a)
+
+# expect error: 3:9: def (f a): parameter a is the name of a variable, function or definition
+
+# ---
+# A local variable may have the name of a function of an opened module, which it hides.
+(import imports.flow)
+(def (f n:num) (map = n * 2) |> map + 1)
+(def (g n:num) (map:num->num = (id + n)) |> (map 1))
+(print (f 2) (g 2))
+
+# expect stderr: 5 3
+
+# ---
+# A local variable named by a tag of an opened module.
+(import imports.flow)
+(def (f n:num) (some = n) |> some + 1)
+(print (f 2))
+
+# expect stderr: 3
+
+# ---
+# A name a tuple binds.
+(import imports.flow)
+(def (f t:(num, num)) (map, filter) = t |> map + filter)
+(print (f (1, 2)))
+
+# expect stderr: 3
+
+# ---
+# A name a branch of case binds.
+(import toy)
+(print (case (some size) size + 1 none 0 (some 3)))
+
+# expect stderr: 4
+
+# ---
+# An assignment to the name of a global variable of an opened module assigns it.
+(import toy)
+(def (f n:num) (limit = n) |> toy.limit)
+(print (f 5))
+
+# expect stderr: 5
+
+# ---
+# A local variable named by a function of the program's own module is an error.
+(def (size n:num) n)
+(def (f n:num) (size = n) |> size)
+
+# expect error: 3:17: size is a function and cannot be assigned: (size n:num) num
+
+# ---
+(def (size n:num) n)
+(case (some size) 1 none 0 (some 3))
+
+# expect error: 2:1: size is a function defined by def and cannot be assigned
+
+# ---
+(type t <a | b>)
+(def (f n:num) (a = n) |> a)
+
+# expect error: 2:17: a is a function and cannot be assigned: (a) t
+
+# ---
+# A local variable read in parentheses is the variable, not the function it hides.
+(import imports.flow)
+(def (f n:num) (map = n) |> (map) + 1)
+(print (f 2))
+
+# expect stderr: 3
+
+# ---
+(import imports.flow)
+(def (f n:num) (map = n) |> (map 1))
+
+# expect error: 2:30: map is a value variable, which takes no arguments: write map alone; a variable holds a function where a function type is written for it (map:A->B)
+
+# ---
+# A def of an opened module is hidden as a built-in function is: by a parameter and by a local
+# variable.
+(import imports.quoted.m)
+(def (f step:num) step + 1)
+(def (g n:num) (twice = n) |> twice + 1)
+(print (f 1) (g 2) (twice 3))
+
+# expect stderr: m runs
+# expect stderr: 2 3 6
+
+# ---
+# A tuple binds local variables: not the name of a global variable, also of an opened module.
+(import toy)
+(def (f t:(num, num)) (limit, n) = t |> n)
+
+# expect error: 3:24: limit is a global variable; (limit, n) = ... binds local variables
+
+# ---
+# modules.md section 4, the example: m.tn's keep assigned, step hidden by a parameter.
+(import imports.quoted.m)
+(def (f step:num) step + 1)
+(def (g n:num) keep = n |> (step 1))
+(print (f 1) (g 4) keep)
+
+# expect stderr: m runs
+# expect stderr: 2 4 2
+
+# ---
+# A name a branch of case binds may be that of a global variable of an opened module.
+(import toy)
+(print (case (some limit) limit + 1 none 0 (some 3)) limit)
+
+# expect stderr: 4 16
+
+# ---
+# A later source text that defines the name makes the name alone the program's from then on.
+(import imports.flow)
+(print (else 0 (index 0 [7])))
+# --- later text
+(def (index n:num) n + 1)
+(print (index 2))
+
+# expect stderr: 7
+# expect stderr: 3

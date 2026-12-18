@@ -144,21 +144,25 @@
 
 # ---
 (import toy)
+(def (upper s:sym) s)
 (def (f upper) id)
 
-# expect error: 2:9: def (f upper): parameter upper is the name of a variable, function or definition
+# expect error: 3:9: def (f upper): parameter upper is the name of a variable, function or definition
 
 # ---
+# A parameter may have the name of a def of an opened module, @inline or not.
 (import toy)
 (def (f rewrite) id)
 
-# expect error: 2:9: def (f rewrite): parameter rewrite is the name of a variable, function or definition
+# expect warning: (def (f rewrite) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f rewrite): parameter rewrite is never used in the body
 
 # ---
 (import toy)
 (def (f cap) id)
 
-# expect error: 2:9: def (f cap): parameter cap is the name of a variable, function or definition
+# expect warning: (def (f cap) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f cap): parameter cap is never used in the body
 
 # ---
 (import toy)

@@ -67,7 +67,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(import t2)\n(def (f x) (t2.f x))",
-        error: "(program.f x:[a]) [a] where a: t1.weighed",
+        error: "(f x:[a]) [a] where a: t1.weighed",
     },
     Case {
         name: "one_letter_type_in_extern",
@@ -198,6 +198,39 @@ const CASES: &[Case] = &[
         ],
         "the source of w3: line 2: first: eg is ambiguous: w1.eg and w2.eg are both visible; write one of them",
     ),
+    Case {
+        name: "alias_of_its_own_module_first",
+        sources: &[
+            ("w1", "# A light.\n(type light <red | green>)\n"),
+            ("w3", "# A light of its own.\n(type light <amber | blue>)\n# The first.\n(extern (pick t:light) num)\n(import w1)\n"),
+        ],
+        opens: &[],
+        first: false,
+        program: "(import w3)\n(def (f x) (pick x))",
+        error: "(f x:light) num",
+    },
+    Case {
+        name: "alias_of_its_own_module_before_a_foreign_type",
+        sources: &[
+            ("w1", "# A tally.\n(foreign tally obj)\n"),
+            ("w3", "# A tally of its own.\n(type tally <z>)\n# The first.\n(extern (pick t:tally) num)\n(import w1)\n"),
+        ],
+        opens: &[],
+        first: false,
+        program: "(import w3)\n(def (f x) (pick x))",
+        error: "(f x:tally) num",
+    },
+    Case {
+        name: "trait_of_its_own_module_first",
+        sources: &[
+            ("w1", "# An eg.\n(trait (eg a) (m x:a) num)\n"),
+            ("w3", "(rust host)\n# An eg of its own.\n(trait @rust host::Eg (eg a) (n x:a) num)\n# The first.\n(extern (pick l:[a]) a where a: eg)\n(import w1)\n"),
+        ],
+        opens: &[],
+        first: false,
+        program: "(import w3)\n(def (f l) (pick l))",
+        error: "(f l:[a]) a where a: eg",
+    },
     case("rust_path_mark", &[("w", "# A cell.\n(foreign @rust m::Cell<$b> (cell a) obj)\n")], "library lib: the source of w: line 2: cell: $b in its Rust path names no type parameter of cell"),
     case("option_path", &[("w", "# Maybe a value.\n(type @rust Vec (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec"),
     case("option_twice", &[("w", "# Maybe a value.\n(type @rust Option (maybe a) <nothing | just: a>)\n")], "the source of w: line 2: @rust Option is declared on opt and on maybe: one type has it"),

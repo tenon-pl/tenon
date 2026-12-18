@@ -117,11 +117,11 @@ size is a trait of module program
 > :i blue
 blue is a tag of module program
 # The tag blue of color.
-# (program.blue) program.color
+# (program.blue) color
 > (def (index l:[num]) 1)
 > :i index
 index is a function of module program
-# (program.index l:[num]) num
+# (index l:[num]) num
 (def (index l:[num]) 1)
 index is a built-in function of module list
 # The element at position i, from 0; none past the last or where i is negative.
@@ -168,7 +168,7 @@ program.one is a @convert definition of module program
 (trait (size a) (size x:a) num)
 (import tests.golden.fixtures.repl.lib)
 (import f64)
-# (program.index l:[num]) num
+# (index l:[num]) num
 (def (index l:[num]) 1)
 # @convert (one x:a) [a]
 (def @convert (one x) (list.one x))

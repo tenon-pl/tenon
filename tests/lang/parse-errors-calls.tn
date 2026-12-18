@@ -208,7 +208,8 @@
 (import toy)
 (sym "x") |> main |> rewrite = 1
 
-# expect error: 2:22: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
+# expect warning: variable rewrite is bound and never read
+# expect value: x
 
 # ---
 # A partial call of a function whose first parameter is a tuple.
@@ -220,9 +221,10 @@
 
 # ---
 (import toy)
+(def (same r:num? x:num?) 1)
 (sym "x") |> main |> same = 1
 
-# expect error: 2:22: same is a function and cannot be assigned: (same r:a? x:a?) num where a: eq
+# expect error: 3:22: same is a function and cannot be assigned: (same r:num? x:num?) num
 
 # ---
 (import toy)

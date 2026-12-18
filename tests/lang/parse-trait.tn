@@ -110,7 +110,7 @@
 (trait (eg a) (size x:a) num)
 (size 3)
 
-# expect error: 2:2: size is ambiguous: program.size and sym.size are both visible; write one of them
+# expect error: 2:2: size: num has no eg: write (impl (eg num) ...)
 
 # ---
 # The head of an impl is a type constructor with distinct letters.

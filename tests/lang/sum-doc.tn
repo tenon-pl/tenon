@@ -34,7 +34,7 @@
 (type (maybe a) <none | some: a>)
 (print (program.some 3))
 
-# expect error: 2:8: print writes (program.some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
+# expect error: 2:8: print writes (some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
 
 # ---
 # A sum is written as the right side of a type definition; its tags carry other types by name,
@@ -106,12 +106,16 @@ c:result->num = (case (ok v) v (err e) 0)
 # expect stderr: (cons (1, nil)) (c 2)
 
 # ---
-# A program's own opt makes opt without a module ambiguous.
+# A program's own opt is the one opt without a module names; std's is opt.opt.
 (import imports.flow)
 (type (opt a) <nothing | just: a>)
 (def (f x:(opt num)) x)
+(def (g x:(opt.opt num)) x)
 
-# expect error: 4:12: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
+# expect signature f: (f x:(opt num)) (opt num)
+# expect signature g: (g x:num?) num?
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (g x) ...) is never used: it runs only where a later item calls it
 
 # ---
 # A constructor: written in full, filled by the previous step's output, alone a function value;

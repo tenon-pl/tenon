@@ -134,8 +134,8 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `inf` and `nan` are not literals but `extern`s without parameters in module `num`, giving the `f64` +∞ and NaN ([The standard library (std)](std.md#num) section 5). `-inf` is the prefix `-` applied to `inf`.
 - Their names are looked up by the usual rules ([Names and modules](modules.md#lookup) section 4):
   - the full name `num.inf` can be written;
-  - a parameter cannot be named `inf` (a visible global name);
-  - after the program defines `inf` in its own module, `inf` without a module is ambiguous.
+  - a parameter may be named `inf`, and is then the parameter in the body;
+  - after the program defines `inf` in its own module, `inf` without a module is the program's, and std's is `num.inf`.
 - `print` and messages write it `inf`, also where it is written `num.inf`.
 - The empty list is likewise the value given by `empty`, a function without parameters of module `list` ([Values, types and pipelines](pipeline.md#lists) section 2); `[]` writes it too.
 
@@ -162,7 +162,6 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `unclosed form: (print (1`: a parenthesis not closed at the end of the source
 - `1 + "x" has operands of two types: num and text` (`(1 + "x")`)
 - `filter takes c:a->num; "x" gives text, not a num`: a string in a position of function type (`(filter "x" empty)`)
-- `inf is ambiguous: program.inf and num.inf are both visible; write one of them`
 - `unexpected character ';' in pipeline`
 
 </details>
@@ -462,7 +461,7 @@ An operator expression is first read as a flat run of operands and operators; re
 - Parentheses holding only a name are just that name: `(inc)` is `inc` ([Evaluation](evaluation.md#model) section 0).
 - The words that start an item (`import`, `def`, `extern`, `foreign`, `rust`, `crate`, `type`, `trait`, `impl`, `infix`, `prefix`, `literal`), and `case`, `where` and `_`, are words of the language: they cannot be `def` names, variable names or parameter names.
 - `_` is no name at all: no variable, parameter, function, type, type parameter, tag, trait or method is named `_`, and it is no value. A pattern writes it in place of a name to bind nothing: the branch `_` of `case`, any place in its pattern (`(TAG _)`, `(TAG (a, _))`) and a position of a destructuring binding `(a, _) = t`. In a type it stands for a part the check infers (section 4).
-- The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, and a parameter or local variable cannot take it.
+- The name of a builtin function follows name lookup ([Names and modules](modules.md#lookup) section 4): a `def` or global variable of that name is a second one, in the program's own module, which hides the builtin function where it is written without a module; a parameter or local variable may take the name too, and hides it where it is visible.
 - Functions with operator names are written only infix or prefix, not called by name (`(+ 1 2)` is an error), and are not function values alone.
 
 <details>

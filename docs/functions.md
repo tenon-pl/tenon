@@ -384,7 +384,7 @@ A parameter with no written type gets its kind from its type, which the check in
 
 **Rules for every parameter**
 
-- A parameter cannot have the name of a variable, a function (including `inf`), a `def` name, `def`, `extern` or the function itself, and names cannot repeat.
+- A parameter cannot have the name of a variable, a function, a `def` or a tag of its own module, a word of the language (`def`, `extern`) or the function itself, and names cannot repeat. It may have the name of one of an opened module (`inf`, `filter`), which it hides in the body ([Names and modules](modules.md#lookup) section 4).
 - The argument count is checked as for builtin functions: extra arguments report an error by count, with the signature attached.
 - When an argument itself is wrong, only that argument's error is reported; the same for calls to builtin functions and `def`.
 - A call with parameters left out, or a function with parameters written alone, is the function value of the remaining parameters ([Evaluation](evaluation.md#partial) section 8).

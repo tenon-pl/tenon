@@ -106,7 +106,7 @@ A trait name is a type name, and each method is a function of the trait's module
 
 **Trait names**
 
-- `pretty` without a module is looked up in this module and the opened modules; when several modules have it, it is ambiguous: write `m.pretty`.
+- `pretty` without a module is looked up as any name ([Names and modules](modules.md#lookup) section 4): this module's where it has one, else the opened module's; when several opened modules have it, it is ambiguous: write `m.pretty`.
 - In one module a trait and a type definition do not share a name, and a trait defined again in its module, by a later source text, is written alike ([Names and modules](modules.md#define-in-module) section 5).
 - A trait cannot have the name of a foreign type of its own module: in one module a foreign type, a type definition and a trait do not share a name ([Values, types and pipelines](pipeline.md#foreign) section 4). A trait of another module may have it, as a program's `num`.
 

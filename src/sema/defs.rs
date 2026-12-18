@@ -4,14 +4,12 @@
 use crate::error::CheckError;
 use super::ast::{Fun, Pipe, Slot, WIDTH, pretty_at, show};
 use super::elab::{Elab, Stages, seq_of};
-use crate::parse::names::{get, step as resolve};
 
 use crate::parse::lexer::{Token, lex};
 use crate::sym::{Full, Name, Sym};
 use crate::parse::syntax::{DefItem, Head, Node, Syn};
 use crate::types::traits::matches;
 use crate::types::{Param, Rep, Sig, Ty};
-use crate::interp::vars::var_index;
 use std::sync::Arc;
 
 /// A function `(def (NAME PARAM ...) body)` defined in a program or a library.
@@ -809,7 +807,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         if n.contains('.') {
             return Err(CheckError::about(at, format!("{what}: a local name has no '.': {n}")));
         }
-        let taken = var_index(*n).is_some() || get(*n).is_some() || resolve(*n).is_some() || defs.contains_key(*n) || *n == name;
+        let taken = crate::parse::names::own_has(*n) || *n == name;
         if reserved(n) {
             return Err(CheckError::about(at, format!("{what}: parameter {n} is a word of the language")));
         }

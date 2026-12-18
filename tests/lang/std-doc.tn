@@ -325,7 +325,7 @@ l |> (print inc)
 (print (program.round 3) (f64.round 2.5))
 (round 2.5)
 
-# expect error: 5:2: round is ambiguous: program.round and f64.round are both visible; write one of them
+# expect error: 5:8: round takes x:num; 2.5 gives f64, not a num
 
 # ---
 # 7. A program that does not open f64 has the name round for itself.

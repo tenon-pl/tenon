@@ -161,18 +161,19 @@ c:nope->num = (case (ok v) v)
 # expect error: 1:1: type maybe is defined again in module program, and differently: it has 0 parameters, not 1 parameter
 
 # ---
-# A program may name its own type like a foreign type of another module; where both are seen, the
-# name alone is ambiguous and the full names tell them apart, as they print.
+# A program may name its own type like a foreign type of another module; written alone the name is
+# the program's, and the full name writes the other.
 (type sym <z>)
-(def (f x:sym) x)
+(def (f x:sym y:sym.sym) x)
 
-# expect error: 4:11: type sym of parameter x: sym is ambiguous: sym.sym and program.sym are both visible; write one of them
+# expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f x y): parameter y is never used in the body
 
 # ---
 (type num <z>)
 (def (f x:program.num y:num.num) x)
 
-# expect signature f: (f x:program.num y:num.num) program.num
+# expect signature f: (f x:num y:num.num) num
 # expect warning: (def (f x y) ...) is never used: it runs only where a later item calls it
 # expect warning: def (f x y): parameter y is never used in the body
 
@@ -229,10 +230,10 @@ c:nope->num = (case (ok v) v)
 # ---
 # A tag in two modules seen here is ambiguous.
 (import imports.opt2)
-(type (maybe a) <nothing | just: a>)
+(import imports.optderived)
 (just 3)
 
-# expect error: 4:2: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
+# expect error: 4:2: just is ambiguous: imports.opt2.just and imports.optderived.just are both visible; write one of them
 
 # ---
 # case: the patterns.
@@ -335,10 +336,11 @@ c:nope->num = (case (ok v) v)
 # expect value: 0
 
 # ---
-# A branch binds no name of a function, variable or tag.
+# A branch binds no name of a function, variable or tag of the program's own module.
+(def (size s:sym) 1)
 (some 3) |> (case (some size) 1 none 0)
 
-# expect error: 2:13: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 3:13: size is a function defined by def and cannot be assigned
 
 # ---
 # Types print in messages by the type definition, short where it is seen.

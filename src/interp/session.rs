@@ -211,7 +211,7 @@ impl Session {
             });
         }
         let mut out = self.local(name, w)?;
-        let (fulls, types) = p.in_names(|| crate::parse::names::with(|s| (s.named(w), s.types_named(w))));
+        let (fulls, types) = p.in_names(|| crate::parse::names::with(|s| (s.all_named(w), s.types_named(w))));
         for full in fulls {
             out += &self.function_or_variable(name, full)?;
         }

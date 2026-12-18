@@ -611,9 +611,10 @@ index:num = 1
 # expect stderr: 1
 
 # ---
+(def (index) 1)
 (def (f) index:num = 1 |> index)
 
-# expect error: 1:10: index is a function and cannot be assigned: (index i:num l:[a]) a?
+# expect error: 2:10: index is a function and cannot be assigned: (index) num
 
 # ---
 case:num = 1

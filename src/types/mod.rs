@@ -252,13 +252,14 @@ fn seen_named(n: &str) -> impl Iterator<Item = Elem> + '_ {
         true => foreign_types(),
         false => &[],
     };
-    all.iter().enumerate().filter(move |(_, t)| t.name == n && crate::parse::names::sees_module(t.module)).map(|(i, _)| Elem(i as u8))
+    all.iter().enumerate().filter(move |(_, t)| t.name == n && crate::parse::names::names_type_of(t.module, t.name)).map(|(i, _)| Elem(i as u8))
 }
 
-/// Whether a foreign type named `n` is seen where a name is read.
-pub(crate) fn foreign_seen(n: Sym) -> bool {
-    seen_named(&n).next().is_some()
+/// Whether the module `m` has a foreign type named `n`; none before install reads them.
+pub(crate) fn has_foreign(m: Sym, n: Sym) -> bool {
+    crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() && Elem::of(m, n).is_some()
 }
+
 
 /// The foreign type the name `w` names where it is read: `M.NAME` the one of module `M`, read
 /// in there, and `NAME` the one of a module seen there, an error where several are; none before
@@ -296,8 +297,7 @@ impl Elem {
     /// another type of its name is seen there.
     pub(crate) fn shown(self) -> String {
         let t = self.ty();
-        let alone = || seen_named(&t.name).all(|e| e == self) && !crate::parse::names::other_type_seen(t.module, t.name);
-        match crate::parse::names::prints_short(t.module) && alone() {
+        match crate::parse::names::type_prints_short(t.module, t.name) {
             true => t.name.to_string(),
             false => self.full().to_string(),
         }
