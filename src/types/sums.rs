@@ -11,6 +11,7 @@ use crate::sym::{Fresh, Full, Name, Sym};
 use crate::parse::syntax::{Lhs, Node, Pipeline, Syn, TypeToks};
 use crate::types::patterns::{self, Shape};
 use crate::types::{Param, Rep, Sig, Ty};
+use std::fmt::Write;
 use std::sync::Arc;
 
 /// An alias `(type (NAME a ...) <...>)`: its type, `Ty::Sum` or `Ty::Rec`, its parameters the
@@ -699,17 +700,41 @@ struct Tagged<'s> {
 
 impl Pat<'_> {
     fn text(&self) -> String {
+        let mut out = String::new();
+        self.write(&mut out);
+        out
+    }
+
+    /// `text`, written into `out`: the text of each part is written once, not copied into each around it.
+    fn write(&self, out: &mut String) {
         deep(|| match self {
-            Pat::Blank => "_".into(),
-            Pat::Name(n, t) => t.map_or_else(|| n.to_string(), |t| format!("{n}:{}", t.text())),
-            Pat::Tuple(ps) => format!("({})", ps.iter().map(Pat::text).collect::<Vec<_>>().join(", ")),
+            Pat::Blank => out.push('_'),
+            Pat::Name(n, None) => _ = write!(out, "{n}"),
+            Pat::Name(n, Some(t)) => _ = write!(out, "{n}:{}", t.text()),
+            Pat::Tuple(ps) => {
+                out.push('(');
+                for (k, p) in ps.iter().enumerate() {
+                    out.push_str(if k == 0 { "" } else { ", " });
+                    p.write(out);
+                }
+                out.push(')');
+            }
             Pat::Tag(t) => match (&t.carries, &t.fields) {
-                (None, _) => t.name.to_string(),
-                (Some(p), None) => format!("({} {})", t.name, p.text()),
+                (None, _) => _ = write!(out, "{}", t.name),
+                (Some(p), None) => {
+                    _ = write!(out, "({} ", t.name);
+                    p.write(out);
+                    out.push(')');
+                }
                 (Some(p), Some(fs)) => {
                     let of = |k: usize| if let Pat::Tuple(ps) = p && t.alias.tags[t.at].fields.len() > 1 { &ps[k] } else { p };
-                    let all: Vec<String> = fs.iter().map(|k| format!("{} = .{}", of(*k).text(), t.alias.tags[t.at].fields[*k])).collect();
-                    format!("({} ({}))", t.name, all.join(", "))
+                    _ = write!(out, "({} (", t.name);
+                    for (j, k) in fs.iter().enumerate() {
+                        out.push_str(if j == 0 { "" } else { ", " });
+                        of(*k).write(out);
+                        _ = write!(out, " = .{}", t.alias.tags[t.at].fields[*k]);
+                    }
+                    out.push_str("))");
                 }
             },
         })
