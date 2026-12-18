@@ -140,6 +140,9 @@ fn nesting_is_read_and_checked_in_time_linear_in_its_depth() {
         format!("(def (f t) {} = t |> a + b)\n(f {})", names("a, b)", ", _)"), names("1, 2)", ", 3)")),
         format!("(def (f t) {} = t |> a + b)\n(f {})", names("a:num, b)", ", _)"), names("1, 2)", ", 3)")),
         format!("(def (f x) (case {} v _ 0 x))\n1", nest("(some ", "v", ")")),
+        format!("x = {}\nx", nest("[", "1", "]")),
+        format!("(def (f n:num) n + 1)\nx = {}\nx", nest("[(1, ", "(f 1)", ")]")),
+        format!("(def (g l:{}) l)\n(g {})", nest("[", "num", "]"), nest("[", "1", "]")),
     ];
     for source in sources {
         let start = std::time::Instant::now();

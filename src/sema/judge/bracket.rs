@@ -100,11 +100,12 @@ impl<'a> Judge<'a> {
             Pipe::Bracket(ps, cell, b) => {
                 let inst = self.bracket_inst(s, b, cell);
                 s.equal(self.after(i), inst.whole, to.ty);
+                let element = element_found(&s.types, b, to.ty).expect("the element type of a bracket literal's place");
                 let decl = to.decl.and_then(|d| b.element_of(d));
                 let mut k = i + 1;
                 let mut all = Vec::with_capacity(ps.len());
                 for (n, q) in ps.iter().enumerate() {
-                    all.push(self.place(s, q, k, v, Place { ty: inst.element, decl, at: Some((cell, n)), ..at }));
+                    all.push(self.place(s, q, k, v, Place { ty: element, decl, at: Some((cell, n)), ..at }));
                     k = self.mark(k).end;
                 }
                 self.built(b, &inst, all, i).from(i)
