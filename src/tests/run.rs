@@ -122,6 +122,10 @@ fn what_is_written_nests_to_any_depth() {
     assert_eq!(gives(format!("(def (g0x x:num) x)\n{}1", calls(5000))), "1");
     let chain = "(type @derive show chain <end | link: (head: num, rest: chain)>)\n(def (grow n:num c:chain) (if n (grow (n - 1) (link (.rest = c, .head = 1))) c c))";
     assert_eq!(gives(format!("{chain}\n(grow 5000 end)")), nest("(link (.head = 1, .rest = ", "end", "))", 5000));
+    let list2 = "(type (list2 a) <nil | cons: (a, (list2 a))>)";
+    assert_eq!(gives(format!("{list2}\n(def (f x) (case {} 1 _ 0 x))\n(f nil)", nest("(cons (_, ", "nil", "))", 5000))), "0");
+    let names = nest("(", "a:num, b)", ", _)", 2000).replacen(", _)", "", 1);
+    assert_eq!(gives(format!("(def (f t) {names} = t |> a + b)\n(f {})", nest("(", "1, 2)", ", 3)", 2000).replacen(", 3)", "", 1))), "3");
 }
 
 #[test]

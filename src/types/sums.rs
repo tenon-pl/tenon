@@ -6,7 +6,7 @@ use crate::error::CheckError;
 use crate::sema::ast::{Fun, Holds, Pipe, Slot};
 use crate::host::builtins::{Builtin, Impl};
 use crate::sema::defs::Defs;
-use crate::interp::eval::{Last, Value, deep};
+use crate::interp::eval::{Last, Value, deep, drop_deep};
 use crate::sym::{Fresh, Full, Name, Sym};
 use crate::parse::syntax::{Lhs, Node, Pipeline, Syn, TypeToks};
 use crate::types::patterns::{self, Shape};
@@ -677,6 +677,14 @@ enum Pat<'s> {
     Name(Sym, Option<&'s TypeToks<'s>>),
     Tuple(Vec<Pat<'s>>),
     Tag(Box<Tagged<'s>>),
+}
+
+impl Drop for Pat<'_> {
+    fn drop(&mut self) {
+        if let Pat::Tuple(_) | Pat::Tag(_) = self {
+            drop_deep(self, || Pat::Blank);
+        }
+    }
 }
 
 /// The tag `alias.tags[at]`, written as `name`, and the pattern of what it carries.

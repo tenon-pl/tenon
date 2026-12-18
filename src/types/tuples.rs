@@ -121,16 +121,17 @@ impl<'a> Elab<'a> {
     fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<Unpacked, (Option<Sym>, CheckError)> {
         let mut slots = Vec::with_capacity(names.len());
         let mut written = Vec::with_capacity(names.len());
-        for (i, (b, t)) in names.iter().zip(types).enumerate() {
-            let (n, ty) = match (b, t) {
+        for (i, (b, mut t)) in names.iter().zip(types).enumerate() {
+            let (n, ty) = match (b, &mut t) {
                 (Bound::Names(bs), Types::Names(ts)) => {
                     let at = format!("position {i} of {at}");
+                    let ts = std::mem::take(ts);
                     let (xs, w) = crate::interp::eval::deep(|| self.places(bs, ts, e, &at, all))?;
                     slots.push(Slot::Names(xs, w));
                     written.push(None);
                     continue;
                 }
-                (Bound::Name(n, _), Types::Name(t)) => (*n, t),
+                (Bound::Name(n, _), Types::Name(t)) => (*n, t.take()),
                 _ => unreachable!("the types of these names"),
             };
             if n == Sym::UNDERSCORE {
@@ -169,6 +170,14 @@ type Unpacked = (std::sync::Arc<[Slot]>, Written);
 enum Types {
     Name(Option<Ty>),
     Names(Vec<Types>),
+}
+
+impl Drop for Types {
+    fn drop(&mut self) {
+        if let Types::Names(ts) = self {
+            crate::interp::eval::drop_deep(ts, Vec::new);
+        }
+    }
 }
 
 /// Those for `names`, written in `all`.

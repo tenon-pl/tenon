@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// What a pattern tests.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Eq)]
 pub enum Shape {
     /// Any value, which the pattern does not name.
     Any,
@@ -19,6 +19,30 @@ pub enum Shape {
     /// A value of the tag, and what the tag carries; `Any` there for a tag without a value.
     Tag(Sym, Arc<Shape>),
     Tuple(Arc<[Shape]>),
+}
+
+impl PartialEq for Shape {
+    fn eq(&self, o: &Shape) -> bool {
+        deep(|| match (self, o) {
+            (Shape::Any, Shape::Any) | (Shape::Name, Shape::Name) => true,
+            (Shape::Tag(t, c), Shape::Tag(u, d)) => t == u && c == d,
+            (Shape::Tuple(ps), Shape::Tuple(qs)) => ps == qs,
+            _ => false,
+        })
+    }
+}
+
+impl std::hash::Hash for Shape {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        deep(|| {
+            std::mem::discriminant(self).hash(h);
+            match self {
+                Shape::Any | Shape::Name => {}
+                Shape::Tag(t, c) => (t, c).hash(h),
+                Shape::Tuple(ps) => ps.hash(h),
+            }
+        })
+    }
 }
 
 impl Drop for Shape {

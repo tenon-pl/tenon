@@ -595,7 +595,7 @@ impl<'a> Elab<'a> {
             Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)").into()),
             Node::Assign(Lhs::Pattern(x), rhs) => {
                 return match x.bound() {
-                    Ok(Bound::Names(bs)) => self.unpack(x, &bs, rhs),
+                    Ok(Bound::Names(ref bs)) => self.unpack(x, bs, rhs),
                     Ok(Bound::Name(..)) => Err(NO_ASSIGN.into()),
                     Err(_) if !matches!(x.node, Node::Tuple(_)) => Err(NO_ASSIGN.into()),
                     Err(at) => Err(self.about_tok(at, crate::parse::reader::no_name(&self.tok(at)))),

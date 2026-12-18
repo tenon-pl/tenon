@@ -1252,7 +1252,7 @@ impl<'t> Reader<'t> {
             Node::Field(n) => Lhs::Field(*n),
             Node::Tuple(_) | Node::Paren(_) if self.pattern => Lhs::Pattern(Box::new(e)),
             Node::Tuple(_) => match e.bound() {
-                Ok(Bound::Names(bs)) => Lhs::Names(bs),
+                Ok(Bound::Names(ref mut bs)) => Lhs::Names(std::mem::take(bs)),
                 Ok(Bound::Name(..)) => unreachable!("a tuple"),
                 Err(at) => return Err(CheckError::about(Some(&self.place_at(at)), no_name(&show_tok(self.tok(at))))),
             },

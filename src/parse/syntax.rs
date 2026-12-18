@@ -83,6 +83,14 @@ pub(crate) enum Bound<'t> {
     Names(Vec<Bound<'t>>),
 }
 
+impl Drop for Bound<'_> {
+    fn drop(&mut self) {
+        if let Bound::Names(bs) = self {
+            crate::interp::eval::drop_deep(bs, Vec::new);
+        }
+    }
+}
+
 impl Bound<'_> {
     /// `f` on the names in it, in the order written.
     pub(crate) fn names(&self, f: &mut dyn FnMut(Sym)) {
