@@ -66,6 +66,9 @@ pub(crate) struct Pick {
     pub(crate) all: Vec<Choice>,
     /// The type of each argument written, where it is read as a value whichever function it goes to.
     pub(crate) args: Vec<Option<T>>,
+    /// The type of each argument that is not in `args` but reads no value and is no name alone: what it
+    /// gives where a value is taken, and where a function is taken, what that function gives.
+    pub(crate) gives_alike: Vec<Option<T>>,
     /// The value before the use, or before the expression it is a call of that reads it.
     pub(crate) before: Option<T>,
     /// What the use is.
@@ -393,9 +396,9 @@ impl Solver {
     /// where `used` is taken; what asks is read (`Reads::read`) once it is known. The types `gives` are
     /// only the choice's to tell.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn pick(&mut self, at: At, all: Vec<Choice>, args: Vec<Option<T>>, before: Option<T>, used: T, gives: Vec<T>, curried: Option<T>) -> Id {
+    pub(crate) fn pick(&mut self, at: At, all: Vec<Choice>, args: Vec<Option<T>>, gives_alike: Vec<Option<T>>, before: Option<T>, used: T, gives: Vec<T>, curried: Option<T>) -> Id {
         let out = std::cell::RefCell::new(vec![None; all.len()]);
-        self.add(at, Kind::Pick(Rc::new(Pick { all, args, before, used, gives, curried, out })))
+        self.add(at, Kind::Pick(Rc::new(Pick { all, args, gives_alike, before, used, gives, curried, out })))
     }
 
     /// The place that `id` takes a value to turned out to be declared a type variable (`equal`).

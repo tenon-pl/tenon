@@ -1,0 +1,5 @@
+# A filter of a text, beside list.filter, and a function giving a condition's value
+# (tests/lang/modules-by-types.tn).
+(def (filter s:text) s + "!")
+(def (wrap n:num) n > 0)
+(def (word n:num) (show n))

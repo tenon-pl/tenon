@@ -425,3 +425,28 @@ names |> length |> print
 # expect signature f: (f x:[a]) num
 # expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
 # expect value: 2
+
+# ---
+# A written call that reads no value gives its value where one is taken, and where a function is
+# taken the function giving it: in a def as at the top level, list.filter takes (wrap n), a num,
+# and pick_c.filter (word n), a text; a variable is read so too.
+(import imports.flow)
+(import imports.pick_c)
+(def (g n:num) (filter (wrap n)))
+(def (h n) (filter (word n)))
+(def (v n:num) w = (wrap n) |> (filter w))
+keep:[num]->[num] = (g 1)
+drop:[num]->[num] = (g 0)
+also:[num]->[num] = (v 1)
+(print ([1, 2] |> keep) ([1, 2] |> drop) (h 5) (filter (wrap 1) [3]) (filter (word 7)) ([4] |> also))
+
+# expect stderr: [1, 2] [] 5! [3] 7! [4]
+# expect signature g: (g n:num) [a]->[a]
+# expect signature h: (h n:num) text
+
+# ---
+# Neither takes an f64, by its parameter or as what the function there gives.
+(import imports.pick_c)
+(def (g n:num) (filter (f64 n)))
+
+# expect error: 3:17: def (g n): filter fits none of its functions here: list.filter (c:a->num l:[a]) [a] takes c:a->num, and it gets f64; imports.pick_c.filter (s:text) text takes s:text, and it gets f64

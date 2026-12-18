@@ -271,6 +271,15 @@ impl Solver {
                 {
                     return Err(Why::Arg(k));
                 }
+                if let Some(Some(g)) = p.gives_alike.get(k) {
+                    let fits = match t.function(params[k]).map(|(_, r)| r) {
+                        Some(r) => goes(t, *g, params[k], false) || goes(t, *g, r, false),
+                        None => goes(t, *g, params[k], c.plain[k]),
+                    };
+                    if !fits {
+                        return Err(Why::Arg(k));
+                    }
+                }
             }
             let first = params.len().saturating_sub(c.left);
             let lacked = &params[first..];
@@ -728,7 +737,7 @@ impl Solver {
 
 /// The types a `Pick` is chosen by.
 fn pick_types(p: &Pick) -> Vec<T> {
-    p.args.iter().flatten().copied().chain(p.before).chain([p.used]).collect()
+    p.args.iter().chain(&p.gives_alike).flatten().copied().chain(p.before).chain([p.used]).collect()
 }
 
 /// The arguments of the type `t` of a `Owner`.

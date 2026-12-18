@@ -856,19 +856,33 @@ impl<'a> Judge<'a> {
         let reads = left.iter().any(|l| *l > 0);
         let on = if reads { self.handed(s, v, true) } else { v };
         let binds = self.binds;
-        let (mut terms, mut places, mut types) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
+        let (mut terms, mut places, mut types, mut alike) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
         let mut k = i + 1;
         for (m, a) in args.iter().enumerate() {
             let to = s.types.unknown();
             let place = Place { at: Some((&args.cell, m)), ..Place::of(to) };
+            let mark = self.mark(k);
+            // As `place_open` reads it: what reads no value gives one, a function taken or not.
+            let given = !mark.reads.any() && mark.gives && !super::ends_written(a) && !matches!(a, Pipe::App(_, xs) | Pipe::Apply(_, xs) if xs.is_empty());
             terms.push(match marks::values_at(o, m) {
                 true => {
                     let t = self.value_at(s, a, k, on, false);
                     types.push(Some(type_of(&t)));
+                    alike.push(None);
                     self.goes(s, k, t, place, false, a)
+                }
+                false if given => {
+                    let t = match a {
+                        Pipe::Var(x, _) => self.alone_read(s, x, k),
+                        _ => self.value_at(s, a, k, on, false),
+                    };
+                    types.push(None);
+                    alike.push(Some(type_of(&t)));
+                    self.goes(s, k, t, place, self.alone(a), a)
                 }
                 false => {
                     types.push(None);
+                    alike.push(None);
                     self.place(s, a, k, on, place)
                 }
             });
@@ -895,7 +909,7 @@ impl<'a> Judge<'a> {
         let fed = fed.map(|(y, takes, _)| (y, takes));
         let function = self.function_at.take_if(|(j, _)| *j == i).map(|(_, f)| f);
         let curried = function.filter(|_| !self.mark(i).inner.any()).map(|f| f.to.ty);
-        let id = s.pick(self.after(i), all, types, before, used, told, curried);
+        let id = s.pick(self.after(i), all, types, alike, before, used, told, curried);
         let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), used);
         let open = self.open.len() as u32 - 1;
         self.picks.insert(id, OpenPick { o, p, args, i, v, on, terms, places, fed, used, body: self.body, scope: self.scope, open, binds, function });

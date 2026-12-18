@@ -441,7 +441,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             let params: Vec<&Param> = s.params.iter().chain(&s.last).collect();
             let left = super::marks::lacks(s, p.args.len());
             why.push(match w {
-                Some(Why::Arg(k)) if let Some(a) = p.args[*k] => format!("{c} takes {}:{}, and it gets {}", params[*k].name, params[*k].ty, self.ty(a)),
+                Some(Why::Arg(k)) if let Some(a) = p.args[*k].or(p.gives_alike[*k]) => format!("{c} takes {}:{}, and it gets {}", params[*k].name, params[*k].ty, self.ty(a)),
                 Some(Why::Before) if let Some(b) = p.before => {
                     let lacked: Vec<String> = params[params.len() - left..].iter().map(|q| format!("{}:{}", q.name, q.ty)).collect();
                     format!("{c} lacks {}, and the value before is {}", lacked.join(" "), self.ty(b))
