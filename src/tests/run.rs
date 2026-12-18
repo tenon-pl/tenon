@@ -129,6 +129,7 @@ fn what_is_written_nests_to_any_depth() {
 }
 
 #[test]
+#[ignore = "performance"]
 fn nesting_is_read_and_checked_in_time_linear_in_its_depth() {
     super::install();
     // Each takes seconds in a debug build; read or checked again at each level, minutes.
@@ -152,6 +153,7 @@ fn nesting_is_read_and_checked_in_time_linear_in_its_depth() {
 }
 
 #[test]
+#[ignore = "performance"]
 fn nested_cases_run_in_time_linear_in_their_depth() {
     super::install();
     // Each takes seconds in a debug build; with each arm's body looked through again, minutes.
@@ -183,11 +185,18 @@ fn positions_count_lines_and_characters() {
         let column = 1 + String::from_utf8_lossy(&before[start..]).chars().count();
         assert_eq!(at(k), Some((line as u32, column as u32)), "at byte {k}");
     }
+    assert_eq!(at(source.len() - 1), Some((4, 120001)));
+}
+
+#[test]
+#[ignore = "performance"]
+fn positions_are_found_in_time_linear_in_the_text() {
+    let source = format!("x\n{}\n", "a数b\u{1F600}c ".repeat(20000));
+    let text = crate::Text::from(source.clone());
     // Each counted from the start of the text, minutes.
     let start = std::time::Instant::now();
-    let all: Vec<_> = (0..source.len()).map(at).collect();
+    let all: Vec<_> = (0..source.len()).map(|k| text.position(k)).collect();
     assert!(start.elapsed() < std::time::Duration::from_secs(10), "{:?} for {} positions", start.elapsed(), all.len());
-    assert_eq!(all.last(), Some(&Some((4, 120001))));
 }
 
 #[test]

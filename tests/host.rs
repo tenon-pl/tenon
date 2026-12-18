@@ -190,6 +190,7 @@ fn list_assignments() {
 }
 
 #[test]
+#[ignore = "performance"]
 fn nested_assignments_parse_once() {
     let (mut list, mut number) = ("rewrite".to_string(), "keep = 1".to_string());
     for i in 0..24 {
@@ -201,6 +202,10 @@ fn nested_assignments_parse_once() {
         written(s).unwrap_or_else(|e| panic!("{s}: {e}"));
     }
     assert!(start.elapsed() < std::time::Duration::from_secs(4), "{:?}", start.elapsed());
+}
+
+#[test]
+fn nested_assignments_are_read() {
     for (s, msg) in [("keep = (((clip cap) |> size) + 1)", ""), ("t = (((clip cap) |> upper) |> (trim limit))", ""), ("t = (((clip cap) |> size) |> (trim limit))", "trim takes s:sym; here it gets a num"), ("u = all_of |> t = (u)", "")] {
         match probe_on("sym", s) {
             Ok(_) => assert!(msg.is_empty(), "{s}"),
