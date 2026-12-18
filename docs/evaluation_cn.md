@@ -630,7 +630,7 @@ xs |> min              # 第一个：列表不是元组 (a, a)
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
 - `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`：`(sym "a") |> wide`
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
-- `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`：`(say 1)`，`m.say` 写出实参，`n.say` 给出实参。
+- `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`：`(say 1)`，`m.say` 打印它的实参（不给值），`n.say` 把实参作为值给出。
 
 </details>
 
