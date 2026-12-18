@@ -1,5 +1,11 @@
 # Tenon
 
+[![test](https://github.com/tenon-pl/tenon/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/tenon-pl/tenon/actions/workflows/test.yml)
+[![docs](https://github.com/tenon-pl/tenon/actions/workflows/docs.yml/badge.svg?branch=master)](https://github.com/tenon-pl/tenon/actions/workflows/docs.yml)
+[![crates.io](https://img.shields.io/crates/v/tenon-lang.svg)](https://crates.io/crates/tenon-lang)
+[![PyPI](https://img.shields.io/pypi/v/tenon-lang.svg)](https://pypi.org/project/tenon-lang/)
+[![npm](https://img.shields.io/npm/v/tenon-lang.svg)](https://www.npmjs.com/package/tenon-lang)
+
 Tenon is a general-purpose functional language.
 
 The documents of [docs/](docs/README.md) can be read as a site: <https://tenon-pl.github.io/tenon/> (English and Chinese).
