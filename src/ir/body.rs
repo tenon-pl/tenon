@@ -181,6 +181,9 @@ struct Body<'a, 'c, 't> {
     /// (`reuse`).
     arms: u32,
     makes: bool,
+    /// For each arm of a case in the code that binds a variable, by its address, how often its body
+    /// reads that; made where a nested case first needs it.
+    arm_reads: Option<crate::hash::FastMap<usize, usize>>,
 }
 
 impl<'a, 'c, 't> Body<'a, 'c, 't> {
@@ -207,6 +210,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             loops: false,
             arms: 0,
             makes: false,
+            arm_reads: None,
         }
     }
 

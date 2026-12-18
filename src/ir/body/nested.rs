@@ -191,6 +191,26 @@ impl<'t> Body<'_, '_, 't> {
         }
     }
 
+    /// Whether the body of the arm `a`, which starts on `v`, reads that after the pattern takes it apart.
+    fn reads_whole(&mut self, a: &core::Arm, v: VarId) -> bool {
+        let code = self.code;
+        let reads = self.arm_reads.get_or_insert_with(|| {
+            let mut out = FastMap::default();
+            arm_reads(&code.body, &mut vec![0; code.vars.len()], &mut out);
+            out
+        });
+        let is = |t: &Term| matches!(t.kind, Kind::Var(x) if x == v);
+        let opens = match &a.body.kind {
+            Kind::Block(ss, _) => match ss.first() {
+                Some(CoreStmt::Unpack(_, t)) => is(t),
+                Some(CoreStmt::Let(_, Term { kind: Kind::Case(c), .. })) => c.known && is(&c.of),
+                _ => false,
+            },
+            _ => false,
+        };
+        reads[&std::ptr::from_ref(a).addr()] > usize::from(opens)
+    }
+
     pub(super) fn nested(&mut self, t: &'t Term, c: &'t core::Case, on: Atom, tail: bool) -> R<Atom> {
         let shapes: Vec<&Shape> = c.arms.iter().map(|a| &a.shape).collect();
         let mut tests = patterns::tests(&c.of.ty, &shapes);
@@ -199,7 +219,7 @@ impl<'t> Body<'_, '_, 't> {
             let mut ps = Vec::new();
             if *runs {
                 names(&tests, 0, &a.shape, &mut ps);
-                if let Some(v) = a.bind.filter(|v| reads_whole(&a.body, *v)) {
+                if let Some(v) = a.bind.filter(|v| self.reads_whole(a, *v)) {
                     debug_assert_eq!(self.code.vars[v as usize].ty, *tests.parts.ty(0).carried(a.shape.tag().unwrap_or(Sym::EMPTY)).as_ref().unwrap_or(tests.parts.ty(0)));
                     ps.push(a.shape.tag().map_or(0, |t| tests.parts.part(0, Place::Carried(t))));
                 }
@@ -510,25 +530,22 @@ fn exits(n: &Nested, k: u32) -> (Exits, Vec<u32>) {
     (Exits { sum, at: to.into_iter().zip(0..).collect(), exits }, between)
 }
 
-/// Whether `t`, the body of an arm that starts on `v`, reads that after the pattern takes it apart.
-fn reads_whole(t: &Term, v: VarId) -> bool {
-    let is = |t: &Term| matches!(t.kind, Kind::Var(x) if x == v);
-    let opens = match &t.kind {
-        Kind::Block(ss, _) => match ss.first() {
-            Some(CoreStmt::Unpack(_, t)) => is(t),
-            Some(CoreStmt::Let(_, Term { kind: Kind::Case(c), .. })) => c.known && is(&c.of),
-            _ => false,
-        },
-        _ => false,
-    };
-    reads(t, v) > usize::from(opens)
-}
-
-fn reads(t: &Term, v: VarId) -> usize {
-    crate::interp::eval::deep(|| {
-        let mut n = usize::from(matches!(t.kind, Kind::Var(x) if x == v));
-        parts_of(&t.kind, &mut |t| n += reads(t, v));
-        n
+/// Adds to `out` how often the body of each arm in `t` that binds a variable reads it, `reads` counting
+/// the reads of each variable so far.
+fn arm_reads(t: &Term, reads: &mut [usize], out: &mut FastMap<usize, usize>) {
+    crate::interp::eval::deep(|| match &t.kind {
+        Kind::Var(v) => reads[*v as usize] += 1,
+        Kind::Case(c) => {
+            arm_reads(&c.of, reads, out);
+            for a in &c.arms {
+                let before = a.bind.map(|v| reads[v as usize]);
+                arm_reads(&a.body, reads, out);
+                if let (Some(v), Some(n)) = (a.bind, before) {
+                    out.insert(std::ptr::from_ref(a).addr(), reads[v as usize] - n);
+                }
+            }
+        }
+        k => parts_of(k, &mut |t| arm_reads(t, reads, out)),
     })
 }
 

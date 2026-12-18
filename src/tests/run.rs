@@ -152,6 +152,25 @@ fn nesting_is_read_and_checked_in_time_linear_in_its_depth() {
 }
 
 #[test]
+fn nested_cases_run_in_time_linear_in_their_depth() {
+    super::install();
+    // Each takes seconds in a debug build; with each arm's body looked through again, minutes.
+    let n = 30000;
+    let in_rest: String = (0..n).map(|k| format!("(case (some (some v)) (v + {k}) _ ")).collect();
+    let in_first: String = (0..n).map(|k| format!("(case (some (some v{k})) ")).collect();
+    let after_first: String = (0..n).rev().map(|k| format!(" _ {k} x)")).collect();
+    let sources = [
+        (format!("(def (f x:num??) {in_rest}0{})\n(f none)", " x)".repeat(n)), "0"),
+        (format!("(def (f x:num??) {in_first}v{}{after_first})\n(f (some (some 5)))", n - 1), "5"),
+    ];
+    for (source, gives) in sources {
+        let start = std::time::Instant::now();
+        assert_eq!(execute(&passes(&source), &Options::default()).unwrap().written.unwrap(), gives);
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "{:?} to run {}...", start.elapsed(), &source[..60]);
+    }
+}
+
+#[test]
 fn making_code_looks_at_each_part_a_bounded_number_of_times() {
     super::install();
     let looked = |source: String| {
