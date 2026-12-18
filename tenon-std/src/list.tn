@@ -52,3 +52,48 @@
 
 # The elements of x, then those of y, as concat.
 (impl (plus [a]) (extern @rust tenon_std::list::concat @pure (+ x:[a] y:[a]) [a]))
+
+# The empty list.
+(impl (zero [a]) (extern @rust tenon_std::list::empty @pure (zero) [a]))
+
+# f on what it gave so far and each element in order, init where it has given nothing.
+(extern @pure (fold f:(b, a)->b init:b l:[a]) b)
+
+# The elements of l, the last first.
+(extern @pure (reverse l:[a]) [a])
+
+# The first n elements of l, all where it has fewer; none for a negative n.
+(extern @pure (take n:num l:[a]) [a])
+
+# The elements of l after the first n, none where it has fewer; all for a negative n.
+(extern @pure (drop n:num l:[a]) [a])
+
+# The numbers from from up to to, that one left out; the empty list where to is not after from.
+(extern @pure (range from:num to:num) [num])
+
+# The pairs of the elements of x and y at the same position, as many as the shorter has.
+(extern @pure (zip x:[a] y:[b]) [(a, b)])
+
+# The last element; none for the empty list.
+(extern @pure (last l:[a]) a?)
+
+# 1 when some element of l equals x.
+(extern @pure (contains x:a l:[a]) num where a: eq)
+
+# The number of elements c holds for, each taken alone.
+(extern @pure (count c:a->num l:[a]) num)
+
+# The elements added in order to the zero of a: zero + x + y + ...
+(extern @pure (sum l:[a]) a where a: plus + zero)
+
+# The first of the elements that no other comes before; none for the empty list.
+(extern @pure (min l:[a]) a? where a: ord)
+
+# The first of the elements that comes before no other; none for the empty list.
+(extern @pure (max l:[a]) a? where a: ord)
+
+# The elements by <, stably: those of which neither comes before the other keep their order.
+(extern @pure (sort l:[a]) [a] where a: ord)
+
+# Stably by before, which says whether its first comes before its second; whatever it says, l reordered.
+(extern @pure (sort_by before:(a, a)->num l:[a]) [a])

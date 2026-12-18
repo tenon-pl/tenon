@@ -60,6 +60,9 @@
   (extern @rust tenon_std::num::less_text @pure (< x:text y:text) num)
   (extern @rust tenon_std::num::le_text @pure (<= x:text y:text) num))
 
+# "".
+(impl (zero text) (extern @rust tenon_std::io::zero_text @pure (zero) text))
+
 # A text as it is.
 (impl @structural (show text) (extern @rust tenon_std::io::show_text @pure (show x:text) text))
 

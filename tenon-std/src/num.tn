@@ -365,6 +365,106 @@
   (extern @rust tenon_std::float::f32::rem @pure (% x:f32 y:f32) f32)
   (extern @prefix @rust tenon_std::float::f32::neg @pure (- x:f32) f32))
 
+# Values with a zero, which sum starts from: 0 for the numbers, "" for texts, the empty list.
+(trait @rust tenon_std::num::Zero (zero a)
+  # The zero of a.
+  @pure (zero) a)
+
+# 0.
+(impl (zero num) (extern @rust tenon_std::int::i64::zero @pure (zero) num))
+
+# 0.0.
+(impl (zero f64) (extern @rust tenon_std::float::zero @pure (zero) f64))
+
+# 0.
+(impl (zero u8) (extern @rust tenon_std::int::u8::zero @pure (zero) u8))
+
+# 0.
+(impl (zero u16) (extern @rust tenon_std::int::u16::zero @pure (zero) u16))
+
+# 0.
+(impl (zero u32) (extern @rust tenon_std::int::u32::zero @pure (zero) u32))
+
+# 0.
+(impl (zero u64) (extern @rust tenon_std::int::u64::zero @pure (zero) u64))
+
+# 0.
+(impl (zero i8) (extern @rust tenon_std::int::i8::zero @pure (zero) i8))
+
+# 0.
+(impl (zero i16) (extern @rust tenon_std::int::i16::zero @pure (zero) i16))
+
+# 0.
+(impl (zero i32) (extern @rust tenon_std::int::i32::zero @pure (zero) i32))
+
+# 0.0.
+(impl (zero f32) (extern @rust tenon_std::float::f32::zero @pure (zero) f32))
+
+# Numbers with a size and powers: abs x is x without its sign, pow x n is x to the power n.
+# Integers wrap in the type's width, so the least value of a type with a sign is its own abs, and
+# a negative n gives 1 / x^-n rounded toward 0; floats are as libm computes them.
+(trait @rust tenon_std::num::Power (power a)
+  # x without its sign.
+  @pure (abs x:a) a
+  # x to the power n.
+  @pure (pow x:a n:a) a)
+
+# Numbers, wrapping.
+(impl (power num)
+  (extern @rust tenon_std::int::i64::abs @pure (abs x:num) num)
+  (extern @rust tenon_std::int::i64::pow @pure (pow x:num n:num) num))
+
+# Floats as libm's fabs and pow.
+(impl (power f64)
+  (extern @rust tenon_std::float::abs @pure (abs x:f64) f64)
+  (extern @rust tenon_std::float::pow @pure (pow x:f64 n:f64) f64))
+
+# u8 values, wrapping.
+(impl (power u8)
+  (extern @rust tenon_std::int::u8::abs @pure (abs x:u8) u8)
+  (extern @rust tenon_std::int::u8::pow @pure (pow x:u8 n:u8) u8))
+
+# u16 values, wrapping.
+(impl (power u16)
+  (extern @rust tenon_std::int::u16::abs @pure (abs x:u16) u16)
+  (extern @rust tenon_std::int::u16::pow @pure (pow x:u16 n:u16) u16))
+
+# u32 values, wrapping.
+(impl (power u32)
+  (extern @rust tenon_std::int::u32::abs @pure (abs x:u32) u32)
+  (extern @rust tenon_std::int::u32::pow @pure (pow x:u32 n:u32) u32))
+
+# u64 values, wrapping.
+(impl (power u64)
+  (extern @rust tenon_std::int::u64::abs @pure (abs x:u64) u64)
+  (extern @rust tenon_std::int::u64::pow @pure (pow x:u64 n:u64) u64))
+
+# i8 values, wrapping.
+(impl (power i8)
+  (extern @rust tenon_std::int::i8::abs @pure (abs x:i8) i8)
+  (extern @rust tenon_std::int::i8::pow @pure (pow x:i8 n:i8) i8))
+
+# i16 values, wrapping.
+(impl (power i16)
+  (extern @rust tenon_std::int::i16::abs @pure (abs x:i16) i16)
+  (extern @rust tenon_std::int::i16::pow @pure (pow x:i16 n:i16) i16))
+
+# i32 values, wrapping.
+(impl (power i32)
+  (extern @rust tenon_std::int::i32::abs @pure (abs x:i32) i32)
+  (extern @rust tenon_std::int::i32::pow @pure (pow x:i32 n:i32) i32))
+
+# f32 values as libm's fabsf and powf.
+(impl (power f32)
+  (extern @rust tenon_std::float::f32::abs @pure (abs x:f32) f32)
+  (extern @rust tenon_std::float::f32::pow @pure (pow x:f32 n:f32) f32))
+
+# y where it comes before x, else x.
+(extern @pure (min x:a y:a) a where a: ord)
+
+# y where x comes before it, else x.
+(extern @pure (max x:a y:a) a where a: ord)
+
 # a / b, none where b is 0.
 (extern @rust tenon_std::num::div @pure (div a:num b:num) num?)
 

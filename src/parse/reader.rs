@@ -2382,7 +2382,26 @@ mod tests {
     }
 
     fn call(mut xs: Vec<Shape>) -> Shape {
-        if xs.len() == 1 { xs.pop().unwrap() } else { Shape::Call(xs) }
+        if xs.len() == 1 {
+            return xs.pop().unwrap();
+        }
+        if let Shape::Leaf(n) = &xs[0]
+            && let Some(f) = by_count(n, xs.len() - 1)
+        {
+            xs[0] = leaf(&f);
+        }
+        Shape::Call(xs)
+    }
+
+    /// The one built-in among those of several opened modules named `n` that takes `k`
+    /// arguments, which the elaboration names as if written in full.
+    fn by_count(n: &str, k: usize) -> Option<String> {
+        let all = crate::parse::names::several(Sym::of(n))?;
+        let fit: Vec<Full> = all.into_iter().filter(|f| crate::host::builtins::builtin(*f).is_some_and(|b| crate::sema::elab::takes(&b.sig, k))).collect();
+        match fit[..] {
+            [f] => Some(f.to_string()),
+            _ => None,
+        }
     }
 
     /// The steps `ss` of a pipeline: a call or a name after a step other than an assignment

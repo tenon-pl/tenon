@@ -23,6 +23,7 @@ test = false
 
 [dependencies]
 tenon-lang = { path = "..", version = "0.1.0", default-features = false }
+libm = { version = "0.2.16", default-features = false }
 
 [features]
 default = ["repl"]

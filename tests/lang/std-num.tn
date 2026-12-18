@@ -1,0 +1,110 @@
+# zero is the zero of a type, told by where it goes: 0, 0.0, "", the empty list (docs/std.md
+# section 5).
+(def (or_zero o) (else zero o))
+(print (or_zero (list.index 0 [5])) (or_zero (list.index 1 [5])) (or_zero (list.index 1 [1.5])) (or_zero (list.index 1 [[1]])))
+(print ((or_zero (list.index 1 ["a"])) == "") (or_zero (list.index 1 [1u8])) (or_zero (list.index 1 [1i32])) (or_zero (list.index 1 [1.5_f32])))
+x:u64 = zero
+(print x)
+
+# expect stderr: 5 0 0.0 []
+# expect stderr: 1 0 0 0.0
+# expect stderr: 0
+# expect signature or_zero: (or_zero o:a?) a where a: zero
+
+# ---
+# A program's type has zero by an impl, and sum then adds its values.
+(import imports.flow)
+(type box <bx: num>)
+(impl (plus box) (def (+ x y) x |> (case (bx a) (y |> (case (bx b) (bx (a + b)))))))
+(impl (zero box) (def (zero) (bx 0)))
+(impl (show box) (def (show x) x |> (case (bx a) "box " + (show a))))
+(print (sum [(bx 1), (bx 2)]) (sum (list.take 0 [(bx 1)])))
+
+# expect stderr: box 3 box 0
+
+# ---
+# zero alone has no type to tell its impl.
+(print zero)
+
+# expect error: 2:8: zero needs zero for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+
+# ---
+# abs of the integers wraps, so the least value of a type with a sign is its own; of floats it
+# clears the sign.
+(print (abs (-3)) (abs 3) (abs 0) (abs (-9223372036854775807 - 1)) (abs (-128i8)) (abs (-5i32)) (abs 200u8))
+(print (abs (-1.5)) (abs (-0.0)) (abs (-inf)) (abs nan) (abs (-2.5_f32)))
+
+# expect stderr: 3 3 0 -9223372036854775808 -128 5 200
+# expect stderr: 1.5 0.0 inf nan 2.5
+
+# ---
+# pow of the integers wraps; a negative exponent gives 1 / x^-n rounded toward 0.
+(print (pow 2 10) (pow 0 0) (pow 7 0) (pow (-2) 3) (pow 2 63) (pow 2 64) (pow 3 40) (pow 10 9223372036854775807))
+(print (pow 1 (-5)) (pow (-1) (-3)) (pow (-1) (-4)) (pow 2 (-1)) (pow 0 (-1)) (pow (-5) (-9223372036854775808)))
+(print (pow 3u8 5u8) (pow 2u8 8u8) (pow (-2i8) 7i8) (pow (-1i8) (-1i8)) (pow 2u64 63u64) (pow 7u16 0u16))
+
+# expect stderr: 1024 1 1 -8 -9223372036854775808 0 -6289078614652622815 0
+# expect stderr: 1 -1 1 0 0 0
+# expect stderr: 243 0 -128 -1 9223372036854775808 1
+
+# ---
+# pow of floats is libm's, the same in a run in process and compiled.
+(print (pow 2.0 0.5) (pow 2.0 (-1.0)) (pow 10.0 20.0) (pow 0.0 0.0) (pow nan 0.0) (pow 1.0 nan) (pow (-8.0) (1.0 / 3.0)))
+(print (pow (-2.0) 3.0) (pow 0.0 (-1.0)) (pow inf (-1.0)) (pow 1.1 1000.0) (pow 2.0_f32 0.5_f32))
+
+# expect stderr: 1.4142135623730951 0.5 1.0e20 1.0 1.0 1.0 nan
+# expect stderr: -8.0 inf 0.0 2.469932918006026e41 1.4142135
+
+# ---
+# Generic definitions take the constraint power.
+(def (sq x) (pow x (abs x)))
+(print (sq (-2)) (sq 2.0) (sq 3u8))
+
+# expect stderr: 4 4.0 27
+# expect signature sq: (sq x:a) a where a: power
+
+# ---
+(print (abs "a"))
+
+# expect error: 1:9: abs: text has no power: write (impl (power text) ...)
+
+# ---
+(print (pow 2 0.5))
+
+# expect error: 1:15: pow takes n:num here, for n:a; 0.5 gives f64, not a num: write a value of type num
+
+# ---
+# min and max of two: y where it comes before x, or after for max, else x.
+(print (min 3 5) (min 5 3) (max 3 5) (max 5 3) (min "b" "a") (max (1, "a") (1, "b")) (min 2u8 1u8))
+(print (min 0.0 (-0.0)) (min (-0.0) 0.0) (max 0.0 (-0.0)) (max (-0.0) 0.0))
+(print (min 1.0 nan) (min nan 1.0) (max 1.0 nan) (max nan 1.0))
+
+# expect stderr: 3 3 5 5 a (1, b) 1
+# expect stderr: 0.0 -0.0 0.0 -0.0
+# expect stderr: 1.0 nan 1.0 nan
+
+# ---
+# As steps they take the pair; a list goes to list's.
+(import imports.flow)
+xs = [4, 2, 9]
+(print (xs |> min) (xs |> max) ((3, 1) |> min) (min (5 |> (max 3)) 4))
+
+# expect stderr: 2 9 1 4
+
+# ---
+(def (low x y) (min x y))
+(print (low 1 2) (low "b" "a"))
+
+# expect stderr: 1 a
+# expect signature low: (low x:a y:a) a where a: ord
+
+# ---
+(def (inc n:num) n + 1)
+(print (min inc inc))
+
+# expect error: 2:9: num.min: num->num has no ord: function values have no impls
+
+# ---
+(print (min 1 "a"))
+
+# expect error: 1:15: num.min takes y:num here, for y:a; "a" gives text, not a num: write a value of type num

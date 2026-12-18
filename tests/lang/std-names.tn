@@ -1,0 +1,65 @@
+# Names std's modules share are chosen by the types of each use (docs/evaluation.md section 3.7):
+# contains of list and text.
+(import text)
+(print (contains "b" "abc") (contains "b" ["a", "b"]) (contains 3 [1, 2]) (contains "" ["a"]) (contains "" "a"))
+(print (list.contains "x" ["x"]) (text.contains "x" "y"))
+
+# expect stderr: 1 1 0 0 1
+# expect stderr: 1 0
+
+# ---
+# As steps: a text before goes to text.contains, a list to list.contains.
+(import imports.flow)
+(import text)
+(print ("abc" |> (contains "c")) (["c"] |> (contains "c")) (["abc"] |> (text.contains "c")))
+
+# expect stderr: 1 1 [1]
+
+# ---
+# min and max of a list and of two values, both of opened modules.
+(import imports.flow)
+(print (min 3 5) (min [3, 5]) (max "a" "b") (max ["a", "b"]) (num.min (2, 1) (1, 2)) (list.max [(1, 2), (1, 3)]))
+[4, 2, 9] |> max
+
+# expect stderr: 3 3 b b (1, 2) (1, 3)
+# expect value: 9
+
+# ---
+# The types of a definition's parameters tell it; with none written they do not.
+(import text)
+(def (has p s:text) (contains p s))
+(def (in_list x l:[_]) (contains x l))
+(print (has "a" "ab") (in_list "a" ["ab"]))
+
+# expect stderr: 1 0
+# expect signature has: (has p:text s:text) num
+# expect signature in_list: (in_list x:a l:[a]) num where a: eq
+
+# ---
+(import text)
+(def (has p s) (contains p s))
+
+# expect error: 2:17: def (has p s): contains is list.contains (x:a l:[a]) num where a: eq or text.contains (part:text s:text) num here, and the types do not tell which: write one of them, or p:TYPE
+
+# ---
+(def (top x y) (max x y))
+(def (most l) (max l))
+(print (top 1 2))
+
+# expect error: 2:16: def (most l): max is list.max (l:[a]) a? where a: ord or num.max (x:a y:a) a where a: ord here, and the types do not tell which: write one of them, or l:TYPE
+
+# ---
+# A program's own definition hides std's.
+(import imports.flow)
+(import text)
+(def (sum x:num) x * 10)
+(def (count x:text) (text.length x) + 3)
+(print (sum 2) (list.sum [2]) (count "a") (list.count (id > 1) [1, 2]))
+
+# expect stderr: 20 2 4 1
+
+# ---
+(import text)
+(print (contains 1 "a"))
+
+# expect error: 2:9: contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num

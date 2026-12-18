@@ -19,7 +19,7 @@
 (extern @pure (get k:a t:(table a b)) b? where a: eq)
 
 # The number of entries.
-(extern @pure (count t:(table a b)) num)
+(extern @pure (entries t:(table a b)) num)
 
 # The keys, in the order they were first put.
 (extern @pure (keys t:(table a b)) [a])

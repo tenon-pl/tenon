@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- std gains: in `list`, `fold`, `reverse`, `take`, `drop`, `range` (end left out), `zip`, `last`, `contains`,
+  `count`, `sum`, `min`, `max`, `sort` and `sort_by` (a stable merge sort that never fails, whatever its
+  function says); in `num`, the traits `zero` (one method without parameters, which `sum` starts from; every
+  type with `+` has it) and `power` (`abs`, `pow x n`, integers wrapping; all ten number types) and `min` and
+  `max` of two values; in `f64`, `sqrt`, `exp`, `ln`, `sin`, `cos` and `pi`, by the package `libm` so that both
+  ways of running give the same bits; in `text`, `upper`, `lower`, `trim`, `starts_with`, `ends_with`,
+  `contains`, `replace`, `lines`, `repeat` and `parse` (giving `num?`); in `opt`, `then` and `is_some`. Names
+  shared between modules (`min`, `max`, `contains`) are chosen by the types; a program or library that defines
+  one of the new names keeps its own, and where an opened library has one too, the types choose or the full
+  name is written. A `range` or `repeat` longer than memory holds runs out of memory, which ends the process.
+- A typed host function may take a function of several parameters as a `Step` or `Cond` on the tuple of them
+  (`Data` is implemented for tuples), and a Rust trait of a trait may have a method without parameters, which
+  `RunDict::call` calls with `()`. Code compiled to Rust makes dictionaries of a trait without a role from a
+  program's `def` methods as well as from `extern` ones.
+
 - Where a name written without a module is a function of several opened modules, each a `def` or an `extern`
   with the types of all its parameters written, the types of each use choose one (`docs/evaluation.md` section
   3.7): by the count of the arguments, then by those that fit with no `@convert` and no `@junction`, then by

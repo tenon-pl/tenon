@@ -484,6 +484,27 @@ macro_rules! tuple_args {
             }
         }
 
+        impl<$($a: Data + Clone),*> Data for ($($a,)*) {
+            #[inline]
+            fn make(self) -> Value {
+                Value::Tuple(Rc::new([$(self.$k.make()),*].into()))
+            }
+            #[inline]
+            fn with_value<R>(&self, f: impl FnOnce(&Value) -> R) -> R {
+                f(&self.clone().make())
+            }
+            #[inline]
+            fn read(v: Value) -> ($($a,)*) {
+                match v {
+                    Value::Tuple(vs) => ($($a::read(vs[$k].clone()),)*),
+                    _ => unreachable!("a tuple, which the check gives"),
+                }
+            }
+            fn shape() -> Shape {
+                Shape::Tuple(vec![$($a::shape()),*])
+            }
+        }
+
         impl<$($a: Ret),*> Ret for ($($a,)*) {
             fn shape() -> Shape {
                 Shape::Tuple(vec![$($a::shape()),*])
@@ -862,6 +883,13 @@ impl HostArg for &RunDict {
 pub trait DictArgs {
     /// `f` on the values of all but the last and the value of the last.
     fn with<T>(self, f: impl FnOnce(&[Value], &Value) -> T) -> T;
+}
+
+impl DictArgs for () {
+    #[inline]
+    fn with<T>(self, f: impl FnOnce(&[Value], &Value) -> T) -> T {
+        f(&[], &Value::Nothing)
+    }
 }
 
 impl<A: Data> DictArgs for (&A,) {

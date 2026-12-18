@@ -300,7 +300,7 @@ fn names_and_listings() {
     assert!(s.info("nosuch").is_err());
     let own = s.browse(None).unwrap();
     assert!(own.contains("(program.tw n:num) num\n") && own.ends_with("# variables:\nprogram.answer:num\n"), "{own}");
-    assert!(s.browse(Some("table")).unwrap().contains("(extern @pure (table.count t:(table a b)) num)"));
+    assert!(s.browse(Some("table")).unwrap().contains("(extern @pure (table.entries t:(table a b)) num)"));
     assert!(s.browse(Some("nosuch")).is_err());
 }
 

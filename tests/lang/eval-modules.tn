@@ -1,7 +1,7 @@
 # A file is the module its path names, counted from the program's directory; its imports open it.
 (import imports.modf)
 (sym "y") |> f |> (index 0) |> show
-(print imports.modf.count count)
+(print imports.modf.hits hits)
 
 # expect stderr: modf g
 # expect stderr: 1 1
@@ -19,11 +19,11 @@
 # expect value: y
 
 # ---
-# The same with a variable: imports.modf.f reads imports.modf.count, which the program defines again.
+# The same with a variable: imports.modf.f reads imports.modf.hits, which the program defines again.
 (import imports.flow)
 (import imports.modf)
-imports.modf.count = 5
-(print imports.modf.count)
+imports.modf.hits = 5
+(print imports.modf.hits)
 
 # expect stderr: 5
 

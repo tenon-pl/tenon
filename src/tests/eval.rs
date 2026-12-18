@@ -15,7 +15,7 @@ tb = (new_table |> (put 1 5))", "num", &format!("(put 1 {s} new_table)")).unwrap
         let Pipe::App(_, args) = call else { panic!("{p:?}") };
         (c, args[1].clone())
     };
-    for (s, pure) in [("lim", true), ("(count (put lim (4 + (if (lim > 0) id id 1)) new_table))", false), ("(count (put lim (lim - 1) new_table))", true)] {
+    for (s, pure) in [("lim", true), ("(entries (put lim (4 + (if (lim > 0) id id 1)) new_table))", false), ("(entries (put lim (lim - 1) new_table))", true)] {
         let (c, a) = arg(s);
         assert_eq!(crate::sema::check::pure(&a, &c.defs), pure, "{s}");
     }

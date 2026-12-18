@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use tenon_lang::rt::{Conv, Deep, Each, Given, Out, Owned, Part, Pass, Same};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
-use super::num::Eq;
+use super::num::{Eq, Ord, Plus, Zero};
 
 /// A list of the language, `[a]`: its elements in order. Compiled code holds a `List` of the
 /// Rust type of its elements; a run in process holds a `List<Value>` in an object (`Values`), and
@@ -455,4 +455,151 @@ pub fn push<T>(x: T, mut l: List<T>) -> List<T> {
 pub fn concat<T>(mut x: List<T>, y: List<T>) -> List<T> {
     x.extend(y);
     x
+}
+
+/// Ends the process as an allocation the system refuses does, where `n` values of `T` are more
+/// than memory holds or than a size can count.
+pub(crate) fn out_of_memory<T>(n: usize) -> ! {
+    let align = std::mem::align_of::<T>();
+    let bytes = n.saturating_mul(std::mem::size_of::<T>()).min(isize::MAX as usize + 1 - align);
+    std::alloc::handle_alloc_error(std::alloc::Layout::from_size_align(bytes, align).expect("a size within isize::MAX"))
+}
+
+#[inline]
+pub fn fold<A, B, S: Step<(B, A), B>>(cx: &Cx, f: &S, init: B, l: List<A>) -> Result<B, Error> {
+    let mut acc = init;
+    for x in l {
+        acc = f.call(cx, (acc, x))?;
+    }
+    Ok(acc)
+}
+
+pub fn reverse<T>(mut l: List<T>) -> List<T> {
+    l.reverse();
+    l
+}
+
+/// At most `n` of the elements, the first; none for a negative `n`.
+pub fn take<T>(n: i64, mut l: List<T>) -> List<T> {
+    l.truncate(usize::try_from(n.max(0)).unwrap_or(usize::MAX));
+    l
+}
+
+/// The elements after the first `n`; all of them for a negative `n`.
+pub fn drop<T>(n: i64, mut l: List<T>) -> List<T> {
+    let n = usize::try_from(n.max(0)).unwrap_or(usize::MAX).min(l.len());
+    l.drain(..n);
+    l
+}
+
+/// The numbers from `from` up to `to`, `to` left out.
+pub fn range(from: i64, to: i64) -> List<i64> {
+    if from >= to {
+        return List::default();
+    }
+    let n = usize::try_from(to.abs_diff(from)).unwrap_or(usize::MAX);
+    let mut v = Vec::new();
+    if v.try_reserve_exact(n).is_err() {
+        out_of_memory::<i64>(n);
+    }
+    v.extend(from..to);
+    List(v)
+}
+
+/// Pairs of the elements at the same position, as many as the shorter list has.
+pub fn zip<A, B>(x: List<A>, y: List<B>) -> List<(A, B)> {
+    x.into_iter().zip(y).collect()
+}
+
+pub fn last<T: Clone>(l: &List<T>) -> Option<T> {
+    l.last().cloned()
+}
+
+#[inline]
+pub fn contains<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &A, l: &List<A>) -> Result<i64, Error> {
+    for y in l {
+        if eq.eq(cx, y, x)? != 0 {
+            return Ok(1);
+        }
+    }
+    Ok(0)
+}
+
+#[inline]
+pub fn count<A, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<i64, Error> {
+    let mut n = 0;
+    for x in l {
+        n += c.holds(cx, x)? as i64;
+    }
+    Ok(n)
+}
+
+/// The zero of the type, then each element added after what is summed so far.
+#[inline]
+pub fn sum<A, P: Plus<A>, Z: Zero<A>>(cx: &Cx, plus: &P, zero: &Z, l: &List<A>) -> Result<A, Error> {
+    let mut acc = zero.zero(cx)?;
+    for x in l {
+        acc = plus.add(cx, &acc, x)?;
+    }
+    Ok(acc)
+}
+
+/// The first element that no later one comes before.
+#[inline]
+pub fn min<A: Clone, O: Ord<A>>(cx: &Cx, ord: &O, l: &List<A>) -> Result<Option<A>, Error> {
+    let Some((first, rest)) = l.split_first() else { return Ok(None) };
+    let mut m = first;
+    for x in rest {
+        if ord.lt(cx, x, m)? != 0 {
+            m = x;
+        }
+    }
+    Ok(Some(m.clone()))
+}
+
+/// The first element that comes before no later one.
+#[inline]
+pub fn max<A: Clone, O: Ord<A>>(cx: &Cx, ord: &O, l: &List<A>) -> Result<Option<A>, Error> {
+    let Some((first, rest)) = l.split_first() else { return Ok(None) };
+    let mut m = first;
+    for x in rest {
+        if ord.lt(cx, m, x)? != 0 {
+            m = x;
+        }
+    }
+    Ok(Some(m.clone()))
+}
+
+#[inline]
+pub fn sort<A, O: Ord<A>>(cx: &Cx, ord: &O, l: List<A>) -> Result<List<A>, Error> {
+    merge_sort(l.0, &mut |x, y| Ok(ord.lt(cx, x, y)? != 0)).map(List)
+}
+
+#[inline]
+pub fn sort_by<A: Clone, C: Cond<(A, A)>>(cx: &Cx, before: &C, l: List<A>) -> Result<List<A>, Error> {
+    merge_sort(l.0, &mut |x, y| before.holds(cx, &(x.clone(), y.clone()))).map(List)
+}
+
+/// Stable: an element of the right half goes before one of the left only where `before` holds
+/// for it and that one, so any answers of `before`, consistent or not, give an order of `v`.
+fn merge_sort<A>(mut v: Vec<A>, before: &mut impl FnMut(&A, &A) -> Result<bool, Error>) -> Result<Vec<A>, Error> {
+    if v.len() < 2 {
+        return Ok(v);
+    }
+    let right = v.split_off(v.len() / 2);
+    let left = merge_sort(v, before)?;
+    let right = merge_sort(right, before)?;
+    let mut out = Vec::with_capacity(left.len() + right.len());
+    let mut left = left.into_iter().peekable();
+    let mut right = right.into_iter().peekable();
+    while let (Some(x), Some(y)) = (left.peek(), right.peek()) {
+        let next = match before(y, x)? {
+            true => right.next(),
+            false => left.next(),
+        };
+        out.extend(next);
+    }
+    out.extend(left);
+    out.extend(right);
+    Ok(out)
 }

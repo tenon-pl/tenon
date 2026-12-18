@@ -137,9 +137,11 @@ f64 is a type of module num
 # IEEE 754 doubles.
 (foreign f64 float)
 f64 is a module
-# The module f64: the rounding of floats to integral values. A program reads it with
-# (import f64) or (import @qualified f64); the type f64, its literals, its operators, inf, nan
-# and the conversions are num's and io's, which every program opens.
+# The module f64: the rounding of floats to integral values, roots, exp, logarithms and the
+# sine and cosine, computed by libm so that every machine and both ways of running give the same
+# bits. A program reads it with (import f64) or (import @qualified f64); the type f64, its
+# literals, its operators, abs, pow, inf, nan and the conversions are num's and io's, which every
+# program opens.
 # read from the registered source f64: the language
 (import f64)
 > # A value as the list of it alone.

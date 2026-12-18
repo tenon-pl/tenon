@@ -95,7 +95,7 @@ fn weigh<W: Weighted<Value>>(cx: &Cx, key: &W, t: &Table) -> Result<i64, Error> 
     Ok(sum)
 }
 
-fn count(t: &Table) -> i64 {
+fn entries(t: &Table) -> i64 {
     t.0.len() as i64
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn library() -> Library {
     l.typed("table.get", typed!(get::<RunDict>));
     l.typed("table.(show (table k v)).show", typed!(show_table::<RunDict, RunDict>));
     l.typed("table.(eq (table k v)).==", typed!(eq_table::<RunDict, RunDict>));
-    l.typed("table.count", typed!(count));
+    l.typed("table.entries", typed!(entries));
     l.typed("table.keys", typed!(keys));
     l.typed("table.(weighted (table k v)).weight", typed!(weigh::<RunDict>));
     l
@@ -199,7 +199,7 @@ fn values_of_types_with_parameters() {
     assert_eq!(value("t = (new_table |> (put 1 \"x\"))\nt |> (get 1) |> (else \"none\")").unwrap(), "x");
     assert_eq!(value("t = (new_table |> (put 1 \"x\"))\nt |> (get 2) |> (else \"none\")").unwrap(), "none");
     assert_eq!(value("t = (new_table |> (put \"a\" 3) |> (put \"b\" 4))\nt |> keys").unwrap(), "[a, b]");
-    assert_eq!(value("new_table |> (put 1 2) |> (put 3 4) |> count").unwrap(), "2");
+    assert_eq!(value("new_table |> (put 1 2) |> (put 3 4) |> entries").unwrap(), "2");
     assert_eq!(value("x = (new_table |> (put 1 2))\ny = (new_table |> (put 1 2))\n(same x y)").unwrap(), "1", "same compares by the impl of eq");
     assert_eq!(value("x = (new_table |> (put 1 2))\ny = (new_table |> (put 1 3))\nx == y").unwrap(), "0");
 }
@@ -207,7 +207,7 @@ fn values_of_types_with_parameters() {
 #[test]
 fn inference_through_polymorphic_defs() {
     super::install();
-    let src = "(def (twice k v t) t |> (put k v) |> (put k v))\n(def (size_of t) (count t))\n";
+    let src = "(def (twice k v t) t |> (put k v) |> (put k v))\n(def (size_of t) (entries t))\n";
     assert_eq!(value(&format!("{src}new_table |> (twice 1 \"x\") |> size_of")).unwrap(), "1");
     assert_eq!(value(&format!("{src}new_table |> (twice \"k\" (1, 2)) |> (get \"k\") |> (else (0, 0))")).unwrap(), "(1, 2)");
     let mut prog = crate::Program::new();
@@ -215,7 +215,7 @@ fn inference_through_polymorphic_defs() {
     let (c, _) = prog.finish().unwrap();
     assert_eq!(c.signature("twice").unwrap(), "(twice k:a v:b t:(table a b)) (table a b) where a: eq");
     assert_eq!(c.signature("size_of").unwrap(), "(size_of t:(table a b)) num");
-    assert_eq!(value("(def (f t:(table num text)) (count t))\nnew_table |> (put 1 \"x\") |> f").unwrap(), "1");
+    assert_eq!(value("(def (f t:(table num text)) (entries t))\nnew_table |> (put 1 \"x\") |> f").unwrap(), "1");
     let out = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     let o = out.clone();
     let options = Options { output: Some(std::rc::Rc::new(move |s: &str| o.borrow_mut().push_str(s))), ..Options::default() };
@@ -226,15 +226,15 @@ fn inference_through_polymorphic_defs() {
 #[test]
 fn errors_of_types_with_parameters() {
     super::install();
-    let e = error("(def (f t:(table num)) (count t))\n0");
+    let e = error("(def (f t:(table num)) (entries t))\n0");
     assert!(e.contains("type (table num) of parameter t: table has 2 type parameters, as in (table k v); found (table num)"), "{e}");
-    let e = error("(def (f t:table) (count t))\n0");
+    let e = error("(def (f t:table) (entries t))\n0");
     assert!(e.contains("table has 2 type parameters, as in (table k v); found table"), "{e}");
     let e = error("(def (f t:(num text)) t)\n0");
     assert!(e.contains("num has no type parameters; found (num text)"), "{e}");
     let e = error("(def (f t:(text num)) t)\n0");
     assert!(e.contains("text has no type parameters; found (text num)"), "{e}");
-    let e = error("(def (f t:(table num text)) (count t))\n(f (new_table |> (put 1 2)))");
+    let e = error("(def (f t:(table num text)) (entries t))\n(f (new_table |> (put 1 2)))");
     assert!(e.contains("f takes t:(table num text); (new_table |> (put 1 2)) gives (table num num)"), "{e}");
     let e = error("t = (new_table |> (put 1 \"x\"))\nt |> (put \"k\" \"y\")");
     assert!(e.contains("put takes t:(table text text); here it gets (table num text): (put k:a v:b t:(table a b)) (table a b) where a: eq"), "{e}");

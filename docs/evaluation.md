@@ -80,7 +80,8 @@ Functions have only parameters; a pipeline handles only two things: the output o
 - At runtime, only failures outside the language end a run ([Checks and warnings](errors.md)):
   - an `assert` that does not hold;
   - recursion deeper than the run settings allow (2000 by default), in a run in process; a program compiled to Rust does not count calls;
-  - a library function failing on its own, such as a host function that cannot read the text given to it.
+  - a library function failing on its own, such as a host function that cannot read the text given to it;
+  - running out of memory, which ends the process: a value larger than memory holds, as a `(list.range 0 n)` or `(text.repeat n s)` of a large `n`, or a recursion without end in compiled code.
 
 </details>
 

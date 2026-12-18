@@ -14,6 +14,10 @@ pub fn of_literal(s: &str) -> Arc<str> {
     s.into()
 }
 
+pub fn zero_text() -> Arc<str> {
+    "".into()
+}
+
 pub fn show_text(x: Arc<str>) -> Arc<str> {
     x
 }

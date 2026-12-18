@@ -142,7 +142,7 @@
 (import toy)
 (sym "x") |> main |> (if (fast-calls) id id)
 
-# expect error: 2:27: unknown name fast; did you mean past?
+# expect error: 2:27: unknown name fast; did you mean last?
 
 # ---
 (import toy)

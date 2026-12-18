@@ -828,13 +828,13 @@ pub fn extern_decl(full: Full) -> Option<&'static crate::types::Sig> {
 }
 
 /// The `extern` methods of the implementations of the trait of full name `full` the sources
-/// read: each one's full name and the type of its first parameter, the implementation's head
-/// in its letters; only those of its method at place `m`.
+/// read: each one's full name and the type of its first parameter, or its result where it has
+/// none, the implementation's head in its letters; only those of its method at place `m`.
 pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
     let Some(t) = registered_trait(full) else { return Vec::new() };
     let Some(name) = t.methods.get(m).map(|b| b.name) else { return Vec::new() };
     let of = |s: &crate::types::Sig| s.name.rsplit_once(").").is_some_and(|(_, n)| name == n);
-    crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).filter_map(|s| Some((s.full_name(), s.params.first().or(s.last.as_ref())?.ty.clone()))).collect()
+    crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).map(|s| (s.full_name(), s.params.first().or(s.last.as_ref()).map_or(&s.result, |p| &p.ty).clone())).collect()
 }
 
 /// The `@rust Option` type definition; `None` where no installed source declares one.

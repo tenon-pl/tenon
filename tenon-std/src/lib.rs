@@ -1,14 +1,16 @@
 //! The language's own modules (`std/*.tn`) as a library (`library`): their sources, the
 //! Rust code of the built-in functions they declare and of the implementations of their traits,
 //! by full name, typed host functions generic in their dictionaries (`RunDict` in process, which
-//! the Rust traits of `eq`, `ord`, `show`, `plus`, `arith` and `number` are implemented for), and the Rust types of
-//! their foreign types. The `tenon` command (`src/bin/tenon.rs`) runs programs with it alone.
+//! the Rust traits of `eq`, `ord`, `show`, `plus`, `arith`, `zero`, `power` and `number` are
+//! implemented for), and the Rust types of their foreign types. The `tenon` command
+//! (`src/bin/tenon.rs`) runs programs with it alone.
 
 pub mod float;
 pub mod int;
 pub mod io;
 pub mod list;
 pub mod num;
+pub mod opt;
 pub mod pipe;
 pub mod text;
 
@@ -66,6 +68,13 @@ tenon_lang::run_dict! {
     impl<A> io::Show<A> {
         fn show(x: &A) -> Arc<str>;
     }
+    impl<A> num::Zero<A> {
+        fn zero() -> A;
+    }
+    impl<A> num::Power<A> {
+        fn abs(x: &A) -> A;
+        fn pow(x: &A, n: &A) -> A;
+    }
     impl<A> num::Number<A> {
         fn bits(x: &A) -> i64;
         fn value(x: &A) -> f64;
@@ -92,6 +101,9 @@ macro_rules! int_types {
         $l.typed(concat!("num.(number ", stringify!($n), ").float_value"), named!(int::$t::value));
         $l.typed(concat!("num.(number ", stringify!($n), ").kind"), named!(int::$t::kind));
         $l.typed(concat!("num.", stringify!($n)), named!(int::$t::to::<Value, RunDict>));
+        $l.typed(concat!("num.(zero ", stringify!($n), ").zero"), named!(int::$t::zero));
+        $l.typed(concat!("num.(power ", stringify!($n), ").abs"), named!(int::$t::abs));
+        $l.typed(concat!("num.(power ", stringify!($n), ").pow"), named!(int::$t::pow));
     )*};
 }
 
@@ -134,6 +146,9 @@ pub fn library() -> Library {
     l.typed("num.(number f64).float_value", named!(float::value));
     l.typed("num.(number f64).kind", named!(float::kind));
     l.typed("num.f64", named!(float::to::<Value, RunDict>));
+    l.typed("num.(zero f64).zero", named!(float::zero));
+    l.typed("num.(power f64).abs", named!(float::abs));
+    l.typed("num.(power f64).pow", named!(float::pow));
     l.carried::<f32>("f32", "f32", Carrier::Float);
     l.typed("num.(eq f32).==", named!(float::f32::eq));
     l.typed("num.(ord f32).<", named!(float::f32::less));
@@ -150,14 +165,35 @@ pub fn library() -> Library {
     l.typed("num.(number f32).float_value", named!(float::f32::value));
     l.typed("num.(number f32).kind", named!(float::f32::kind));
     l.typed("num.f32", named!(float::f32::to::<Value, RunDict>));
+    l.typed("num.(zero f32).zero", named!(float::f32::zero));
+    l.typed("num.(power f32).abs", named!(float::f32::abs));
+    l.typed("num.(power f32).pow", named!(float::f32::pow));
+    l.typed("num.min", named!(num::min::<Value, RunDict>));
+    l.typed("num.max", named!(num::max::<Value, RunDict>));
     l.typed("f64.round", named!(float::round));
     l.typed("f64.floor", named!(float::floor));
     l.typed("f64.ceil", named!(float::ceil));
+    l.typed("f64.sqrt", named!(float::sqrt));
+    l.typed("f64.exp", named!(float::exp));
+    l.typed("f64.ln", named!(float::ln));
+    l.typed("f64.sin", named!(float::sin));
+    l.typed("f64.cos", named!(float::cos));
+    l.typed("f64.pi", named!(float::pi));
     l.typed("text.length", named!(text::length));
     l.typed("text.split", named!(text::split));
     l.typed("text.join", named!(text::join));
     l.typed("text.find", named!(text::find));
     l.typed("text.slice", named!(text::slice));
+    l.typed("text.upper", named!(text::upper));
+    l.typed("text.lower", named!(text::lower));
+    l.typed("text.trim", named!(text::trim));
+    l.typed("text.starts_with", named!(text::starts_with));
+    l.typed("text.ends_with", named!(text::ends_with));
+    l.typed("text.contains", named!(text::contains));
+    l.typed("text.replace", named!(text::replace));
+    l.typed("text.lines", named!(text::lines));
+    l.typed("text.repeat", named!(text::repeat));
+    l.typed("text.parse", named!(text::parse));
     l.typed("num.if", named!(pipe::if_then::<Value, RunCond<Value>>));
     l.typed("io.(eq text).==", named!(num::eq_text));
     l.typed("num.(eq [a]).==", named!(num::eq_list::<Value, RunDict>));
@@ -166,6 +202,7 @@ pub fn library() -> Library {
     l.typed("io.(ord text).<", named!(num::less_text));
     l.typed("io.(ord text).<=", named!(num::le_text));
     l.typed("io.(show text).show", named!(io::show_text));
+    l.typed("io.(zero text).zero", named!(io::zero_text));
     l.typed("io.(show [a]).show", named!(io::show_list::<Value, RunDict>));
     l.typed("io.(show a?).show", named!(io::show_opt::<Value, RunDict>));
     l.typed("io.of_literal", named!(io::of_literal));
@@ -185,6 +222,23 @@ pub fn library() -> Library {
     l.typed("list.push", named!(list::push::<Value>));
     l.typed("list.(plus [a]).+", named!(list::concat::<Value>));
     l.typed("list.length", named!(list::length::<Value>));
+    l.typed("list.(zero [a]).zero", named!(list::empty::<Value>));
+    l.typed("list.fold", named!(list::fold::<Value, Value, RunStep<(Value, Value), Value>>));
+    l.typed("list.reverse", named!(list::reverse::<Value>));
+    l.typed("list.take", named!(list::take::<Value>));
+    l.typed("list.drop", named!(list::drop::<Value>));
+    l.typed("list.range", named!(list::range));
+    l.typed("list.zip", named!(list::zip::<Value, Value>));
+    l.typed("list.last", named!(list::last::<Value>));
+    l.typed("list.contains", named!(list::contains::<Value, RunDict>));
+    l.typed("list.count", named!(list::count::<Value, RunCond<Value>>));
+    l.typed("list.sum", named!(list::sum::<Value, RunDict, RunDict>));
+    l.typed("list.min", named!(list::min::<Value, RunDict>));
+    l.typed("list.max", named!(list::max::<Value, RunDict>));
+    l.typed("list.sort", named!(list::sort::<Value, RunDict>));
+    l.typed("list.sort_by", named!(list::sort_by::<Value, RunCond<(Value, Value)>>));
+    l.typed("opt.then", named!(opt::then::<Value, Value, RunStep<Value, Option<Value>>>));
+    l.typed("opt.is_some", named!(opt::is_some::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));
     l.typed("pipe.union", named!(pipe::union::<Value, Value, RunStep<List<Value>, List<Value>>>));
     l.typed("pipe.first", named!(pipe::first::<Value, RunDict, RunStep<List<Value>, List<Value>>>));

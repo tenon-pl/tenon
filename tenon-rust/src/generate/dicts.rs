@@ -80,6 +80,7 @@ impl<'p> Gen<'p> {
                         Role::Show => format!("rt::Back::back({e})"),
                     }
                 }
+                None if let Some(fs) = self.def_method(tr, k, t) => self.instance_call(&fs, &rm.params, &rm.result, t, &xs)?,
                 None => {
                     let full = extern_methods(tr, k).into_iter().find(|(_, h)| head_matches(h, t)).map(|(f, _)| f);
                     let full = full.ok_or_else(|| format!("no dictionary of {tr} for {} for the Rust backend", ty_text(t)))?;
@@ -91,8 +92,17 @@ impl<'p> Gen<'p> {
                     for (j, (x, p)) in xs.iter().zip(&rm.params).enumerate() {
                         args.push(method_arg(sig.as_ref(), j, &at_type(p, t), x, full));
                     }
-                    let call = format!("rt::wrap(rt::host(cx, {}, ({},))).ok({:?})?", host_path(full)?, args.join(", "), full.to_string());
-                    self.method_result(sig.as_ref(), &at_type(&rm.result, t), &call)?
+                    let r = at_type(&rm.result, t);
+                    let args = match args.is_empty() {
+                        true => "()".to_string(),
+                        false => format!("({},)", args.join(", ")),
+                    };
+                    let call = format!("rt::wrap(rt::host(cx, {}, {args})).ok({:?})?", host_path(full)?, full.to_string());
+                    match xs.is_empty() && sig.as_ref().is_some_and(|s| same(&s.result, &r)) {
+                        // Without arguments only the result tells a generic Rust function its type arguments.
+                        true => call,
+                        false => self.method_result(sig.as_ref(), &r, &call)?,
+                    }
                 }
             };
             let r = self.rty(&at_type(&rm.result, t))?;
@@ -100,6 +110,48 @@ impl<'p> Gen<'p> {
         }
         write!(self.dict_out, "pub struct {n};\n\nimpl {}<{rt}> for {n} {{\n{methods}}}\n\n", rust.path).unwrap();
         Ok(n)
+    }
+
+    /// The instances of the `def` that is method `k` of the implementation of `tr` for `t`.
+    fn def_method(&self, tr: Full, k: usize, t: &Ty) -> Option<Vec<FnId>> {
+        let i = self.p.impls.iter().find(|i| i.tr == tr && head_matches(&i.head, t))?;
+        match i.methods.get(k)? {
+            MethodImpl::Instances(fs) => Some(fs.clone()),
+            _ => None,
+        }
+    }
+
+    /// The call of the instance among `fs` whose parameters and result are `params` and
+    /// `result` at the type `t`, on the references `xs`.
+    fn instance_call(&mut self, fs: &[FnId], params: &[Ty], result: &Ty, t: &Ty, xs: &[String]) -> R<String> {
+        let mut want = Vec::new();
+        for p in params.iter().chain([result]) {
+            want.push(self.type_key(&at_type(p, t))?);
+        }
+        let mut found = None;
+        for f in fs.iter().copied() {
+            let g = self.p.function(f);
+            let tys: Vec<Ty> = g.params.iter().map(|q| g.local(q.local).ty.clone()).chain(g.input.map(|l| g.local(l).ty.clone())).chain([g.result.clone()]).collect();
+            let mut keys = Vec::new();
+            for x in &tys {
+                keys.push(self.type_key(x)?);
+            }
+            if keys == want {
+                found = Some(f);
+                break;
+            }
+        }
+        let f = found.ok_or_else(|| format!("no instance of a method for {}", ty_text(t)))?;
+        let g = self.p.function(f);
+        let mut given = Vec::new();
+        let passes = g.params.iter().map(|q| (pass_of(q), q.local)).chain(g.input.map(|l| (super::input_pass(g), l)));
+        for ((pass, l), x) in passes.zip(xs) {
+            given.push(match pass {
+                Pass::Ref if !word(&g.local(l).ty) => x.clone(),
+                _ => format!("{x}.clone()"),
+            });
+        }
+        Ok(format!("f{f}({CX_ARG}{f}{CX_ARG}{})?", given.join(", ")))
     }
 
     /// The type of a reference to a value of type `t` with its dictionary of `tr`

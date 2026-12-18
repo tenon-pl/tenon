@@ -359,7 +359,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sy
 **Function parameters**
 
 - The arguments of `p...` are a slice of one type `S`.
-- The `A` and `B` of `Step` and the `A` of `Cond`, `TailParam` and `Tail` are `Data` types: types with `Rep` (std's `List<T>` among them), `Value`.
+- The `A` and `B` of `Step` and the `A` of `Cond`, `TailParam` and `Tail` are `Data` types: types with `Rep` (std's `List<T>` among them), `Value`, and `Option`s and tuples of them; a function of several parameters takes the tuple of them (`Step<(B, A), B>` for std's `fold`).
 
 **Compiled code**
 
@@ -448,7 +448,7 @@ tenon_lang::run_dict! {
 **In process**
 
 - The core's `RunDict` is one dictionary the call passes.
-- Each method calls `RunDict::call(cx, k, (x, y))` by its position in the trait:
+- Each method calls `RunDict::call(cx, k, (x, y))` by its position in the trait, `()` for a method without parameters (std's `zero`):
   - the arguments are turned into values through `Data` (`Value` is borrowed as is);
   - the dictionary's `k`th method runs in `cx`'s run;
   - the result is turned back through `Data`. `A` must be `Data`.

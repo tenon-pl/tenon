@@ -23,3 +23,33 @@
 # The characters of s from position from up to position to, that one left out; a negative
 # position counts from the end (-1 is the last character), and there are none past either end.
 (extern @pure (slice from:num to:num s:text) text)
+
+# s with each letter upper case, as Unicode maps it; one may become several ("ß" is "SS").
+(extern @pure (upper s:text) text)
+
+# s with each letter lower case, as Unicode maps it.
+(extern @pure (lower s:text) text)
+
+# s without the white space (Unicode's) at its start and its end.
+(extern @pure (trim s:text) text)
+
+# 1 when s starts with part.
+(extern @pure (starts_with part:text s:text) num)
+
+# 1 when s ends with part.
+(extern @pure (ends_with part:text s:text) num)
+
+# 1 when part stands somewhere in s.
+(extern @pure (contains part:text s:text) num)
+
+# s with to where from stands, from the start, not overlapping; "" stands before each character and at the end.
+(extern @pure (replace from:text to:text s:text) text)
+
+# The parts of s between line ends, a return before one left out; none after the last line end.
+(extern @pure (lines s:text) [text])
+
+# s n times one after another; "" for n below 1.
+(extern @pure (repeat n:num s:text) text)
+
+# The num s writes in decimal, a + or - before it or not; none for any other text or a number past num's.
+(extern @pure (parse s:text) num?)

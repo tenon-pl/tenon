@@ -970,7 +970,7 @@ fn untyped(f: &Fun) -> Option<Sym> {
 }
 
 /// Whether a call of the signature `s` takes `k` arguments: it has as many parameters, or a `TYPE...` one.
-fn takes(s: &Sig, k: usize) -> bool {
+pub(crate) fn takes(s: &Sig, k: usize) -> bool {
     s.params.len() + usize::from(s.last.is_some()) >= k || s.params.last().is_some_and(|p| p.rep == Rep::Many)
 }
 

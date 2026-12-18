@@ -62,6 +62,45 @@ macro_rules! int_module {
                 x.wrapping_neg()
             }
 
+            #[inline]
+            pub fn zero() -> $t {
+                0
+            }
+
+            /// The least value of a type with a sign is its own `abs`.
+            #[inline]
+            #[allow(unused_comparisons)]
+            pub fn abs(x: $t) -> $t {
+                match x < 0 {
+                    true => x.wrapping_neg(),
+                    false => x,
+                }
+            }
+
+            /// Wrapping; for a negative `n`, `1 / x^-n` rounded toward 0: 1 for 1, 1 or -1 for -1
+            /// by whether `n` is even, else 0.
+            #[inline]
+            #[allow(unused_comparisons)]
+            pub fn pow(x: $t, n: $t) -> $t {
+                if n < 0 {
+                    return match x as i64 {
+                        1 => 1,
+                        -1 if (n as i64) % 2 == 0 => 1,
+                        -1 => x,
+                        _ => 0,
+                    };
+                }
+                let (mut base, mut n, mut out) = (x, n as u64, 1 as $t);
+                while n > 0 {
+                    if n & 1 == 1 {
+                        out = out.wrapping_mul(base);
+                    }
+                    base = base.wrapping_mul(base);
+                    n >>= 1;
+                }
+                out
+            }
+
             pub fn show(x: $t) -> Arc<str> {
                 x.to_string().into()
             }

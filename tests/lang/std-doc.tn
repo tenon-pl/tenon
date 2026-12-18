@@ -138,6 +138,14 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect value: 3
 
 # ---
+# 2. then and is_some.
+(import imports.flow)
+l = (list.concat (list.one 1) (list.one 2))
+(print (is_some (list.index 5 l)) (then (list.index 0) (list.index 1 [l, l])))
+
+# expect stderr: 0 1
+
+# ---
 # 3. list.
 (import imports.flow)
 (def (inc n:num) n + 1)
@@ -152,6 +160,18 @@ l = (list.concat (list.one 1) (list.one 2))
 # expect stderr: [1, 2] [1, 1, 2, 2] [[1, 1], [2, 2]]
 # expect stderr: [2] [[1, 2]] [1, 2, 3] none 2
 # expect stderr: [2, 3] [1]
+
+# ---
+# 3. fold, range, sum, sort and the others.
+(import imports.flow)
+l = (list.concat (list.one 1) (list.one 2))
+(print (range 0 4) (sum [1, 2, 3]) (last l) (contains 2 l))
+(print ([3, 1, 2] |> sort |> reverse |> (take 2)))
+(print (min [3, 1, 2]) (min 3 1) (zip l ["a", "b"]))
+
+# expect stderr: [0, 1, 2, 3] 6 2 1
+# expect stderr: [3, 2]
+# expect stderr: 1 1 [(1, a), (2, b)]
 
 # ---
 # 3. On the empty list.
@@ -305,6 +325,13 @@ l |> (print inc)
 # expect stderr: 3.0 3 -2.0 -1 2 0 3.0
 
 # ---
+# 7. Roots, logarithms, sine and cosine, and num's abs and pow.
+(import f64)
+(print (sqrt 2.0) (ln 1.0) (cos pi) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))
+
+# expect stderr: 1.4142135623730951 0.0 -1.0 nan 1.4142135623730951 1.5
+
+# ---
 (import f64)
 (round 2.5_f32)
 
@@ -333,3 +360,12 @@ l |> (print inc)
 (round 27)
 
 # expect value: 20
+
+# ---
+# 8. text: case, white space, parts, repeat and parse.
+(import @qualified text)
+(print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))
+(print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))
+
+# expect stderr: AB a a;b ---
+# expect stderr: 42 none 1 0

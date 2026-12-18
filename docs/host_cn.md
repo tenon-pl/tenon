@@ -359,7 +359,7 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sy
 **函数参数**
 
 - `p...` 的实参是一个类型 `S` 的切片。
-- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`。
+- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`，以及它们的 `Option` 和元组；几个参数的函数接受它们的元组（std 的 `fold` 是 `Step<(B, A), B>`）。
 
 **编译后的代码**
 
@@ -448,7 +448,7 @@ tenon_lang::run_dict! {
 **进程里**
 
 - 核心的 `RunDict` 是调用传的一个字典。
-- 每个方法照它在 trait 里的位置调用 `RunDict::call(cx, k, (x, y))`：
+- 每个方法照它在 trait 里的位置调用 `RunDict::call(cx, k, (x, y))`，没有参数的方法（std 的 `zero`）是 `()`：
   - 参数经 `Data` 换成值（`Value` 原样借用）；
   - 在 `cx` 的运行里跑字典的第 `k` 个方法；
   - 结果经 `Data` 换回。`A` 要是 `Data`。

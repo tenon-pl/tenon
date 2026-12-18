@@ -552,11 +552,12 @@ impl Dict {
                 match run {
                     Impl::Native(f) if sig.wheres.is_empty() => match f.words() {
                         Some(w) if vals.len() < WORDS => {
+                            let n = sig.params.len() + sig.last.is_some() as usize;
                             let mut ws = [0; WORDS];
-                            for (k, v) in vals.iter().chain([last.get()]).enumerate() {
+                            for (k, v) in vals.iter().chain([last.get()]).take(n).enumerate() {
                                 ws[k] = crate::host::rep::word(v);
                             }
-                            (w.call)(&ws[..=vals.len()]).map(Value::Word)
+                            (w.call)(&ws[..n]).map(Value::Word)
                         }
                         _ => crate::interp::exec::call_native(f, env, vals, last, &[]),
                     },

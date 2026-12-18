@@ -35,6 +35,17 @@ pub trait Number<A> {
     fn kind(&self, cx: &Cx, x: &A) -> Result<i64, Error>;
 }
 
+/// The Rust trait of `zero`.
+pub trait Zero<A> {
+    fn zero(&self, cx: &Cx) -> Result<A, Error>;
+}
+
+/// The Rust trait of `power`: `abs` and `pow`.
+pub trait Power<A> {
+    fn abs(&self, cx: &Cx, x: &A) -> Result<A, Error>;
+    fn pow(&self, cx: &Cx, x: &A, n: &A) -> Result<A, Error>;
+}
+
 /// The `kind` of a type without a sign.
 pub const UNSIGNED: i64 = 0;
 /// The `kind` of a type with a sign.
@@ -62,6 +73,24 @@ pub fn wide<A, N: Number<A>>(cx: &Cx, n: &N, x: &A) -> Result<Wide, Error> {
 #[inline]
 pub fn div(a: i64, b: i64) -> Option<i64> {
     (b != 0).then(|| super::int::i64::div(a, b))
+}
+
+/// `y` where it comes before `x`, else `x`.
+#[inline]
+pub fn min<A, O: Ord<A>>(cx: &Cx, ord: &O, x: A, y: A) -> Result<A, Error> {
+    Ok(match ord.lt(cx, &y, &x)? {
+        0 => x,
+        _ => y,
+    })
+}
+
+/// `y` where `x` comes before it, else `x`.
+#[inline]
+pub fn max<A, O: Ord<A>>(cx: &Cx, ord: &O, x: A, y: A) -> Result<A, Error> {
+    Ok(match ord.lt(cx, &x, &y)? {
+        0 => x,
+        _ => y,
+    })
 }
 
 #[inline]

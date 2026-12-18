@@ -407,8 +407,8 @@ fn sample(s: &crate::types::Sig) -> String {
     };
     let body = match &s.last {
         Some(l) => {
-            params.push(format!("last:{}", ty(l)));
-            format!("last |> {call}")
+            params.push(format!("given:{}", ty(l)));
+            format!("given |> {call}")
         }
         None => call,
     };

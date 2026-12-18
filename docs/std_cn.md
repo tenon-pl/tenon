@@ -65,7 +65,7 @@ l = [1, 2]                                      # [1, 2]
 ```
 
 - `PATH` 是 `NAME::NAME...`，以 crate 名开头；`crate::` 开头的是登记它的那个 crate。
-- std 里声明了 `extern` 或 `foreign` 的源各写 `(rust tenon_std::MODULE)`（`f64` 写 `(rust tenon_std::float)`），函数在 crate `tenon_std` 里（第 1.2 节）；`opt` 一个也不声明，不写 `(rust ...)`。
+- std 里声明了 `extern` 或 `foreign` 的源各写 `(rust tenon_std::MODULE)`（`f64` 写 `(rust tenon_std::float)`），函数在 crate `tenon_std` 里（第 1.2 节）。
 
 <details>
 <summary>细节</summary>
@@ -487,7 +487,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个 std 模块一个模块。
 
-- 这些模块是 `tenon_std::num`、`io`、`list`、`pipe`、`text`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。整数类型的在 `tenon_std::int`，`num` 的在 `int::i64`。
+- 这些模块是 `tenon_std::num`、`io`、`list`、`opt`、`pipe`、`text`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。整数类型的在 `tenon_std::int`，`num` 的在 `int::i64`。
 - crate 的根里还有列表的 Rust 类型 `tenon_std::List` 和 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
 - 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
@@ -506,7 +506,8 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 
 **trait**
 
-- trait 的 Rust trait 是 `tenon_std::num::Eq`、`Ord`、`Plus`、`Arith`、`Number`，`tenon_std::io::Show`；std 用 `run_dict!` 为 `RunDict` 实现它们。
+- trait 的 Rust trait 是 `tenon_std::num::Eq`、`Ord`、`Plus`、`Arith`、`Zero`、`Power`、`Number`，`tenon_std::io::Show`；std 用 `run_dict!` 为 `RunDict` 实现它们。
+- 收到几个参数的函数的函数，收的是它们的元组上的 `Step` 或 `Cond`：`tenon_std::list::fold<A, B, S: Step<(B, A), B>>`、`sort_by<A: Clone, C: Cond<(A, A)>>`。
 - 结构化的实现在源里标 `@structural`（`num.tn`、`io.tn`），std 的 Rust 不另标。
 
 **运算符**
@@ -526,14 +527,20 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 ```text
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 @inline (opt.else d:a x:a?) a
+(extern @pure (opt.then f:a->b? x:a?) b?)
+(extern @pure (opt.is_some x:a?) num)
 ```
 
 - `(opt a)`：`a` 的一个值（`some v`）或 none；`case` 拆开它。
 - `(else d x)`：`x` 有值时给出它，none 时给出 `d`；见《[表达式](expressions_cn.md#numeric-functions)》 第 3 节。
+- `(then f x)`：`f` 在 `x` 的值上给出的，本身是 `X?`；`x` 是 none 时是 none，不调用 `f`。所以每步都可能给出 none 的几步能一步接一步：`(then f (then g x))`。
+- `(is_some x)`：`x` 有值时为 1，否则为 0。
 
 ```tenon
 (else 0 (list.index 5 l))      # 0
 l |> (index 1) |> (else 0)       # 2
+(is_some (list.index 5 l))     # 0
+(then (list.index 0) (list.index 1 [l, l]))   # 1
 ```
 
 <details>
@@ -543,6 +550,8 @@ l |> (index 1) |> (else 0)       # 2
 - `@written "_?"` 让 `X?` 写它；`@rust Option` 让它的值在编译后的代码和宿主函数里是 Rust 的 `Option`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - `@default else` 让 `X?` 给要 `X` 的地方时报错提示写 `else`（《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）。
 - `else` 是 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，照 `(else d:a x:a?) a` 用。
+- `then`、`is_some` 是 `tenon_std::opt::then`、`is_some`；源为了类型 `num` 导入 `num`。
+- `opt` 没有 `map`：`list.map` 也是打开的，`def` 里没有东西说出列表类型的每个 `map` 就都要写类型了（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。`f` 给出 `(opt.some ...)` 的 `(then f x)` 就是映射。
 
 </details>
 
@@ -568,6 +577,21 @@ l |> (index 1) |> (else 0)       # 2
 (extern @pure (list.concat x:[a] y:[a]) [a])
 (extern @pure (list.push x:a l:[a]) [a])
 (impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
+(impl (zero [a]) (extern @pure (zero) [a]))
+(extern @pure (list.fold f:(b, a)->b init:b l:[a]) b)
+(extern @pure (list.reverse l:[a]) [a])
+(extern @pure (list.take n:num l:[a]) [a])
+(extern @pure (list.drop n:num l:[a]) [a])
+(extern @pure (list.range from:num to:num) [num])
+(extern @pure (list.zip x:[a] y:[b]) [(a, b)])
+(extern @pure (list.last l:[a]) a?)
+(extern @pure (list.contains x:a l:[a]) num where a: eq)
+(extern @pure (list.count c:a->num l:[a]) num)
+(extern @pure (list.sum l:[a]) a where a: plus + zero)
+(extern @pure (list.min l:[a]) a? where a: ord)
+(extern @pure (list.max l:[a]) a? where a: ord)
+(extern @pure (list.sort l:[a]) [a] where a: ord)
+(extern @pure (list.sort_by before:(a, a)->num l:[a]) [a])
 ```
 
 | 函数 | 含义 | 空列表、顺序 |
@@ -584,12 +608,27 @@ l |> (index 1) |> (else 0)       # 2
 | `one` | 只含 `x` 的列表；`x` 是列表时给出只含这个列表的列表 | — |
 | `(concat X)` | `x` 的元素，再接上 `y` 的元素（`g \|> (concat X)` 是 `X` 在前）。`x + y` 也一样：列表的 `plus` 的实现 | 一边为空时是另一边 |
 | `(push X)` | `l` 的元素，然后 `x`（`xs \|> (push 4)` 把 4 放在最后）；`[a, b, c]` 是 `(push c (push b (push a empty)))` | 空列表给出只有 `x` 的列表 |
+| `(fold f INIT)` | 从第一个元素起，对目前给出的和每个元素调用 `f`：`(fold f i [x, y])` 是 `(f ((f (i, x)), y))` | 空列表是 `INIT` |
+| `reverse` | 各个元素，最后一个在前 | 空列表给出空列表 |
+| `(take N)`、`(drop N)` | 前 `N` 个元素，和它们之后的；负的 `N` 算 0，超过长度的算长度 | 列表更短时 `take` 给出全部，`drop` 一个也不给 |
+| `(range FROM TO)` | 从 `FROM` 到 `TO` 的数，不含 `TO`：`(range 0 3)` 是 `[0, 1, 2]` | `TO` 不在 `FROM` 之后时为空 |
+| `(zip X)` | `x`、`y` 在每个位置上的元素配成的对，个数同较短的列表 | 任一个为空时为空 |
+| `last` | 最后一个元素，给出 `a?` | 空列表是 none |
+| `(contains X)` | 有元素照 `==`（`eq`）等于 `x` 时为 1；所以 `(contains nan [nan])` 是 0 | 空列表是 0 |
+| `(count C)` | 单独看每个元素时 `C` 成立的元素个数 | 空列表是 0 |
+| `sum` | 各个元素按顺序加到它们的类型的零（`zero`，第 5 节）上：`zero + x + y + ...`；数回绕，文本和列表接起来 | 零：`0`、`0.0`、`""`、`[]` |
+| `min`、`max` | 照 `<` 最小的、最大的元素里的第一个，给出 `a?`：一个元素只在它在留下的那个之前（`max` 是之后）时才取代它 | 空列表是 none |
+| `sort` | 各个元素照 `<` 排好，稳定：谁也不在谁之前的元素保持原来的顺序 | 空列表给出空列表 |
+| `(sort_by BEFORE)` | 各个元素照 `before` 排好，稳定；`before` 收一对，说出第一个是否在第二个之前 | 空列表给出空列表 |
 
 - `[a, b, c]` 写出一个列表，`[]` 写出空列表：项 `(literal "[_]" list.empty list.push)`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - `C` 是条件（`a->num`，非 0 为真）。
 - `f` 是函数参数；写在那里的一步读每个元素（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `map`、`flat_map`、`filter_map` 是普通的函数；例子那组接点里的 `map`、`each`、`keep_some` 就是用它们写的。
 - `concat` 拿走 `x`，把 `y` 接在它后面，只在别处还持有 `x` 时才复制它；所以在前一个列表的最后一次使用处用 `concat` 加长列表（比如在循环里）时，花费是接上的那部分的长度，而不是整个列表的长度。
+- `sort`、`sort_by` 是归并排序：后一半的元素只在 `before`（或 `<`）照这个顺序对两者成立时才放到前一半的元素前面。所以不管 `before` 说什么，哪怕是任何顺序都不会说的（`a < b`、`b < a` 都成立，或任何两个都不成立），结果都是列表的各个元素、每个一次，运行照常往下走；浮点数里的 NaN 不在谁之前也不在谁之后，归并把它留在哪里就在哪里。花费随 `n log n` 增长。
+- 两个值的 `min`、`max` 和文本的 `contains` 是同名的别的函数：由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节，见下）。
+- 比内存能装的还长的 `range` 会用尽内存，这结束进程（《[求值](evaluation_cn.md#model)》），和任何太大的值一样；这些函数没有别的失败。
 
 ```tenon
 l |> (filter (id > 1))                         # [2]
@@ -597,7 +636,25 @@ l |> (filter (id > 1))                         # [2]
 l |> (concat [1]) |> distinct                 # [1, 2]
 (print (l |> (flat_map dup)) (l |> (map dup)))  # 写出 [1, 1, 2, 2] [[1, 1], [2, 2]]
 (list.filter_map (index 1) [l])               # [2]
+(print (range 0 4) (sum [1, 2, 3]) (last l) (contains 2 l))   # 写出 [0, 1, 2, 3] 6 2 1
+[3, 1, 2] |> sort |> reverse |> (take 2)       # [3, 2]
+(print (min [3, 1, 2]) (min 3 1) (zip l ["a", "b"]))   # 写出 1 1 [(1, a), (2, b)]
 ```
+
+<details>
+<summary>细节</summary>
+
+- Rust 代码在 `tenon_std::list`；`fold` 收 `Step<(B, A), B>`，`sort_by` 收 `Cond<(A, A)>`，是函数的两个参数的元组（第 1.2 节）。
+- `list.min`、`list.max` 有一个参数，`num.min`、`num.max` 有两个，所以 `(min [3, 1])` 是列表的，`(min 3 1)` 是 num 的；列表填缺的参数的 `xs |> min` 也是列表的，因为列表不是一对。参数没写类型的 `def` 里，`(min l)` 报错，要写类型或全名。
+
+**报错**
+
+- `sum: (num, num) has no plus: a tuple has no impls`；`sum: box has no zero: write (impl (zero box) ...)`：有 `+` 没有 `zero` 的类型
+- `sort: num->num has no ord: function values have no impls`
+- `sort_by takes before:(num, num)->num here, for before:(a, a)->num; bad is num->num`：给 `before` 的是一个数的函数
+- `min is list.min (l:[a]) a? where a: ord or num.min (x:a y:a) a where a: ord here, and the types do not tell which: write one of them, or l:TYPE`：`(def (least l) (min l))`
+
+</details>
 
 <a id="pipe"></a>
 ## 4. 模块 pipe
@@ -667,6 +724,8 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 (trait (plus a) @pure (+ x:a y:a) a)
 (trait (arith a) @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
+(trait (zero a) @pure (zero) a)
+(trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)
 (impl @structural (eq num) (extern @pure (== x:num y:num) num))
 (impl @structural (eq f64) (extern @pure (== x:f64 y:f64) num))
 (impl @structural (eq [a]) (extern @pure (== x:[a] y:[a]) num where a: eq))
@@ -689,6 +748,10 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
   (extern @prefix @pure (- x:f64) f64))
 (impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T 是 u8 u16 u32 u64 i8 i16 i32 f32
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T 是十个数类型
+(impl (zero T) (extern @pure (zero) T))   # T 是十个数类型
+(impl (power T) (extern @pure (abs x:T) T) (extern @pure (pow x:T n:T) T))   # T 是十个数类型
+(extern @pure (num.min x:a y:a) a where a: ord)
+(extern @pure (num.max x:a y:a) a where a: ord)
 (extern @pure (num.div a:num b:num) num?)
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T 是 u8 u16 u32 u64 i8 i16 i32 f64 f32
@@ -742,6 +805,14 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
 
 **说出有没有的除法**：`(div a b)` 是作 `num?` 的 `a / b`，`b` 为 0 时是 none：`(else 0 (div 7 n))`。
+
+**零、绝对值和幂**
+
+- trait `zero` 有一个没有参数的方法 `zero`：类型的零，由它去的地方说出类型（`x:u64 = zero`、`(else zero o)`）。数类型有它（`0`、`0.0`），文本（`""`，`io`）和列表（`[]`，`list`）也有：有 `+` 的类型都有。`list.sum` 从它起（第 3 节）。
+- trait `power` 有 `(abs x)`，去掉符号的 `x`，和 `(pow x n)`，`x` 的 `n` 次幂，`n` 和 `x` 同类型。十个数类型都有它。
+  - 整数和它们别的运算一样回绕：`(pow 2 64)` 是 0，有符号类型的最小值的 `abs` 是它自己（`(abs (-128i8))` 是 `-128`）。负的 `n` 给出向 0 取整的 `1 / x^-n`：`x` 为 1 时是 1，`x` 为 -1 时照 `n` 的奇偶是 1 或 -1，其他都是 0（`x` 为 0 时也是，同 `x / 0` 是 0）。`(pow 0 0)` 是 1。
+  - 浮点数的 `abs` 清掉符号位（`(abs (-0.0))` 是 `0.0`，NaN 仍是 NaN），`pow` 是 libm 的 `pow`（`f32` 是 `powf`），所以进程里的运行和编译成 Rust 的代码在每台机器上给出相同的位。
+- `(min x y)` 在 `y < x` 时是 `y`，否则是 `x`；`(max x y)` 在 `x < y` 时是 `y`，否则是 `x`：两个相等时是第一个，有 NaN 时（它不在谁之前）是 `x`。它们收有 `ord` 的任何类型。一个列表的 `list.min`、`list.max` 是同名的别的函数（第 3 节）。
 
 **运算符**
 
@@ -842,6 +913,12 @@ l |> (id != 1)                                   # [0, 1]
 - trait `eq`、`ord`、`plus`、`arith` 和它们的实现写在这里；元组的 `eq`、`ord` 是核心的规则：《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节。
 - `@equality`、`@order` 标出核心用的那两个 trait：`==`、`distinct`、`same`、`first` 用 `eq`，`<`、`<=` 用 `ord`。
 
+**`zero` 和 `power`**
+
+- 它们的 Rust trait 是 `tenon_std::num::Zero`（`zero`，只收上下文）和 `tenon_std::num::Power`（`abs`、`pow`）；`list.sum` 收 `plus` 和 `zero` 的字典。
+- 程序的类型经 `impl` 有它们：`(impl (zero box) (def (zero) (bx 0)))`。
+- `(print zero)` 报错，类型没有东西说出的每个方法调用都是：`zero needs zero for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`。
+
 **报错**
 
 - `1 + 1.5 has operands of two types: num and f64`（检查错误）
@@ -852,6 +929,8 @@ l |> (id != 1)                                   # [0, 1]
 - `9223372036854775808: number too large; num literals are at most 9223372036854775807`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
+- `abs: text has no power: write (impl (power text) ...)`
+- `pow takes n:num here, for n:a; 0.5 gives f64, not a num: write a value of type num`：`(pow 2 0.5)`
 
 </details>
 
@@ -944,7 +1023,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 <a id="f64"></a>
 ## 7. 模块 f64
 
-浮点数取整到整数值。
+浮点数取整到整数值，开方、`exp`、对数、正弦和余弦。
 
 - 类型 `f64`、它的字面量、运算符、`inf`、`nan` 和数之间的转换在 `num`、`io` 里（第 5、6 节），每个程序都看得见。
 - 这个模块没有库打开。程序写 `(import f64)` 后用短名，或 `(import @qualified f64)` 后写全名 `f64.round`。
@@ -953,19 +1032,33 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 (extern @pure (f64.round x:f64) f64)
 (extern @pure (f64.floor x:f64) f64)
 (extern @pure (f64.ceil x:f64) f64)
+(extern @pure (f64.sqrt x:f64) f64)
+(extern @pure (f64.exp x:f64) f64)
+(extern @pure (f64.ln x:f64) f64)
+(extern @pure (f64.sin x:f64) f64)
+(extern @pure (f64.cos x:f64) f64)
+(extern @pure (f64.pi) f64)
 ```
 
 | 函数 | 含义 |
 |---|---|
 | `(round X)` | 最近的整数值，正好一半时离 0 远的那个（`2.5` 给 `3.0`，`-2.5` 给 `-3.0`），仍是 `f64`；无穷和 NaN 原样 |
 | `(floor X)`、`(ceil X)` | 不大于、不小于 `X` 的最大、最小的整数值，仍是 `f64`（`floor (-1.5)` 是 `-2.0`）；无穷和 NaN 原样 |
+| `(sqrt X)` | 平方根，照 IEEE 754 舍入；`-0.0` 给 `-0.0`，比它小的给 NaN |
+| `(exp X)` | e 的 `X` 次幂；大约超过 709.78 时是 `inf`，`-inf` 给 `0.0` |
+| `(ln X)` | 自然对数；`0.0` 和 `-0.0` 给 `-inf`，小于 0 给 NaN |
+| `(sin X)`、`(cos X)` | 弧度 `X` 的正弦、余弦；无穷给 NaN |
+| `pi` | 离 π 最近的 `f64`，`3.141592653589793` |
 
 - 它们只收 `f64`；`f32` 先转成 `f64`（无损）。取整后要 `f32` 再转回去：`(f32 (round (f64 x)))`。
 - 要整数类型时用转换函数，它们饱和（第 5 节）：`(num (round x))`、`(i32 (floor x))`。
+- `sqrt`、`exp`、`ln`、`sin`、`cos` 是 Rust 包 `libm` 的，不是机器自己的库的，所以进程里的运行和编译成 Rust 的代码给出相同的位，在每台机器上都是。它们不都是正确舍入的：`(exp 1.0)` 是 `2.7182818284590455`，比离 e 最近的 `f64` 大末位的一个单位。
+- `f64` 的 `abs`、`pow` 是 `num` 的 trait `power` 的（第 5 节），每个程序都看得见。
 
 ```tenon
 (import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # 写出 3.0 3 -2.0 -1 2 0
+(print (sqrt 2.0) (ln 1.0) (cos pi) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # 写出 1.4142135623730951 0.0 -1.0 nan 1.4142135623730951 1.5
 ```
 
 <details>
@@ -974,6 +1067,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 - 这个模块不打开，因为它的 `round` 等短名会和程序自己的定义冲突（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 模块 `f64` 和 `num` 的函数 `f64` 并存。
 - Rust 代码在 `tenon_std::float`；源写 `(rust tenon_std::float)`，因为 Rust 的模块名 `f64` 会遮住原生类型 `f64`。
+- `sqrt`、`exp`、`ln`、`sin`、`cos` 和 `f64`、`f32` 的 `abs`、`pow` 调用不带机器专用代码构建的 `libm`。
 
 **报错**
 
@@ -998,6 +1092,16 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 (extern @pure (text.join sep:text l:[text]) text)
 (extern @pure (text.find part:text s:text) num?)
 (extern @pure (text.slice from:num to:num s:text) text)
+(extern @pure (text.upper s:text) text)
+(extern @pure (text.lower s:text) text)
+(extern @pure (text.trim s:text) text)
+(extern @pure (text.starts_with part:text s:text) num)
+(extern @pure (text.ends_with part:text s:text) num)
+(extern @pure (text.contains part:text s:text) num)
+(extern @pure (text.replace from:text to:text s:text) text)
+(extern @pure (text.lines s:text) [text])
+(extern @pure (text.repeat n:num s:text) text)
+(extern @pure (text.parse s:text) num?)
 ```
 
 | 函数 | 含义 |
@@ -1007,6 +1111,14 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(join SEP)` | 列表里的文本按顺序接起来，每两个之间放 `SEP`；空列表给出 `""`。`(join SEP (split SEP S))` 就是 `S` |
 | `(find PART)` | `PART` 第一次出现的位置，给出 `num?`：没有时是 none；`""` 是 0 |
 | `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。负的位置从末尾倒数，同 Python：`-1` 是最后一个字符，所以 `(slice (-2) (text.length s))` 是最后两个。超出两端的位置算到那一端为止；`TO` 不在 `FROM` 之后时结果是 `""` |
+| `upper`、`lower` | 每个字母照 Unicode 的对应变成大写、小写；一个可能变成几个（`"straße"` 给出 `"STRASSE"`） |
+| `trim` | 去掉开头和末尾的空白，照 Unicode 说的空白（空格、制表符、换行、`"　"`）；中间的留着 |
+| `(starts_with PART)`、`(ends_with PART)` | 文本以 `PART` 开头、结尾时为 1；`""` 在每个文本的两端 |
+| `(contains PART)` | `PART` 出现在文本里某处时为 1；`""` 是 1 |
+| `(replace FROM TO)` | 出现 `FROM` 的各处换成 `TO`，从头起，各处不重叠（`"aaa"` 里的 `"aa"` 换成 `"b"` 是 `"ba"`）；空的 `FROM` 在每个字符前和末尾（`"ab"` 用 `"-"` 给出 `"-a-b-"`） |
+| `lines` | 各行：换行（`"\n"`）之间的部分，紧挨在换行前的一个 `"\r"` 去掉，最后一个换行之后不算一个空行；`""` 给出 `[]` |
+| `(repeat N)` | 文本一个接一个写 `N` 遍；`N` 小于 1 时是 `""` |
+| `parse` | 文本用十进制写出的 `num`，数字前有没有 `+` 或 `-` 都行，给出 `num?`：别的文本（空格、小数点、`0x`、`_`）和超出 `num` 范围的数是 none |
 
 ```tenon
 (import @qualified text)
@@ -1015,9 +1127,14 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 s = "name: 中文"
 (print (text.length s) (text.find ": " s) (text.find "x" s))   # 写出 8 4 none
 (else 0 (text.find ": " s)) |> (text.slice (id + 2) (text.length s) s)   # "中文"
+(print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))   # 写出 AB a a;b ---
+(print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))   # 写出 42 none 1 0
 ```
 
 - `length`、`find`、`slice` 都从头走过文本，花费随文本的长度增长。
+- 文本的 `contains`、`starts_with`、`ends_with` 和 `list.contains` 并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`。只由 `contains` 收的参数没写类型的 `def` 要写出它的类型。
+- 字符串字面量里没有换行（没有转义写得出），所以 `lines` 拆开的是宿主给的文本。
+- 比内存能装的还长的 `repeat` 会用尽内存，这结束进程，同 `list.range`（第 3 节）。
 
 <details>
 <summary>细节</summary>
@@ -1028,6 +1145,8 @@ s = "name: 中文"
 
 - `unknown name split; split is text.split, which this program does not import: (import text)`：两种导入都不写时写 `split`
 - `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import text)` 后写 `(def (f x) (length x))`
+- `contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num`：`(contains 1 "a")`
+- `repeat takes n:num; "a" gives text, not a num`：`(repeat "a" 3)`
 - `import text: the source registered as text and the file text.tn are both module text`：目录里有自己的文件 `text.tn`
 
 </details>

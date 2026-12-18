@@ -49,6 +49,7 @@ testing = []
 [dev-dependencies]
 tenon-lang = { path = ".", features = ["testing"] }
 tenon-std = { path = "tenon-std", default-features = false }
+libm = { version = "0.2.16", default-features = false }
 
 [[test]]
 name = "lang_files"

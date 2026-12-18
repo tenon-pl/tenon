@@ -93,6 +93,46 @@ pub fn ceil(x: f64) -> f64 {
     x.ceil()
 }
 
+/// The functions of `libm` from here on, so that a run in process and compiled code, on any
+/// machine, give the same bits.
+pub fn sqrt(x: f64) -> f64 {
+    libm::sqrt(x)
+}
+
+pub fn exp(x: f64) -> f64 {
+    libm::exp(x)
+}
+
+pub fn ln(x: f64) -> f64 {
+    libm::log(x)
+}
+
+pub fn sin(x: f64) -> f64 {
+    libm::sin(x)
+}
+
+pub fn cos(x: f64) -> f64 {
+    libm::cos(x)
+}
+
+pub fn pi() -> f64 {
+    std::f64::consts::PI
+}
+
+#[inline]
+pub fn zero() -> f64 {
+    0.0
+}
+
+#[inline]
+pub fn abs(x: f64) -> f64 {
+    libm::fabs(x)
+}
+
+pub fn pow(x: f64, n: f64) -> f64 {
+    libm::pow(x, n)
+}
+
 /// The bits of `x` as IEEE 754 stores them.
 #[inline]
 pub fn bits(x: f64) -> i64 {
@@ -181,6 +221,20 @@ pub mod f32 {
             Ok(x) if x.is_finite() => Ok(x),
             _ => Err(Error::new(format!("number too large; f32 literals are at most {:?}", f32::MAX))),
         }
+    }
+
+    #[inline]
+    pub fn zero() -> f32 {
+        0.0
+    }
+
+    #[inline]
+    pub fn abs(x: f32) -> f32 {
+        libm::fabsf(x)
+    }
+
+    pub fn pow(x: f32, n: f32) -> f32 {
+        libm::powf(x, n)
     }
 
     /// The bits of `x` widened to `f64`, as IEEE 754 stores them.

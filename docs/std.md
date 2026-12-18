@@ -65,7 +65,7 @@ Each `extern` (also the `extern` methods of an `impl`) and `foreign` item points
 ```
 
 - `PATH` is `NAME::NAME...`, starting with a crate name; a path starting with `crate::` names the crate that registers it.
-- Each std source that declares an `extern` or a `foreign` writes `(rust tenon_std::MODULE)` (`f64` writes `(rust tenon_std::float)`), and the functions are in the crate `tenon_std` (section 1.2); `opt` declares none and writes no `(rust ...)`.
+- Each std source that declares an `extern` or a `foreign` writes `(rust tenon_std::MODULE)` (`f64` writes `(rust tenon_std::float)`), and the functions are in the crate `tenon_std` (section 1.2).
 
 <details>
 <summary>Details</summary>
@@ -487,7 +487,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 The Rust functions and Rust traits declared by std's sources are in the crate `tenon_std`, one module per std module.
 
-- The modules are `tenon_std::num`, `io`, `list`, `pipe` and `text`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of the integer types are in `tenon_std::int`, `num`'s in `int::i64`.
+- The modules are `tenon_std::num`, `io`, `list`, `opt`, `pipe` and `text`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of the integer types are in `tenon_std::int`, `num`'s in `int::i64`.
 - The crate root also holds the Rust type of lists `tenon_std::List` and std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
 - They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
@@ -506,7 +506,8 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 
 **Traits**
 
-- The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Plus`, `Arith`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
+- The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Plus`, `Arith`, `Zero`, `Power`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
+- A function given a function of several parameters takes a `Step` or `Cond` on the tuple of them: `tenon_std::list::fold<A, B, S: Step<(B, A), B>>`, `sort_by<A: Clone, C: Cond<(A, A)>>`.
 - Structural impls are marked `@structural` in the source (`num.tn`, `io.tn`); std's Rust does not mark them again.
 
 **Operators**
@@ -526,14 +527,20 @@ Values that may be absent: `X?` is how `(opt X)` is written, and it is printed t
 ```text
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
 @inline (opt.else d:a x:a?) a
+(extern @pure (opt.then f:a->b? x:a?) b?)
+(extern @pure (opt.is_some x:a?) num)
 ```
 
 - `(opt a)`: a value of `a` (`some v`) or none; `case` takes it apart.
 - `(else d x)`: when `x` has a value it gives it, and when none it gives `d`; see [Expressions](expressions.md#numeric-functions) section 3.
+- `(then f x)`: what `f` gives on the value of `x`, itself an `X?`; none where `x` is none, without calling `f`. So steps that may each give none follow one another: `(then f (then g x))`.
+- `(is_some x)`: 1 when `x` has a value, else 0.
 
 ```tenon
 (else 0 (list.index 5 l))      # 0
 l |> (index 1) |> (else 0)       # 2
+(is_some (list.index 5 l))     # 0
+(then (list.index 0) (list.index 1 [l, l]))   # 1
 ```
 
 <details>
@@ -543,6 +550,8 @@ l |> (index 1) |> (else 0)       # 2
 - `@written "_?"` lets `X?` write it; `@rust Option` makes its values Rust's `Option` in compiled code and host functions ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - `@default else` makes giving an `X?` where an `X` is needed report an error that suggests writing `else` ([Sum types, case and type definitions](sums.md#default) section 7).
 - `else` is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))`, used as `(else d:a x:a?) a`.
+- `then` and `is_some` are `tenon_std::opt::then` and `is_some`; the source imports `num` for the type `num`.
+- `opt` has no `map`: `list.map` is opened too, so every `map` whose list type nothing in its `def` tells would ask for a type ([Evaluation](evaluation.md#by-types) section 3.7). `(then f x)` with an `f` that gives `(opt.some ...)` maps.
 
 </details>
 
@@ -568,6 +577,21 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.concat x:[a] y:[a]) [a])
 (extern @pure (list.push x:a l:[a]) [a])
 (impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
+(impl (zero [a]) (extern @pure (zero) [a]))
+(extern @pure (list.fold f:(b, a)->b init:b l:[a]) b)
+(extern @pure (list.reverse l:[a]) [a])
+(extern @pure (list.take n:num l:[a]) [a])
+(extern @pure (list.drop n:num l:[a]) [a])
+(extern @pure (list.range from:num to:num) [num])
+(extern @pure (list.zip x:[a] y:[b]) [(a, b)])
+(extern @pure (list.last l:[a]) a?)
+(extern @pure (list.contains x:a l:[a]) num where a: eq)
+(extern @pure (list.count c:a->num l:[a]) num)
+(extern @pure (list.sum l:[a]) a where a: plus + zero)
+(extern @pure (list.min l:[a]) a? where a: ord)
+(extern @pure (list.max l:[a]) a? where a: ord)
+(extern @pure (list.sort l:[a]) [a] where a: ord)
+(extern @pure (list.sort_by before:(a, a)->num l:[a]) [a])
 ```
 
 | Function | Meaning | Empty list, order |
@@ -584,12 +608,27 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `one` | The list holding only `x`; when `x` is a list it gives the list holding only that list | — |
 | `(concat X)` | The elements of `x`, followed by the elements of `y` (`g \|> (concat X)` puts `X` first). `x + y` is the same: the impl of `plus` for lists | When one side is empty, the other side |
 | `(push X)` | The elements of `l`, then `x` (`xs \|> (push 4)` puts 4 last); `[a, b, c]` is `(push c (push b (push a empty)))` | An empty list gives the list of `x` alone |
+| `(fold f INIT)` | `f` on what it gave so far and each element, from the first: `(fold f i [x, y])` is `(f ((f (i, x)), y))` | `INIT` for an empty list |
+| `reverse` | The elements, the last first | An empty list gives an empty list |
+| `(take N)`, `(drop N)` | The first `N` elements, and those after them; a negative `N` counts as 0, one past the length as the length | `take` gives all, `drop` none, where the list is shorter |
+| `(range FROM TO)` | The numbers from `FROM` up to `TO`, `TO` left out: `(range 0 3)` is `[0, 1, 2]` | Empty where `TO` is not after `FROM` |
+| `(zip X)` | The pairs of the elements of `x` and `y` at each position, as many as the shorter list has | Empty where either is |
+| `last` | The last element, giving `a?` | none for an empty list |
+| `(contains X)` | 1 when some element equals `x` by `==` (`eq`); so `(contains nan [nan])` is 0 | 0 for an empty list |
+| `(count C)` | The number of elements `C` holds for, each taken alone | 0 for an empty list |
+| `sum` | The elements added in order to the zero of their type (`zero`, section 5): `zero + x + y + ...`; numbers wrap, texts and lists are joined | The zero: `0`, `0.0`, `""`, `[]` |
+| `min`, `max` | The first of the least elements, and of the greatest, by `<`, giving `a?`: an element takes the place of the one kept only where it comes before it, or after it for `max` | none for an empty list |
+| `sort` | The elements ordered by `<`, stably: those of which neither comes before the other keep their order | An empty list gives an empty list |
+| `(sort_by BEFORE)` | The elements ordered by `before`, which takes a pair and says whether its first comes before its second, stably | An empty list gives an empty list |
 
 - `[a, b, c]` writes a list and `[]` the empty list: the item `(literal "[_]" list.empty list.push)` ([Lexical structure and syntax](syntax.md#literals) section 8).
 - `C` is a condition (`a->num`, non-0 is true).
 - `f` is a function parameter; the step written there reads each element ([Evaluation](evaluation.md#operator-reading) section 5).
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
 - `concat` takes `x` and appends `y` to it, copying `x` only where something else still holds it; so a list grown by `concat` at the last use of the list before it, as in a loop, costs the length of what is appended, not of the whole list.
+- `sort` and `sort_by` are a merge sort: an element of the later half goes before one of the earlier half only where `before` (or `<`) holds for the two in that order. So whatever `before` says, even what no order says (`a < b` and `b < a` both, or neither for any two), the result is the elements of the list, each once, and the run goes on; a NaN among floats, before or after nothing, stays where the merges leave it. Each takes time in `n log n`.
+- `min` and `max` of two values, and `contains` of texts, are other functions of the same names: the types choose ([Evaluation](evaluation.md#by-types) section 3.7, below).
+- A `range` longer than memory holds runs out of memory, which ends the process ([Evaluation](evaluation.md#model)), as any value too large for memory does; nothing else in these functions fails.
 
 ```tenon
 l |> (filter (id > 1))                         # [2]
@@ -597,7 +636,25 @@ l |> (filter (id > 1))                         # [2]
 l |> (concat [1]) |> distinct                 # [1, 2]
 (print (l |> (flat_map dup)) (l |> (map dup)))  # writes [1, 1, 2, 2] [[1, 1], [2, 2]]
 (list.filter_map (index 1) [l])               # [2]
+(print (range 0 4) (sum [1, 2, 3]) (last l) (contains 2 l))   # writes [0, 1, 2, 3] 6 2 1
+[3, 1, 2] |> sort |> reverse |> (take 2)       # [3, 2]
+(print (min [3, 1, 2]) (min 3 1) (zip l ["a", "b"]))   # writes 1 1 [(1, a), (2, b)]
 ```
+
+<details>
+<summary>Details</summary>
+
+- The Rust code is in `tenon_std::list`; `fold` takes `Step<(B, A), B>` and `sort_by` `Cond<(A, A)>`, the tuple of the two parameters of the function (section 1.2).
+- `list.min` and `list.max` take one parameter and `num.min` and `num.max` two, so `(min [3, 1])` is the list's and `(min 3 1)` num's; `xs |> min`, where the list fills the missing parameters, is the list's too, since a list is no pair. In a `def` whose parameter has no written type, `(min l)` is an error that asks for the type or the full name.
+
+**Errors**
+
+- `sum: (num, num) has no plus: a tuple has no impls`; `sum: box has no zero: write (impl (zero box) ...)`: a type with `+` and no `zero`
+- `sort: num->num has no ord: function values have no impls`
+- `sort_by takes before:(num, num)->num here, for before:(a, a)->num; bad is num->num`: a function of one number given for `before`
+- `min is list.min (l:[a]) a? where a: ord or num.min (x:a y:a) a where a: ord here, and the types do not tell which: write one of them, or l:TYPE`: `(def (least l) (min l))`
+
+</details>
 
 <a id="pipe"></a>
 ## 4. Module pipe
@@ -667,6 +724,8 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (trait (plus a) @pure (+ x:a y:a) a)
 (trait (arith a) @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
+(trait (zero a) @pure (zero) a)
+(trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)
 (impl @structural (eq num) (extern @pure (== x:num y:num) num))
 (impl @structural (eq f64) (extern @pure (== x:f64 y:f64) num))
 (impl @structural (eq [a]) (extern @pure (== x:[a] y:[a]) num where a: eq))
@@ -689,6 +748,10 @@ Number types, comparison and arithmetic, conditions, and conversions between num
   (extern @prefix @pure (- x:f64) f64))
 (impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T is u8 u16 u32 u64 i8 i16 i32 f32
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T is each of the ten number types
+(impl (zero T) (extern @pure (zero) T))   # T is each of the ten number types
+(impl (power T) (extern @pure (abs x:T) T) (extern @pure (pow x:T n:T) T))   # T is each of the ten number types
+(extern @pure (num.min x:a y:a) a where a: ord)
+(extern @pure (num.max x:a y:a) a where a: ord)
 (extern @pure (num.div a:num b:num) num?)
 (extern @pure (num.num x:a) num where a: number)
 (extern @pure (num.T x:a) T where a: number)   # T is u8 u16 u32 u64 i8 i16 i32 f64 f32
@@ -742,6 +805,14 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 ```
 
 **Division that tells**: `(div a b)` is `a / b` as a `num?`, none where `b` is 0: `(else 0 (div 7 n))`.
+
+**Zero, abs and powers**
+
+- The trait `zero` has one method without parameters, `zero`: the zero of the type, which the place it goes to tells (`x:u64 = zero`, `(else zero o)`). The number types have it (`0`, `0.0`), and so do texts (`""`, `io`) and lists (`[]`, `list`): every type with `+`. `list.sum` starts from it (section 3).
+- The trait `power` has `(abs x)`, `x` without its sign, and `(pow x n)`, `x` to the power `n`, `n` of the same type. All ten number types have it.
+  - Integers wrap as their other operations do: `(pow 2 64)` is 0, and the least value of a type with a sign is its own `abs` (`(abs (-128i8))` is `-128`). A negative `n` gives `1 / x^-n` rounded toward 0: 1 for `x` 1, 1 or -1 for `x` -1 by whether `n` is even, else 0 (for `x` 0 too, as `x / 0` is 0). `(pow 0 0)` is 1.
+  - For floats `abs` clears the sign bit (`(abs (-0.0))` is `0.0`, NaN stays NaN) and `pow` is libm's `pow` (`powf` for `f32`), so a run in process and code compiled to Rust give the same bits on every machine.
+- `(min x y)` is `y` where `y < x`, else `x`; `(max x y)` is `y` where `x < y`, else `x`: of two equal ones, the first, and with NaN, which is before nothing, `x`. They take any type with `ord`. `list.min` and `list.max` of one list are other functions of the same names (section 3).
 
 **Operators**
 
@@ -842,6 +913,12 @@ l |> (id != 1)                                   # [0, 1]
 - The traits `eq`, `ord`, `plus` and `arith` and their impls are written here; the `eq` and `ord` of tuples are a rule of the core: [Traits and impls](traits.md#builtin-traits) section 7.
 - `@equality` and `@order` mark the two traits the core uses: `==`, `distinct`, `same` and `first` use `eq`; `<` and `<=` use `ord`.
 
+**`zero` and `power`**
+
+- Their Rust traits are `tenon_std::num::Zero` (`zero`, which takes only the context) and `tenon_std::num::Power` (`abs`, `pow`); `list.sum` takes the dictionaries of `plus` and `zero`.
+- A program's type has them by an `impl`: `(impl (zero box) (def (zero) (bx 0)))`.
+- `(print zero)` is an error, as is every method call whose type nothing tells: `zero needs zero for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`.
+
 **Errors**
 
 - `1 + 1.5 has operands of two types: num and f64` (a check error)
@@ -852,6 +929,8 @@ l |> (id != 1)                                   # [0, 1]
 - `9223372036854775808: number too large; num literals are at most 9223372036854775807`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
+- `abs: text has no power: write (impl (power text) ...)`
+- `pow takes n:num here, for n:a; 0.5 gives f64, not a num: write a value of type num`: `(pow 2 0.5)`
 
 </details>
 
@@ -944,7 +1023,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 <a id="f64"></a>
 ## 7. Module f64
 
-Rounding floats to integer values.
+Rounding floats to integer values, roots, `exp`, logarithms, sine and cosine.
 
 - The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `num` and `io` (sections 5 and 6), visible to every program.
 - This module is opened by no library. A program writes `(import f64)` and then uses the short names, or `(import @qualified f64)` and then writes the full name `f64.round`.
@@ -953,19 +1032,33 @@ Rounding floats to integer values.
 (extern @pure (f64.round x:f64) f64)
 (extern @pure (f64.floor x:f64) f64)
 (extern @pure (f64.ceil x:f64) f64)
+(extern @pure (f64.sqrt x:f64) f64)
+(extern @pure (f64.exp x:f64) f64)
+(extern @pure (f64.ln x:f64) f64)
+(extern @pure (f64.sin x:f64) f64)
+(extern @pure (f64.cos x:f64) f64)
+(extern @pure (f64.pi) f64)
 ```
 
 | Function | Meaning |
 |---|---|
 | `(round X)` | The nearest integer value, with halves going away from 0 (`2.5` gives `3.0`, `-2.5` gives `-3.0`), still an `f64`; infinities and NaN unchanged |
 | `(floor X)`, `(ceil X)` | The largest integer value not greater than `X`, and the smallest not less than `X`, still an `f64` (`floor (-1.5)` is `-2.0`); infinities and NaN unchanged |
+| `(sqrt X)` | The square root, rounded as IEEE 754 rounds; `-0.0` for `-0.0`, NaN below it |
+| `(exp X)` | e to the power `X`; `inf` past about 709.78, `0.0` for `-inf` |
+| `(ln X)` | The natural logarithm; `-inf` for `0.0` and `-0.0`, NaN below 0 |
+| `(sin X)`, `(cos X)` | The sine and cosine of `X` in radians; NaN for infinities |
+| `pi` | The `f64` nearest to π, `3.141592653589793` |
 
 - They only take `f64`; an `f32` is first converted to `f64` (losslessly). To get an `f32` after rounding, convert it back: `(f32 (round (f64 x)))`.
 - To get an integer type, use the conversion functions, which saturate (section 5): `(num (round x))`, `(i32 (floor x))`.
+- `sqrt`, `exp`, `ln`, `sin` and `cos` are those of the Rust package `libm`, not of the machine's own library, so a run in process and code compiled to Rust give the same bits, on every machine. They are not all correctly rounded: `(exp 1.0)` is `2.7182818284590455`, one unit in the last place above the `f64` nearest to e.
+- `abs` and `pow` of `f64` are those of the trait `power` of `num` (section 5), visible to every program.
 
 ```tenon
 (import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # writes 3.0 3 -2.0 -1 2 0
+(print (sqrt 2.0) (ln 1.0) (cos pi) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # writes 1.4142135623730951 0.0 -1.0 nan 1.4142135623730951 1.5
 ```
 
 <details>
@@ -974,6 +1067,7 @@ Rounding floats to integer values.
 - The module is not opened because its short names such as `round` would clash with a program's own definitions ([Names and modules](modules.md#lookup) section 4).
 - The module `f64` and `num`'s function `f64` exist side by side.
 - The Rust code is in `tenon_std::float`; the source writes `(rust tenon_std::float)`, since a Rust module named `f64` would shadow the primitive type `f64`.
+- `sqrt`, `exp`, `ln`, `sin`, `cos` and the `abs` and `pow` of `f64` and `f32` call `libm` built without its machine-specific code.
 
 **Errors**
 
@@ -998,6 +1092,16 @@ Taking texts apart and joining them.
 (extern @pure (text.join sep:text l:[text]) text)
 (extern @pure (text.find part:text s:text) num?)
 (extern @pure (text.slice from:num to:num s:text) text)
+(extern @pure (text.upper s:text) text)
+(extern @pure (text.lower s:text) text)
+(extern @pure (text.trim s:text) text)
+(extern @pure (text.starts_with part:text s:text) num)
+(extern @pure (text.ends_with part:text s:text) num)
+(extern @pure (text.contains part:text s:text) num)
+(extern @pure (text.replace from:text to:text s:text) text)
+(extern @pure (text.lines s:text) [text])
+(extern @pure (text.repeat n:num s:text) text)
+(extern @pure (text.parse s:text) num?)
 ```
 
 | Function | Meaning |
@@ -1007,6 +1111,14 @@ Taking texts apart and joining them.
 | `(join SEP)` | The texts of a list in order, `SEP` between each two; `""` for an empty list. `(join SEP (split SEP S))` is `S` |
 | `(find PART)` | The position where `PART` first stands, giving `num?`: none where it does not; 0 for `""` |
 | `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. A negative position counts from the end, as in Python: `-1` is the last character, so `(slice (-2) (text.length s))` is the last two. Positions past either end stop at that end, and where `TO` is not after `FROM` the result is `""` |
+| `upper`, `lower` | Each letter upper or lower case, as Unicode maps it; one may become several (`"straße"` gives `"STRASSE"`) |
+| `trim` | Without the white space at its start and its end, as Unicode tells white space (spaces, tabs, line ends, `"　"`); that inside stays |
+| `(starts_with PART)`, `(ends_with PART)` | 1 when the text starts, or ends, with `PART`; `""` stands at both ends of every text |
+| `(contains PART)` | 1 when `PART` stands somewhere in the text; 1 for `""` |
+| `(replace FROM TO)` | `TO` in each place where `FROM` stands, from the start, places that do not overlap (`"aaa"` with `"aa"` by `"b"` is `"ba"`); an empty `FROM` stands before each character and at the end (`"ab"` gives `"-a-b-"` for `"-"`) |
+| `lines` | The lines: the parts between line ends (`"\n"`), a `"\r"` right before one left out, and no empty line after the last line end; `[]` for `""` |
+| `(repeat N)` | The text `N` times one after another; `""` for `N` below 1 |
+| `parse` | The `num` the text writes in decimal, with `+` or `-` before the digits or not, giving `num?`: none for any other text (spaces, a point, `0x`, `_`) and for a number past `num`'s range |
 
 ```tenon
 (import @qualified text)
@@ -1015,9 +1127,14 @@ Taking texts apart and joining them.
 s = "name: 中文"
 (print (text.length s) (text.find ": " s) (text.find "x" s))   # writes 8 4 none
 (else 0 (text.find ": " s)) |> (text.slice (id + 2) (text.length s) s)   # "中文"
+(print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))   # writes AB a a;b ---
+(print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))   # writes 42 none 1 0
 ```
 
 - `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
+- `contains`, `starts_with` and `ends_with` of texts stand beside `list.contains`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`. A `def` with a parameter of no written type that `contains` alone takes asks for its type.
+- A string literal has no line ends (no escape writes one), so `lines` takes them apart in texts a host gives.
+- A `repeat` longer than memory holds runs out of memory, which ends the process, as for `list.range` (section 3).
 
 <details>
 <summary>Details</summary>
@@ -1028,6 +1145,8 @@ s = "name: 中文"
 
 - `unknown name split; split is text.split, which this program does not import: (import text)`: `split` written with neither import
 - `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import text)`
+- `contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num`: `(contains 1 "a")`
+- `repeat takes n:num; "a" gives text, not a num`: `(repeat "a" 3)`
 - `import text: the source registered as text and the file text.tn are both module text`: in a directory with a file `text.tn` of its own
 
 </details>

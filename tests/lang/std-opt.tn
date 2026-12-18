@@ -1,0 +1,27 @@
+# then and is_some of the module opt (docs/std.md section 2).
+(import imports.flow)
+(def (half n:num) (if (n % 2 == 0) (opt.some n / 2) (opt.none) n))
+(print (then half (opt.some 4)) (then half (opt.some 3)) (then half (list.index 5 [1])) ((opt.some 8) |> (then half) |> (then half)))
+(print (is_some (opt.some 1)) (is_some (list.index 5 [1])) (is_some (opt.some (list.index 0 [1]))) (is_some (then half (opt.some 3))))
+
+# expect stderr: 2 none none 2
+# expect stderr: 1 0 1 0
+
+# ---
+(import imports.flow)
+(def (first_of l) (then (list.index 0) (list.index 0 l)))
+(print (first_of [[1, 2]]) (first_of [["a"]]) (first_of (list.take 0 [[1]])))
+
+# expect stderr: 1 a none
+# expect signature first_of: (first_of l:[[a]]) a?
+
+# ---
+(print (is_some 1))
+
+# expect error: 1:17: is_some takes x:a?; 1 gives num
+
+# ---
+(def (inc n:num) n + 1)
+(print (then inc (opt.some 1)))
+
+# expect error: 2:14: then takes f:num->a? here, for f:a->b?; inc is num->num
