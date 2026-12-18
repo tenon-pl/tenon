@@ -153,13 +153,13 @@ t:(a: num, b: num) = (1, 2)
 (type account <acc: (name: text, balance: num)>)
 (acc (.name = "a", 1))
 
-# expect error: 2:1: acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))
+# expect error: 2:20: acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc (.name = "a", x = 1))
 
-# expect error: 2:1: acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))
+# expect error: 2:20: acc takes every position by its field or none: (acc (.FIELD = VALUE, ...))
 
 # ---
 (type account <acc: (name: text, balance: num)>)

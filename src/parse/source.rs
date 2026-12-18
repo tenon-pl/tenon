@@ -366,7 +366,7 @@ impl Compiled {
             }
             let local = group.iter().find_map(|&k| lets.top.takes_name(items[k].1, lexed[k].as_deref().ok()?).map(|e| (k, e)));
             let r = match local {
-                Some((k, e)) => Err((k, e.into())),
+                Some(e) => Err(e),
                 None if together => self.forms(group, items, &lexed, text_at, defs, lets),
                 None => {
                     let k = group[0];

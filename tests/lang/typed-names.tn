@@ -495,7 +495,7 @@ f:num = 3
 (import imports.flow)
 (def (f) g:num->num = (id + 1) |> (g:num, b) = (1, 2) |> b)
 
-# expect error: 2:35: g is a function variable, so it cannot hold position 0 of (1, 2)
+# expect error: 2:36: g is a function variable, so it cannot hold position 0 of (1, 2)
 
 # ---
 # A function value is bound by a function type only.
@@ -648,13 +648,13 @@ _:num = 3
 # ---
 (a:num, a:num) = (1, 2)
 
-# expect error: 1:1: a is written twice in (a:num, a:num) = ...
+# expect error: 1:9: a is written twice in (a:num, a:num) = ...
 
 # ---
 keep = 1
 (a:num, keep:num) = (1, 2)
 
-# expect error: 2:1: keep is a global variable; (a:num, keep:num) = ... binds local variables
+# expect error: 2:9: keep is a global variable; (a:num, keep:num) = ... binds local variables
 
 # ---
 nomod.x:num = 3

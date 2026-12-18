@@ -1135,7 +1135,10 @@ impl<'a> crate::sema::elab::Elab<'a> {
             return Ok(None);
         }
         let fs: Option<Vec<Sym>> = names.iter().map(|n| n.filter(|(_, dot)| *dot).map(|(n, _)| n)).collect();
-        let Some(fs) = fs else { return Err(format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))").into()) };
+        let Some(fs) = fs else {
+            let plain = names.iter().position(|n| !n.is_some_and(|(_, dot)| dot)).unwrap_or(0);
+            return Err(self.about(part(plain), format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))")));
+        };
         let at = def.places(tag, fs.iter().copied()).map_err(|(i, e)| self.about(part(i), e))?;
         let mut given = vec![false; def.fields.len()];
         at.iter().for_each(|k| given[*k] = true);

@@ -6,7 +6,7 @@ f:num->num = sq
 (def (f n:num) 3)
 (print (f 5))
 
-# expect error: 1:1: def (f n): the name of a variable
+# expect error: 1:7: def (f n): the name of a variable
 
 # ---
 (def (sq n:num) n * n)
@@ -14,7 +14,7 @@ f:num->num = sq
 # --- later text
 (def (f) 3)
 
-# expect error: 1:1: def (f): the name of a variable
+# expect error: 1:7: def (f): the name of a variable
 
 # ---
 (def (sq n:num) n * n)
@@ -22,7 +22,7 @@ f:num->num = sq
 # --- later text
 (def @inline (f n:num) 3)
 
-# expect error: 1:1: def @inline (f n): the name of a variable
+# expect error: 1:15: def @inline (f n): the name of a variable
 
 # ---
 # The other way round.
@@ -47,21 +47,21 @@ f:num->num = sq
 # --- later text
 (def (k) 3)
 
-# expect error: 1:1: def (k): the name of a variable
+# expect error: 1:7: def (k): the name of a variable
 
 # ---
 1 |> k = 2
 # --- later text
 (def @inline (k) 3)
 
-# expect error: 1:1: def @inline (k): the name of a variable
+# expect error: 1:15: def @inline (k): the name of a variable
 
 # ---
 1 |> (a, b) = (1, 2)
 # --- later text
 (def (b n:num) n)
 
-# expect error: 1:1: def (b n): the name of a variable
+# expect error: 1:7: def (b n): the name of a variable
 
 # ---
 (def (k) 3)
@@ -81,7 +81,7 @@ f:num->num = sq
 1 |> k = 2
 (def @inline (k) 3)
 
-# expect error: 2:1: def @inline (k): the name of a variable
+# expect error: 2:15: def @inline (k): the name of a variable
 
 # ---
 # One of a group.
@@ -91,7 +91,7 @@ f:num->num = sq
 (def (g n:num) (if (n == 0) 0 (f (n - 1)) 0))
 (def (f n:num) (g n))
 
-# expect error: 2:1: def (f n): the name of a variable
+# expect error: 2:7: def (f n): the name of a variable
 
 # ---
 # A @junction function is under no name a program writes, and a function of another module under

@@ -1557,13 +1557,13 @@ impl<'t> Reader<'t> {
     fn type_atom(&mut self, cx: Option<&mut TypeCx<'_>>, what: &str) -> Result<(Ty, bool), CheckError> {
         let start = self.pos();
         if let Some(&Tok::Name(w)) = self.tok(self.at).filter(|_| self.rest.is_none()) {
-            let here = self.place_at(self.at);
+            let here = self.at;
             self.bump();
             let Some(cx) = cx else { return Ok((Ty::Nothing, false)) };
             if w == "_" {
                 return match cx.holes {
                     true => Ok((Ty::hole(self.at), false)),
-                    false => Err(CheckError::about(Some(&here), HOLE_DEFINES)),
+                    false => Err(CheckError::about(Some(&self.place_at(here)), HOLE_DEFINES)),
                 };
             }
             let mut named = || -> Result<(Ty, bool), CheckError> {
@@ -1576,7 +1576,8 @@ impl<'t> Reader<'t> {
                     None => Ok((word(cx, w)?, false)),
                 }
             };
-            return named().map_err(|e| e.at(Some(&here)));
+            let r = named();
+            return r.map_err(|e| e.at(Some(&self.place_at(here))));
         }
         if let Some(&Tok::OpenDelim(open)) = self.peek() {
             self.bump();

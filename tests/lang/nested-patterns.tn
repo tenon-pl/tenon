@@ -496,7 +496,7 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 # ---
 ((a, b), a) = ((1, 2), 3)
 
-# expect error: 1:1: a is written twice in ((a, b), a) = ...
+# expect error: 1:10: a is written twice in ((a, b), a) = ...
 
 # ---
 ((a, _:num), b) = ((1, 2), 3)

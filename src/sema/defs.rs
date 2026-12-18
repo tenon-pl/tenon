@@ -535,7 +535,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
     };
     let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }).collect();
     let (module, name) = crate::parse::names::split_sym(h.name).unwrap_or((crate::parse::names::own(), h.name));
-    let op = operator(Full::new(module, name), h.params.len()).map_err(|e| e.map(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params))))?;
+    let op = operator(Full::new(module, name), h.params.len()).map_err(|e| e.map(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params))).at(h.places.first()))?;
     let last = params.pop_if(|_| op.is_none() && starts_from(item, false).is_some());
     let in_ty = match &last {
         Some(p) => p.ty.clone(),
@@ -685,7 +685,8 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let mut back: Vec<Option<Ty>> = vec![None; pairs().map(|(_, w)| w.var_count()).max().unwrap_or(0) as usize];
         for (g, w) in pairs() {
             if !matches(g, w, &mut vars) || !matches(w, g, &mut back) {
-                return Err(format!("{what}: the body of {} takes {g}, where {} in {inside} takes {w}", sig.name, sig.name).into());
+                let body = item.body.as_ref().and_then(|b| b.stages.first()?.items.first()).and_then(|x| s.get(x.start as usize..x.end as usize));
+                return Err(CheckError::about(body.map(crate::parse::source::written).as_ref(), format!("{what}: the body of {} takes {g}, where {} in {inside} takes {w}", sig.name, sig.name)));
             }
         }
         let vars = vars.into_iter().map(|v| if let Some(Ty::Var(k)) = v { k } else { 0 }).collect();

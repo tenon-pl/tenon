@@ -87,7 +87,7 @@ impl<'a> Elab<'a> {
 
     /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, of the type written
     /// for it, a function variable where that is a function type.
-    pub(crate) fn unpack(&mut self, names: &[Bound], rhs: &Syn) -> Result<Pipe, CheckError> {
+    pub(crate) fn unpack(&mut self, x: &Syn, names: &[Bound], rhs: &Syn) -> Result<Pipe, CheckError> {
         let mut seen: crate::hash::ListSet<Sym> = Default::default();
         let mut twice = None;
         names.iter().for_each(|b| {
@@ -102,7 +102,7 @@ impl<'a> Elab<'a> {
             })
         });
         if let Some(n) = twice {
-            return Err(format!("{n} is written twice in {} = ...", Bound::all(names)).into());
+            return Err(CheckError::about(self.name_before(x, rhs, n, 1).as_ref(), format!("{n} is written twice in {} = ...", Bound::all(names))));
         }
         let types = types_of(names, names)?;
         let e = match &rhs.node {
@@ -112,12 +112,13 @@ impl<'a> Elab<'a> {
                 return Err(self.about(rhs, format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at))));
             }
         };
-        let (slots, written) = self.places(names, types, &e, "", names)?;
+        let (slots, written) = self.places(names, types, &e, "", names).map_err(|(n, e)| e.at(n.and_then(|n| self.name_before(x, rhs, n, 0)).as_ref()))?;
         Ok(Pipe::Unpack(slots, e.into(), written))
     }
 
     /// The places `names` of the tuple that is `at` of `e`, in `all`, with the types written for them.
-    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<(std::sync::Arc<[Slot]>, Written), CheckError> {
+    /// An error comes with the name it is about.
+    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<Unpacked, (Option<Sym>, CheckError)> {
         let mut slots = Vec::with_capacity(names.len());
         let mut written = Vec::with_capacity(names.len());
         for (i, (b, t)) in names.iter().zip(types).enumerate() {
@@ -143,12 +144,12 @@ impl<'a> Elab<'a> {
             };
             let kind = if matches!(holds, Holds::Fn(..)) { "function" } else { "value" };
             if let Some(k) = self.local_kind(n).filter(|k| *k != kind) {
-                return Err(format!("{n} is a {k} variable, so it cannot hold position {i} of {at}{}", show_tuple_taken(e)).into());
+                return Err((Some(n), format!("{n} is a {k} variable, so it cannot hold position {i} of {at}{}", show_tuple_taken(e)).into()));
             }
             if var_index(n).is_some() {
-                return Err(format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)).into());
+                return Err((Some(n), format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)).into()));
             }
-            self.local_name(n)?;
+            self.local_name(n).map_err(|e| (Some(n), e))?;
             match &holds {
                 Holds::Value if !self.value_var(n) => self.values.push(n),
                 Holds::Fn(t, _) => self.fns.push((n, t.clone()), self.here.clone()),
@@ -160,6 +161,9 @@ impl<'a> Elab<'a> {
         Ok((slots.into(), crate::sema::ast::names_written(written)))
     }
 }
+
+/// The slots of the names of `(a, b, ...) = ...` and the types written for them.
+type Unpacked = (std::sync::Arc<[Slot]>, Written);
 
 /// The types written for names.
 enum Types {

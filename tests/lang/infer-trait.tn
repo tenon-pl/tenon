@@ -129,7 +129,7 @@ pretty
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (v + 1) none 0) |> (print) |> "a"))
 
-# expect error: 4:1: def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?
+# expect error: 4:40: def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?
 
 # ---
 # A @pure method's impls are pure.

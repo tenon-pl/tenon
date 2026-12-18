@@ -260,11 +260,11 @@ impl TopNames {
 
     /// The error of `item`, lexed as `toks`, where it is a `def` whose name a local variable of
     /// the statements so far has. A `@junction` or `@convert` def is under no name a program writes.
-    pub(crate) fn takes_name(&self, item: &str, toks: &[Token<'_>]) -> Option<String> {
+    pub(crate) fn takes_name(&self, item: &str, toks: &[Token<'_>]) -> Option<CheckError> {
         let (h, _) = crate::parse::reader::head_at(toks, item).filter(|(h, _)| h.role.is_none())?;
         let f = crate::parse::names::written_full(h.name);
         let has = self.has_value(f.name) || self.fns.latest(f.name, usize::MAX).is_some();
-        (f.module == crate::parse::names::own() && has).then(|| super::defs::variable_name(&h))
+        (f.module == crate::parse::names::own() && has).then(|| CheckError::about(h.places.first(), super::defs::variable_name(&h)))
     }
 
     /// The local variables of the statements so far, each with whether it is a function variable.
@@ -345,6 +345,12 @@ impl<'a> Elab<'a> {
     /// The error `e` about the item `x`.
     pub(crate) fn about(&self, x: &Syn, e: impl Into<CheckError>) -> CheckError {
         e.into().at(self.at(x).get())
+    }
+
+    /// Where the `k`th name `n` the item `x` writes before `rhs` is written.
+    pub(crate) fn name_before(&self, x: &Syn, rhs: &Syn, n: Sym, k: usize) -> Option<crate::parse::source::Written> {
+        let mut names = self.toks.iter().filter(|t| t.start >= x.start && t.start < rhs.start).filter(|t| matches!(t.tok, crate::parse::lexer::Tok::Name(w) if w == n.as_str()));
+        names.nth(k).and_then(|t| self.src.get(t.start as usize..t.end as usize)).map(crate::parse::source::written)
     }
 
     /// The error `e` about the token `i`.
@@ -575,11 +581,11 @@ impl<'a> Elab<'a> {
         match &x.node {
             Node::Assign(Lhs::Name(n), rhs) => return self.assign(*n, None, rhs),
             Node::Assign(Lhs::Typed(n, t), rhs) => return self.typed_bind(*n, t, rhs),
-            Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(ns, rhs),
+            Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(x, ns, rhs),
             Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)").into()),
             Node::Assign(Lhs::Pattern(x), rhs) => {
                 return match x.bound() {
-                    Ok(Bound::Names(bs)) => self.unpack(&bs, rhs),
+                    Ok(Bound::Names(bs)) => self.unpack(x, &bs, rhs),
                     Ok(Bound::Name(..)) => Err(NO_ASSIGN.into()),
                     Err(_) if !matches!(x.node, Node::Tuple(_)) => Err(NO_ASSIGN.into()),
                     Err(at) => Err(self.about_tok(at, crate::parse::reader::no_name(&self.tok(at)))),

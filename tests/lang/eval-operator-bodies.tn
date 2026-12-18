@@ -133,13 +133,13 @@
 (def (f x) x ~~ 1)
 (def (~~ a) (f a))
 
-# expect error: 4:1: def (~~ a): an infix operator takes two operands; one written before its operand is @prefix
+# expect error: 4:7: def (~~ a): an infix operator takes two operands; one written before its operand is @prefix
 
 # ---
 (def (f x) (x ~~ 1))
 (def (~~ a b) (f a))
 
-# expect error: 2:1: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
+# expect error: 2:7: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
 
 # ---
 # The methods of a trait and the defs of its impls.
