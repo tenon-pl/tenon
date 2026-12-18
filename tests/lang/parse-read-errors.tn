@@ -2,219 +2,219 @@
 # trait
 (trait)
 
-# expect error: expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found the end
+# expect error: 3:8: expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found the end
 
 # ---
 (trait t (m x:a) a)
 
-# expect error: expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (
+# expect error: 1:10: expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (
 
 # ---
 (trait (3 a) (m x:a) a)
 
-# expect error: expected a trait name after (trait (, found 3
+# expect error: 1:9: expected a trait name after (trait (, found 3
 
 # ---
 (trait (t 3) (m x:a) a)
 
-# expect error: expected a parameter or ) in (trait (t ...), found 3
+# expect error: 1:11: expected a parameter or ) in (trait (t ...), found 3
 
 # ---
 (trait (t a) (m @tail x:a) a)
 
-# expect error: m: @tail: the parameters of a method take no attributes
+# expect error: 1:26: m: @tail: the parameters of a method take no attributes
 
 # ---
 (trait (t a) m)
 
-# expect error: expected ( of a signature after (trait, found m
+# expect error: 1:14: expected ( of a signature after (trait, found m
 
 # ---
 (trait (t a) (m x) a)
 
-# expect error: expected : after x, found )
+# expect error: 1:18: expected : after x, found )
 
 # ---
 (trait (t a) (m 3) a)
 
-# expect error: expected a parameter NAME:TYPE or ) in (m ...), found 3
+# expect error: 1:17: expected a parameter NAME:TYPE or ) in (m ...), found 3
 
 # ---
 (trait (t a) @prefix (m x:a) a)
 
-# expect error: method @prefix (m ...): only an operator's name is written before its operand
+# expect error: 1:28: method @prefix (m ...): only an operator's name is written before its operand
 
 # ---
 # impl
 (impl)
 
-# expect error: expected (impl (TRAIT TYPE) (def ...) ...), found the end
+# expect error: 2:7: expected (impl (TRAIT TYPE) (def ...) ...), found the end
 
 # ---
 (impl show num)
 
-# expect error: expected (impl (TRAIT TYPE) (def ...) ...), found num
+# expect error: 1:12: expected (impl (TRAIT TYPE) (def ...) ...), found num
 
 # ---
 (impl (3 num))
 
-# expect error: expected a trait name after (impl (, found 3
+# expect error: 1:8: expected a trait name after (impl (, found 3
 
 # ---
 (impl (show))
 
-# expect error: expected a type after the trait, found )
+# expect error: 1:12: expected a type after the trait, found )
 
 # ---
 (impl (show num 3))
 
-# expect error: expected a type, found 3
+# expect error: 1:17: expected a type, found 3
 
 # ---
 # type
 (type)
 
-# expect error: expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found )
+# expect error: 2:6: expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found )
 
 # ---
 (type @foo t <a>)
 
-# expect error: unknown attribute @foo of a type; known: @derive @written @default @rust
+# expect error: 1:8: unknown attribute @foo of a type; known: @derive @written @default @rust
 
 # ---
 (type (t) <a>)
 
-# expect error: (type (t) ...): a type without parameters is written (type t <...>)
+# expect error: 1:9: (type (t) ...): a type without parameters is written (type t <...>)
 
 # ---
 (type (t 3) <a>)
 
-# expect error: expected a type parameter or ) in (type (t ...), found 3
+# expect error: 1:10: expected a type parameter or ) in (type (t ...), found 3
 
 # ---
 (type 3 <a>)
 
-# expect error: expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3
+# expect error: 1:7: expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3
 
 # ---
 (type t <a> x)
 
-# expect error: expected ) after the type t names, found x
+# expect error: 1:13: expected ) after the type t names, found x
 
 # ---
 (type t)
 
-# expect error: expected a type after :, found )
+# expect error: 1:8: expected a type after :, found )
 
 # ---
 (type @derive 3 t <a>)
 
-# expect error: expected a trait after @derive, found 3
+# expect error: 1:15: expected a trait after @derive, found 3
 
 # ---
 (type @default 3 t <a>)
 
-# expect error: expected the function after @default, found 3
+# expect error: 1:16: expected the function after @default, found 3
 
 # ---
 (type @written 3 t <a>)
 
-# expect error: @written takes the pattern of a notation in quotes, as in @written "[_]"; found 3
+# expect error: 1:16: @written takes the pattern of a notation in quotes, as in @written "[_]"; found 3
 
 # ---
 # def
 (def)
 
-# expect error: expected (NAME) after def, found )
+# expect error: 2:5: expected (NAME) after def, found )
 
 # ---
 (def @3 (f) 1)
 
-# expect error: expected an attribute after @, found 3
+# expect error: 1:7: expected an attribute after @, found 3
 
 # ---
 (def @foo (f) 1)
 
-# expect error: unknown attribute @foo of def; known: @inline @prefix @junction @convert
+# expect error: 1:7: unknown attribute @foo of def; known: @inline @prefix @junction @convert
 
 # ---
 (def (3) 1)
 
-# expect error: expected a name after (def (, found 3
+# expect error: 1:7: expected a name after (def (, found 3
 
 # ---
 (def (f 3) 1)
 
-# expect error: expected a parameter name or ) in (def (f ...), found 3
+# expect error: 1:9: expected a parameter name or ) in (def (f ...), found 3
 
 # ---
 (def (f x:) 1)
 
-# expect error: expected a type after :, found )
+# expect error: 1:11: expected a type after :, found )
 
 # ---
 (def (f x...) 1)
 
-# expect error: expected a parameter name or ) in (def (f ...), found ...
+# expect error: 1:10: expected a parameter name or ) in (def (f ...), found ...
 
 # ---
 (def (+3 x) 1)
 
-# expect error: a name is letters, digits and _, an operator name only symbols: +3
+# expect error: 1:8: a name is letters, digits and _, an operator name only symbols: +3
 
 # ---
 # Types
 (def (f x:<a b>) 1)
 
-# expect error: expected | or > in <...>, found b
+# expect error: 2:14: expected | or > in <...>, found b
 
 # ---
 (def (f x:<3>) 1)
 
-# expect error: expected a tag in <...>, found 3
+# expect error: 1:12: expected a tag in <...>, found 3
 
 # ---
 (def (f x:[num, text]) 1)
 
-# expect error: expected a type, found ,
+# expect error: 1:15: expected a type, found ,
 
 # ---
 (def (f x:(num, )) 1)
 
-# expect error: expected a type after :, found )
+# expect error: 1:17: expected a type after :, found )
 
 # ---
 # Items and literal items
 (def (f x:num) x) (f 1)
 
-# expect error: unexpected ( after the pipeline
+# expect error: 2:19: unexpected ( after the pipeline
 
 # ---
 (infix left 5)
 
-# expect error: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )
+# expect error: 1:1: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )
 
 # ---
 (infix left 5 ~~ x)
 
-# expect error: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found x
+# expect error: 1:1: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found x
 
 # ---
 (literal integer a.b io.of_literal)
 
-# expect error: a.b: a suffix is a name without a module
+# expect error: 1:1: a.b: a suffix is a name without a module
 
 # ---
 (literal integer w zz.f)
 
-# expect error: (literal integer w zz.f): no module zz
+# expect error: 1:1: (literal integer w zz.f): no module zz
 
 # ---
 (literal integer w io.zz)
 
-# expect error: (literal integer w io.zz): unknown function io.zz
+# expect error: 1:1: (literal integer w io.zz): unknown function io.zz
 
 # ---
 (literal integer zz)
 
-# expect error: (literal integer zz): unknown type zz; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:1: (literal integer zz): unknown type zz; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B

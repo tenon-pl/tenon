@@ -48,10 +48,14 @@ impl<'a> Faults<'_, 'a> {
                 return format!("the branches of case give {a} and {b}");
             }
             Where::Body => {
-                let before = self.text.own(n.i).is_some_and(|o| o.def.result.is_some());
+                let own = self.text.own(n.i);
+                let before = own.is_some_and(|o| o.def.result.is_some());
                 let (g, w) = if before { (g, w) } else { (w, g) };
                 let start = if matches!(g, Ty::Fn(..)) { self.text.unfilled(&e) } else { String::new() };
-                return format!("the body gives {g}{start}, where {} {w}", if before { "its definition before gives" } else { "its calls take" });
+                return match before {
+                    true => format!("the body gives {g}{start}, where its definition {} gives {w}", crate::sema::elab::defined_at(own.and_then(|o| o.def.before))),
+                    false => format!("the body gives {g}{start}, where its calls take {w}"),
+                };
             }
             Where::Bound(x) if is_given(e.p) => return format!("{} holds {w}; the value it is bound to is {g}", slot(x)),
             Where::Bound(x) if !matches!(w, Ty::Fn(..)) && whole.is_none() => return self.holds(x, &e, have, want),

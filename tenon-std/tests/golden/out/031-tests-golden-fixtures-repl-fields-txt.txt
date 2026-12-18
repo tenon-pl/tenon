@@ -109,15 +109,15 @@ person->person
 > (.age = 1)
 > p |> (.age = "a")
 ==== stderr
-error: acc needs the field balance
-error: closed has no field wy; it has .why
-error: .balance: account has the field balance only in its tag acc: read it with case
-error: .balance: account has the field balance only in its tag acc: read it with case
-error: two names some of its positions: name all of them or none
-error: unexpected p after the pipeline
-error: .age takes x:person; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+<repl>:1:1: error: acc needs the field balance
+<repl>:1:1: error: closed has no field wy; it has .why
+<repl>:1:1: error: .balance: account has the field balance only in its tag acc: read it with case
+<repl>:1:1: error: .balance: account has the field balance only in its tag acc: read it with case
+<repl>:1:25: error: two names some of its positions: name all of them or none
+<repl>:1:1: error: unexpected p after the pipeline
+<repl>:1:6: error: .age takes x:person; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 error: .name is a field of account, person and box: write .TYPE.name
 error: no type here has a field nam; did you mean .name?
-error: the session writes its value: person has no show: write (impl (show person) ...)
-error: (.age = ...) takes x:person; here it gets a num
-error: the field age takes num; "a" gives text, not a num
+<repl>:1:1: error: the session writes its value: person has no show: write (impl (show person) ...)
+<repl>:1:1: error: (.age = ...) takes x:person; here it gets a num
+<repl>:1:14: error: the field age takes num; "a" gives text, not a num

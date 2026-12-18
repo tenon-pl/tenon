@@ -4,7 +4,7 @@ x3 = (sym "x + 253")
 r = (x3 |> main |> (assert ((else 0 size) == 3) "three"))
 (print r)
 
-# expect error: r = (x3 |> main |> (assert ((else 0 size) == 3) "three")): (else 0 size) == 3 takes sym; here it gets sym?
+# expect error: 4:28: r = (x3 |> main |> (assert ((else 0 size) == 3) "three")): (else 0 size) == 3 takes sym; here it gets sym?
 
 # ---
 (import toy)
@@ -12,7 +12,7 @@ x3 = (sym "x + 253")
 r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t))
 (print "print passes the list on:" r)
 
-# expect error: r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t)): size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: 3:44: r = (x3 |> main |> t = id |> (print "size" size unlimited limit ((else 0 size) * 2) t rewrite) |> (print t)): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -27,7 +27,7 @@ x3 |> main |> t = id |> (print t)
 two = (sym "(x & y) + (x | y)")
 two |> main |> (union id rewrite) |> u = id |> (print u)
 
-# expect error: union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
+# expect error: 3:26: union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 (import toy)
@@ -44,7 +44,7 @@ x3 |> main |> (print g) |> g
 x3 = (sym "x + 253")
 x3 |> main |> (print l rewrite)
 
-# expect error: l takes g:[sym]; here it gets sym?: (l g:[sym]) [sym]
+# expect error: 4:22: l takes g:[sym]; here it gets sym?: (l g:[sym]) [sym]
 
 # ---
 # A macro that takes an argument is no function value, after a step too.
@@ -53,14 +53,14 @@ x3 |> main |> (print l rewrite)
 x3 = (sym "x + 253")
 x3 |> main |> (print k)
 
-# expect error: k takes (p:[sym]->[sym], g:[sym]); here it gets sym?: (k p:[sym]->[sym] g:[sym]) [sym]
+# expect error: 5:22: k takes (p:[sym]->[sym], g:[sym]); here it gets sym?: (k p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)
 x3 = (sym "x + 253")
 x3 |> main |> t = id |> (print t) |> (assert (else 0 (size (main t))) "m")
 
-# expect error: size takes s:sym; (main t) gives sym??, not a sym
+# expect error: 3:60: size takes s:sym; (main t) gives sym??, not a sym
 
 # ---
 # At the top-level start, before any value, a function written alone is a function value.
@@ -72,7 +72,7 @@ h:sym->sym = g
 (sym "x + 0") |> (k 2 f) |> main |> h |> show
 
 # expect signature g: (none)
-# expect error: h takes sym; here it gets sym?
+# expect error: 7:1: h takes sym; here it gets sym?
 
 # ---
 # A list is written in brackets, an element alone without.
@@ -98,7 +98,7 @@ h:sym->sym = g
 (def (checked n:num) (assert 0 "the second argument is evaluated first") |> (b n))
 (print (b 1) (checked 2))
 
-# expect error: the second argument is evaluated first
+# expect error: 5:22: the second argument is evaluated first
 
 # ---
 (type box <b: num>)
@@ -106,4 +106,4 @@ h:sym->sym = g
 (impl (show box) (def (show x) (case (b n) (spin n) x)))
 (print (b 1) 2)
 
-# expect error: recursion deeper than 2000 calls in spin, the run's limit
+# expect error: 2:23: recursion deeper than 2000 calls in spin, the run's limit

@@ -112,15 +112,15 @@ o
 ==== stderr
 warning: g: variable x is bound and never read
 error: x:num = 3 is an item, not an expression
-error: n:text = "a": n holds num, so it cannot be bound to text
-error: n:num = (assert 0 "no"): assert gives no value, where n is bound
-error: l:[num] = empty: l is a local variable of the statements before; NAME = VALUE defines a global variable
+<repl>:1:1: error: n:text = "a": n holds num, so it cannot be bound to text
+<repl>:1:9: error: n:num = (assert 0 "no"): assert gives no value, where n is bound
+<repl>:1:1: error: l:[num] = empty: l is a local variable of the statements before; NAME = VALUE defines a global variable
 [4]
-error: l holds [num], so it cannot be bound to text
-error: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
+<repl>:1:6: error: l holds [num], so it cannot be bound to text
+<repl>:1:1: error: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 1
 warning: variable w is bound again before its value is read
 5
-error: w holds num?, so it cannot be bound to text: "a" gives text
-error: expected = after u:num, found the end
-error: expected ] after a type, found )
+<repl>:1:6: error: w holds num?, so it cannot be bound to text: "a" gives text
+<repl>:1:6: error: expected = after u:num, found the end
+<repl>:1:7: error: expected ] after a type, found )

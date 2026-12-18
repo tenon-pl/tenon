@@ -52,6 +52,19 @@ impl Text {
         }
     }
 
+    /// The part of a source it is, for a text read from a source.
+    pub(crate) fn written(&self) -> Option<&crate::parse::source::Written> {
+        match &self.0 {
+            Made::Source(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// Where in its source it starts, for a text read from a source (`Error::position`).
+    pub fn position(&self) -> Option<crate::Position> {
+        self.written()?.position()
+    }
+
     /// The source text it is a part of and where in it, for a text read from a source.
     pub fn source(&self) -> Option<(&str, usize, usize)> {
         match &self.0 {

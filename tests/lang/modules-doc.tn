@@ -6,7 +6,7 @@
 # --- later text
 inc = 3
 
-# expect error: inc = 3: inc names a function or a definition, not a variable
+# expect error: 1:1: inc = 3: inc names a function or a definition, not a variable
 
 # ---
 # modules.md section 1: a function parameter given to a value parameter of an operator has its
@@ -23,7 +23,7 @@ inc = 3
 (import imports.flow)
 (print ("a" && 1))
 
-# expect error: && needs a num; "a" gives text
+# expect error: 3:9: && needs a num; "a" gives text
 
 # ---
 # modules.md section 2: module names are apart from the names of variables; the tags of a
@@ -69,7 +69,7 @@ list = 3
 (import imports.a)
 (print imported_b)
 
-# expect error: unknown name imported_b; imported_b is not opened: write imports.sub.b.imported_b
+# expect error: 3:8: unknown name imported_b; imported_b is not opened: write imports.sub.b.imported_b
 
 # ---
 (import imports.a)
@@ -107,7 +107,7 @@ list = 3
 (import imports.md_plain)
 (print (md_plain (list.one 1)))
 
-# expect error: imports/md_plain.tn: line 3: def (md_plain x): md_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: imports/md_plain.tn:3:24: def (md_plain x): md_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # modules.md section 3: a function of another module redefined by its full name takes the
@@ -127,7 +127,7 @@ list = 3
 
 # expect stderr: program starts
 # expect stderr: md_assert starts
-# expect error: the assert of md_assert fails
+# expect error: imports/md_assert.tn:3:1: the assert of md_assert fails
 
 # ---
 # modules.md section 4: opening two modules with a name each is no error until it is used.
@@ -142,21 +142,21 @@ list = 3
 (import imports.md_shared2)
 (print shared)
 
-# expect error: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
+# expect error: 3:1: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
 
 # ---
 # modules.md section 4: a local name is not the name of a visible global name.
 (import imports.quoted.m)
 (def (f keep) keep)
 
-# expect error: def (f keep): parameter keep is the name of a variable, function or definition
+# expect error: 3:1: def (f keep): parameter keep is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (import imports.quoted.m)
 (def (f x) x |> (union (twice = id |> twice)))
 
-# expect error: twice is a function and cannot be assigned: (twice n:num) num
+# expect error: 3:25: twice is a function and cannot be assigned: (twice n:num) num
 
 # ---
 # modules.md section 5: the example; twice, in m, calls the new imports.quoted.m.step, which reads the new imports.quoted.m.keep.
@@ -174,32 +174,32 @@ imports.quoted.m.keep = 5
 (import imports.quoted.m)
 (def (imports.quoted.m.step n:num) "a")
 
-# expect error: def (imports.quoted.m.step n): the body gives text, where its definition before gives num
+# expect error: 4:36: def (imports.quoted.m.step n): the body gives text, where its definition at imports/quoted/m.tn:3:1 gives num
 
 # ---
 (import imports.quoted.m)
 imports.quoted.m.keep = "a"
 
-# expect error: imports.quoted.m.keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
+# expect error: 2:25: imports.quoted.m.keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 # modules.md section 5: builtin functions cannot be redefined.
 (def (list.index i:num l:[num]) (list.index i l))
 
-# expect error: def (list.index i l): list.index is a built-in function
+# expect error: 2:1: def (list.index i l): list.index is a built-in function
 
 # ---
 # modules.md section 6: an operator prints with its module only where its name is ambiguous.
 (print (1 num.+ "a"))
 
-# expect error: 1 + "a" has operands of two types: num and text
+# expect error: 2:17: 1 + "a" has operands of two types: num and text
 
 # ---
 # One read in but not opened prints with its module.
 (import @qualified imports.ops)
 (print (1 imports.ops.<+> 2 == "a"))
 
-# expect error: 1 imports.ops.<+> 2 == "a" compares num and text
+# expect error: 3:32: 1 imports.ops.<+> 2 == "a" compares num and text
 
 # ---
 # modules.md section 7: an operator of another module is redefined by its full name; its
@@ -214,14 +214,14 @@ imports.quoted.m.keep = "a"
 (import @qualified imports.ops)
 (print (1 <+> 2))
 
-# expect error: <+> is no infix operator here: no visible (infix ...) declares it
+# expect error: 2:9: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # modules.md section 7: an operator's function has no last parameter: a call writes all operands.
 (import imports.flow)
 (print (3 |> (2 +)))
 
-# expect error: expected an expression, found )
+# expect error: 3:18: expected an expression, found )
 
 # ---
 # modules.md section 5: without a module, a def or a global variable named like a builtin
@@ -235,4 +235,4 @@ one = 3
 # ---
 (def (f index) index)
 
-# expect error: def (f index): parameter index is the name of a variable, function or definition
+# expect error: 1:1: def (f index): parameter index is the name of a variable, function or definition

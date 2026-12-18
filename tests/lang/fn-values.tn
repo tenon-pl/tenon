@@ -16,7 +16,7 @@ xs |> f
 (def (use f:num->num->num) 0)
 (use mk)
 
-# expect error: use takes f:num->num->num; mk is num->(num->num)
+# expect error: 7:6: use takes f:num->num->num; mk is num->(num->num)
 
 # ---
 # A value of type A->(B->C) keeps that type wherever it goes: a def that gives a function value,
@@ -218,7 +218,7 @@ f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (union f)
 
-# expect error: union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num
+# expect error: 5:7: union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num
 
 # ---
 (import imports.flow)
@@ -226,7 +226,7 @@ xs |> (union f)
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> f:num->num = (union grow)
 
-# expect error: f holds num->num; (union grow) gives [num], not a num
+# expect error: 4:20: f holds num->num; (union grow) gives [num], not a num
 
 # ---
 # Function types have no show.
@@ -235,7 +235,7 @@ xs |> f:num->num = (union grow)
 f:num->num = sq
 (print f)
 
-# expect error: print writes f: num->num has no show: function values have no impls
+# expect error: 5:1: print writes f: num->num has no show: function values have no impls
 
 # ---
 # Function types of any parameters and results.
@@ -243,7 +243,7 @@ f:num->num = sq
 (def (f a:num->([num]->[num])->[num] b:text->num c:(num, num)->num d:num->num? e:(text->[num])->[num] g:[num]->(([num]->[num])->[num])) 0)
 (print (f))
 
-# expect error: print writes f: (num->([num]->[num])->[num])->(text->num)->((num, num)->num)->(num->num?)->((text->[num])->[num])->([num]->(([num]->[num])->[num]))->num has no show: function values have no impls
+# expect error: 4:1: print writes f: (num->([num]->[num])->[num])->(text->num)->((num, num)->num)->(num->num?)->((text->[num])->[num])->([num]->(([num]->[num])->[num]))->num has no show: function values have no impls
 
 # ---
 # A partial application whose missing parameters the previous step's output does not fill is
@@ -253,7 +253,7 @@ f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (if (head > 1))
 
-# expect error: if takes (p:a->b, q:a->b, x:a); here it gets [num]: (if c:a->num p:a->b q:a->b x:a) b
+# expect error: 6:7: if takes (p:a->b, q:a->b, x:a); here it gets [num]: (if c:a->num p:a->b q:a->b x:a) b
 
 # ---
 # A function variable: one parameter and a result that is no function, the right side is a step;
@@ -279,7 +279,7 @@ xs |> fi = (index 0) |> tg = grow |> (print (else 0 fi) tg)
 (def (sq n:num) n * n)
 f = sq
 
-# expect error: f = sq: sq gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
+# expect error: 3:1: f = sq: sq gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
 
 # ---
 (import imports.flow)
@@ -288,7 +288,7 @@ f:num->num = sq
 # --- later text
 f = 3
 
-# expect error: f = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
+# expect error: 1:1: f = 3: f is defined at <test>:3:1 as a function num->num; a later definition replaces it only with the same kind of value, not num
 
 # ---
 (import imports.flow)
@@ -297,7 +297,7 @@ t = 3
 # --- later text
 t:num->num = sq
 
-# expect error: t holds num, so it cannot be bound to num->num
+# expect error: 1:1: t holds num, so it cannot be bound to num->num
 
 # ---
 # A def whose body gives a function value gives it as its result.
@@ -386,7 +386,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (grow g:[num]) g |> (union id id))
 (def (f g:[num]) g |> c = g |> k:[num]->[num] = (c = (grow c) |> grow) |> k |> c)
 
-# expect error: f binds k to a function value that assigns c, a variable of the run where k is bound: k holds a copy of the variables it reads, so the assignment would not reach c; pass the pipeline as an argument instead
+# expect error: 4:32: f binds k to a function value that assigns c, a variable of the run where k is bound: k holds a copy of the variables it reads, so the assignment would not reach c; pass the pipeline as an argument instead
 
 # ---
 # Each call of a function value starts from the values it copied; the function parameter itself
@@ -462,7 +462,7 @@ h:num->num = (f 2)
 (def @inline (tell k) (print inc k))
 t = (tell 1)
 
-# expect error: t = (tell 1): (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound
+# expect error: 5:5: t = (tell 1): (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where t is bound
 
 # ---
 # A local variable bound to a function without a result.
@@ -472,7 +472,7 @@ t = (tell 1)
 (def (g x) t = (tell 1) |> x)
 (g 2)
 
-# expect error: def (g x): (tell 1) gives a function without a result, which is no value (the body starts with no previous output), where t is bound
+# expect error: 5:16: def (g x): (tell 1) gives a function without a result, which is no value (the body starts with no previous output), where t is bound
 
 # ---
 # A position of a tuple taken apart that gives a function without a result.
@@ -481,7 +481,7 @@ t = (tell 1)
 (def @inline (tell k) (print inc k))
 (a, b) = (1, (tell 1))
 
-# expect error: (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where b is bound
+# expect error: 5:14: (tell 1) gives a function without a result, which is no value (the program starts with no previous output), where b is bound
 
 # ---
 # A function without a result as an operand.
@@ -489,14 +489,14 @@ t = (tell 1)
 x = 3
 (x + f)
 
-# expect error: f is a function without a result, which is no value, where + needs a value
+# expect error: 4:6: f is a function without a result, which is no value, where + needs a value
 
 # ---
 # A tuple holding a function without a result, written by print.
 (def (f a:num b:text) (print a b))
 (print (1, f))
 
-# expect error: f is a function without a result, which is no value, where a position of the tuple takes a value
+# expect error: 3:12: f is a function without a result, which is no value, where a position of the tuple takes a value
 
 # ---
 # A function without a result given to a parameter of a function type.
@@ -504,7 +504,7 @@ x = 3
 (def (g h:num->text->num) 0)
 (g f)
 
-# expect error: f is a function without a result, which is no value, where g takes h:num->text->num
+# expect error: 4:4: f is a function without a result, which is no value, where g takes h:num->text->num
 
 # ---
 # A variable with no written type holds a value of the type the check gives it: in a
@@ -534,13 +534,13 @@ f:num->num = (hold inc)
 g:num->num->num = (hold add)
 (print (g 1 2))
 
-# expect error: def (hold r): r is num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
+# expect error: 3:29: def (hold r): r is num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
 
 # ---
 (def (inc n:num) n + 1)
 (def (hold r:num->num) t = r |> t)
 
-# expect error: def (hold r): r is num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
+# expect error: 2:24: def (hold r): r is num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
 
 # ---
 (def (add k:num n:num) n + k)

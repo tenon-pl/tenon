@@ -49,7 +49,7 @@ v = (t3 (1, 2, 3))
 # expect stderr: then a
 # expect stderr: (t3 (.a = 2, .b = 2, .c = 3))
 # expect stderr: first
-# expect error: small
+# expect error: 8:20: small
 
 # ---
 # With no value before it a change is a function value, as any call that lacks its last parameter.

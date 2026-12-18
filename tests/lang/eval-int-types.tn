@@ -80,31 +80,31 @@ limit
 # The types are apart: an operator takes two of one type.
 1i32 + 1
 
-# expect error: 1i32 + 1 has operands of two types: i32 and num; write 1i32
+# expect error: 2:8: 1i32 + 1 has operands of two types: i32 and num; write 1i32
 
 # ---
 (1u8 == 1u16)
 
-# expect error: 1u8 == 1u16 compares u8 and u16
+# expect error: 1:9: 1u8 == 1u16 compares u8 and u16
 
 # ---
 (def (f x:u64) x)
 (f 3)
 
-# expect error: f takes x:u64; 3 gives num, not a u64; write 3u64
+# expect error: 2:4: f takes x:u64; 3 gives num, not a u64; write 3u64
 
 # ---
 (def (f x:num) x)
 (f 3u64)
 
-# expect error: f takes x:num; 3u64 gives u64, not a num
+# expect error: 2:4: f takes x:num; 3u64 gives u64, not a num
 
 # ---
 x = 5u8
 # --- later text
 x = 5u16
 
-# expect error: x = 5u16: x holds u8, so it cannot be bound to u16: 5u16 gives u16
+# expect error: 1:5: x = 5u16: x holds u8, so it cannot be bound to u16: 5u16 gives u16
 
 # ---
 (def (g x) x + 1i8)

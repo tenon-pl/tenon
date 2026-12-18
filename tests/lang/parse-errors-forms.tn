@@ -2,19 +2,19 @@
 (import toy)
 (sym "x") |> main |> nope
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 3:22: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (any vowels) a |> b)
 
-# expect error: unknown name a
+# expect error: 2:39: unknown name a
 
 # ---
 (import toy)
 (sym "x") |> main |> (union rewrite |> upper)
 
-# expect error: union takes p:[sym?]->[a]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
+# expect error: 2:29: union takes p:[sym?]->[a]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 # A partial call of a function whose first parameter is a tuple.
@@ -28,19 +28,19 @@
 (import toy)
 (sym "x") |> main |> (repeat many id)
 
-# expect error: unknown name many; did you mean any?
+# expect error: 2:30: unknown name many; did you mean any?
 
 # ---
 (import toy)
 (sym "x") |> main |> (if nope id id)
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:26: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (sym "x") |> main |> seq
 
-# expect error: unknown name seq
+# expect error: 2:22: unknown name seq
 
 # ---
 (import toy)
@@ -53,10 +53,10 @@
 (import toy)
 (sym "x") |> main |> rewrite)
 
-# expect error: unexpected ) after the pipeline
+# expect error: 2:29: unexpected ) after the pipeline
 
 # ---
 (import toy)
 (sym "x") |> main |> seq(rewrite,best)
 
-# expect error: unknown name seq
+# expect error: 2:22: unknown name seq

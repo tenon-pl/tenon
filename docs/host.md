@@ -22,7 +22,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 |---|---|
 | Registration | `Library` (`Library::declared` see section 2.3), `Named` (given by `typed!`), `install`, `check`, `installed`, `Registry`, `Start`, `Global`, `Crate`, `Git`, `GitRef` |
 | Typed host functions | `Cx`, `Step`, `Cond`, `RunStep`, `RunCond`, `TailParam`, `Tail`, `HostArg`, `HostRet`, `Native`, `Data`, `Shape`; dictionaries `RunDict`, `DictArgs`, `Apply`, `RunApply`, `EachArg` |
-| Native code | `NativeFn`, `Last`, `Typed`, `Fun`, `Builtin`, `Value`, `Error` |
+| Native code | `NativeFn`, `Last`, `Typed`, `Fun`, `Builtin`, `Value`, `Error`, `Position` |
 | Values and Rust types | `Foreign`, `Obj`, `Inner`, `Fields`, `Carrier`, `Rep`, `RepRef`, `Arg`, `Ret` |
 | Running | `Program`, `Text`, `Compiled`, `run`, `execute`, `execute_then`, `Options`, `Outcome`, `Ran`; interactive sessions `Session`, `Reply`; the library sources files import `library_files`, `LibraryFile` |
 | Views | `Expr`, `Module` |
@@ -761,6 +761,7 @@ When no library gives one of them, installing still works, and only using it is 
 
 </details>
 
+<a id="running"></a>
 ## 6. Running
 
 A host reads, checks and runs programs through `Program`, `run`, `execute` and `Session`; every error is an `Error`.
@@ -769,7 +770,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 
 - `Program::new()` is in module `program`, as every program is ([Names and modules](modules.md#import) section 3); the files it imports are counted from the current directory.
 - `Program::in_dir(dir)` is the same with imported files counted from `dir`, the directory of the program's file.
-- `read(text)` reads a piece of source text.
+- `read(text)` reads a piece of source text. Positions in it are written with the text's name (`Text::named`), `<source>` where it has none ([Checks and warnings](errors.md#positions) section 0).
 - `finish()` checks and gives `(Compiled, warnings)`.
 
 **Running a program**
@@ -788,7 +789,9 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 **`Error`**
 
 - Errors from reading, checking and running are all `Error`. `run`, `execute`, `install`, `check` and native code all return `Result<_, tenon_lang::Error>`.
-- The message is private: `Error::new(msg)` makes one, `message()` reads it, and `Display` writes it.
+- The message is private: `Error::new(msg)` makes one, `message()` reads it, and `Display` writes it, the message alone.
+- `position()` gives where in source the error is, a `Position` (`path()`, `line()`, `column()`, the column in characters, `Display` `PATH:LINE:COL`), none where it has no place ([Checks and warnings](errors.md#positions) section 0). `Error::new` makes one at no position and `at(position)` puts one; reading, checking and running put theirs, and an error a host function gives takes the position of its call.
+- `report()` is the line a command writes for it, `PATH:LINE:COL: error: MESSAGE`, or `error: MESSAGE` without a position; `tenon`, `tenon repl`, `tenonc`, a compiled program's `main`, the Python module and the site all write that line.
 - A panic of a host function goes through the run to whoever started it. A host that catches it finds the global variables, the output sink and the states as they were before the run, and a `Session` as it was before the text fed; the next run is not affected. This is the same in process and compiled.
 
 **`Session`**: an interactive session ([Interactive sessions](repl.md)), a program that grows item by item.
@@ -838,9 +841,9 @@ let closure = run(|o| {
 - `read(text)`:
   - It can be read in several pieces.
   - Imported files are found from the current directory.
-  - Line numbers in read errors count from this piece.
+  - Lines and columns of positions count from the start of this piece, and its name is their path: `Text::from(s).named("prog.tn")`.
 - `text` is `impl Into<Text>`: a `String` is moved in and a `&'static str` borrowed. Neither is copied, and the program's literals and items all borrow this text.
-  - `Text` is a shared source text: `From<String>`, `From<&'static str>`, `From<Cow<'static, str>>`, `Deref<Target = str>`.
+  - `Text` is a shared source text: `From<String>`, `From<&'static str>`, `From<Cow<'static, str>>`, `Deref<Target = str>`; `named(name)` gives it the name its positions are written with, `name()` reads it.
   - Only callers with a borrowed `&str` write `.to_string()` themselves, so the copy is visible at the call site.
 - The field `passes` is the `Compiled` read so far.
 
@@ -1217,7 +1220,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 - `--ir` writes its IR (`ir::dump`).
 - `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes errors as `error: ...` to stderr with exit code 1, by the same `shell::end` as `tenon`.
-- When `tenonc` itself fails it writes `error: ...` with exit code 1; on wrong usage, 2.
+- When `tenonc` itself fails it writes the error as `tenon` does (`PATH:LINE:COL: error: ...` for one in a source, else `error: ...`) with exit code 1; on wrong usage, 2.
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
@@ -1535,6 +1538,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **Errors**
 
 - `assert`, depth and host functions' own failures (`Error`, or the library's own error type, section 10.6) are `Error`, passed out all the way by `?` and given by `run_with`.
+- The position of a failure is that of the call that failed, as in process ([Checks and warnings](errors.md#positions) section 0): each call of a `def`, a builtin, a method or a function value written in the source, and each `rt::enter` of its levels, is written `rt::at(CALL, "PATH", LINE, COL)?`. `rt::at` passes a success on as it is and gives the error that position where it has none, so the first call an error leaves takes it, and nothing is done for a call that succeeds. A call the language writes (a conversion, a dictionary's code) has no position of its own: its error takes that of the call around it.
 - `print` writes through `Cx::output` to the output sink `rt::run` gives.
 
 </details>
@@ -1542,7 +1546,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 <a id="host-calls"></a>
 ### 10.6 Host function calls and Rust paths
 
-Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`.
+Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`, inside `rt::at(.., "PATH", LINE, COL)` where the call is written in a source (section 10.5).
 
 - `PATH` is the Rust path the item declares. A declaration is enough to generate the call, so a declaration-only library (`build.rs`) can generate it too.
 - At a call in a function's body and in the conversion of a literal, when the process has its `Typed` and knows it does not take `&Cx`, it is called directly as `rt::wrap(PATH(args)).ok("M.NAME")?`, and the function that calls it does not need `cx` for it (std's operator implementations are like this).
@@ -1611,7 +1615,7 @@ impl tenon_std::num::Eq<i64> for D3 {
         Ok((eq_2(cx, x0, x1)? as i64))
     }
 }
-let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
+let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct"), "prog.tn", 2, 8)?;
 ```
 
 - Nested constraints (`eq [a]` needs `a: eq`) pass the inner type in the dictionary function: `tenon_std::num::eq_list(cx, &D4, a, b)`.

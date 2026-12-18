@@ -300,11 +300,12 @@ fn a_function_called_with_ever_larger_types_is_an_error() {
         );
         let mut prog = Program::new();
         let (c, _) = prog.read(src).and_then(|_| prog.finish()).unwrap_or_else(|e| panic!("{e}"));
-        ir::compile(&c).map(|_| ()).map_err(|e| e.to_string())
+        ir::compile(&c).map(|_| ()).map_err(|e| e.report())
     };
     let two = "(program.pair num num)";
     for (grown, three) in [("(pr (x, 1))", format!("(program.pair {two} num)")), ("(pr (x, x))", format!("(program.pair {two} {two})"))] {
         let e = program(grown).unwrap_err();
         assert!(e.contains(&format!("is called with ever larger types ({two}, then {three}, then")), "{e}");
+        assert!(e.starts_with("<source>:3:1: error: "), "at the definition of next: {e}");
     }
 }

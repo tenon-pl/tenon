@@ -3,26 +3,26 @@
 x3 = (sym "x + 253")
 x3 |> main |> (assert ((else 0 size) > 3) "not \"big\" \\ (#)") |> rewrite
 
-# expect error: (else 0 size) > 3 takes sym; here it gets sym?
+# expect error: 4:23: (else 0 size) > 3 takes sym; here it gets sym?
 
 # ---
 (import toy)
 x3 = (sym "x + 253")
 x3 |> main |> time_limit = 0 |> (assert 0 "past the limit too")
 
-# expect error: past the limit too
+# expect error: 3:33: past the limit too
 
 # ---
 (import toy)
 (sym "x") |> main |> (assert 1)
 
-# expect error: assert takes msg:text; here it gets sym?: (assert c:num msg:text)
+# expect error: 2:22: assert takes msg:text; here it gets sym?: (assert c:num msg:text)
 
 # ---
 (import toy)
 (sym "x") |> main |> (assert 1 x)
 
-# expect error: unknown name x
+# expect error: 2:32: unknown name x
 
 # ---
 (import toy)
@@ -35,22 +35,22 @@ x3 |> main |> time_limit = 0 |> (assert 0 "past the limit too")
 (import toy)
 (sym "x") |> main |> (print "a)
 
-# expect error: unclosed string: "a)
+# expect error: 2:29: unclosed string: "a)
 
 # ---
 (import toy)
 (sym "x") |> main |> (print "a\n")
 
-# expect error: unknown escape \n in a string: only \" and \\ are read
+# expect error: 2:29: unknown escape \n in a string: only \" and \\ are read
 
 # ---
 # A name print is given is read like any other: one that names nothing is unknown.
 (print zzz)
 
-# expect error: unknown name zzz
+# expect error: 2:8: unknown name zzz
 
 # ---
 (import toy)
 (sym "x") |> (print "size" size keeep)
 
-# expect error: unknown name keeep; did you mean keep?
+# expect error: 2:33: unknown name keeep; did you mean keep?

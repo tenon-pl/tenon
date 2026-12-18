@@ -13,7 +13,7 @@
 (def (f g) g |> x = main |> s = (x |> show) |> p = ((else 0 (size x)), s) |> (print (size x) s p) |> (sym s))
 (sym "x + y") |> (union id (sym "x")) |> f
 
-# expect error: def (f g): size takes s:sym; x is a?, not a sym: write (else D x)
+# expect error: 3:61: def (f g): size takes s:sym; x is a?, not a sym: write (else D x)
 
 # ---
 # A number variable reads in an expression and as a step alike.
@@ -30,7 +30,7 @@
 (def (f g:[sym]) g |> n = (size main) |> n = rewrite)
 (sym "x + y") |> f
 
-# expect error: def (f g): size takes s:sym; main gives sym?, not a sym: write (else D main)
+# expect error: 3:33: def (f g): size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 # A [num] variable is no number.
@@ -38,7 +38,7 @@
 (def (f g:[sym]) g |> ns = ((union id id) |> size) |> (if (ns > 1) id rewrite))
 (sym "x + y") |> f
 
-# expect error: def (f g): ns holds num, so it cannot be bound to [num]: ((union id id) |> size) gives [num]: write (size X), X one sym of [sym]
+# expect error: 3:46: def (f g): ns holds num, so it cannot be bound to [num]: ((union id id) |> size) gives [num]: write (size X), X one sym of [sym]
 
 # ---
 # A top-level item whose value is a list defines a variable of the top level, not a number:
@@ -49,7 +49,7 @@ ns = (t |> size)
 (print ns)
 n = (ns + 1)
 
-# expect error: n = (ns + 1): ns + 1 has operands of two types: [num] and num
+# expect error: 7:11: n = (ns + 1): ns + 1 has operands of two types: [num] and num
 
 # ---
 # A top-level item whose value is a number defines a global variable, which a def reads.
@@ -88,7 +88,7 @@ n = (t |> (list.index 0) |> (case some size none 0))
 (import toy)
 (def (f g) g |> r = id |> r = (size g) |> r)
 
-# expect error: def (f g): r holds sym, so it cannot be bound to num: (size g) gives num
+# expect error: 4:27: def (f g): r holds sym, so it cannot be bound to num: (size g) gives num
 
 # ---
 (import toy)

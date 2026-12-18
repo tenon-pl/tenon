@@ -62,13 +62,13 @@ on
 > (def (g x:num) (y = 1 |> x))
 > (def (unused x:num) x)
 ==== stderr
-error: inc takes n:num; here it gets text?: (inc n:num) num
-error: the session writes its value: color has no show: write (impl (show color) ...)
+<repl>:1:1: error: inc takes n:num; here it gets text?: (inc n:num) num
+<repl>:1:1: error: the session writes its value: color has no show: write (impl (show color) ...)
 1
-error: stop
+<repl>:2:1: error: stop
 kept
-error: no
-error: recursion deeper than 2000 calls in deep, the run's limit
+<repl>:1:19: error: no
+<repl>:1:19: error: recursion deeper than 2000 calls in deep, the run's limit
 warning: module tests.golden.fixtures.repl.drops: 2 does not read the previous step's output, which is dropped
 warning: module tests.golden.fixtures.repl.drops: 2 gives a value nobody reads
 warning: bound: variable y is bound and never read

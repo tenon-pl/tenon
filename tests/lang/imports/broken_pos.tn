@@ -1,0 +1,3 @@
+# A module with a check error after text of characters of more than one byte: 数字.
+(def (twice n:num) n * 2)
+(def (bad) (twice "数字"))

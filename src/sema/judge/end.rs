@@ -101,7 +101,7 @@ impl Judge<'_> {
     }
 
     /// What `need` asks, in the variables of the signature, the first `n` of `w`.
-    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, need: &Need) -> Ob {
+    pub(super) fn obligation(&self, s: &Solver, w: &mut Written, n: u32, need: &Need, written: Option<&crate::parse::source::Written>) -> Ob {
         let mut at = |t: T| w.ty(t).map_vars(&mut |v| Ty::Var(if v < n { v } else { FREE + v }));
         let mut all = |ts: &[T]| ts.iter().map(|t| at(*t)).collect::<Arc<[Ty]>>();
         let (want, args, who) = match need {
@@ -111,7 +111,7 @@ impl Judge<'_> {
             Need::Own(j) => (Want::Def(self.own[*j].def.wheres.alone()), all(&self.order(s, *j)), self.own[*j].full),
             Need::Role(d, vars) => (Want::Def(d.role.as_ref().expect("a role definition").wheres.alone()), all(vars), d.full()),
         };
-        Ob { want, args, who: Who::Named(who) }
+        Ob { want, args, who: Who::Named(who), at: written.cloned() }
     }
 
     /// What the body of the function `k` of the group, or the top level, needs of the
@@ -120,7 +120,7 @@ impl Judge<'_> {
         let order = self.order(s, k);
         let mut w = s.written(0);
         order.iter().for_each(|t| _ = w.ty(*t));
-        self.codes[k].asked.iter().map(|n| self.obligation(s, &mut w, order.len() as u32, &self.needs[*n].1)).collect()
+        self.codes[k].asked.iter().map(|n| self.obligation(s, &mut w, order.len() as u32, &self.needs[*n].1, self.needs[*n].2)).collect()
     }
 
     /// The type of the value the top level leaves and the constraints its variables need, written

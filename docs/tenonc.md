@@ -41,7 +41,7 @@ r = (compile "a+b")
 ```
 
 - `tenonc build prog.tn` writes the crate `prog` (depending on `regex = "1"`, `tenon-lang` and `tenon-std`), builds it, and writes the path of the executable to stdout.
-- Running it writes `1 0 1`, then ends with `error: regex.compile: regex parse error: ...` (the `Display` of `regex::Error`, several lines), exit code 1.
+- Running it writes `1 0 1`, then ends with `prog.tn:6:16: error: regex.compile: regex parse error: ...` (at the call that failed, then the `Display` of `regex::Error`, several lines), exit code 1.
 - `tenonc tenon regex.tn` builds `tenon`, and `tenon prog.tn` writes the same thing in process.
 
 <details>
@@ -413,7 +413,7 @@ Three commands build a program, a `tenon`, or a Python module with the libraries
 | `tenonc tenon FILE.tn ...` | a `tenon` that runs programs calling the libraries in process (section 6.2) |
 | `tenonc python FILE.tn ...` | a Python module, used like the module `tenon` (section 6.3) |
 
-- Wrong usage writes the usage of the commands to stderr and exits with code 2; every other error is written as `error: ...` with exit code 1.
+- Wrong usage writes the usage of the commands to stderr and exits with code 2; every other error is written as `tenon` writes it, `PATH:LINE:COL: error: ...` where it has a place in a source, else `error: ...`, with exit code 1.
 
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
@@ -427,7 +427,7 @@ It compiles the program into a crate and builds it.
 - It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only under its path name, counted from the directory of `FILE` as every import is, together with std, then reads and checks the program.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
-- The executable runs the program, writes values to stdout by their `show`, and writes errors as `error: ...` to stderr with exit code 1, as `tenon` does, also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
+- The executable runs the program, writes values to stdout by their `show`, and writes errors to stderr with exit code 1, as `tenon` does (`prog.tn:6:16: error: ...`, the place of the call that failed in the file `tenonc` was given), also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
 
 <details>

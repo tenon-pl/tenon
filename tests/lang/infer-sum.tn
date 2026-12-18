@@ -51,7 +51,7 @@ f3:text->result = err
 (def (g x:(opt num)) x |> (case (some v) v none 0))
 (print (g (imports.back.some 4)) (g imports.back.none))
 
-# expect error: g takes x:num?; (imports.back.some 4) gives (imports.back.back num)
+# expect error: 5:11: g takes x:num?; (imports.back.some 4) gives (imports.back.back num)
 
 # ---
 # Types of values print by the type definition their tags belong to.
@@ -74,7 +74,7 @@ f3:text->result = err
 (print (f (cons (stop, nil))))
 (g (cons (stop, nil)))
 
-# expect error: g takes x:(list num); (cons (stop, nil)) gives (list twice)
+# expect error: 8:4: g takes x:(list num); (cons (stop, nil)) gives (list twice)
 
 # ---
 # A type definition's arguments are part of its type, also one no tag carries.
@@ -82,14 +82,14 @@ f3:text->result = err
 (def (f y:(tagged num)) 1)
 (def (g y:(tagged text)) (f y))
 
-# expect error: def (g y): f takes y:(tagged num); y is (tagged text)
+# expect error: 4:26: def (g y): f takes y:(tagged num); y is (tagged text)
 
 # ---
 # A constructor given the wrong type.
 (type @derive eq @derive show result <ok: num | err: text>)
 (ok "x")
 
-# expect error: ok takes v:num; "x" gives text, not a num
+# expect error: 3:5: ok takes v:num; "x" gives text, not a num
 
 # ---
 # case on a value of no sum, or of another sum.
@@ -97,32 +97,32 @@ f3:text->result = err
 (type result <ok: num | err: text>)
 3 |> (case (ok v) v (err e) 0)
 
-# expect error: case takes x:result; here it gets a num: (case ok:num->a err:text->a x:result) a
+# expect error: 4:6: case takes x:result; here it gets a num: (case ok:num->a err:text->a x:result) a
 
 # ---
 # The branches give one type.
 (import imports.flow)
 (some 3) |> (case (some v) v none "a")
 
-# expect error: the branches of case give num and text
+# expect error: 3:13: the branches of case give num and text
 
 # ---
 # Branches give values or none at all.
 (some 3) |> (case (some v) v none (print "none"))
 
-# expect error: the branch none of case gives no value, where the others give one
+# expect error: 2:13: the branch none of case gives no value, where the others give one
 
 # ---
 # Values of sums that carry functions are not compared.
 (some size) == (some size)
 
-# expect error: (some size) == (some size): sym->num has no eq: function values have no impls
+# expect error: 2:1: (some size) == (some size): sym->num has no eq: function values have no impls
 
 # ---
 # Two different sum types do not compare.
 (some (some 1)) == (some 1)
 
-# expect error: (some (some 1)) == (some 1) compares num?? and num?: write (else D (some (some 1)))
+# expect error: 2:20: (some (some 1)) == (some 1) compares num?? and num?: write (else D (some (some 1)))
 
 # ---
 # (opt num) is num?: the type definition opt is written and printed X?.
@@ -147,7 +147,7 @@ f3:text->result = err
 # expect signature f: (none)
 # expect signature g: (none)
 # expect signature k: (none)
-# expect error: def (f x): case takes x:num? here, for x:a?; x is (maybe num)
+# expect error: 5:24: def (f x): case takes x:num? here, for x:a?; x is (maybe num)
 
 # ---
 # none and some of the module opt are seen in every program, and the program's own are a
@@ -155,7 +155,7 @@ f3:text->result = err
 (type (maybe a) <none | some: a>)
 (some 3)
 
-# expect error: some is ambiguous: program.some and opt.some are both visible; write one of them
+# expect error: 4:1: some is ambiguous: program.some and opt.some are both visible; write one of them
 
 # ---
 # A name a branch of case binds is written as the program writes it in errors, in a def and in
@@ -165,7 +165,7 @@ f3:text->result = err
 (def (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: def (p x): k takes n:text; v is num, not a text
+# expect error: 5:37: def (p x): k takes n:text; v is num, not a text
 
 # ---
 (import imports.flow)
@@ -173,7 +173,7 @@ f3:text->result = err
 (def @inline (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: def @inline (p x): k takes n:text; v is num, not a text
+# expect error: 3:45: def @inline (p x): k takes n:text; v is num, not a text
 
 # ---
 # A type of a type definition of a module the program does not open prints by its full name.
@@ -195,4 +195,4 @@ f3:text->result = err
 (import imports.relay)
 (def (bad) (relay) + 1)
 
-# expect error: def (bad): relay + 1 has operands of two types: imports.signal.signal and num
+# expect error: 3:22: def (bad): relay + 1 has operands of two types: imports.signal.signal and num

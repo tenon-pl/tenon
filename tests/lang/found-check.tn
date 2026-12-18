@@ -3,14 +3,14 @@
 (import imports.flow)
 (q:(num, num) = (q = 7 |> (1, 2))) |> 1
 
-# expect error: q holds num, so it cannot be bound to (num, num)
+# expect error: 4:1: q holds num, so it cannot be bound to (num, num)
 
 # ---
 # The same with the name a position of a tuple.
 (import imports.flow)
 ((q:num, r) = (q = "a" |> (1, 2))) |> 1
 
-# expect error: q holds text, so it cannot be bound to num
+# expect error: 3:1: q holds text, so it cannot be bound to num
 
 # ---
 # Each argument of a TYPE... parameter where no value comes before.
@@ -19,7 +19,7 @@
 (union id add)
 2
 
-# expect error: union takes p:[a]->[a]... here, for p:[a]->[b]...; add is num->num->num
+# expect error: 4:11: union takes p:[a]->[a]... here, for p:[a]->[b]...; add is num->num->num
 
 # ---
 # The branches of a case where no value comes before.
@@ -27,7 +27,7 @@
 (case (some v) empty none 0)
 5
 
-# expect error: the branches of case give [a] and num
+# expect error: 3:27: the branches of case give [a] and num
 
 # ---
 # An argument that reads another type than the value its step is handed, with no type written.
@@ -37,7 +37,7 @@
 (def (z y) y |> (list.index (ia inc)))
 (print (z 1))
 
-# expect error: def (z y): index takes i:num; (ia inc) gives [num], not a num: write (ia inc X), X one num of [num]
+# expect error: 5:29: def (z y): index takes i:num; (ia inc) gives [num], not a num: write (ia inc X), X one num of [num]
 
 # ---
 # The same with the type written, where the step takes the value.
@@ -66,7 +66,7 @@
 (def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
 (print (one_of 1 inc))
 
-# expect error: one_of takes y:num here, for y:a; inc is num->num (the program starts with no previous output): write a value of type num
+# expect error: 5:18: one_of takes y:num here, for y:a; inc is num->num (the program starts with no previous output): write a value of type num
 
 # ---
 # A function given first and a number last.
@@ -75,7 +75,7 @@
 (def (one_of x y) (if 1 (list.concat (list.one x) (list.one y)) (list.one x) 0) |> 1)
 (print (one_of inc 1))
 
-# expect error: one_of takes y:num->num here, for y:a; 1 gives num: write a value of type num->num
+# expect error: 5:20: one_of takes y:num->num here, for y:a; 1 gives num: write a value of type num->num
 
 # ---
 # A function without a result where one with a result is bound.
@@ -83,7 +83,7 @@
 f:num->num = print
 (f 1)
 
-# expect error: print is a function without a result, which is no value, where f is bound
+# expect error: 3:14: print is a function without a result, which is no value, where f is bound
 
 # ---
 # Map, where the function given last gives a list: the junction is each.
@@ -145,7 +145,7 @@ f:num->num = print
 (def (f n:num) n)
 (f 3i16)
 
-# expect error: def @convert (total_of x): total takes xs:[i16]; x is i16
+# expect error: 3:32: def @convert (total_of x): total takes xs:[i16]; x is i16
 
 # ---
 # An item that reads a value of a type nothing tells.
@@ -155,7 +155,7 @@ f:num->num = print
 (f 1)
 inc
 
-# expect error: inc reads the value before it, whose type a the item that gives it does not decide: write its type there, as in x:TYPE = ...
+# expect error: 6:1: inc reads the value before it, whose type a the item that gives it does not decide: write its type there, as in x:TYPE = ...
 
 # ---
 # Two conversions of one name fit: they are named with their modules.
@@ -164,7 +164,7 @@ inc
 (def (f l:[num]) l)
 (f 3)
 
-# expect error: @convert program.one and toy.one each turn num into [num]: keep one
+# expect error: 5:4: @convert program.one and toy.one each turn num into [num]: keep one
 
 # ---
 (def @junction (apply step x) (step x))
@@ -195,7 +195,7 @@ inc
 (def (f p n) (if (n == 0) (p 1) (f tw (n - 1)) 0))
 (f inc 2)
 
-# expect error: def (f p n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->a: (f p:num->a n:num) a; write the steps it stands for, or define tw without @inline
+# expect error: 4:36: def (f p n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->a: (f p:num->a n:num) a; write the steps it stands for, or define tw without @inline
 
 # ---
 (def @junction (apply step x) (step x))
@@ -205,7 +205,7 @@ inc
 (def (g n) (if (n == 0) 1 ((f tw 3) |> 0) 0))
 (f inc 2)
 
-# expect error: def (g n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->num: (f p:num->num n:num) num; write the steps it stands for, or define tw without @inline
+# expect error: 5:31: def (g n): tw is @inline, a macro put in place where it is written, which is no function value: f takes p:num->num: (f p:num->num n:num) num; write the steps it stands for, or define tw without @inline
 
 # ---
 # An `@inline` function without its arguments is no function value, in parentheses too, whatever is
@@ -215,7 +215,7 @@ inc
 (def @inline (w y) (y (ia)))
 (print (w 2))
 
-# expect error: def @inline (w y): ia is @inline, a macro put in place where it is written, which is no function value: y takes a value; write the steps it stands for, or define ia without @inline
+# expect error: 5:24: def @inline (w y): ia is @inline, a macro put in place where it is written, which is no function value: y takes a value; write the steps it stands for, or define ia without @inline
 
 # ---
 (import imports.flow)
@@ -223,7 +223,7 @@ inc
 (def (g) m)
 1
 
-# expect error: def (g): m is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define m without @inline
+# expect error: 3:10: def (g): m is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define m without @inline
 
 # ---
 # One that a value stands before reads it, as an argument of `print` as of any other function.
@@ -241,7 +241,7 @@ inc
 assert
 (check)
 
-# expect error: check takes (c:num, m:text); here it gets a function without a result, which is no value
+# expect error: 5:2: check takes (c:num, m:text); here it gets a function without a result, which is no value
 
 # ---
 # A parameter of an `@inline` function without a type, read as a value where its type written would have it
@@ -250,7 +250,7 @@ assert
 (def @inline (z x y) x |> 1 |> x)
 (print (z 7 id))
 
-# expect error: def @inline (z x y): x is num->a by its other uses, and with that type written it would be called here on the value at the call: write x:num->_ for that, or give x where a function is taken, for the one it holds
+# expect error: 4:1: def @inline (z x y): x is num->a by its other uses, and with that type written it would be called here on the value at the call: write x:num->_ for that, or give x where a function is taken, for the one it holds
 
 # ---
 # The type found for `n`, written, has `(hv g 1 n)` read in another way for each type of `x`.
@@ -260,7 +260,7 @@ assert
 (def (z x g:_ n) (z (hv g 1 n) x id))
 1
 
-# expect error: def (z x g n): with n:_->_ written, the type found for it, nothing tells whether z takes a value or a function, and (hv g 1 n) is read in another way for each: write x:TYPE and n:_->_
+# expect error: 5:1: def (z x g n): with n:_->_ written, the type found for it, nothing tells whether z takes a value or a function, and (hv g 1 n) is read in another way for each: write x:TYPE and n:_->_
 
 # ---
 # `x` is called on what the function taken there is given once its type is written.
@@ -269,7 +269,7 @@ assert
 (def (w x y) (w (q:num->(num->num) = x |> x) (z x)))
 1
 
-# expect error: def (w x y): x is num->(num->num) by its other uses, and with that type written it would be called here on the value before it: write x:num->(num->num) for that, or x:_ for the function it holds
+# expect error: 4:1: def (w x y): x is num->(num->num) by its other uses, and with that type written it would be called here on the value before it: write x:num->(num->num) for that, or x:_ for the function it holds
 
 # ---
 # So is `(w x n n)`, a place of `w` that nothing tells the type of.
@@ -277,7 +277,7 @@ assert
 (def (w x:_->_ g:_ n) (w n (w x n n) (g |> id)))
 1
 
-# expect error: def (w x g n): with n:_->_ written, the type found for it, nothing tells whether w takes a value or a function, and (w x n n) is read in another way for each: write g:TYPE and n:_->_
+# expect error: 3:1: def (w x g n): with n:_->_ written, the type found for it, nothing tells whether w takes a value or a function, and (w x n n) is read in another way for each: write g:TYPE and n:_->_
 
 # ---
 # A parameter that is a function alone in a tuple that is taken apart.
@@ -286,7 +286,7 @@ assert
 (def (z x y) (case (some v) y none 7 x) |> ((f:num->num, _) = (inc, y) |> (f 1)))
 1
 
-# expect error: def (z x y): y is a->num by its other uses, and with that type written it would be called here on the value before it: write y:_->num for that, or give y where a function is taken, for the one it holds
+# expect error: 4:1: def (z x y): y is a->num by its other uses, and with that type written it would be called here on the value before it: write y:_->num for that, or give y where a function is taken, for the one it holds
 
 # ---
 # At a parameter of the function itself a call that lacks a parameter is the same function whenever the
@@ -307,7 +307,7 @@ assert
 (def (w x:_->_) id)
 1
 
-# expect error: def (z x g n): with g:_->_ written, the type found for it, (z g x 1) is read in another way: write it
+# expect error: 3:1: def (z x g n): with g:_->_ written, the type found for it, (z g x 1) is read in another way: write it
 
 # ---
 # An argument read once the type of `y` is known is read by what `ap` declares, a function of a type
@@ -317,7 +317,7 @@ assert
 (def (z x y) (ap (y (x |> 0)) id))
 1
 
-# expect error: def (z x y): nothing tells whether y takes a value or a function, and (x |> 0) is read in another way for each: write y:TYPE
+# expect error: 5:21: def (z x y): nothing tells whether y takes a value or a function, and (x |> 0) is read in another way for each: write y:TYPE
 
 # ---
 # `(k2 5 (k2 1))` is the body of a function where `p` takes one of a value, and a call that lacks `b` where that
@@ -328,7 +328,7 @@ assert
 (def (z p:(_->_)->_ n r) a = (p (k2 5 (k2 1))) |> b = (p (tk r)) |> n)
 1
 
-# expect error: def (z p n r): with p:((num->num)->num)->_ written, the type found for it, (k2 1) is read in another way: write it
+# expect error: 6:1: def (z p n r): with p:((num->num)->num)->_ written, the type found for it, (k2 1) is read in another way: write it
 
 # ---
 # Where `x` is called tells that first, so it is read as with the type of `x` written.
@@ -350,7 +350,7 @@ assert
 (def (z q:_->_ x:_->_) (q |> (z (z kk) kk)))
 1
 
-# expect error: def (z q x): with q:(_->_)->(_->_) written, the type found for it, (z kk) is read in another way: write it
+# expect error: 4:1: def (z q x): with q:(_->_)->(_->_) written, the type found for it, (z kk) is read in another way: write it
 
 # ---
 # Nothing tells what `(l n)` gives, so it is the constant function once `x` is known to be one.
@@ -361,7 +361,7 @@ assert
 (def (w y x) (l 1))
 1
 
-# expect error: def (l n): with x:num->num in def (w y x) written, the type found for it, (l n) is read in another way: write it
+# expect error: 5:1: def (l n): with x:num->num in def (w y x) written, the type found for it, (l n) is read in another way: write it
 
 # ---
 # `y` takes what `x` gives it or, with the type of `q` written, what `q` takes.
@@ -370,7 +370,7 @@ assert
 (def (w q:_->_ x:_->_) x |> (y:_->_ = kk) |> y |> (opt.some q) |> q)
 1
 
-# expect error: def (w q x): with q:(_->_)?->(_->_) written, the type found for it, y is read in another way: write it
+# expect error: 4:1: def (w q x): with q:(_->_)?->(_->_) written, the type found for it, y is read in another way: write it
 
 # ---
 # In an argument of a step the value at the call is that still: `x` alone does not read it.
@@ -388,7 +388,7 @@ assert
 (def (z p:_->_ q:_ x) (x p (k2 (k2 1) (x id x))))
 1
 
-# expect error: def (z p q x): x takes a function, and nothing tells whether (k2 (k2 1) (x id x)) is that function or what it gives: write x:TYPE
+# expect error: 4:1: def (z p q x): x takes a function, and nothing tells whether (k2 (k2 1) (x id x)) is that function or what it gives: write x:TYPE
 
 # ---
 # An argument of `x` that is no function of several parameters is decided too where `x` itself cannot be one.
@@ -397,7 +397,7 @@ assert
 (def (z r x) (x (id + (x x r)) tk))
 1
 
-# expect error: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE
+# expect error: 4:1: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE
 
 # ---
 (import imports.flow)
@@ -405,7 +405,7 @@ assert
 (type (yb a) <yb: (vx: a, vn: num)>)
 q:num? = (print |> (.vx = (show empty)))
 
-# expect error: q:num? = (print |> (.vx = (show empty))): (.vx = ...) takes x:(yb text); print is a function without a result, which is no value (the program starts with no previous output)
+# expect error: 4:20: q:num? = (print |> (.vx = (show empty))): (.vx = ...) takes x:(yb text); print is a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 # A type that is one of those with a field is told to be no function.
@@ -416,7 +416,7 @@ q:num? = (print |> (.vx = (show empty)))
 (def @inline (up x:num) (x + 1))
 f:_->_ = (q:_->_ = (up id) |> (q |> (.vx = (ke q))))
 
-# expect error: up takes x:num; id gives a, not a num
+# expect error: 7:24: up takes x:num; id gives a, not a num
 
 # ---
 # What a junction hands on may be another type than those that go to the field as they are, wherever that is told.
@@ -460,7 +460,7 @@ ox = (opt.some 4)
 (def @inline (z x) (x (q = ox |> mk) |> (x empty)))
 1
 
-# expect error: def @inline (z x): with x:[num->(num->num)]->_ written, the type found for it, mk reads the value at the call: write it
+# expect error: 6:1: def @inline (z x): with x:[num->(num->num)]->_ written, the type found for it, mk reads the value at the call: write it
 
 # ---
 (import imports.flow)
@@ -470,7 +470,7 @@ ox = (opt.some 4)
 (def @inline (z x) (x mk) |> (x empty))
 1
 
-# expect error: def @inline (z x): with x:[num->(num->num)]->_ written, the type found for it, mk reads the value at the call: write it
+# expect error: 5:1: def @inline (z x): with x:[num->(num->num)]->_ written, the type found for it, mk reads the value at the call: write it
 
 # ---
 (import imports.flow)

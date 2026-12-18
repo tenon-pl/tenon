@@ -6,7 +6,7 @@
 (def (f x:t) (case (a p) (z = p) b (z = 5) x) |> z)
 (f b)
 
-# expect error: f reads variable z where it may be unbound: bind it (z = ...) before the read, not in an argument of a call
+# expect error: 6:14: f reads variable z where it may be unbound: bind it (z = ...) before the read, not in an argument of a call
 
 # ---
 # It is seen after every case around it.
@@ -14,7 +14,7 @@
 (def (f x:t) (case (a p) ((case (a q) ((case (a r) (y = r) b (y = 1) x) |> 1) b 2 x) |> 3) b 4 x) |> (y 1))
 (f b)
 
-# expect error: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
+# expect error: 3:102: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
 
 # ---
 # The last step of a branch of a tag that carries a value, two levels out.
@@ -22,7 +22,7 @@
 (def (f x:t) (case (a p) ((case (a q) (2 |> z = q) b 3 x) |> 4) b 2 x) |> (z 1))
 (f b)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 3:75: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # A binding that is the body of a branch of a tag that carries nothing, after its own case...
@@ -30,7 +30,7 @@
 (def (f x:t) (case (a p) (y = p) b (z = 5) x) |> (z 1))
 (f b)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 3:50: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # ...and after the case around it.
@@ -38,7 +38,7 @@
 (def (f x:t) (case (a p) ((case (a r) (y = r) b (z = 5) x) |> 1) b 2 x) |> (z 1))
 (f b)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 3:76: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # The last step of that body, written with parentheses, after the case around it.
@@ -46,7 +46,7 @@
 (def (f x:t) (case (a p) ((case (a q) q b (1 |> z = 5) x) |> 4) b 2 x) |> (z 1))
 (f b)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 3:75: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # Names bound by taking a tuple apart.
@@ -54,7 +54,7 @@
 (def (f x:t) (case (a p) ((u, w) = (p, 1) |> u) b 2 x) |> (w 1))
 (f b)
 
-# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 3:59: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # Not the names of the pattern.
@@ -62,14 +62,14 @@
 (def (f x:t) (case (a p) p b 2 x) |> p)
 (f b)
 
-# expect error: unknown name p
+# expect error: 3:38: unknown name p
 
 # ---
 (type t <a: num | b>)
 (def (f x:t) (case (a p) p b 2 x) |> (p 1))
 (f b)
 
-# expect error: unknown name p
+# expect error: 2:39: unknown name p
 
 # ---
 # A binding written as an argument of a value parameter of a call of two parameters...
@@ -78,7 +78,7 @@
 (def (f x:t) (case (a p) (two 1 (v = p)) b 2 x) |> (v 1))
 (f b)
 
-# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+# expect error: 4:52: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
 (type t <a: num | b>)
@@ -86,7 +86,7 @@
 (def (f x:t) (case (a p) (two (v = p) 1) b 2 x) |> (v 1))
 (f b)
 
-# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+# expect error: 3:52: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
 # ...and of a call of one parameter.
@@ -95,7 +95,7 @@
 (def (f x:t) (case (a p) (idn (v = p)) b 2 x) |> (v 1))
 (f b)
 
-# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+# expect error: 4:50: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
 # A branch written after the binding sees it, of case...
@@ -103,7 +103,7 @@
 (def (f x:t) (case (a p) (z = p |> 1) b (z 1) x))
 (f b)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 3:41: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # ...and of if.
@@ -111,7 +111,7 @@
 (def (f n:num) n |> (if (id > 1) (z = 1 |> 1) (z 1)))
 (f 3)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 3:47: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # A binding in a branch of if, also in a nested if and as an argument of a value parameter.
@@ -120,7 +120,7 @@
 (def (f n:num) n |> (if (id > 1) ((if (id > 2) (two 1 (z = 1)) 0) |> 1) 2) |> (z 1))
 (f 3)
 
-# expect error: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
+# expect error: 4:79: z is a value variable, which takes no arguments: write z alone; a variable holds a function where a function type is written for it (z:A->B)
 
 # ---
 # A function variable bound in a branch of case is that variable after it...
@@ -129,7 +129,7 @@
 (def (f x:t) (case (a p) (g:num->num = (id + p) |> 1) b 2 x) |> (g 1))
 (f b)
 
-# expect error: f reads function variable g where it may be unbound: bind it (g:TYPE = ...) before the read, not in an argument of a call
+# expect error: 4:65: f reads function variable g where it may be unbound: bind it (g:TYPE = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
@@ -137,7 +137,7 @@
 (def (f x:t) (case (a p) (g:num->num = (id + p) |> 1) b 2 x) |> g = 3 |> g)
 (f b)
 
-# expect error: g is a function variable, so it cannot hold the value 3 gives
+# expect error: 3:65: g is a function variable, so it cannot hold the value 3 gives
 
 # ---
 # ...as in a branch of if.
@@ -145,7 +145,7 @@
 (def (f n:num) n |> (if (id > 1) (g:num->num = (id + 1) |> 1) 2) |> (g 1))
 (f 3)
 
-# expect error: f reads function variable g where it may be unbound: bind it (g:TYPE = ...) before the read, not in an argument of a call
+# expect error: 3:69: f reads function variable g where it may be unbound: bind it (g:TYPE = ...) before the read, not in an argument of a call
 
 # ---
 # A function variable of the pattern is the branch's own.
@@ -154,7 +154,7 @@
 (def (f x:t) (case (a g:num->num) (g 1) b 2 x) |> (g 1))
 (f b)
 
-# expect error: unknown name g
+# expect error: 4:52: unknown name g
 
 # ---
 # A variable has one kind: a value variable a branch binds holds no function after the case.
@@ -163,7 +163,7 @@
 (def (f x:t) (case (a p) ((u, w) = (p, 1) |> u) b 2 x) |> w:num->num = (id + 1) |> (w 3))
 (f b)
 
-# expect error: w is a value variable, so it cannot hold a function value
+# expect error: 4:59: w is a value variable, so it cannot hold a function value
 
 # ---
 # A variable bound before the case and assigned in a branch keeps that value; a name of the
@@ -184,7 +184,7 @@
 (case (a p) (y = p) b (y = 2) (a 1))
 (y 1)
 
-# expect error: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
+# expect error: 4:1: y is a value variable, which takes no arguments: write y alone; a variable holds a function where a function type is written for it (y:A->B)
 
 # ---
 # ...also one written as an argument of a value parameter, which NAME = VALUE does not make a
@@ -194,7 +194,7 @@
 (case (a p) (two 1 (y = p)) b 2 (a 1))
 y = "s"
 
-# expect error: y = "s": y is a local variable of the statements before; NAME = VALUE defines a global variable
+# expect error: 6:1: y = "s": y is a local variable of the statements before; NAME = VALUE defines a global variable
 
 # ---
 (type t <a: num | b>)
@@ -202,4 +202,4 @@ y = "s"
 (case (a p) (two 1 (y = p)) b 2 (a 1))
 y
 
-# expect error: the program reads variable y where it may be unbound: bind it (y = ...) before the read, not in an argument of a call
+# expect error: 4:1: the program reads variable y where it may be unbound: bind it (y = ...) before the read, not in an argument of a call

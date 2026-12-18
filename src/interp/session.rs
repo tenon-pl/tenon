@@ -3,7 +3,7 @@
 
 use crate::interp::eval::{Value, with_output};
 use crate::interp::run::{Options, written};
-use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
+use crate::parse::source::{Program, Text, faulted, items_of, shown, top_assignment};
 use crate::types::Ty;
 use crate::interp::vars::{parsing, with_values};
 use crate::{Error, Library, install};
@@ -67,8 +67,8 @@ impl Session {
     pub fn load(&mut self, module: &str) -> Result<Reply, Error> {
         let before = self.prog.snapshot();
         self.prog.forget_module(crate::Sym::of(module));
-        let text = format!("(import {module})");
-        self.feed_after(before, text.into(), Some(module))
+        let text = Text::made(format!("(import {module})"));
+        self.feed_after(before, text, Some(module))
     }
 
     /// `text` read after `before`; `history` writes it as fed, or as `:load MODULE` for `load`.
@@ -113,9 +113,10 @@ impl Session {
             crate::interp::exec::reads_changed(p);
         }
         let names = || p.globals.clone();
-        let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), false)).map_err(Error::new)?;
-        parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(Error::new)?;
-        parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(Error::new)?;
+        crate::parse::source::clear_faults();
+        let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), false)).map_err(faulted)?;
+        parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(faulted)?;
+        parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(faulted)?;
         #[cfg(debug_assertions)]
         parsing(&mut self.prog.passes.globals.clone(), || crate::sema::core::verify_items(&self.prog.passes, &changed, from, before.top()));
         let mut warnings = self.prog.notes()[before.notes().len()..].to_vec();
@@ -171,8 +172,10 @@ impl Session {
     /// The type of what the statement `expr` gives on its own, with no previous output, as the
     /// check records it, with the constraints on its variables as a signature writes them; it is
     /// not run.
-    pub fn type_of(&self, expr: &str) -> Result<String, Error> {
-        let items = items_of(expr).map_err(Error::new)?;
+    pub fn type_of(&self, expr: impl Into<Text>) -> Result<String, Error> {
+        let text = expr.into();
+        let expr = text.trim();
+        let items = items_of(&text).map_err(Error::new)?;
         let [(_, item)] = &items[..] else { return Err(Error::new(format!("expected one expression: {expr}"))) };
         if crate::parse::source::item_word(item).is_some() || top_assignment(item).is_some() {
             return Err(Error::new(format!("{} is an item, not an expression", shown(item))));
@@ -181,9 +184,10 @@ impl Session {
         p.forget_previous();
         let top = p.top().clone();
         let from = p.passes.program.len();
-        p.read(expr.to_string())?;
+        p.read(text.clone())?;
         let c = &p.passes;
-        let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, true)).map_err(Error::new)?;
+        crate::parse::source::clear_faults();
+        let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, true)).map_err(faulted)?;
         let Some(ty) = checked.value else {
             return Err(Error::new(format!("{} gives no value", shown(item))));
         };
@@ -317,7 +321,7 @@ impl Session {
     fn peek(&self, name: &str) -> Result<(String, String), Error> {
         let mut copy = Session { prog: self.prog.snapshot(), globals: self.globals.clone(), left: self.left.clone(), left_values: self.left_values.clone(), history: String::new(), library: None, options: self.options.clone() };
         copy.prog.forget_previous();
-        let t = copy.type_of(name)?;
+        let t = copy.type_of(name.to_string())?;
         let shown = copy.feed(name.to_string())?.shown.unwrap_or_default();
         Ok((t, shown))
     }

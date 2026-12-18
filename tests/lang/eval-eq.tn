@@ -16,7 +16,7 @@ l = (x |> (union id (sym "y")))
 x = (sym "x + y")
 (print ((size (main x)) == (size (main x))) ((size (main x)) == (x |> (filter 0) |> main |> size)) ((x |> (filter 0) |> main) == (x |> (filter 0) |> main)))
 
-# expect error: size takes s:sym; (main x) gives sym?, not a sym: write (else D (main x))
+# expect error: 5:15: size takes s:sym; (main x) gives sym?, not a sym: write (else D (main x))
 
 # ---
 # distinct, same and first compare the elements by the impl of eq of their type.
@@ -96,86 +96,86 @@ x = (sym "x + 0")
 (import toy)
 (f size)
 
-# expect error: f: sym->num has no show: function values have no impls
+# expect error: 5:1: f: sym->num has no show: function values have no impls
 
 # ---
 # A type nothing tells is an error, where print, the program's value or a comparison needs
 # an impl for it.
 (distinct empty)
 
-# expect error: the program writes its value (distinct empty), and nothing tells its type [a] in full: write it, as in x:TYPE = (distinct empty)
+# expect error: 3:1: the program writes its value (distinct empty), and nothing tells its type [a] in full: write it, as in x:TYPE = (distinct empty)
 
 # ---
 (print none)
 
-# expect error: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 1:1: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 empty == empty
 
-# expect error: empty == empty needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 1:1: empty == empty needs eq for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # A type without an impl: a type definition without @derive, a foreign type, a function.
 (type t <a: num>)
 (a 1) == (a 1)
 
-# expect error: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
+# expect error: 3:1: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
 
 # ---
 (type t <a: num>)
 (print (a 1))
 
-# expect error: print writes (a 1): t has no show: write (impl (show t) ...)
+# expect error: 2:1: print writes (a 1): t has no show: write (impl (show t) ...)
 
 # ---
 (import toy)
 (new_tally 3) == (new_tally 3)
 
-# expect error: (new_tally 3) == (new_tally 3): tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:1: (new_tally 3) == (new_tally 3): tally has no eq: write (impl (eq tally) ...)
 
 # ---
 (import toy)
 (new_tally 3) |> (union id id) |> distinct
 
-# expect error: distinct: tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:35: distinct: tally has no eq: write (impl (eq tally) ...)
 
 # ---
 (import toy)
 (print (new_tally 3) cap)
 (size, 1) == (size, 1)
 
-# expect error: (size, 1) == (size, 1): sym->num has no eq: function values have no impls
+# expect error: 3:1: (size, 1) == (size, 1): sym->num has no eq: function values have no impls
 
 # ---
 # @derive takes eq and show; the types the tags carry need the impls.
 (trait (pretty a) (pretty x:a) text)
 (type @derive pretty (maybe a) <nothing | just: a>)
 
-# expect error: @derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)
+# expect error: 3:1: @derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)
 
 # ---
 (import toy)
 (type @derive eq budget <b: tally>)
 
-# expect error: cannot derive eq for budget: tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:1: cannot derive eq for budget: tally has no eq: write (impl (eq tally) ...)
 
 # ---
 (type @derive eq @derive eq (maybe a) <nothing | just: a>)
 
-# expect error: (maybe a) derives eq twice
+# expect error: 1:1: (maybe a) derives eq twice
 
 # ---
 (type @derived eq (maybe a) <nothing | just: a>)
 
-# expect error: unknown attribute @derived of a type; known: @derive @written @default @rust
+# expect error: 1:8: unknown attribute @derived of a type; known: @derive @written @default @rust
 
 # ---
 # An impl that @derive makes is not written again.
 (type @derive show t <a>)
 (impl (show t) (def (show x) "t"))
 
-# expect error: show t is made by @derive and written again: one impl for a type
+# expect error: 3:1: show t is made by @derive and written again: one impl for a type
 
 # ---
 # Two modules' type definitions of one structure are two types: their values do not compare.
@@ -183,7 +183,7 @@ empty == empty
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (print ((imports.optderived.just 1) == (just 1)) (just 2))
 
-# expect error: (imports.optderived.just 1) == (just 1) compares (imports.optderived.maybe num) and (maybe num)
+# expect error: 4:40: (imports.optderived.just 1) == (just 1) compares (imports.optderived.maybe num) and (maybe num)
 
 # ---
 # A written impl for the program's maybe is its own; optderived derives eq for its own maybe.

@@ -4,7 +4,7 @@
 t = empty
 (len t)
 
-# expect error: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
+# expect error: 4:1: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
 
 # ---
 (import imports.flow)
@@ -22,7 +22,7 @@ t:[num] = empty
 empty
 len
 
-# expect error: len reads the value before it, whose type [a] the item that gives it does not decide: write its type there, as in x:TYPE = ...
+# expect error: 5:1: len reads the value before it, whose type [a] the item that gives it does not decide: write its type there, as in x:TYPE = ...
 
 # ---
 (import imports.flow)
@@ -56,7 +56,7 @@ empty
 1 |> t = empty
 (list.concat t (list.one 1))
 
-# expect error: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
+# expect error: 3:1: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 
 # ---
 # Whether a later item reads it or not.
@@ -64,7 +64,7 @@ empty
 1 |> t = empty
 5
 
-# expect error: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
+# expect error: 3:1: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 
 # ---
 (import imports.flow)
@@ -81,7 +81,7 @@ t
 f:_->_ = id
 (f 1)
 
-# expect error: f holds a->a: a variable later items can read holds a value of one type, which the item that binds it decides: write f:TYPE
+# expect error: 3:1: f holds a->a: a variable later items can read holds a value of one type, which the item that binds it decides: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -98,21 +98,21 @@ f:num->_ = id
 (f 1)
 inc
 
-# expect error: inc reads the value before it, whose type a the item that gives it does not decide: write its type there, as in x:TYPE = ...
+# expect error: 6:1: inc reads the value before it, whose type a the item that gives it does not decide: write its type there, as in x:TYPE = ...
 
 # ---
 # In a module.
 (import imports.open_item)
 1
 
-# expect error: imports/open_item.tn: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
+# expect error: imports/open_item.tn:5:1: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 
 # ---
 # What the program writes as its value has a type told.
 (import imports.flow)
 (opt.some none)
 
-# expect error: the program writes its value (some none), and nothing tells its type a?? in full: write it, as in x:TYPE = (some none)
+# expect error: 3:1: the program writes its value (some none), and nothing tells its type a?? in full: write it, as in x:TYPE = (some none)
 
 # ---
 (import imports.flow)
@@ -130,7 +130,7 @@ x
 l = ((list.one 1) |> dup)
 (rows l)
 
-# expect error: rows takes l:[[num]]; l is [num]
+# expect error: 7:1: rows takes l:[[num]]; l is [num]
 
 # ---
 (import imports.flow)

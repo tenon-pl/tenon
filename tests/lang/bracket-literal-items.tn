@@ -1,7 +1,7 @@
 # A bracket pair means what the (literal ...) item of that pair seen here builds.
 {1, 2}
 
-# expect error: no (literal "{_}" ...) is visible: {1, 2} has no type
+# expect error: 2:1: no (literal "{_}" ...) is visible: {1, 2} has no type
 
 # ---
 (literal "{_}" list.empty list.push)
@@ -27,7 +27,7 @@ x:[num?] = {1, none}
 (literal "{_}" list.empty list.push)
 {1, "a"}
 
-# expect error: element 1 of {...} is a text, where element 0 makes it a [num]
+# expect error: 2:5: element 1 of {...} is a text, where element 0 makes it a [num]
 
 # ---
 # An imported module's item is seen from the import on.
@@ -39,48 +39,48 @@ x:[num?] = {1, none}
 # ---
 (literal "[_ ^ _]" list.empty list.push)
 
-# expect error: (literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"
+# expect error: 1:1: (literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"
 
 # ---
 (literal "(_)" list.empty list.push)
 
-# expect error: (literal "(_)" ...): a bracket literal is written "[_]" or "{_}"
+# expect error: 1:1: (literal "(_)" ...): a bracket literal is written "[_]" or "{_}"
 
 # ---
 (literal "{_}" list.one list.push)
 
-# expect error: (literal "{_}" list.one list.push): list.one is (one x:a) [a]: it takes no parameters and gives the empty value
+# expect error: 1:1: (literal "{_}" list.one list.push): list.one is (one x:a) [a]: it takes no parameters and gives the empty value
 
 # ---
 (literal "{_}" list.empty list.concat)
 
-# expect error: (literal "{_}" list.empty list.concat): list.concat is (concat x:[a] y:[a]) [a]: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
+# expect error: 1:1: (literal "{_}" list.empty list.concat): list.concat is (concat x:[a] y:[a]) [a]: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
 
 # ---
 (literal "{_}" list.empty list.index)
 
-# expect error: (literal "{_}" list.empty list.index): list.index is (index i:num l:[a]) a?: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
+# expect error: 1:1: (literal "{_}" list.empty list.index): list.index is (index i:num l:[a]) a?: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
 
 # ---
 (literal "{_}" list.empty push)
 
-# expect error: push: the functions that build a bracket literal are written MODULE.FN
+# expect error: 1:1: push: the functions that build a bracket literal are written MODULE.FN
 
 # ---
 (literal "{_}" list.empty list.nothing)
 
-# expect error: (literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs
+# expect error: 1:1: (literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs
 
 # ---
 (literal "{_}" opt.none list.push)
 
-# expect error: (literal "{_}" opt.none list.push): opt.none gives a?, where list.push takes and gives [a]
+# expect error: 1:1: (literal "{_}" opt.none list.push): opt.none gives a?, where list.push takes and gives [a]
 
 # ---
 (literal "[_]" list.empty list.push)
 [1]
 
-# expect error: [1]: "[_]" literals are bound twice here: list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)
+# expect error: 2:1: [1]: "[_]" literals are bound twice here: list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)
 
 # ---
 (literal "{_}" list.empty list.push)
@@ -95,4 +95,4 @@ x:[num?] = {1, none}
 (literal "{_}" list.empty list.push)
 {1}
 
-# expect error: {1}: "{_}" literals are bound twice here: imports.braces (literal "{_}" list.empty list.push) and program (literal "{_}" list.empty list.push)
+# expect error: 3:1: {1}: "{_}" literals are bound twice here: imports.braces (literal "{_}" list.empty list.push) and program (literal "{_}" list.empty list.push)

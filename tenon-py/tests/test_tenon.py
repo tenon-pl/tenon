@@ -89,7 +89,7 @@ def test_assignments_in_source():
     assert p.value_type == "(num, num?)"
     assert p.run() == (5, 4)
     for read in (tenon.Program, tenon.run, tenon.check, tenon.Session().feed):
-        with pytest.raises(tenon.Error, match="x is already defined at line 1: a source text defines a name once"):
+        with pytest.raises(tenon.Error, match="x is already defined at <source>:1:1: a source text defines a name once"):
             read("x = 3\nx\nx = 5")
     s = tenon.Session()
     s.feed("x = 3")
@@ -139,7 +139,7 @@ def test_session():
     assert s.feed("20") == 20
     assert s.feed("0 - 1") == -1 and s.shown == "-1"
     assert s.feed("0u64 - 1u64") == 2**64 - 1 and s.shown == "18446744073709551615"
-    with pytest.raises(tenon.Error, match="^7 / 0: / takes no literal 0 as its divisor$"):
+    with pytest.raises(tenon.Error, match=": error: 7 / 0: / takes no literal 0 as its divisor$"):
         s.feed("7 / 0")
     assert s.feed("inf") == math.inf and s.shown == "inf"
     assert s.feed("-0.0") == 0.0 and s.shown == "-0.0"
@@ -223,7 +223,7 @@ def test_programs_run_many_times():
 
 def test_check_does_not_run():
     assert tenon.check('(assert 0 "run")') == []
-    with pytest.raises(tenon.Error, match="^unknown name nosuch$"):
+    with pytest.raises(tenon.Error, match=": error: unknown name nosuch$"):
         tenon.check("(nosuch 1)")
 
 
@@ -236,12 +236,12 @@ def test_run_drops_warnings():
 def test_errors_are_those_of_the_command():
     with pytest.raises(tenon.Error) as e:
         tenon.run('(assert 0 "no")')
-    assert str(e.value) == "no"
-    with pytest.raises(tenon.Error, match="^256u8: number too large; u8 literals are at most 255$"):
+    assert str(e.value) == "<source>:1:1: error: no", "the line tenon writes, its position in the source given"
+    with pytest.raises(tenon.Error, match=": error: 256u8: number too large; u8 literals are at most 255$"):
         tenon.run("256u8")
-    with pytest.raises(tenon.Error, match="^the program writes its value red: color has no show: "):
+    with pytest.raises(tenon.Error, match=": error: the program writes its value red: color has no show: "):
         tenon.run("(type color <red | blue>)\nred")
-    with pytest.raises(tenon.Error, match="^the program writes its value, and inc is num->num .*: function values have no show$"):
+    with pytest.raises(tenon.Error, match=": error: the program writes its value, and inc is num->num .*: function values have no show$"):
         tenon.run("(def (inc x:num) x + 1)\ninc")
 
 
@@ -371,7 +371,7 @@ def test_a_session_used_by_its_own_output():
 def test_session_errors_leave_nothing():
     s = tenon.Session()
     s.feed("k = 5\n7")
-    with pytest.raises(tenon.Error, match="^no$"):
+    with pytest.raises(tenon.Error, match="^<source>:2:1: error: no$"):
         s.feed('k = 6\n(assert 0 "no")')
     assert (s.warnings, s.shown) == ([], None)
     assert s.feed("k") == 5
@@ -395,7 +395,7 @@ def test_session_queries(tmp_path, monkeypatch):
     assert s.browse() == "# defined by def:\n(program.inc n:num) num\n# variables:\nprogram.k:num\n"
     assert s.show() == "# (inc n:num) num\n(def (inc n:num) n + 1)\nk = 5\n"
     assert s.complete("in") == ["inc", "index", "inf"]
-    with pytest.raises(tenon.Error, match="^import list: every program opens list$"):
+    with pytest.raises(tenon.Error, match="^error: import list: every program opens list$"):
         s.load("list")
     assert s.load("f64") is None and s.history.endswith("k = 5\n:load f64\n")
     for f in (lambda: s.info("nosuch"), lambda: s.browse("nosuch"), lambda: s.type_of("k = 5"), lambda: s.load("nosuch")):

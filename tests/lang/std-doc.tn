@@ -32,14 +32,14 @@ l = (list.concat (list.one 1) (list.one 2))
 (import imports.flow)
 (first)
 
-# expect error: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
+# expect error: 2:1: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union)
 
-# expect error: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
+# expect error: 3:1: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
 
 # ---
 # 1. first gives a result only where it differs from the list and is not empty.
@@ -57,7 +57,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (print 1 "a")
 (print 1 p)
 
-# expect error: print writes p: plain has no show: write (impl (show plain) ...)
+# expect error: 5:1: print writes p: plain has no show: write (impl (show plain) ...)
 
 # ---
 # 1. assert's msg takes the previous step's output where it is a text.
@@ -66,19 +66,19 @@ l = (list.concat (list.one 1) (list.one 2))
 "no" |> (assert 0)
 
 # expect stderr: no
-# expect error: no
+# expect error: 4:9: no
 
 # ---
 (import imports.flow)
 1 |> (assert 1)
 
-# expect error: assert takes msg:text; here it gets a num: (assert c:num msg:text)
+# expect error: 2:6: assert takes msg:text; here it gets a num: (assert c:num msg:text)
 
 # ---
 # 1. Operators are not called by name.
 (+ 1 2)
 
-# expect error: write a + b: an infix operator stands between its operands
+# expect error: 2:2: write a + b: an infix operator stands between its operands
 
 # ---
 # 1. An operator expression is one value argument, and one condition.
@@ -101,22 +101,22 @@ l |> ((filter (id > 1)) |> distinct)
 # 1. extern, foreign and Rust items are the registered sources' alone.
 (extern (f x:num) num)
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 2:1: extern declarations are only read from the sources the language and the host register
 
 # ---
 (foreign f word)
 
-# expect error: foreign types are only declared by the sources the language and the host register
+# expect error: 1:1: foreign types are only declared by the sources the language and the host register
 
 # ---
 (rust m)
 
-# expect error: Rust paths are only declared by the sources the language and the host register
+# expect error: 1:1: Rust paths are only declared by the sources the language and the host register
 
 # ---
 (crate "regex" "1")
 
-# expect error: Rust packages are only declared by the sources the language and the host register
+# expect error: 1:1: Rust packages are only declared by the sources the language and the host register
 
 # ---
 # 1.1. A program writes a type given its parameters, and the notation for it.
@@ -171,7 +171,7 @@ e = (l |> (filter 0))
 (import imports.flow)
 (print empty)
 
-# expect error: print writes empty needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 3:1: print writes empty needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # 3. concat leaves the list it takes as it was where the program still holds it.
@@ -224,7 +224,7 @@ l |> (id != 1) |> print
 (import imports.flow)
 1 |> (if 1 "a" 2)
 
-# expect error: if takes q:num->text here, for q:a->b; 2 gives num, not a text: write a value of type text
+# expect error: 3:16: if takes q:num->text here, for q:a->b; 2 gives num, not a text: write a value of type text
 
 # ---
 # 5. Conversions.
@@ -246,12 +246,12 @@ l |> (id != 1) |> print
 # 5. Conversion functions of literals are not called by a program.
 (num.f32_literal "1.5")
 
-# expect error: f32_literal converts literals; a program does not call it
+# expect error: 2:1: f32_literal converts literals; a program does not call it
 
 # ---
 (io.of_literal "a")
 
-# expect error: of_literal converts literals; a program does not call it
+# expect error: 1:1: of_literal converts literals; a program does not call it
 
 # ---
 # 6. io: print, show and assert.
@@ -263,7 +263,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty") |> print
 # expect stderr: l [1, 2] 3
 # expect stderr: [1, 2]
 # expect stderr: x
-# expect error: stop
+# expect error: 5:16: stop
 
 # ---
 # 6. A value is written by the show of its type; a name alone is evaluated where the previous
@@ -284,12 +284,12 @@ l |> (print inc)
 (def (inc n:num) n + 1)
 (print inc)
 
-# expect error: print writes inc: num->num has no show: function values have no impls
+# expect error: 3:1: print writes inc: num->num has no show: function values have no impls
 
 # ---
 (print zzz)
 
-# expect error: unknown name zzz
+# expect error: 1:8: unknown name zzz
 
 # ---
 # 6. The table of floats as written.
@@ -308,7 +308,7 @@ l |> (print inc)
 (import f64)
 (round 2.5_f32)
 
-# expect error: round takes x:f64; 2.5_f32 gives f32, not an f64
+# expect error: 2:8: round takes x:f64; 2.5_f32 gives f32, not an f64
 
 # ---
 # 7. f64 brought in without opening it.
@@ -316,7 +316,7 @@ l |> (print inc)
 (print (f64.round 2.5) (f64 3))
 (round 2.5)
 
-# expect error: unknown name round; round is not opened: write f64.round
+# expect error: 4:2: unknown name round; round is not opened: write f64.round
 
 # ---
 # 7. A round of the program's own beside f64's.
@@ -325,7 +325,7 @@ l |> (print inc)
 (print (program.round 3) (f64.round 2.5))
 (round 2.5)
 
-# expect error: round is ambiguous: program.round and f64.round are both visible; write one of them
+# expect error: 5:1: round is ambiguous: program.round and f64.round are both visible; write one of them
 
 # ---
 # 7. A program that does not open f64 has the name round for itself.

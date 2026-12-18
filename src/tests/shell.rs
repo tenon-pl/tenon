@@ -59,7 +59,7 @@ fn an_item_defines_a_name_again_and_a_block_defines_it_once() {
     let block = ["k = 1", ":{", "k = 2", "(print k)", "k = 3", ":}", "k", ":{", "k = 4", "1 |> k = k + 1", ":}", "k", ":{", "(def (f) 1)", "(def (f) 2)", ":}", "f"];
     let (out, err, _) = drive(block.map(line).into());
     assert_eq!(out, "1\n1\n5\n", "a block that fails leaves nothing");
-    assert_eq!(err, "error: k is already defined at line 1: a source text defines a name once\nerror: f is already defined at line 1: a source text defines a name once\nerror: unknown name f\n");
+    assert_eq!(err, "<repl>:3:1: error: k is already defined at <repl>:1:1: a source text defines a name once\n<repl>:2:1: error: f is already defined at <repl>:1:1: a source text defines a name once\n<repl>:1:1: error: unknown name f\n", "lines counted from the start of the block");
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn save_writes_the_items_read_and_replays_alike() {
     let (lib, saved) = (format!("{module}.lib"), saved.to_str().unwrap());
     let inputs = [&format!(":load {lib}"), "(dbl 3)", ":t dbl", "nosuch", ":show", "(def (q n:num)", "  n |> dbl |> dbl)", "q", ":{", "1", "|> inc", ":}", &format!(":save {saved}")];
     let (out, err, _) = drive(inputs.iter().map(|l| line(l)).collect());
-    assert_eq!(err, "error: unknown name nosuch\n");
+    assert_eq!(err, "<repl>:1:1: error: unknown name nosuch\n");
     let history = std::fs::read_to_string(saved).unwrap();
     let block = ":{\n(def @junction (apply step x) (step x))\n(def (inc n:num) n + 1)\n:}\n";
     assert_eq!(history, format!("{block}:load {lib}\n(dbl 3)\n(def (q n:num)\n  n |> dbl |> dbl)\nq\n:{{\n1\n|> inc\n:}}\n"));
@@ -137,7 +137,7 @@ fn replay_reads_a_file_into_the_session_and_goes_on() {
     let (out, err) = (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap());
     let echoed = "> :{\n  .. (def @junction (apply step x) (step x))\n  .. (def (inc n:num) n + 1)\n  .. :}\n> (def (dbl n:num) n * 2)\n> k = (dbl 5)\n> :{\n  .. 3\n  .. |> dbl\n  .. :}\n6\n";
     let want = format!("{echoed}7\n30\n> (dbl 1)\n2\n> :replay {again}\n> nosuch\n> :q\n3\n");
-    assert_eq!(err, format!("error: {again} is being replayed already\nerror: unknown name nosuch\n"));
+    assert_eq!(err, format!("error: {again} is being replayed already\n<repl>:1:1: error: unknown name nosuch\n"));
     assert_eq!(out, want, "the lines replayed are written after their prompts; :q ends the replay only");
     assert!(given.names.last().unwrap().contains(&"dbl".to_string()), "Tab completes a name the replay defined");
     let history = s.history();

@@ -5,7 +5,7 @@ two = ((sym "x + y") |> (union id (sym "x")))
 (print (two |> size) (two |> show) (two |> main |> show))
 two |> size
 
-# expect error: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
+# expect error: 5:30: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # A def whose last parameter is a number runs on each number of a list.
@@ -42,14 +42,14 @@ two |> size
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> distinct
 
-# expect error: distinct: sym->num has no eq: function values have no impls
+# expect error: 4:44: distinct: sym->num has no eq: function values have no impls
 
 # ---
 (import toy)
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> (first id)
 
-# expect error: first: sym->num has no eq: function values have no impls
+# expect error: 3:44: first: sym->num has no eq: function values have no impls
 
 # ---
 # An element where a list is taken is the list of it alone; none is the empty list.
@@ -57,7 +57,7 @@ two |> size
 (print ((sym "x") |> (union id (clip cap))) ((sym "x") |> (best 1 id)))
 (sym "x") |> empty |> main |> (union id (clip cap))
 
-# expect error: union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
+# expect error: 4:31: union takes l:[sym]; here it gets a?: (union p:[a]->[b]... l:[a]) [b]
 
 # ---
 # id gives what it is given: an element stays one.
@@ -72,20 +72,20 @@ two |> size
 (print ((sym "x") |> empty |> main |> (clip cap)))
 (sym "x") |> main |> (clip cap)
 
-# expect error: clip takes s:sym; here it gets a?: (clip t:tally s:sym) sym
+# expect error: 3:39: clip takes s:sym; here it gets a?: (clip t:tally s:sym) sym
 
 # ---
 # The type variables of a signature take the types of each call: filter of numbers.
 (import toy)
 3 |> (filter (size < 2))
 
-# expect error: size < 2 takes sym; here it gets a num
+# expect error: 3:14: size < 2 takes sym; here it gets a num
 
 # ---
 (import toy)
 ((sym "x + y") |> (union id (sym "x"))) |> size |> (filter (size < 2))
 
-# expect error: size < 2 takes sym; here it gets a num
+# expect error: 2:60: size < 2 takes sym; here it gets a num
 
 # ---
 # A number list is filtered by a condition that reads no element.

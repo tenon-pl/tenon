@@ -22,22 +22,24 @@ pub(super) const FREE: u32 = 1 << 20;
 
 /// Lowers the checked program `c`: its top level and every function it may call, polymorphic.
 pub fn lower(c: &Compiled) -> Result<Program, Error> {
+    crate::parse::source::clear_faults();
     let mut st = State::new(c);
     st.all_globals(c);
     let (st, r) = lower_main(c, st);
-    r.map_err(Error::new)?;
+    r.map_err(crate::parse::source::faulted)?;
     let names = st.names.clone();
-    names.enter(|| Lowering { c, st, inlines: Default::default() }.all()).map_err(Error::new)
+    names.enter(|| Lowering { c, st, inlines: Default::default() }.all()).map_err(crate::parse::source::faulted)
 }
 
 /// `c` lowered, with the functions of the full names `exports`, and made monomorphic: each
 /// function that is reached, of the top level or of a function without type variables, once
 /// for each list of types it is called with; a type no code tells made `Nothing`.
 pub(super) fn mono_with(c: &Compiled, exports: &[&str]) -> Result<Program, Error> {
+    crate::parse::source::clear_faults();
     let mut st = State::new(c);
     st.all_globals(c);
     let names = st.names.clone();
-    names.enter(|| Lowering { c, st, inlines: Default::default() }.mono(exports)).map_err(Error::new)
+    names.enter(|| Lowering { c, st, inlines: Default::default() }.mono(exports)).map_err(crate::parse::source::faulted)
 }
 
 /// What lowering a program has made so far: the functions lowered, those named and not lowered
@@ -207,9 +209,10 @@ impl Compiled {
     fn lowering<T>(&self, f: impl FnOnce(&Compiled, State) -> (State, R<T>)) -> Result<T, Error> {
         let mut held = self.lowered.0.lock().unwrap_or_else(|e| e.into_inner());
         let st = held.take().unwrap_or_else(|| State::new(self));
+        crate::parse::source::clear_faults();
         let (st, r) = f(self, st);
         *held = Some(st);
-        r.map_err(Error::new)
+        r.map_err(crate::parse::source::faulted)
     }
 }
 
@@ -220,9 +223,10 @@ impl Compiled {
         let st = held.take().unwrap_or_else(|| State::new(self));
         let names = st.names.clone();
         let mut lw = Lowering { c: self, st, inlines: Default::default() };
+        crate::parse::source::clear_faults();
         let r = names.enter(|| f(&mut lw));
         *held = Some(lw.st);
-        r.map_err(Error::new)
+        r.map_err(crate::parse::source::faulted)
     }
 
     /// `k` on the function of the top-level steps from `from` on, after steps that left
@@ -282,6 +286,10 @@ impl Polys for Lowering<'_> {
 
     fn name(&self, f: FnId) -> Sym {
         self.st.named[f as usize].1
+    }
+
+    fn written(&self, f: FnId) -> Option<crate::parse::source::Written> {
+        self.st.named[f as usize].0.at.clone()
     }
 
     fn impls(&self) -> &[ImplInfo] {

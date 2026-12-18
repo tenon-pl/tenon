@@ -2,129 +2,129 @@
 (import toy)
 (def (toy.pipeline g) g |> (if (else 0 (vowels main)) (list.flat_map chars) id))
 
-# expect error: def (toy.pipeline g): vowels takes s:sym; main gives sym?, not a sym: write (else D main)
+# expect error: 3:48: def (toy.pipeline g): vowels takes s:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
 (extern (x g:[sym]) [sym])
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 2:1: extern declarations are only read from the sources the language and the host register
 
 # ---
 (import toy)
 toy.keep = 1
 (extern (x g:[sym]) [sym])
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 3:1: extern declarations are only read from the sources the language and the host register
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> extern)
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 2:28: extern declarations are only read from the sources the language and the host register
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (if (nope >= 1) id id))
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:30: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (if (vowels >= x) id id))
 
-# expect error: unknown name x
+# expect error: 2:40: unknown name x
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (filter lt))
 
-# expect error: unknown name lt
+# expect error: 2:33: unknown name lt
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (filter (size <=)))
 
-# expect error: expected an expression, found )
+# expect error: 2:41: expected an expression, found )
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (budget = x |> all_of))
 
-# expect error: unknown name x
+# expect error: 2:35: unknown name x
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (tag))
 
-# expect error: def (toy.steps g): tag takes (n:text, p:[sym]->[sym], g:[sym]); here it gets [sym]: (tag n:text p:[sym]->[sym] g:[sym]) [sym]
+# expect error: 2:26: def (toy.steps g): tag takes (n:text, p:[sym]->[sym], g:[sym]); here it gets [sym]: (tag n:text p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (scope id id))
 
-# expect error: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
+# expect error: 2:35: def (toy.steps g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
 (def @inline (toy.rewrite) id)
 
-# expect error: def @inline (toy.rewrite): toy.rewrite is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 2:1: def @inline (toy.rewrite): toy.rewrite is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
 (def @inline (x) id)
 (def @inline (y) nope)
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 3:18: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> undefined_name)
 
-# expect error: unknown name undefined_name
+# expect error: 2:28: unknown name undefined_name
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (time-limit 500) |> rewrite)
 
-# expect error: unknown name time; did you mean timed?
+# expect error: 2:26: unknown name time; did you mean timed?
 
 # ---
 (import toy)
 (def (toy.steps g) g |> time-limit)
 
-# expect error: unknown name time; did you mean timed?
+# expect error: 2:25: unknown name time; did you mean timed?
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (time-limit))
 
-# expect error: unknown name time; did you mean timed?
+# expect error: 2:26: unknown name time; did you mean timed?
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> (if (size-x > 1) id id))
 
-# expect error: unknown name x
+# expect error: 2:43: unknown name x
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (with budget=8 rewrite))
 
-# expect error: unknown name with
+# expect error: 2:26: unknown name with
 
 # ---
 (import toy)
 (def @inline (w) (with limit=2 rewrite))
 
-# expect error: unknown name with
+# expect error: 2:19: unknown name with
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (if true id id))
 
-# expect error: unknown name true
+# expect error: 2:32: unknown name true
 
 # ---
 (import toy)
@@ -146,52 +146,52 @@ toy.keep = 1
 (import toy)
 (def (toy.steps g) g |> tag/t)
 
-# expect error: unknown name t
+# expect error: 2:29: unknown name t
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> nope)
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:28: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (best x rewrite))
 
-# expect error: unknown name x
+# expect error: 2:34: unknown name x
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (repeat 2 a b))
 
-# expect error: unknown name a
+# expect error: 2:38: unknown name a
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (loop rewrite))
 
-# expect error: unknown name loop
+# expect error: 2:29: unknown name loop
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (repeat many id))
 
-# expect error: unknown name many; did you mean any?
+# expect error: 2:36: unknown name many; did you mean any?
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (if nope id id))
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:32: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (if vowels id id id))
 
-# expect error: def (toy.pipeline g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
+# expect error: 2:45: def (toy.pipeline g): id gets [sym] by @junction apply and @junction map alike: write (id X), X the whole [sym]
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (retry vowels id id))
 
-# expect error: def (toy.pipeline g): retry takes c:[sym]->num; vowels is sym->num
+# expect error: 2:35: def (toy.pipeline g): retry takes c:[sym]->num; vowels is sym->num

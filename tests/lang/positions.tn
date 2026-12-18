@@ -1,0 +1,58 @@
+# Where an error is (errors.md section 0): LINE:COL of the program's own text, the column counted in
+# characters, at what the message is about.
+(print "数字和文字" nosuch)
+
+# expect error: 3:16: unknown name nosuch
+
+# ---
+# A read error is where reading stops.
+(def (f x:num) (x + ))
+
+# expect error: 2:21: expected an expression, found )
+
+# ---
+# A second definition gives the place of the first in full.
+k = 1
+k = 2
+
+# expect error: 3:1: k is already defined at <test>:2:1: a source text defines a name once
+
+# ---
+# An error in an imported file is at its path.
+(import imports.broken_pos)
+
+# expect error: imports/broken_pos.tn:3:19: def (bad): twice takes n:num; "数字" gives text, not a num
+
+# ---
+# A failed assert is at the assert that failed, inside the def that the top level calls.
+(def (check n:num) (assert (n < 3) "数 too big") |> n)
+(print (check 1))
+(check 5)
+
+# expect stderr: 1
+# expect error: 2:20: 数 too big
+
+# ---
+# A failure in a function a library function calls is at the call that failed, not at the library's.
+(def (check n:num) (assert (n < 3) "too big") |> n)
+(list.map check (list.concat (list.one 1) (list.one 5)))
+
+# expect error: 2:20: too big
+
+# ---
+# Recursion past the run's depth is at the call that went past it.
+(def (down n:num) 1 + (down (n - 1)))
+(print "数")
+(down 1)
+
+# expect stderr: 数
+# expect error: 2:23: recursion deeper than 2000 calls in down, the run's limit
+
+# ---
+# Each source text counts its lines from its own start.
+(def (g n:num) n + 1)
+# --- later text
+(print 1)
+(g "a")
+
+# expect error: 2:4: g takes n:num; "a" gives text, not a num

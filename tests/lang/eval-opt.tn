@@ -56,7 +56,7 @@ l = (5 |> (union id))
 l = (5 |> (union id))
 (index 0 l) == 5
 
-# expect error: (index 0 l) == 5 compares num? and num: write (else D (index 0 l))
+# expect error: 4:16: (index 0 l) == 5 compares num? and num: write (else D (index 0 l))
 
 # ---
 # none and some, the tags of opt, are seen in every program.
@@ -71,7 +71,7 @@ l = (5 |> (union id))
 (def (none) 3)
 none
 
-# expect error: none is ambiguous: program.none and opt.none are both visible; write one of them
+# expect error: 3:1: none is ambiguous: program.none and opt.none are both visible; write one of them
 
 # ---
 # else is a std @inline def that takes the value apart by case: its calls in one body each bind
@@ -91,7 +91,7 @@ none
 o = (list.index 0 (list.one 3))
 (f o)
 
-# expect error: f takes n:num; o is num?, not a num: write (else D o)
+# expect error: 4:1: f takes n:num; o is num?, not a num: write (else D o)
 
 # ---
 # The type a step needs takes the article its name starts with.
@@ -99,7 +99,7 @@ o = (list.index 0 (list.one 3))
 o = (list.index 0 (list.one 3i32))
 (f o)
 
-# expect error: f takes n:i32; o is i32?, not an i32: write (else D o)
+# expect error: 4:1: f takes n:i32; o is i32?, not an i32: write (else D o)
 
 # ---
 # The hint names the @default of the type definition of the value's type.
@@ -108,7 +108,7 @@ o = (list.index 0 (list.one 3i32))
 (def (f n:num) n + 1)
 (def (g o:(maybe num)) (f o))
 
-# expect error: def (g o): f takes n:num; o is (maybe num), not a num: write (pick D o)
+# expect error: 5:24: def (g o): f takes n:num; o is (maybe num), not a num: write (pick D o)
 
 # ---
 # A type definition without @default gives no hint, though opt, of the same tags, has one.
@@ -116,7 +116,7 @@ o = (list.index 0 (list.one 3i32))
 (def (f n:num) n + 1)
 (def (g o:(maybe num)) (f o))
 
-# expect error: def (g o): f takes n:num; o is (maybe num), not a num
+# expect error: 4:24: def (g o): f takes n:num; o is (maybe num), not a num
 
 # ---
 # An X? holding a function: built, taken apart by case with the type written for the name,
@@ -141,7 +141,7 @@ p = (some (inc, 2))
 (def (inc n:num) n + 1)
 (some inc) |> (case (some f) 1 none 0)
 
-# expect error: f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)
+# expect error: 4:15: f holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG f:num->num)
 
 # ---
 # Where the call of else has a previous step's output, a function written alone as its default
@@ -152,4 +152,4 @@ p = (some (inc, 2))
 o = (some inc)
 1 |> (else inc o)
 
-# expect error: else takes x:num? here, for x:a?; o is (num->num)?
+# expect error: 7:6: else takes x:num? here, for x:a?; o is (num->num)?

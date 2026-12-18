@@ -85,7 +85,7 @@
 (def @inline (~~ a b) inc * a + b)
 (print (10 ~~ 2))
 
-# expect error: print writes 10 ~~ 2: num->num has no show: function values have no impls
+# expect error: 5:1: print writes 10 ~~ 2: num->num has no show: function values have no impls
 
 # ---
 # A step before a call fills no operand.
@@ -133,13 +133,13 @@
 (def (f x) x ~~ 1)
 (def (~~ a) (f a))
 
-# expect error: def (~~ a): an infix operator takes two operands; one written before its operand is @prefix
+# expect error: 4:1: def (~~ a): an infix operator takes two operands; one written before its operand is @prefix
 
 # ---
 (def (f x) (x ~~ 1))
 (def (~~ a b) (f a))
 
-# expect error: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
+# expect error: 2:1: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
 
 # ---
 # The methods of a trait and the defs of its impls.
@@ -214,7 +214,7 @@
 (def (~~ a:num b:num) b)
 (print (1 ~~ "x"))
 
-# expect error: ~~ needs a num; "x" gives text
+# expect error: 4:14: ~~ needs a num; "x" gives text
 
 # ---
 (infix left 5 ~~)
@@ -222,7 +222,7 @@
 (print (1 ~~ 3))
 (print (1 ~~ "x"))
 
-# expect error: ~~ needs a num; "x" gives text
+# expect error: 4:14: ~~ needs a num; "x" gives text
 
 # ---
 # A @junction def with an operator name is called by no name, so the value that flows in is its

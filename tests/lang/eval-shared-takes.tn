@@ -59,7 +59,7 @@ g:num->num = (mk 1) |> (print (ap g 7) (ap g 8))
 (f 1)
 
 # expect warning: f: xs does not read the previous step's output, which is dropped
-# expect error: too big
+# expect error: 5:18: too big
 
 # ---
 (def @junction (apply step x) (step x))
@@ -70,7 +70,7 @@ g:num->num = (mk 1) |> (print (ap g 7) (ap g 8))
 (f 5)
 
 # expect warning: f: xs does not read the previous step's output, which is dropped
-# expect error: too big
+# expect error: 4:18: too big
 
 # ---
 # Inside the branches of an `if`, and around one that assigns the local.

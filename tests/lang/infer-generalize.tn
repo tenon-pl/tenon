@@ -25,4 +25,4 @@ t = (sym "x + y")
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> once
 
-# expect error: once: sym->num has no eq: function values have no impls
+# expect error: 5:44: once: sym->num has no eq: function values have no impls

@@ -570,7 +570,7 @@ impl<'a> Judge<'a> {
         let at = self.needs.len() as u32;
         let cell = Some(&args.cell);
         if let Some(k) = self.own.at(f) {
-            self.need(cell, Need::Own(k));
+            self.need(cell, args.at.get(), Need::Own(k));
             let o = &self.own[k];
             return Inst { params: o.params.iter().copied().chain(o.last).collect(), result: o.result, vars: Vec::new(), needs: vec![DictSrc::Slot(at)], nothing: !o.gives, of: Of::Own };
         }
@@ -586,16 +586,16 @@ impl<'a> Judge<'a> {
             Fun::Def(_) if vars.is_empty() => {}
             Fun::Def(c) => {
                 c.def.wheres.needs().into_iter().for_each(|k| s.has_trait(vars[k as usize]));
-                self.need(cell, Need::Def(c, vars.clone()));
+                self.need(cell, args.at.get(), Need::Def(c, vars.clone()));
             }
             Fun::Builtin(b) if compares(b) => {
                 s.has_trait(vars[0]);
-                self.need(cell, Need::Compare(vars[0], Full::new(b.module, b.name)));
+                self.need(cell, args.at.get(), Need::Compare(vars[0], Full::new(b.module, b.name)));
             }
             Fun::Builtin(b) => {
                 for (k, t) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) != b.sig.each()) {
                     s.has_trait(vars[*k as usize]);
-                    self.need(cell, Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name)));
+                    self.need(cell, args.at.get(), Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name)));
                 }
             }
         }
@@ -877,7 +877,7 @@ impl<'a> Judge<'a> {
         for (_, tr) in b.sig.wheres.iter().filter(|(k, _)| Some(*k) == b.sig.each()) {
             s.has_trait(t);
             needs.push(DictSrc::Slot(self.needs.len() as u32));
-            self.need(Some(&args.cell), Need::Trait(tr.clone(), t, Full::new(b.module, b.name)));
+            self.need(Some(&args.cell), args.at.get(), Need::Trait(tr.clone(), t, Full::new(b.module, b.name)));
         }
     }
 

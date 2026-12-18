@@ -29,6 +29,18 @@ o = (list.index 5 l)                            # num?, none
 (def (f2 g:[num]) g)
 ```
 
+<a id="positions"></a>
+## 0. Where an error is
+
+An error with a place in the source is written as one line, `PATH:LINE:COL: error: MESSAGE` (`prog.tn:3:6: error: unknown name sqrr; did you mean sqr?`), as rustc and gcc write theirs; one with no place, such as a file that cannot be read, an error of installing the libraries or a wrong command line, as `error: MESSAGE`.
+
+- Read errors, check errors and runtime failures (section 2) all have a place, in the program's own text, in a file it imports or in a library's registered source it imports. An error `install` finds in a registered source names its line in the message instead (`the source of w: line 2: ...`).
+- `LINE` and `COL` count from 1. `COL` counts characters, not bytes: `数` is one column.
+- The place is where the thing the message is about starts: the token where reading stops, the expression, step or item the check rejects, the call that failed.
+- `PATH` is the path of the file as given or found: the program's file as written on the command line, an imported file as the program's directory and the module's path give it (`lib/util.tn`), a library's registered source `MODULE.tn` (`list.tn`), or its file where the library registers it from one. A text that is no file is named by where it comes from: `<-e>` for `tenon -e SOURCE`, `<stdin>` for `tenon -`, `<repl>` for each item `tenon repl` reads, whose lines count from the item's first (a `:{` ... `:}` block is one item), and `<source>` for a text a host gives without a name ([How a host registers](host.md#running) section 6).
+- A message that names a second place writes it in full: `k is already defined at prog.tn:1:1: a source text defines a name once`, `f is defined at prog.tn:2:1 as (f x:num) num; a later definition replaces it only with the same signature, not ...`.
+- Quoted source in a message stays as written: `prog.tn:4:5: error: k = "five": k holds num, so it cannot be bound to text: "five" gives text`.
+
 <a id="check-errors"></a>
 ## 1. Check errors
 
@@ -45,13 +57,13 @@ The check runs after the program is read; on an error it rejects the whole progr
 
 - The top level reads a local variable that may not be bound: `the program reads variable t where it may be unbound: ...`
 - `import` written outside the top level; no registered source or file of the module; an import cycle.
-- One source text defines something twice ([Programs](program.md#define-once) section 1.1); the error is at the second definition and gives the line of the first:
-  - a function, a variable, a type or a trait: `k is already defined at line 1: a source text defines a name once`
-  - an operator's declaration: `~~ is already declared infix at line 1: a source text declares an operator once`
-  - a kind of literal: `integer literals are already bound at line 1: a source text binds a kind of literal once`
-  - an `impl`: `(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
+- One source text defines something twice ([Programs](program.md#define-once) section 1.1); the error is at the second definition and gives the place of the first (section 0):
+  - a function, a variable, a type or a trait: `k is already defined at prog.tn:1:1: a source text defines a name once`
+  - an operator's declaration: `~~ is already declared infix at prog.tn:1:1: a source text declares an operator once`
+  - a kind of literal: `integer literals are already bound at prog.tn:1:1: a source text binds a kind of literal once`
+  - an `impl`: `(impl (show t)) is already defined at prog.tn:2:1: a source text implements a trait for a type once`
 - A definition of the same variable in a later source text holds another kind of value ([Variables and scope](variables.md#top-level-definitions) section 7):
-  - a global variable and a top-level function variable swapped: `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
+  - a global variable and a top-level function variable swapped: `NAME is defined at PATH:LINE:COL as A; a later definition replaces it only with the same kind of value, not B`
   - a global variable changing type: `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - The definition of a global variable does not settle its type: `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
 - Several items on one line: `;` reports `unexpected character ';' in pipeline` ([Lexical structure and syntax](syntax.md#lines) section 2).
@@ -63,7 +75,7 @@ These are errors at check time, whether the step reads the name directly or in t
 - A step reads the name it defines itself: `n = n * 2 reads n, the name it defines` (`m.n = n * 2`, where the module `m` has `n = 2`)
 - A step reads a variable whose definition runs after it: a replacing definition runs at the position of the one it replaces, so where a module `m` has `p = 1` and then `q = 2`, `m.p = q * 2` reports `p = q * 2 reads q before it is defined`
 - A variable never defined is an unknown name: `(print keep2)` reports `unknown name keep2; did you mean keep?`
-- Two items that use each other through a global variable, as `x = (f 1)` after `(def (f n:num) n + x)`: `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other` ([Function definitions](functions.md#redefinition-recursion) section 6)
+- Two items that use each other through a global variable, as `x = (f 1)` after `(def (f n:num) n + x)`: `this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other` ([Function definitions](functions.md#redefinition-recursion) section 6)
 
 <a id="names"></a>
 ### 1.2 Names and modules
@@ -394,7 +406,7 @@ A local variable must be bound by an assignment that **surely** runs before it i
 
 An item that does not read as the grammar writes it ([Lexical structure and syntax](syntax.md#grammar) section 3) is reported where reading stops. The lexical errors and those of numbers and literals are listed in [Lexical structure and syntax](syntax.md#lexical) sections 1 and 8.
 
-- What follows an item or its end: `unexpected ( after the pipeline` (two items on one line), `expected ), found .`, `expected a name or (, found ]`, `line 1: unclosed form: (print (1`
+- What follows an item or its end: `unexpected ( after the pipeline` (two items on one line), `expected ), found .`, `expected a name or (, found ]`, `unclosed form: (print (1`
 - Steps and tuples: `expected = after x:num, found 3`, `expected , or ) in a tuple, found 3`, `expected an expression, found )`
 - Bracket literals ([Lexical structure and syntax](syntax.md#literals) section 8): `expected , or ] in [...], found 2`, `an element of [...] is a value, not an assignment: x = ...`, `an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`, `no (literal "{_}" ...) is visible: {1, 2} has no type`; the items: `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` and the others listed there
 - `def`: `expected (NAME) after def, found )`, `expected an attribute after @, found 3`, `unknown attribute @foo of def; known: @inline @prefix @junction @convert`, `expected a name after (def (, found 3`, `expected a parameter name or ) in (def (f ...), found 3`, `expected a type after :, found )`
@@ -409,6 +421,8 @@ An item that does not read as the grammar writes it ([Lexical structure and synt
 ## 2. Runtime failures
 
 Evaluation of a program that passed the check does not fail ([Evaluation](evaluation.md#model) section 0); only failures outside the language end a run.
+
+- The error is at the call that failed, and only there (section 0): the `assert`, the call that went past the run's depth, the library function's call that gave the error; no calls that led to it are written. A program compiled to Rust gives the same place.
 
 - An `assert` that does not hold: the error is its `msg`.
 - Recursion deeper than the run's set depth (default 2000): `recursion deeper than 2000 calls in f, the run's limit`

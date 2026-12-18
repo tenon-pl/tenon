@@ -6,7 +6,7 @@ f:num->num = sq
 (def (f n:num) 3)
 (print (f 5))
 
-# expect error: def (f n): the name of a variable
+# expect error: 1:1: def (f n): the name of a variable
 
 # ---
 (def (sq n:num) n * n)
@@ -14,7 +14,7 @@ f:num->num = sq
 # --- later text
 (def (f) 3)
 
-# expect error: def (f): the name of a variable
+# expect error: 1:1: def (f): the name of a variable
 
 # ---
 (def (sq n:num) n * n)
@@ -22,7 +22,7 @@ f:num->num = sq
 # --- later text
 (def @inline (f n:num) 3)
 
-# expect error: def @inline (f n): the name of a variable
+# expect error: 1:1: def @inline (f n): the name of a variable
 
 # ---
 # The other way round.
@@ -31,7 +31,7 @@ f:num->num = sq
 (def (sq n:num) n * n)
 f:num->num = sq
 
-# expect error: f is a function defined by def and cannot be assigned
+# expect error: 2:1: f is a function defined by def and cannot be assigned
 
 # ---
 (def @inline (f n:num) n)
@@ -39,7 +39,7 @@ f:num->num = sq
 (def (sq n:num) n * n)
 f:num->num = sq
 
-# expect error: f is a function defined by def and cannot be assigned
+# expect error: 2:1: f is a function defined by def and cannot be assigned
 
 # ---
 # A local variable a statement binds.
@@ -47,41 +47,41 @@ f:num->num = sq
 # --- later text
 (def (k) 3)
 
-# expect error: def (k): the name of a variable
+# expect error: 1:1: def (k): the name of a variable
 
 # ---
 1 |> k = 2
 # --- later text
 (def @inline (k) 3)
 
-# expect error: def @inline (k): the name of a variable
+# expect error: 1:1: def @inline (k): the name of a variable
 
 # ---
 1 |> (a, b) = (1, 2)
 # --- later text
 (def (b n:num) n)
 
-# expect error: def (b n): the name of a variable
+# expect error: 1:1: def (b n): the name of a variable
 
 # ---
 (def (k) 3)
 # --- later text
 1 |> k = 2
 
-# expect error: k is a function and cannot be assigned: (k) num
+# expect error: 1:6: k is a function and cannot be assigned: (k) num
 
 # ---
 # In one text.
 1 |> k = 2
 (def (k) 3)
 
-# expect error: k is a function and cannot be assigned: (k) num
+# expect error: 2:6: k is a function and cannot be assigned: (k) num
 
 # ---
 1 |> k = 2
 (def @inline (k) 3)
 
-# expect error: def @inline (k): the name of a variable
+# expect error: 2:1: def @inline (k): the name of a variable
 
 # ---
 # One of a group.
@@ -91,7 +91,7 @@ f:num->num = sq
 (def (g n:num) (if (n == 0) 0 (f (n - 1)) 0))
 (def (f n:num) (g n))
 
-# expect error: def (f n): the name of a variable
+# expect error: 2:1: def (f n): the name of a variable
 
 # ---
 # A @junction function is under no name a program writes, and a function of another module under

@@ -9,13 +9,13 @@ imported_a
 # ---
 (import nowhere)
 
-# expect error: import nowhere: no source is registered as nowhere, and there is no file nowhere.tn
+# expect error: 1:1: import nowhere: no source is registered as nowhere, and there is no file nowhere.tn
 
 # ---
 (import toy)
 (def (f) (import toy))
 
-# expect error: (import ...) is a top-level item of a program, not a step
+# expect error: 2:10: (import ...) is a top-level item of a program, not a step
 
 # ---
 # A module's statements run where it is read in, as a sequence of their own that starts with no
@@ -103,7 +103,7 @@ x = 1 |> (print "program binds x")
 # A module's statements start with no previous output; the error names the module.
 (import imports.nostart)
 
-# expect error: imports/nostart.tn: double takes n:num; add is num->num->num (module imports.nostart starts with no previous output)
+# expect error: imports/nostart.tn:4:8: double takes n:num; add is num->num->num (module imports.nostart starts with no previous output)
 
 # ---
 # The sites of a module take the junctions of that module and of those it reads, never those

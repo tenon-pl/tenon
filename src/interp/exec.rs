@@ -25,6 +25,16 @@ pub(crate) type W = Box<dyn Fn(&mut Ctx) -> Result<u64, Error> + Send + Sync>;
 type S = Box<dyn Fn(&mut Ctx) -> Result<(), Error> + Send + Sync>;
 type R<T> = Result<T, String>;
 
+/// Where a call is written, which an error the call ends with takes where it has no position.
+pub(crate) type Site = Option<crate::parse::source::Written>;
+
+/// The error `e` a call at `site` ended with, at `site` where it has no position.
+#[cold]
+#[inline(never)]
+pub(crate) fn at_site(e: Error, site: &Site) -> Error {
+    e.placed(|| site.as_ref()?.position())
+}
+
 /// The code made so far for a program (`Table`), made where it first runs, and its
 /// `Table::reads_changed`.
 #[derive(Default)]
@@ -1453,6 +1463,8 @@ struct Cc<'f> {
     takes_field: bool,
     /// The statement being made takes the value of a global variable out (`ir::Stmt::take`).
     taking: bool,
+    /// Where the statement being made is written.
+    site: Site,
     /// Where each tuple made in the memory of one taken apart before it finds that memory, by the address of
     /// its `Rhs::Tuple` (`pair`).
     spare: FastMap<usize, At>,
@@ -1559,7 +1571,7 @@ impl<'f> Cc<'f> {
         }, &mut |_, _| {});
         let held = kept_in_place(f, held, &moves);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, spare: FastMap::default(), spares: FastMap::default(), naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, site: None, spare: FastMap::default(), spares: FastMap::default(), naive }
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1696,6 +1708,7 @@ impl<'f> Cc<'f> {
             self.moving = self.moved(st, &all_ops[i], here);
             self.takes_field = taken.binary_search(&i).is_ok();
             self.taking = st.take;
+            self.site = st.span.as_ref().and_then(|s| s.text.written()).cloned();
             i += 1;
             match &st.kind {
                 StmtKind::Let(l, Rhs::Closure(c)) if c.branch => {
@@ -2340,6 +2353,7 @@ impl<'f> Cc<'f> {
     }
 
     fn call(&mut self, c: &'f ir::Call, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let site = self.site.clone();
         let reads: Vec<Touch> = match c.tail {
             Tail::Loop { .. } => c.args.iter().chain([&c.input]).map(|a| self.touch(a)).collect(),
             Tail::No => Vec::new(),
@@ -2355,7 +2369,7 @@ impl<'f> Cc<'f> {
         };
         let code = CallCode { target: Target::new(c.f, self.st), args: args.into(), input, depth: c.depth };
         Ok(Ex::V(match c.tail {
-            Tail::No => Box::new(move |cx| code.run(cx)),
+            Tail::No => Box::new(move |cx| code.run(cx).map_err(|e| at_site(e, &site))),
             Tail::Loop { through } => {
                 let params: Vec<Option<bool>> = self.f.params.iter().zip(&c.args).map(|(p, a)| match p.kind {
                     ParamKind::Value => None,
@@ -2439,6 +2453,7 @@ impl<'f> Cc<'f> {
     }
 
     fn builtin(&mut self, bc: &'f ir::BuiltinCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let site = self.site.clone();
         let id = bc.callee.id.ok_or_else(|| format!("the built-in {} made while the program was read", bc.callee.name))?;
         let b: &'static Builtin = &BUILTINS[id];
         let mut args = Vec::new();
@@ -2469,28 +2484,29 @@ impl<'f> Cc<'f> {
             Impl::Native(f) => f.clone(),
             Impl::Declared => {
                 let msg = format!("{} is declared without code, which a program read to be lowered does not run", b.name);
-                return Ok(Ex::V(Box::new(move |_| Err(Error::new(msg.clone())))));
+                return Ok(Ex::V(Box::new(move |_| Err(at_site(Error::new(msg.clone()), &site)))));
             }
             _ => return Err(format!("the built-in {} has no code", bc.callee.name)),
         };
         if !b.constrained && f.choose().is_none() && f.words().is_some() && last.lent.is_none() && args.iter().all(|a| matches!(a, Arg::Val(_))) {
             let ws = args.into_iter().filter_map(|a| if let Arg::Val(e) = a { Some(Opd::Ex(e)) } else { None }).chain(last.val.map(Opd::Ex)).collect();
-            return Ok(Ex::W((f.words().expect("its code on words").code)(ws)));
+            return Ok(Ex::W((f.words().expect("its code on words").code)(ws, site)));
         }
         if !b.constrained && f.choose().is_none() && args.iter().all(|a| matches!(a, Arg::Val(_) | Arg::Lend(_))) {
-            return Ok(Ex::V(plain_code(f, bc, args, last)));
+            return Ok(Ex::V(plain_code(f, bc, args, last, site)));
         }
         let evaluates = args.iter().any(|a| matches!(a, Arg::Val(_) | Arg::Fn(FnSrc::Val(_)) | Arg::Lend(_)));
         let given = gives(bc, &args);
         let code = BuiltinCode { choose: f.choose().cloned(), f, args: args.into(), evaluates, last, dicts };
         Ok(Ex::V(match (lends_before_last(&code.args), given) {
-            (false, false) => Box::new(move |cx| code.run::<Value>(cx)),
-            (false, true) => Box::new(move |cx| code.run::<Cell<Value>>(cx)),
-            (true, _) => Box::new(move |cx| code.run::<ArgVal>(cx)),
+            (false, false) => Box::new(move |cx| code.run::<Value>(cx).map_err(|e| at_site(e, &site))),
+            (false, true) => Box::new(move |cx| code.run::<Cell<Value>>(cx).map_err(|e| at_site(e, &site))),
+            (true, _) => Box::new(move |cx| code.run::<ArgVal>(cx).map_err(|e| at_site(e, &site))),
         }))
     }
 
     fn method(&mut self, m: &'f ir::MethodCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let site = self.site.clone();
         if let DictExpr::Impl { imp, subs, .. } = &m.dict
             && subs.is_empty()
             && let Some(f) = on_words(self.st.impl_def(*imp), m.index)
@@ -2499,7 +2515,7 @@ impl<'f> Cc<'f> {
             for a in m.args.iter().chain(&m.last) {
                 ws.push(self.opd(a, fused, here)?);
             }
-            return Ok(Ex::W((f.words().expect("its code on words").code)(ws)));
+            return Ok(Ex::W((f.words().expect("its code on words").code)(ws, site)));
         }
         let call = MethodAt::of(dict(self.st, &m.dict)?, m.index);
         let mut args = Vec::new();
@@ -2523,7 +2539,7 @@ impl<'f> Cc<'f> {
                 Some(e) => e(cx)?,
                 None => Value::Nothing,
             };
-            call.run(cx, index, &vals, last)
+            call.run(cx, index, &vals, last).map_err(|e| at_site(e, &site))
         })))
     }
 
@@ -2587,6 +2603,7 @@ impl<'f> Cc<'f> {
     }
 
     fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let site = self.site.clone();
         let Atom::Local(fl) = a.f else { return Err("an application of no function".into()) };
         if let Some(c) = self.inline[fl as usize] {
             return self.applied(a, c, fused, here);
@@ -2599,14 +2616,14 @@ impl<'f> Cc<'f> {
                 let x = pack(cx, &args)?;
                 let view = cx.view();
                 let fr = f.get(&view, pre);
-                view.env.deeper(|| fr.name(), || fr.call(view.env, x))
+                view.env.deeper(|| fr.name(), || fr.call(view.env, x)).map_err(|e| at_site(e, &site))
             }),
             Some(w) => Box::new(move |cx| {
                 let pre = f.pre(cx)?;
                 let x = pack(cx, &args)?;
                 let view = cx.view();
                 let fr = f.get(&view, pre);
-                view.env.deeper(|| w.to_string(), || view.env.deeper(|| fr.name(), || fr.call(view.env, x)))
+                view.env.deeper(|| w.to_string(), || view.env.deeper(|| fr.name(), || fr.call(view.env, x))).map_err(|e| at_site(e, &site))
             }),
         }))
     }
@@ -2614,6 +2631,7 @@ impl<'f> Cc<'f> {
     /// The function value `c`, made where `a` applies it, run in place: one call deeper, its
     /// parameters and copies bound in this frame.
     fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
+        let site = self.site.clone();
         let params: Vec<Option<At>> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let mut vals = Vec::new();
         for (k, x) in a.args.iter().enumerate() {
@@ -2645,12 +2663,12 @@ impl<'f> Cc<'f> {
             None => Box::new(move |cx| {
                 bind(cx)?;
                 let env = cx.env;
-                env.deeper(|| name.to_string(), || body.run(cx))
+                env.deeper(|| name.to_string(), || body.run(cx)).map_err(|e| at_site(e, &site))
             }),
             Some(w) => Box::new(move |cx| {
                 bind(cx)?;
                 let env = cx.env;
-                env.deeper(|| w.to_string(), || env.deeper(|| name.to_string(), || body.run(cx)))
+                env.deeper(|| w.to_string(), || env.deeper(|| name.to_string(), || body.run(cx))).map_err(|e| at_site(e, &site))
             }),
         }))
     }
@@ -3288,22 +3306,22 @@ fn lends_before_last(args: &[Arg]) -> bool {
 /// The code of a call of the built-in `f` that takes no function, chooses no branch and has no
 /// constraints, its places for the values before the last chosen for how many there are and
 /// what `ArgSlot` they need.
-fn plain_code(f: NativeFn, bc: &ir::BuiltinCall, args: Vec<Arg>, last: LastArg) -> E {
-    fn by_count<S: ArgSlot + 'static>(f: NativeFn, args: Box<[Arg]>, last: LastArg) -> E {
+fn plain_code(f: NativeFn, bc: &ir::BuiltinCall, args: Vec<Arg>, last: LastArg, site: Site) -> E {
+    fn by_count<S: ArgSlot + 'static>(f: NativeFn, args: Box<[Arg]>, last: LastArg, site: Site) -> E {
         match args.len() {
-            0 => Box::new(move |cx| plain_call::<S, 0>(&f, &args, &last, cx)),
-            1 => Box::new(move |cx| plain_call::<S, 1>(&f, &args, &last, cx)),
-            2 => Box::new(move |cx| plain_call::<S, 2>(&f, &args, &last, cx)),
-            3 => Box::new(move |cx| plain_call::<S, 3>(&f, &args, &last, cx)),
-            _ => Box::new(move |cx| plain_call_many::<S>(&f, &args, &last, cx)),
+            0 => Box::new(move |cx| plain_call::<S, 0>(&f, &args, &last, cx).map_err(|e| at_site(e, &site))),
+            1 => Box::new(move |cx| plain_call::<S, 1>(&f, &args, &last, cx).map_err(|e| at_site(e, &site))),
+            2 => Box::new(move |cx| plain_call::<S, 2>(&f, &args, &last, cx).map_err(|e| at_site(e, &site))),
+            3 => Box::new(move |cx| plain_call::<S, 3>(&f, &args, &last, cx).map_err(|e| at_site(e, &site))),
+            _ => Box::new(move |cx| plain_call_many::<S>(&f, &args, &last, cx).map_err(|e| at_site(e, &site))),
         }
     }
     let gives = gives(bc, &args);
     let args: Box<[Arg]> = args.into();
     match (lends_before_last(&args), gives) {
-        (false, false) => by_count::<Value>(f, args, last),
-        (false, true) => by_count::<Cell<Value>>(f, args, last),
-        (true, _) => by_count::<ArgVal>(f, args, last),
+        (false, false) => by_count::<Value>(f, args, last, site),
+        (false, true) => by_count::<Cell<Value>>(f, args, last, site),
+        (true, _) => by_count::<ArgVal>(f, args, last, site),
     }
 }
 

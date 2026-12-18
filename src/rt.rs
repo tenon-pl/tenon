@@ -37,6 +37,16 @@ pub fn again<R>(f: impl FnOnce() -> R) -> R {
     r.expect("run once")
 }
 
+/// `r`, the result of a call written at `PATH:LINE:COL`, its error at that position where it has
+/// none (`Error::position`).
+#[inline(always)]
+pub fn at<T>(r: Result<T, Error>, path: &'static str, line: u32, column: u32) -> Result<T, Error> {
+    match r {
+        Ok(v) => Ok(v),
+        Err(e) => Err(e.placed(|| Some(crate::Position::new(path, line, column)))),
+    }
+}
+
 /// `f` on a new stack, reached through a reference: no generic function lies between the code
 /// that calls it and its body, so rustc's chains of instances do not grow through it.
 #[cold]

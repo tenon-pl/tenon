@@ -44,4 +44,4 @@ sub |> c17 |> r17 = id |> (print "use_upper = 0 | (if use_upper upper id):" r17)
 (def (c18 g) g |> main |> t = (limit = 3 |> id) |> (if (limit == 3) empty (union id)))
 sub |> c18 |> r18 = id |> (print "t = (limit = 3 | id):" r18)
 
-# expect error: def (c1 g): size takes s:sym; (main t) gives a?, not a sym: write (else D (main t))
+# expect error: 4:86: def (c1 g): size takes s:sym; (main t) gives a?, not a sym: write (else D (main t))

@@ -1,0 +1,8 @@
+==== command
+tenon tests/golden/fixtures/positions.tn
+==== exit
+1
+==== stdout
+==== stderr
+1
+tests/golden/fixtures/positions.tn:2:20: error: 数 too big

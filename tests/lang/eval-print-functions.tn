@@ -10,7 +10,7 @@
 # expect signature big: (none)
 # expect signature f: (none)
 # expect signature h: (none)
-# expect error: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
+# expect error: 4:36: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
 
 # ---
 # After a statement that gives a value, the next one has a previous step's output.
@@ -19,7 +19,7 @@
 (sym "x + y") |> main
 (print size h)
 
-# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: 5:8: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 # In a def body the step has a previous step's output.
@@ -28,7 +28,7 @@
 (def (p g) g |> main |> (print size h))
 (sym "x + y") |> p
 
-# expect error: def (p g): size takes s:sym; here it gets a?: (size s:sym) num
+# expect error: 4:32: def (p g): size takes s:sym; here it gets a?: (size s:sym) num
 
 # ---
 # Where a function type is wanted, a function value: at the top level too.
@@ -40,28 +40,28 @@ s:sym->num = small
 
 # expect signature f: (none)
 # expect signature s: (none)
-# expect error: union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
+# expect error: 6:48: union takes p:[sym?]->[sym?]... here, for p:[a]->[b]...; rewrite is [sym]->[sym]
 
 # ---
 (import toy)
 (def (under k t) t |> (size <= k))
 (sym "x") |> main |> (if under id id)
 
-# expect error: if takes c:sym?->num here, for c:a->num; under is num->sym->num
+# expect error: 3:26: if takes c:sym?->num here, for c:a->num; under is num->sym->num
 
 # ---
 # Where only a number fits and there is no previous step's output: an error.
 (import toy)
 size + 1
 
-# expect error: + needs a num; size is sym->num (the program starts with no previous output)
+# expect error: 3:1: + needs a num; size is sym->num (the program starts with no previous output)
 
 # ---
 (import toy)
 (def (h t) t |> size + 1)
 h * 2
 
-# expect error: * needs a num; h is sym->num (the program starts with no previous output)
+# expect error: 3:1: * needs a num; h is sym->num (the program starts with no previous output)
 
 # ---
 # A binding passes the value it gets on: the steps after it have none either.
@@ -69,20 +69,20 @@ h * 2
 (def (h t) t |> size + 1)
 u = (sym "x") |> (print size h)
 
-# expect error: print writes size: sym->num has no show: function values have no impls
+# expect error: 4:18: print writes size: sym->num has no show: function values have no impls
 
 # ---
 (import toy)
 (def (h t) t |> size + 1)
 (print "a") |> (print (h + 1))
 
-# expect error: + needs a num; h is sym->num (the program starts with no previous output)
+# expect error: 3:24: + needs a num; h is sym->num (the program starts with no previous output)
 
 # ---
 (import toy)
 (print (size + 1))
 
-# expect error: + needs a num; size is sym->num (the program starts with no previous output)
+# expect error: 2:9: + needs a num; size is sym->num (the program starts with no previous output)
 
 # ---
 # A function partly applied has the type the check gives it.
@@ -106,7 +106,7 @@ u = (sym "x") |> (print size h)
 # A value that holds a function is not printed either: a tuple with a function position.
 (print (size, 1))
 
-# expect error: print writes (size, 1): sym->num has no show: function values have no impls
+# expect error: 2:1: print writes (size, 1): sym->num has no show: function values have no impls
 
 # ---
 # A function variable is a function value.
@@ -114,17 +114,17 @@ u = (sym "x") |> (print size h)
 f:sym->num = size
 (print f)
 
-# expect error: print writes f: sym->num has no show: function values have no impls
+# expect error: 4:1: print writes f: sym->num has no show: function values have no impls
 
 # ---
 # print is given the function value of a step its own value does not fit.
 (import toy)
 (sym "x") |> (repeat 2) |> print
 
-# expect error: repeat takes (p:[sym]->[sym], g:[sym]); here it gets a sym: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
+# expect error: 3:14: repeat takes (p:[sym]->[sym], g:[sym]); here it gets a sym: (repeat n:num p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 # The program's value may not hold a function: a sum that carries one.
 (some size)
 
-# expect error: the program writes its value (some size): sym->num has no show: function values have no impls
+# expect error: 2:1: the program writes its value (some size): sym->num has no show: function values have no impls

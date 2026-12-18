@@ -73,7 +73,7 @@ q |> (assert 1)
 (def (sq n:num) n * n)
 (def (under k) sq <= k)
 
-# expect error: def (under k): <= needs a value; sq is num->num (the body starts with no previous output)
+# expect error: 4:16: def (under k): <= needs a value; sq is num->num (the body starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -134,7 +134,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (use n:num) (one_more n))
 (def @inline (one_more n) n + 1)
 
-# expect error: one_more is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:1: one_more is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # An @inline def may be @prefix; the signature of a @prefix def carries @prefix.
@@ -165,13 +165,13 @@ xs = (list.concat (list.one 3) (list.one 5))
 (import imports.flow)
 (def @prefix @convert (~~ x) (list.one x))
 
-# expect error: def @convert (~~ ...): a @convert def is no operator, so its name is letters, digits and _
+# expect error: 2:27: def @convert (~~ ...): a @convert def is no operator, so its name is letters, digits and _
 
 # ---
 (import imports.flow)
 (def @nope (f a:num) a)
 
-# expect error: unknown attribute @nope of def; known: @inline @prefix @junction @convert
+# expect error: 2:7: unknown attribute @nope of def; known: @inline @prefix @junction @convert
 
 # ---
 # A function with no result is no value.
@@ -179,4 +179,4 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (say x:num) (print "v" x))
 (id say)
 
-# expect error: say is a function without a result, which is no value, where id takes x:a
+# expect error: 4:5: say is a function without a result, which is no value, where id takes x:a

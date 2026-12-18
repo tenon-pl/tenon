@@ -15,98 +15,98 @@
 # A number without a suffix that num has not is a read error.
 9223372036854775808
 
-# expect error: 9223372036854775808: number too large; num literals are at most 9223372036854775807
+# expect error: 2:1: 9223372036854775808: number too large; num literals are at most 9223372036854775807
 
 # ---
 18446744073709551616
 
-# expect error: 18446744073709551616: number too large; num literals are at most 9223372036854775807
+# expect error: 1:1: 18446744073709551616: number too large; num literals are at most 9223372036854775807
 
 # ---
 -9223372036854775809
 
-# expect error: -9223372036854775809: number too small; num literals are at least -9223372036854775808
+# expect error: 1:1: -9223372036854775809: number too small; num literals are at least -9223372036854775808
 
 # ---
 -99999999999999999999
 
-# expect error: -99999999999999999999: number too small; num literals are at least -9223372036854775808
+# expect error: 1:1: -99999999999999999999: number too small; num literals are at least -9223372036854775808
 
 # ---
 # In parentheses the digits are a literal of their own.
 -(9223372036854775808)
 
-# expect error: 9223372036854775808: number too large; num literals are at most 9223372036854775807
+# expect error: 2:3: 9223372036854775808: number too large; num literals are at most 9223372036854775807
 
 # ---
 0x10000000000000000
 
-# expect error: 0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal
+# expect error: 1:1: 0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal
 
 # ---
 # Letters right after the digits are a suffix; one that starts with a-f is set apart by _, so a
 # suffix is written the same after decimal and hex digits.
 12f32
 
-# expect error: write 12_f32: a suffix that starts with a-f is separated by _
+# expect error: 3:1: write 12_f32: a suffix that starts with a-f is separated by _
 
 # ---
 # _ sets a suffix apart and does not group digits.
 1_000
 
-# expect error: 1_000: a suffix is a name after the digits, and _ does not group digits
+# expect error: 2:1: 1_000: a suffix is a name after the digits, and _ does not group digits
 
 # ---
 0x
 
-# expect error: 0x: 0x is followed by hex digits
+# expect error: 1:1: 0x: 0x is followed by hex digits
 
 # ---
 # A suffix no (literal integer SUFFIX ...) seen here binds.
 3u7
 
-# expect error: unknown literal suffix u7 in 3u7
+# expect error: 2:1: unknown literal suffix u7 in 3u7
 
 # ---
 # After hex digits, a suffix that starts with a-f is set apart by _: 0xff_b8 is 0xff with b8.
 0xff_b8
 
-# expect error: unknown literal suffix b8 in 0xff_b8
+# expect error: 2:1: unknown literal suffix b8 in 0xff_b8
 
 # ---
 # A literal is written back as it is written.
 "a" + 0x1f
 
-# expect error: "a" + 0x1f has operands of two types: text and num
+# expect error: 2:7: "a" + 0x1f has operands of two types: text and num
 
 # ---
 # One with a - too, in parentheses where the prefix - would be.
 "a" + -31 * 2
 
-# expect error: "a" + -31 * 2 has operands of two types: text and num
+# expect error: 2:7: "a" + -31 * 2 has operands of two types: text and num
 
 # ---
 (def (f x:text) x)
 (f (-31))
 
-# expect error: f takes x:text; -31 gives num, not a text
+# expect error: 2:5: f takes x:text; -31 gives num, not a text
 
 # ---
 (def (f x:i8) x)
 (f (-31))
 
-# expect error: f takes x:i8; -31 gives num, not an i8; write -31i8
+# expect error: 2:5: f takes x:i8; -31 gives num, not an i8; write -31i8
 
 # ---
 (def (f x:u8) x)
 (f (-31))
 
-# expect error: f takes x:u8; -31 gives num, not a u8
+# expect error: 2:5: f takes x:u8; -31 gives num, not a u8
 
 # ---
 "a" + (-(-31))
 
-# expect error: "a" + -(-31) has operands of two types: text and num
+# expect error: 1:7: "a" + -(-31) has operands of two types: text and num
 
 # ---
 # An operator that binds tighter than the prefix - takes the digits first, so - is no part of them.
@@ -121,7 +121,7 @@
 (def (^ a:num b:num) a - b)
 (print (-9223372036854775808 ^ 2))
 
-# expect error: 9223372036854775808: number too large; num literals are at most 9223372036854775807
+# expect error: 3:10: 9223372036854775808: number too large; num literals are at most 9223372036854775807
 
 # ---
 # A program's own prefix - for another type leaves the numbers as they are.
@@ -143,7 +143,7 @@
 (import imports.lits2)
 3
 
-# expect error: 3: integer literals are bound twice here: num (literal integer num) and imports.lits2 (literal integer num)
+# expect error: 4:1: 3: integer literals are bound twice here: num (literal integer num) and imports.lits2 (literal integer num)
 
 # ---
 # An import read without opening its module shows none of its bindings.
@@ -156,33 +156,33 @@
 # (literal integer TYPE) takes a type carried by word.
 (literal integer text)
 
-# expect error: (literal integer text): text is not carried by word, as integer literals without a suffix are
+# expect error: 2:1: (literal integer text): text is not carried by word, as integer literals without a suffix are
 
 # ---
 (literal decimal num)
 
-# expect error: expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN), (literal string TYPE MODULE.FN) or (literal "[_]" MODULE.EMPTY MODULE.PUSH), found (literal decimal num)
+# expect error: 1:1: expected (literal integer TYPE), (literal integer SUFFIX MODULE.FN), (literal float TYPE), (literal float SUFFIX MODULE.FN), (literal string TYPE MODULE.FN) or (literal "[_]" MODULE.EMPTY MODULE.PUSH), found (literal decimal num)
 
 # ---
 # The function that converts literals is written in full and is @pure with one @literal
 # parameter.
 (literal integer w of_literal)
 
-# expect error: of_literal: the function that converts literals is written MODULE.FN
+# expect error: 3:1: of_literal: the function that converts literals is written MODULE.FN
 
 # ---
 (literal integer w io.print)
 
-# expect error: (literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter
+# expect error: 1:1: (literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter
 
 # ---
 # A string type's function gives that type.
 (literal string num io.of_literal)
 
-# expect error: (literal string num io.of_literal): io.of_literal gives text, not num
+# expect error: 2:1: (literal string num io.of_literal): io.of_literal gives text, not num
 
 # ---
 # A function that converts literals is not called by a program.
 (io.of_literal "a")
 
-# expect error: of_literal converts literals; a program does not call it
+# expect error: 2:1: of_literal converts literals; a program does not call it

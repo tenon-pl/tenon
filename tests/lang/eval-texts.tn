@@ -23,19 +23,19 @@ s = "a"
 # --- later text
 s = 3
 
-# expect error: s = 3: s holds text, so it cannot be bound to num: 3 gives num
+# expect error: 1:5: s = 3: s holds text, so it cannot be bound to num: 3 gives num
 
 # ---
 (import toy)
 (sym "x") |> (s = "a" |> s = id)
 
-# expect error: s holds text, so it cannot be bound to sym: id gives sym
+# expect error: 2:26: s holds text, so it cannot be bound to sym: id gives sym
 
 # ---
 (import toy)
 toy.keep = "a"
 
-# expect error: toy.keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
+# expect error: 2:12: toy.keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 # A text parameter is sym's last parameter, as an argument or as the value of the step before.
@@ -60,14 +60,14 @@ toy.keep = "a"
 q |> sym |> (shown main) |> sym |> (assert 1 q) |> (tag q id) |> main |> show
 
 # expect signature shown: (none)
-# expect error: shown takes t:sym; main gives sym?, not a sym: write (else D main)
+# expect error: 7:20: shown takes t:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
 (def (q) "message")
 (sym "x") |> (assert 0 q)
 
-# expect error: message
+# expect error: 3:14: message
 
 # ---
 # A def that gives a text from its last parameter, and texts in tuples.
@@ -90,7 +90,7 @@ f:sym->text = show
 (def (ap h:sym->text t:sym) (h t))
 (sym "x") |> (print (f main) (ap show main) (ap f main)) |> main |> f
 
-# expect error: f takes sym; main gives sym?, not a sym: write (else D main)
+# expect error: 5:24: f takes sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
@@ -111,7 +111,7 @@ f:sym->text = show
 # A string literal where a function type is taken is a type error.
 (print (filter "x" (1 |> (union id))))
 
-# expect error: filter takes c:a->num; "x" gives text, not a num
+# expect error: 2:16: filter takes c:a->num; "x" gives text, not a num
 
 # ---
 (def (g h) (h 1))
@@ -122,4 +122,4 @@ f:sym->text = show
 # ---
 (print (1 + "x"))
 
-# expect error: 1 + "x" has operands of two types: num and text
+# expect error: 1:13: 1 + "x" has operands of two types: num and text

@@ -58,14 +58,14 @@
 # ---
 (def (f) (f 1))
 
-# expect error: f takes 0 arguments: (f) a
+# expect error: 1:10: f takes 0 arguments: (f) a
 
 # ---
 (import toy)
 (def (f t) t |> f |> id)
 (sym "x") |> n:num = f |> n
 
-# expect error: recursion deeper than 2000 calls in f, the run's limit
+# expect error: 2:17: recursion deeper than 2000 calls in f, the run's limit
 
 # ---
 # Nothing tells the type of what it gives.
@@ -73,7 +73,7 @@
 (def (f t) t |> f |> id)
 (sym "x") |> f
 
-# expect error: the program writes its value f, and nothing tells its type: write it, as in x:TYPE = f
+# expect error: 4:1: the program writes its value f, and nothing tells its type: write it, as in x:TYPE = f
 
 # ---
 (import toy)
@@ -81,35 +81,35 @@
 (def (f g) g |> (app f))
 (sym "x") |> f
 
-# expect error: recursion deeper than 2000 calls in f, the run's limit
+# expect error: 3:17: recursion deeper than 2000 calls in f, the run's limit
 
 # ---
 (import toy)
 (def (f g) g |> (memo "loop" budget f))
 (sym "x + y") |> f
 
-# expect error: recursion deeper than 2000 calls in f, the run's limit
+# expect error: 2:37: recursion deeper than 2000 calls in f, the run's limit
 
 # ---
 (import toy)
 (def (f g) g |> (best 1 f f))
 (sym "x + y") |> f
 
-# expect error: recursion deeper than 2000 calls in f, the run's limit
+# expect error: 2:25: recursion deeper than 2000 calls in f, the run's limit
 
 # ---
 (import toy)
 (def (f n:num t) t |> (f (n + 1)) |> id)
 (sym "x") |> n:num = (f 0) |> n
 
-# expect error: recursion deeper than 2000 calls in f, the run's limit
+# expect error: 2:23: recursion deeper than 2000 calls in f, the run's limit
 
 # ---
 (import toy)
 (def (f n:num t) t |> (f (n + 1)) |> id)
 (sym "x") |> (f 0)
 
-# expect error: the program writes its value (f 0), and nothing tells its type: write it, as in x:TYPE = (f 0)
+# expect error: 3:1: the program writes its value (f 0), and nothing tells its type: write it, as in x:TYPE = (f 0)
 
 # ---
 # A call's value arguments are evaluated before it counts a level: pred, called for the last deep, is as deep as that deep, at the limit.
@@ -126,7 +126,7 @@
 (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
 (deep 2000 0)
 
-# expect error: recursion deeper than 2000 calls in pred, the run's limit
+# expect error: 3:52: recursion deeper than 2000 calls in pred, the run's limit
 
 # ---
 # Recursion giving a def a new function argument made of its own function parameter: nest outside

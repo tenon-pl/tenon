@@ -56,7 +56,7 @@ ox = (opt.some 4)
 (f 1)
 
 # expect warning: (def (add k n) ...) is never used: it runs only where a later item calls it
-# expect error: first
+# expect error: 3:95: first
 
 # ---
 (import imports.flow)
@@ -77,7 +77,7 @@ ox = (opt.some 4)
 # expect stderr: f 1
 # expect stderr: f 2
 # expect warning: (bad x) does not read the previous step's output, which is dropped
-# expect error: bad
+# expect error: 4:18: bad
 
 # ---
 ys:[num] = (empty)
@@ -188,7 +188,7 @@ name = "start"
 # expect stderr: before
 # expect stderr: show 0
 # expect stderr: b
-# expect error: boom " ü z
+# expect error: 3:38: boom " ü z
 
 # ---
 # A function value applied in the block that makes it, over a number, a text, a list and a function.

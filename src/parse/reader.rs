@@ -37,19 +37,30 @@ struct Reader<'t> {
     /// `toks` and `src` where they are a registered source's, whose names are interned without a
     /// copy.
     statics: Option<(&'t [Token<'static>], &'static str)>,
+    /// Where in `src` the token read or looked at last starts, where an error stops reading.
+    seen: std::cell::Cell<usize>,
 }
 
 impl<'t> Reader<'t> {
     fn new(toks: &'t [Token<'t>], src: &'t str) -> Reader<'t> {
-        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: None }
+        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: None, seen: std::cell::Cell::new(0) }
     }
 
     fn of_static(toks: &'t [Token<'static>], src: &'static str) -> Reader<'t> {
-        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: Some((toks, src)) }
+        Reader { toks, src, whole: src, at: 0, pattern: false, rest: None, loose: None, statics: Some((toks, src)), seen: std::cell::Cell::new(0) }
     }
 
     fn tok(&self, i: usize) -> Option<&'t Tok<'t>> {
         self.toks.get(i).map(|t| &t.tok)
+    }
+
+    /// What `f` reads, its error noted where reading stopped: at the token read or looked at last.
+    fn run<T>(mut self, f: impl FnOnce(&mut Reader<'t>) -> Result<T, String>) -> Result<T, String> {
+        let r = f(&mut self);
+        if let Err(e) = &r {
+            super::source::fault_in(&self.src[self.seen.get().min(self.src.len())..], e);
+        }
+        r
     }
 }
 
@@ -92,15 +103,20 @@ pub(crate) fn read_type(t: &TypeToks<'_>, cx: &mut TypeCx<'_>) -> Result<(Ty, bo
     if cx.this.is_some() {
         cx.sum_at = Some(r.pos());
     }
-    let read = r.ty(Some(cx), "a type")?;
-    let done = match &r.rest {
-        Some((_, at)) => r.at + 1 == t.toks.len() && *at == t.end,
-        None => r.at == t.toks.len() && t.toks.last().is_none_or(|l| l.end as usize <= t.end),
-    };
-    match done {
-        true => Ok(read),
-        false => Err(r.unknown_whole()),
-    }
+    r.run(|r| {
+        let read = r.ty(Some(cx), "a type")?;
+        let done = match &r.rest {
+            Some((_, at)) => r.at + 1 == t.toks.len() && *at == t.end,
+            None => r.at == t.toks.len() && t.toks.last().is_none_or(|l| l.end as usize <= t.end),
+        };
+        match done {
+            true => Ok(read),
+            false => {
+                r.seen.set(t.start);
+                Err(r.unknown_whole())
+            }
+        }
+    })
 }
 
 /// The error of `_` in a type of an item that defines a type, a trait or a declared function.
@@ -133,29 +149,33 @@ fn word(cx: &mut TypeCx<'_>, w: &str) -> Result<Ty, String> {
 
 /// The pipeline `toks` hold, a top-level statement or the text of a pipeline, lexed from `src`.
 pub(crate) fn statement<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<Pipeline<'t>, String> {
-    let mut r = Reader::new(toks, src);
-    let p = r.pipeline()?;
-    r.end()?;
-    Ok(p)
+    let r = Reader::new(toks, src);
+    r.run(|r| {
+        let p = r.pipeline()?;
+        r.end()?;
+        Ok(p)
+    })
 }
 
 /// The right side of an assignment `toks` hold, lexed from `src`.
 pub(crate) fn value<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<Syn<'t>, String> {
-    let mut r = Reader::new(toks, src);
-    let e = r.rhs()?;
-    if starts_item(r.peek()) && r.rest.is_none() {
-        let at = r.at;
-        r.loose = Some(last_operand(&e));
-        if let Ok(x) = r.item()
-            && let Node::Ops(parts) = &x.node
-            && let Some(err) = loose_prefix(parts, &|at| item_text(toks, src, at))
-        {
-            return Err(err);
+    let r = Reader::new(toks, src);
+    r.run(|r| {
+        let e = r.rhs()?;
+        if starts_item(r.peek()) && r.rest.is_none() {
+            let at = r.at;
+            r.loose = Some(last_operand(&e));
+            if let Ok(x) = r.item()
+                && let Node::Ops(parts) = &x.node
+                && let Some(err) = loose_prefix(parts, &|at| item_text(toks, src, at))
+            {
+                return Err(err);
+            }
+            (r.at, r.rest) = (at, None);
         }
-        (r.at, r.rest) = (at, None);
-    }
-    r.end()?;
-    Ok(e)
+        r.end()?;
+        Ok(e)
+    })
 }
 
 /// The item `NAME:TYPE = VALUE` `toks` hold, lexed from `src`; `None` for any other, and for one
@@ -214,24 +234,27 @@ pub(crate) fn item_text(toks: &[Token<'_>], src: &str, at: usize) -> String {
 
 /// The definition item `toks` hold, `s` its text.
 pub(crate) fn definition<'t>(toks: &'t [Token<'t>], s: &'t str) -> Result<DefItem<'t>, String> {
-    let mut r = Reader::new(toks, s);
-    let head = r.head(s, true)?;
-    let body = match r.tok(r.at) {
-        Some(Tok::Close) => None,
-        _ => Some(r.pipeline()?),
-    };
-    r.expect(Tok::Close, ")")?;
-    r.end()?;
-    if let Some(role) = head.role {
-        let what = || format!("def {} {}", role.attr(), lexer::shown_head(&head.name, &head.params));
-        if head.params.len() != role.arity() {
-            return Err(format!("{}: {}", what(), role.shape()));
+    let r = Reader::new(toks, s);
+    r.run(|r| {
+        let head = r.head(s, true)?;
+        let body = match r.tok(r.at) {
+            Some(Tok::Close) => None,
+            _ => Some(r.pipeline()?),
+        };
+        r.expect(Tok::Close, ")")?;
+        r.end()?;
+        if let Some(role) = head.role {
+            r.seen.set(0);
+            let what = || format!("def {} {}", role.attr(), lexer::shown_head(&head.name, &head.params));
+            if head.params.len() != role.arity() {
+                return Err(format!("{}: {}", what(), role.shape()));
+            }
+            if body.is_none() {
+                return Err(format!("{}: a {} def has a body, the value it gives", what(), role.attr()));
+            }
         }
-        if body.is_none() {
-            return Err(format!("{}: a {} def has a body, the value it gives", what(), role.attr()));
-        }
-    }
-    Ok(DefItem { head, body })
+        Ok(DefItem { head, body, at: super::source::written(s) })
+    })
 }
 
 /// The key of the function the operator `name` names written before its operand (`@prefix`).
@@ -294,22 +317,22 @@ pub(crate) struct TraitDecl {
 
 /// The `trait` item `toks` hold, `(trait [@ATTR] (NAME a) METHOD ...)`, lexed from `src`.
 pub(crate) fn trait_item(toks: &[Token<'_>], src: &str) -> Result<TraitDecl, String> {
-    trait_of(Reader::new(toks, src))
+    Reader::new(toks, src).run(trait_of)
 }
 
 /// `trait_item` of a registered source's tokens.
 pub(crate) fn trait_item_static(toks: &[Token<'static>], src: &'static str) -> Result<TraitDecl, String> {
-    trait_of(Reader::of_static(toks, src))
+    Reader::of_static(toks, src).run(trait_of)
 }
 
-fn trait_of(mut r: Reader<'_>) -> Result<TraitDecl, String> {
+fn trait_of(r: &mut Reader<'_>) -> Result<TraitDecl, String> {
     let bad = |r: &Reader| format!("expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found {}", r.found());
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "trait") {
-        return Err(bad(&r));
+        return Err(bad(r));
     }
     let (attrs, rust) = r.attrs()?;
     if !matches!(r.next().as_deref(), Some(Tok::Open)) {
-        return Err(bad(&r));
+        return Err(bad(r));
     }
     let name = r.name_sym("a trait name after (trait (")?;
     let mut params = Vec::new();
@@ -345,18 +368,18 @@ fn trait_of(mut r: Reader<'_>) -> Result<TraitDecl, String> {
 /// The head of the `impl` item `toks` hold, `(impl @ATTR ... (TRAIT TYPE) ...)`: its attributes,
 /// the trait's name and the type as written; `src` the text `toks` are lexed from.
 pub(crate) fn impl_head(toks: &[Token<'_>], src: &str) -> Result<(Vec<Sym>, Sym, Sym), String> {
-    impl_head_of(Reader::new(toks, src))
+    Reader::new(toks, src).run(impl_head_of)
 }
 
 /// `impl_head` of a registered source's tokens.
 pub(crate) fn impl_head_static(toks: &[Token<'static>], src: &'static str) -> Result<(Vec<Sym>, Sym, Sym), String> {
-    impl_head_of(Reader::of_static(toks, src))
+    Reader::of_static(toks, src).run(impl_head_of)
 }
 
-fn impl_head_of(mut r: Reader<'_>) -> Result<(Vec<Sym>, Sym, Sym), String> {
+fn impl_head_of(r: &mut Reader<'_>) -> Result<(Vec<Sym>, Sym, Sym), String> {
     let bad = |r: &Reader| format!("expected (impl (TRAIT TYPE) (def ...) ...), found {}", r.found());
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "impl") {
-        return Err(bad(&r));
+        return Err(bad(r));
     }
     let mut attrs = Vec::new();
     while matches!(r.peek(), Some(Tok::At)) {
@@ -364,7 +387,7 @@ fn impl_head_of(mut r: Reader<'_>) -> Result<(Vec<Sym>, Sym, Sym), String> {
         attrs.push(r.name_sym("an attribute after @")?);
     }
     if !matches!(r.next().as_deref(), Some(Tok::Open)) {
-        return Err(bad(&r));
+        return Err(bad(r));
     }
     let name = r.name_sym("a trait name after (impl (")?;
     let start = r.pos();
@@ -382,12 +405,12 @@ fn impl_head_of(mut r: Reader<'_>) -> Result<(Vec<Sym>, Sym, Sym), String> {
 
 /// The `extern` declaration `toks` hold, lexed from `src`.
 pub(crate) fn extern_item(toks: &[Token<'_>], src: &str) -> Result<Extern, String> {
-    Reader::new(toks, src).extern_item()
+    Reader::new(toks, src).run(|r| r.extern_item())
 }
 
 /// `extern_item` of a registered source's tokens.
 pub(crate) fn extern_item_static(toks: &[Token<'static>], src: &'static str) -> Result<Extern, String> {
-    Reader::of_static(toks, src).extern_item()
+    Reader::of_static(toks, src).run(|r| r.extern_item())
 }
 
 /// What `install` reads of an `extern` method of an implementation in a registered source, its
@@ -402,12 +425,12 @@ pub(crate) struct ExternHead {
 
 /// The `extern` item `toks` hold, lexed from `src`, read as far as `ExternHead` needs.
 pub(crate) fn extern_head(toks: &[Token<'_>], src: &str) -> Result<ExternHead, String> {
-    Reader::new(toks, src).extern_head()
+    Reader::new(toks, src).run(|r| r.extern_head())
 }
 
 /// `extern_head` of a registered source's tokens.
 pub(crate) fn extern_head_static(toks: &[Token<'static>], src: &'static str) -> Result<ExternHead, String> {
-    Reader::of_static(toks, src).extern_head()
+    Reader::of_static(toks, src).run(|r| r.extern_head())
 }
 
 /// A `foreign` item as read: its attributes, the Rust path after `@rust`, the type's name, its
@@ -425,18 +448,18 @@ pub(crate) struct ForeignItem {
 /// The `foreign` item `toks` hold, `(foreign [@ATTR ...] NAME CARRIER)` or
 /// `(foreign [@ATTR ...] (NAME PARAM ...) CARRIER)`, lexed from `src`.
 pub(crate) fn foreign_item(toks: &[Token<'_>], src: &str) -> Result<ForeignItem, String> {
-    foreign_of(Reader::new(toks, src))
+    Reader::new(toks, src).run(foreign_of)
 }
 
 /// `foreign_item` of a registered source's tokens.
 pub(crate) fn foreign_item_static(toks: &[Token<'static>], src: &'static str) -> Result<ForeignItem, String> {
-    foreign_of(Reader::of_static(toks, src))
+    Reader::of_static(toks, src).run(foreign_of)
 }
 
-fn foreign_of(mut r: Reader<'_>) -> Result<ForeignItem, String> {
+fn foreign_of(r: &mut Reader<'_>) -> Result<ForeignItem, String> {
     let bad = |r: &Reader| format!("expected (foreign [@ATTR ...] NAME CARRIER) or (foreign [@ATTR ...] (NAME PARAM ...) CARRIER), found {}", r.found());
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "foreign") {
-        return Err(bad(&r));
+        return Err(bad(r));
     }
     let (attrs, path, written) = r.attrs_written()?;
     let (name, params) = match r.peek() {
@@ -454,7 +477,7 @@ fn foreign_of(mut r: Reader<'_>) -> Result<ForeignItem, String> {
             (name, params)
         }
         Some(Tok::Name(_)) => (r.name_sym("a type name")?, Vec::new()),
-        _ => return Err(bad(&r)),
+        _ => return Err(bad(r)),
     };
     let carrier = r.name_sym(|| format!("a carrier after (foreign {name} ...)"))?;
     r.expect(Tok::Close, || format!(") after the carrier of {name}"))?;
@@ -622,15 +645,15 @@ pub(crate) fn after_attrs(toks: &[Token<'_>], at: usize) -> usize {
 
 /// The Rust path of the item `(rust PATH)` `toks` hold.
 pub(crate) fn rust_item(toks: &[Token<'_>], src: &str) -> Result<Sym, String> {
-    rust_of(Reader::new(toks, src))
+    Reader::new(toks, src).run(rust_of)
 }
 
 /// `rust_item` of a registered source's tokens.
 pub(crate) fn rust_item_static(toks: &[Token<'static>], src: &'static str) -> Result<Sym, String> {
-    rust_of(Reader::of_static(toks, src))
+    Reader::of_static(toks, src).run(rust_of)
 }
 
-fn rust_of(mut r: Reader<'_>) -> Result<Sym, String> {
+fn rust_of(r: &mut Reader<'_>) -> Result<Sym, String> {
     if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "rust") {
         return Err(format!("expected (rust PATH), found {}", r.found()));
     }
@@ -644,94 +667,96 @@ fn rust_of(mut r: Reader<'_>) -> Result<Sym, String> {
 /// "DIR"`, `@git "URL"` with at most one of `@branch`, `@tag`, `@rev "REF"`, `@feature "F"` (any
 /// number) and `@no_default_features`.
 pub(crate) fn crate_item(toks: &[Token<'_>], src: &str) -> Result<CrateItem, String> {
-    let mut r = Reader::new(toks, src);
-    let shape = "(crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...)";
-    const KNOWN: &str = "@path @git @branch @tag @rev @feature @no_default_features";
-    if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "crate") {
-        return Err(format!("expected {shape}, found {}", r.found()));
-    }
-    let text = |r: &mut Reader<'_>| match r.next().as_deref() {
-        Some(Tok::Str(s)) => Some(super::lexer::string_text(s).into_owned()),
-        _ => None,
-    };
-    let Some(name) = text(&mut r) else {
-        return Err(format!("expected {shape}: the package's name is a string"));
-    };
-    if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') {
-        return Err(format!("(crate \"{name}\" ...): a package's name has letters, digits, - and _"));
-    }
-    let what = format!("(crate \"{name}\" ...)");
-    let mut c = CrateItem { name, version: None, path: None, git: None, features: Vec::new(), default_features: true };
-    let (mut git, mut reference): (Option<String>, Option<GitRef>) = (None, None);
-    loop {
-        match r.next().as_deref() {
-            Some(Tok::Close) => break,
-            Some(Tok::Str(s)) if c.version.is_none() => {
-                c.version = Some(super::lexer::string_text(s).into_owned());
+    let r = Reader::new(toks, src);
+    r.run(|r| {
+        let shape = "(crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...)";
+        const KNOWN: &str = "@path @git @branch @tag @rev @feature @no_default_features";
+        if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "crate") {
+            return Err(format!("expected {shape}, found {}", r.found()));
+        }
+        let text = |r: &mut Reader<'_>| match r.next().as_deref() {
+            Some(Tok::Str(s)) => Some(super::lexer::string_text(s).into_owned()),
+            _ => None,
+        };
+        let Some(name) = text(r) else {
+            return Err(format!("expected {shape}: the package's name is a string"));
+        };
+        if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') {
+            return Err(format!("(crate \"{name}\" ...): a package's name has letters, digits, - and _"));
+        }
+        let what = format!("(crate \"{name}\" ...)");
+        let mut c = CrateItem { name, version: None, path: None, git: None, features: Vec::new(), default_features: true };
+        let (mut git, mut reference): (Option<String>, Option<GitRef>) = (None, None);
+        loop {
+            match r.next().as_deref() {
+                Some(Tok::Close) => break,
+                Some(Tok::Str(s)) if c.version.is_none() => {
+                    c.version = Some(super::lexer::string_text(s).into_owned());
+                    continue;
+                }
+                Some(Tok::Str(_)) => return Err(format!("expected {shape}: {what} has one version")),
+                Some(Tok::At) => {}
+                _ => return Err(format!("expected {shape}, found {}", r.found())),
+            }
+            let attr = match r.next().as_deref() {
+                Some(Tok::Name(a)) => a.to_string(),
+                _ => return Err(format!("expected {shape}: an attribute name after @")),
+            };
+            let once = |written: bool| match written {
+                true => Err(format!("{what}: @{attr} is written twice")),
+                false => Ok(()),
+            };
+            if attr == "no_default_features" {
+                once(!c.default_features)?;
+                c.default_features = false;
                 continue;
             }
-            Some(Tok::Str(_)) => return Err(format!("expected {shape}: {what} has one version")),
-            Some(Tok::At) => {}
-            _ => return Err(format!("expected {shape}, found {}", r.found())),
-        }
-        let attr = match r.next().as_deref() {
-            Some(Tok::Name(a)) => a.to_string(),
-            _ => return Err(format!("expected {shape}: an attribute name after @")),
-        };
-        let once = |written: bool| match written {
-            true => Err(format!("{what}: @{attr} is written twice")),
-            false => Ok(()),
-        };
-        if attr == "no_default_features" {
-            once(!c.default_features)?;
-            c.default_features = false;
-            continue;
-        }
-        if !KNOWN.split(' ').any(|k| k[1..] == attr) {
-            return Err(format!("unknown attribute @{attr} of crate; known: {KNOWN}"));
-        }
-        let Some(value) = text(&mut r) else {
-            return Err(format!("{what}: @{attr} takes a string"));
-        };
-        match attr.as_str() {
-            "path" => {
-                once(c.path.is_some())?;
-                c.path = Some(value);
+            if !KNOWN.split(' ').any(|k| k[1..] == attr) {
+                return Err(format!("unknown attribute @{attr} of crate; known: {KNOWN}"));
             }
-            "git" => {
-                once(git.is_some())?;
-                git = Some(value);
-            }
-            "feature" => {
-                if c.features.contains(&value) {
-                    return Err(format!("{what}: feature \"{value}\" is written twice"));
+            let Some(value) = text(r) else {
+                return Err(format!("{what}: @{attr} takes a string"));
+            };
+            match attr.as_str() {
+                "path" => {
+                    once(c.path.is_some())?;
+                    c.path = Some(value);
                 }
-                c.features.push(value);
-            }
-            _ => {
-                if reference.is_some() {
-                    return Err(format!("{what}: a git repository takes one of @branch, @tag and @rev"));
+                "git" => {
+                    once(git.is_some())?;
+                    git = Some(value);
                 }
-                reference = Some(match attr.as_str() {
-                    "branch" => GitRef::Branch(value),
-                    "tag" => GitRef::Tag(value),
-                    _ => GitRef::Rev(value),
-                });
+                "feature" => {
+                    if c.features.contains(&value) {
+                        return Err(format!("{what}: feature \"{value}\" is written twice"));
+                    }
+                    c.features.push(value);
+                }
+                _ => {
+                    if reference.is_some() {
+                        return Err(format!("{what}: a git repository takes one of @branch, @tag and @rev"));
+                    }
+                    reference = Some(match attr.as_str() {
+                        "branch" => GitRef::Branch(value),
+                        "tag" => GitRef::Tag(value),
+                        _ => GitRef::Rev(value),
+                    });
+                }
             }
         }
-    }
-    r.end()?;
-    if c.path.is_some() && git.is_some() {
-        return Err(format!("{what}: @path and @git are two places for the package; write one"));
-    }
-    if reference.is_some() && git.is_none() {
-        return Err(format!("{what}: @branch, @tag and @rev choose a commit of @git, which is not written"));
-    }
-    if c.version.is_none() && c.path.is_none() && git.is_none() {
-        return Err(format!("{what} needs a version, @path or @git"));
-    }
-    c.git = git.map(|url| Git { url, reference });
-    Ok(c)
+        r.end()?;
+        if c.path.is_some() && git.is_some() {
+            return Err(format!("{what}: @path and @git are two places for the package; write one"));
+        }
+        if reference.is_some() && git.is_none() {
+            return Err(format!("{what}: @branch, @tag and @rev choose a commit of @git, which is not written"));
+        }
+        if c.version.is_none() && c.path.is_none() && git.is_none() {
+            return Err(format!("{what} needs a version, @path or @git"));
+        }
+        c.git = git.map(|url| Git { url, reference });
+        Ok(c)
+    })
 }
 
 /// A `(crate ...)` item: a Rust package the code of a library's source calls.
@@ -755,46 +780,48 @@ pub(crate) fn head_at(toks: &[Token<'_>], item: &str) -> Option<(Head, usize)> {
 /// The `type` item `toks` hold, `(type NAME STRUCT)` or `(type (NAME PARAM ...) STRUCT)`, lexed
 /// from `src`: the alias's name, its parameters and the type it names, as written.
 pub(crate) fn type_item<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<TypeItem<'t>, String> {
-    let mut r = Reader::new(toks, src);
-    let bad = |r: &Reader| format!("expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found {}", r.found());
-    if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "type") {
-        return Err(bad(&r));
-    }
-    let (mut derives, mut written, mut default, mut rust) = (Vec::new(), None, None, None);
-    while matches!(r.peek(), Some(Tok::At)) {
-        r.bump();
-        match r.name_sym("an attribute after @")?.as_str() {
-            "rust" if rust.is_some() => return Err("@rust is written once".into()),
-            "rust" => rust = Some(r.rust_path()?),
-            "derive" => derives.push(r.name_sym("a trait after @derive")?),
-            "written" if written.is_some() => return Err("a type has @written once".into()),
-            "written" => written = Some(r.written_pattern()?),
-            "default" if default.is_some() => return Err("a type has @default once".into()),
-            "default" => default = Some(r.name_sym("the function after @default")?),
-            a => return Err(format!("unknown attribute @{a} of a type; known: @derive @written @default @rust")),
+    let r = Reader::new(toks, src);
+    r.run(|r| {
+        let bad = |r: &Reader| format!("expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found {}", r.found());
+        if !matches!(r.next().as_deref(), Some(Tok::Open)) || !matches!(r.next().as_deref(), Some(Tok::Name(n)) if *n == "type") {
+            return Err(bad(r));
         }
-    }
-    let (name, params) = match r.peek() {
-        Some(Tok::Open) => {
+        let (mut derives, mut written, mut default, mut rust) = (Vec::new(), None, None, None);
+        while matches!(r.peek(), Some(Tok::At)) {
             r.bump();
-            let name = r.name_sym("a type name after (type (")?;
-            let mut params = Vec::new();
-            while !matches!(r.peek(), Some(Tok::Close)) {
-                params.push(r.name_sym(|| format!("a type parameter or ) in (type ({name} ...)"))?);
+            match r.name_sym("an attribute after @")?.as_str() {
+                "rust" if rust.is_some() => return Err("@rust is written once".into()),
+                "rust" => rust = Some(r.rust_path()?),
+                "derive" => derives.push(r.name_sym("a trait after @derive")?),
+                "written" if written.is_some() => return Err("a type has @written once".into()),
+                "written" => written = Some(r.written_pattern()?),
+                "default" if default.is_some() => return Err("a type has @default once".into()),
+                "default" => default = Some(r.name_sym("the function after @default")?),
+                a => return Err(format!("unknown attribute @{a} of a type; known: @derive @written @default @rust")),
             }
-            r.bump();
-            if params.is_empty() {
-                return Err(format!("(type ({name}) ...): a type without parameters is written (type {name} <...>)"));
-            }
-            (name, params)
         }
-        Some(Tok::Name(_)) => (r.name_sym("a type name")?, Vec::new()),
-        _ => return Err(bad(&r)),
-    };
-    let body = r.type_toks("a type after :")?;
-    r.expect(Tok::Close, || format!(") after the type {name} names"))?;
-    r.end()?;
-    Ok(TypeItem { name, params, body, derives, written, default, rust })
+        let (name, params) = match r.peek() {
+            Some(Tok::Open) => {
+                r.bump();
+                let name = r.name_sym("a type name after (type (")?;
+                let mut params = Vec::new();
+                while !matches!(r.peek(), Some(Tok::Close)) {
+                    params.push(r.name_sym(|| format!("a type parameter or ) in (type ({name} ...)"))?);
+                }
+                r.bump();
+                if params.is_empty() {
+                    return Err(format!("(type ({name}) ...): a type without parameters is written (type {name} <...>)"));
+                }
+                (name, params)
+            }
+            Some(Tok::Name(_)) => (r.name_sym("a type name")?, Vec::new()),
+            _ => return Err(bad(r)),
+        };
+        let body = r.type_toks("a type after :")?;
+        r.expect(Tok::Close, || format!(") after the type {name} names"))?;
+        r.end()?;
+        Ok(TypeItem { name, params, body, derives, written, default, rust })
+    })
 }
 
 /// An item `(type ...)` as read: its name, parameters, body, the traits of its `@derive`s, the
@@ -887,6 +914,7 @@ fn call_first(mut p: Pipeline<'_>, at: usize) -> Pipeline<'_> {
 
 impl<'t> Reader<'t> {
     fn peek(&self) -> Option<&Tok<'t>> {
+        self.seen.set(self.pos());
         self.rest.as_ref().map(|r| &r.0).or_else(|| self.tok(self.at))
     }
 
@@ -928,6 +956,7 @@ impl<'t> Reader<'t> {
     }
 
     fn next(&mut self) -> Option<std::borrow::Cow<'t, Tok<'t>>> {
+        self.seen.set(self.pos());
         let t = match self.rest.take() {
             Some((t, _)) => Some(std::borrow::Cow::Owned(t)),
             None => self.tok(self.at).map(std::borrow::Cow::Borrowed),

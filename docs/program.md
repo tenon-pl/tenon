@@ -44,7 +44,7 @@ Within one source text a name is defined only once, also where the two definitio
 
 ```text
 k = 1
-k = 10                               # error: k is already defined at line 1: a source text defines a name once
+k = 10                               # error: k is already defined at prog.tn:1:1: a source text defines a name once
 ```
 
 In a session each item is a source text of its own:
@@ -77,10 +77,10 @@ k                                    # 10
 
 These come before the other errors of the text, but for that of an `impl`, whose type is read first:
 
-- `k is already defined at line 1: a source text defines a name once`
-- `~~ is already declared infix at line 1: a source text declares an operator once`
-- `integer literals are already bound at line 1: a source text binds a kind of literal once`
-- `(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
+- `k is already defined at prog.tn:1:1: a source text defines a name once`
+- `~~ is already declared infix at prog.tn:1:1: a source text declares an operator once`
+- `integer literals are already bound at prog.tn:1:1: a source text binds a kind of literal once`
+- `(impl (show t)) is already defined at prog.tn:2:1: a source text implements a trait for a type once`
 
 </details>
 
@@ -162,7 +162,7 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 | `tenon repl` | one that grows item by item ([Interactive sessions](repl.md)) |
 
 - The program's value is written to stdout, a text as it is; a program without a value writes nothing there.
-- Warnings (`warning: ...`), the error (`error: ...`) and what `print` writes go to stderr.
+- Warnings (`warning: ...`), the error (`prog.tn:3:6: error: ...`, `error: ...` without a position, [Checks and warnings](errors.md#positions) section 0) and what `print` writes go to stderr.
 - Where nothing reads stdout any more (`tenon prog.tn | head -1`), the value is dropped without a message, and the exit status is what it is otherwise.
 - Any other failure to write to stdout (a full disk) is `error: cannot write to stdout: ` and the system's reason, with exit status 1.
 - What cannot be written to stderr is dropped: the program goes on, and its value and exit status are what they are otherwise.

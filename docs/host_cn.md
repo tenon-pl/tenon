@@ -22,7 +22,7 @@
 |---|---|
 | 登记 | `Library`（`Library::declared` 见第 2.3 节）、`Named`（`typed!` 给出）、`install`、`check`、`installed`、`Registry`、`Start`、`Global`、`Crate`、`Git`、`GitRef` |
 | 有类型的宿主函数 | `Cx`、`Step`、`Cond`、`RunStep`、`RunCond`、`TailParam`、`Tail`、`HostArg`、`HostRet`、`Native`、`Data`、`Shape`；字典 `RunDict`、`DictArgs`、`Apply`、`RunApply`、`EachArg` |
-| 原生代码 | `NativeFn`、`Last`、`Typed`、`Fun`、`Builtin`、`Value`、`Error` |
+| 原生代码 | `NativeFn`、`Last`、`Typed`、`Fun`、`Builtin`、`Value`、`Error`、`Position` |
 | 值和 Rust 类型 | `Foreign`、`Obj`、`Inner`、`Fields`、`Carrier`、`Rep`、`RepRef`、`Arg`、`Ret` |
 | 运行 | `Program`、`Text`、`Compiled`、`run`、`execute`、`execute_then`、`Options`、`Outcome`、`Ran`；交互式会话 `Session`、`Reply`；文件导入的库的源 `library_files`、`LibraryFile` |
 | 视图 | `Expr`、`Module` |
@@ -761,6 +761,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 </details>
 
+<a id="running"></a>
 ## 6. 运行
 
 宿主经 `Program`、`run`、`execute`、`Session` 读、查、跑程序；错误都是 `Error`。
@@ -769,7 +770,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 - `Program::new()` 在模块 `program` 里，每个程序都是（《[名字和模块](modules_cn.md#import)》 第 3 节）；它导入的文件从当前目录数起。
 - `Program::in_dir(dir)` 同上，导入的文件从 `dir`（程序文件所在的目录）数起。
-- `read(text)` 读一段源文本。
+- `read(text)` 读一段源文本。其中的位置用这段文本的名字写（`Text::named`），没有名字时是 `<source>`（《[检查与警告](errors_cn.md#positions)》 第 0 节）。
 - `finish()` 检查并给出 `(Compiled, 警告)`。
 
 **运行程序**
@@ -788,7 +789,9 @@ pub fn scopes(cx: &Cx) -> i64 {
 **`Error`**
 
 - 读、查、跑的错误都是 `Error`。`run`、`execute`、`install`、`check` 和原生代码都返回 `Result<_, tenon_lang::Error>`。
-- 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 写出它。
+- 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 只写出消息。
+- `position()` 给出错误在源里的位置，一个 `Position`（`path()`、`line()`、`column()`，列数字符，`Display` 写成 `PATH:LINE:COL`），没有位置的错误没有（《[检查与警告](errors_cn.md#positions)》 第 0 节）。`Error::new` 做的没有位置，`at(position)` 放上一个；读、查、跑给出的错误带着各自的位置，宿主函数给出的错误取它那次调用的位置。
+- `report()` 是命令为它写的那一行：`PATH:LINE:COL: error: MESSAGE`，没有位置时 `error: MESSAGE`；`tenon`、`tenon repl`、`tenonc`、编译后程序的 `main`、Python 模块和网站都写这一行。
 - 宿主函数的 panic 穿过这次运行，到启动它的地方。接住它的宿主看到的全局变量、输出去向和状态都和这次运行之前一样，`Session` 和送入这段文本之前一样；下一次运行不受影响。在进程里和编译后相同。
 
 **`Session`**：交互式会话（《[交互式会话](repl_cn.md)》），一个逐项增长的程序。
@@ -838,9 +841,9 @@ let closure = run(|o| {
 - `read(text)`：
   - 可以分几次读。
   - 导入的文件按当前目录找。
-  - 读入错误的行号从这一段数起。
+  - 位置的行和列从这一段的开头数起，这一段的名字是位置的路径：`Text::from(s).named("prog.tn")`。
 - `text` 是 `impl Into<Text>`：`String` 移进来，`&'static str` 借用。都不复制，程序的字面量和项都借用这一份文本。
-  - `Text` 是一份共享的源文本：`From<String>`、`From<&'static str>`、`From<Cow<'static, str>>`，`Deref<Target = str>`。
+  - `Text` 是一份共享的源文本：`From<String>`、`From<&'static str>`、`From<Cow<'static, str>>`，`Deref<Target = str>`；`named(name)` 给它写位置用的名字，`name()` 读出。
   - 只有借来的 `&str` 的调用方自己写 `.to_string()`，复制在调用处看得见。
 - 字段 `passes` 是读到这里的 `Compiled`。
 
@@ -1217,7 +1220,7 @@ fn past() -> bool {
 
 - `--ir` 写出它的 IR（`ir::dump`）。
 - `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，和 `tenon` 用同一个 `shell::end`。
-- `tenonc` 自己出错时写 `error: ...`，退出码 1；用法不对时 2。
+- `tenonc` 自己出错时照 `tenon` 的写法写出错误（源里的写成 `PATH:LINE:COL: error: ...`，否则 `error: ...`），退出码 1；用法不对时 2。
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
@@ -1535,6 +1538,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **错误**
 
 - `assert`、层数和宿主函数自己的失败（`Error`，或库自己的错误类型，第 10.6 节）是 `Error`，`?` 一路传出，由 `run_with` 给出。
+- 失败的位置是失败的那个调用的位置，和在进程里一样（《[检查与警告](errors_cn.md#positions)》 第 0 节）：源里写的每个 `def`、内建函数、方法和函数值的调用，以及它各层的每个 `rt::enter`，都写成 `rt::at(CALL, "PATH", LINE, COL)?`。`rt::at` 原样传过成功的结果，给还没有位置的错误放上这个位置，所以错误离开的第一个调用给它位置，成功的调用什么也不做。语言写出的调用（转换、字典的代码）没有自己的位置：它的错误取外面那个调用的。
 - `print` 经 `Cx::output` 写到 `rt::run` 给的输出口。
 
 </details>
@@ -1542,7 +1546,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 <a id="host-calls"></a>
 ### 10.6 宿主函数的调用和 Rust 路径
 
-每个内置函数（std 的和每个宿主的）都这样调用：`rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`。
+每个内置函数（std 的和每个宿主的）都这样调用：`rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`，调用写在源里时套在 `rt::at(.., "PATH", LINE, COL)` 里（第 10.5 节）。
 
 - `PATH` 是项声明的 Rust 路径。有声明就能生成调用，所以只有声明的库（`build.rs`）也生成得出。
 - 在函数体里的调用处和字面量的转换里，进程里有它的 `Typed`、知道它不取 `&Cx` 时直接调用 `rt::wrap(PATH(args)).ok("M.NAME")?`，调用它的函数就不为它要 `cx`（std 的运算符的实现都是这样）。
@@ -1611,7 +1615,7 @@ impl tenon_std::num::Eq<i64> for D3 {
         Ok((eq_2(cx, x0, x1)? as i64))
     }
 }
-let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
+let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct"), "prog.tn", 2, 8)?;
 ```
 
 - 嵌套的约束（`eq [a]` 要 `a: eq`）在字典函数里交内层的类型：`tenon_std::num::eq_list(cx, &D4, a, b)`。

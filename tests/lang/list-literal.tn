@@ -81,7 +81,7 @@ x:[num?] = [1, none]
 (import imports.flow)
 x:[[num?]] = [1]
 
-# expect error: x:[[num?]] = [1]: element 0 of [...] takes [num?]; 1 gives num
+# expect error: 3:15: x:[[num?]] = [1]: element 0 of [...] takes [num?]; 1 gives num
 
 # ---
 # A list given some other way is one value, whose elements are not converted.
@@ -90,7 +90,7 @@ x:[[num?]] = [1]
 xs = [1]
 (g xs)
 
-# expect error: g takes l:[num?]; xs is [num]
+# expect error: 5:1: g takes l:[num?]; xs is [num]
 
 # ---
 # Where a function type is taken an element is read as a function is at such a place.
@@ -127,30 +127,30 @@ fs:[num->num] = [(id + 1), (id * 3)]
 # ---
 [1, "a"]
 
-# expect error: element 1 of [...] is a text, where element 0 makes it a [num]
+# expect error: 1:5: element 1 of [...] is a text, where element 0 makes it a [num]
 
 # ---
 (import imports.flow)
 [(opt.some 1), 2, 3]
 
-# expect error: element 1 of [...] is a num, where element 0 makes it a [num?]
+# expect error: 2:16: element 1 of [...] is a num, where element 0 makes it a [num?]
 
 # ---
 x:num = [1]
 
-# expect error: x:num = [1]: x holds num, so it cannot be bound to [num]: [1] gives [num]
+# expect error: 1:9: x:num = [1]: x holds num, so it cannot be bound to [num]: [1] gives [num]
 
 # ---
 # An error writes the type of a literal by its first element where the elements have not told it yet.
 (def (f n:num) n)
 (f [1, 2])
 
-# expect error: f takes n:num; [1, 2] gives [num], not a num
+# expect error: 3:4: f takes n:num; [1, 2] gives [num], not a num
 
 # ---
 x:num = []
 
-# expect error: x:num = []: x holds num, so it cannot be bound to [a]: [] gives [a]
+# expect error: 1:9: x:num = []: x holds num, so it cannot be bound to [a]: [] gives [a]
 
 # ---
 # push puts an element after the others.
@@ -165,35 +165,35 @@ x:num = []
 # ---
 [x = 1]
 
-# expect error: an element of [...] is a value, not an assignment: x = ...
+# expect error: 1:1: an element of [...] is a value, not an assignment: x = ...
 
 # ---
 [1 |> (id + 1)]
 
-# expect error: an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]
+# expect error: 1:1: an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]
 
 # ---
 [1 2]
 
-# expect error: expected , or ] in [...], found 2
+# expect error: 1:1: expected , or ] in [...], found 2
 
 # ---
 [1, 2
 
-# expect error: expected , or ] in [...], found the end
+# expect error: 1:6: expected , or ] in [...], found the end
 
 # ---
 [1].a
 
-# expect error: [...].a reads no field: write (.a [...]) or [...] |> .a
+# expect error: 1:4: [...].a reads no field: write (.a [...]) or [...] |> .a
 
 # ---
 [1, 2] = 3
 
-# expect error: an assignment is a step; compare with ==
+# expect error: 1:8: an assignment is a step; compare with ==
 
 # ---
 # A type with an unclosed bracket is read as the type it is.
 (def (f g:[num) g)
 
-# expect error: expected ] after a type, found )
+# expect error: 2:15: expected ] after a type, found )

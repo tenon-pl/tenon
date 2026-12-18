@@ -40,7 +40,7 @@ g:(num, num)->pair = two
 (print (1 |> (union id 2 3) |> ok))
 (print (err "no"))
 
-# expect error: just gets [num] by @junction apply and @junction map alike: write (just X), X the whole [num]
+# expect error: 6:32: just gets [num] by @junction apply and @junction map alike: write (just X), X the whole [num]
 
 # ---
 # case takes apart the previous step's output or the value written last.
@@ -208,7 +208,7 @@ r = (rose (1, (one (rose (2, empty)))))
 (def (get x:(maybe num)) x |> (case (just v) v nothing 0))
 (print (get (just 6)) (get (imports.opt2.just 5)))
 
-# expect error: get takes x:(maybe num); (imports.opt2.just 5) gives (imports.opt2.maybe num)
+# expect error: 7:28: get takes x:(maybe num); (imports.opt2.just 5) gives (imports.opt2.maybe num)
 
 # ---
 # A name bound in a branch, in a branch inside it and around both.

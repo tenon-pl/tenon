@@ -2,6 +2,7 @@
 //! they are bound; and what a pipeline uses, which the warnings read too.
 
 use super::ast::{Elide, Fun, Holds, Pipe, Slot, show};
+use crate::parse::source::{Written, noted};
 use super::defs::Call;
 use super::program::Compiled;
 use crate::interp::run::Gives;
@@ -41,16 +42,16 @@ impl Compiled {
             let early = read.into_iter().filter(|i| !bound.contains(i)).find(|i| defined_at(*i).is_some_and(|j| j >= k));
             if let Some(i) = early {
                 let n = var(i).name;
-                return Err(match defined_at(i) == Some(k) {
+                return Err(noted(t.at.as_ref().or(t.pipe.at()), match defined_at(i) == Some(k) {
                     true => format!("{} reads {n}, the name it defines", show(&t.pipe)),
                     false => format!("{} reads {n} before it is defined", show(&t.pipe)),
-                });
+                }));
             }
         }
         for (name, top) in tops {
             if let Some(r) = &top.unsaved {
                 let who = if name.is_empty() { "the program" } else { name };
-                return Err(format!("{who} reads {} {r} where it may be unbound: {}", top.kind(*r), bind_before(top, *r)));
+                return Err(noted(top.unsaved_at.as_ref(), format!("{who} reads {} {r} where it may be unbound: {}", top.kind(*r), bind_before(top, *r))));
             }
         }
         Ok(())
@@ -89,6 +90,7 @@ impl Compiled {
             if run {
                 *unread = gives || *unread && !super::judge::reads(&t.pipe);
             }
+            uses.at = t.at.clone();
             uses.walk(&t.pipe);
         }
         let mut out: Vec<(String, Uses)> = Vec::new();
@@ -118,11 +120,12 @@ impl Compiled {
             Some((Gives::Fn, f)) => Last::Function(f),
             _ => Last::Shown,
         };
+        let at = self.program.iter().rfind(|t| t.run && t.seq == 0).and_then(|t| t.at.as_ref());
         let mut items = super::judge::Items::new(Default::default(), Default::default());
-        items.tops(&mut self.program.iter().filter(|t| t.seq == 0), last, &self.drafts)?;
+        items.tops(&mut self.program.iter().filter(|t| t.seq == 0), last, &self.drafts).map_err(|e| noted(at, e))?;
         if let Some(t) = items.top.previous {
             self.value_ty.set(t.clone());
-            shown(t, &self.shows, "the program writes its value")?;
+            shown(t, &self.shows, "the program writes its value").map_err(|e| noted(at, e))?;
         }
         Ok(())
     }
@@ -164,7 +167,8 @@ impl Compiled {
         let mut items = super::judge::Items::new(origin, top.types.clone());
         let tops = || self.program[from..].iter().filter(|t| t.seq == 0);
         let last = if typed { super::judge::Last::Typed } else { super::judge::Last::Dropped };
-        items.tops(&mut tops(), last, &self.drafts)?;
+        let at = tops().next_back().and_then(|t| t.at.as_ref());
+        items.tops(&mut tops(), last, &self.drafts).map_err(|e| noted(at, e))?;
         let write = !typed;
         let value = match tops().next_back().map(|t| (&*t.pipe, t.gives)) {
             Some((Pipe::Var(Slot::Local(n, _)), Gives::Fn)) => items.top.locals.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()),
@@ -176,7 +180,7 @@ impl Compiled {
             let who = "the session writes its value";
             let free = t.map_vars(&mut |k| crate::types::Ty::Var(crate::types::traits::FREE + k));
             let p = tops().rfind(|t| t.gives != Gives::Nothing).map(|t| &*t.pipe);
-            shown(free, &shows, who).map_err(|e| p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p)))?;
+            shown(free, &shows, who).map_err(|e| noted(at, p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p))))?;
         }
         Ok((value, items.wheres, shows, by_type))
     }
@@ -192,7 +196,7 @@ impl Compiled {
 
 /// What the body `p` of a function whose parameters are `bound` uses.
 fn body_uses(d: &super::defs::Def) -> Uses {
-    let (p, mut uses) = (&*d.body, Uses::default());
+    let (p, mut uses) = (&*d.body, Uses { at: d.at.clone(), ..Uses::default() });
     let bound = d.bound().into_iter().map(Name::from);
     uses.saved.extend(bound.clone());
     uses.bound.extend(bound.clone());
@@ -210,9 +214,9 @@ fn body_uses(d: &super::defs::Def) -> Uses {
 /// is bound, which the assignment would not reach.
 fn lost_assignments(all: &[(String, Uses)]) -> Result<(), String> {
     for (name, uses) in all {
-        if let Some((f, r)) = uses.lost_assignment() {
+        if let Some((f, r, at)) = uses.lost_assignment() {
             let who = if name.is_empty() { "the program" } else { name };
-            return Err(format!("{who} binds {f} to a function value that assigns {r}, a variable of the run where {f} is bound: {f} holds a copy of the variables it reads, so the assignment would not reach {r}; pass the pipeline as an argument instead"));
+            return Err(noted(at.as_ref(), format!("{who} binds {f} to a function value that assigns {r}, a variable of the run where {f} is bound: {f} holds a copy of the variables it reads, so the assignment would not reach {r}; pass the pipeline as an argument instead")));
         }
     }
     Ok(())
@@ -222,7 +226,7 @@ fn lost_assignments(all: &[(String, Uses)]) -> Result<(), String> {
 fn unsaved_in_defs(defs: &[(String, Uses)]) -> Result<(), String> {
     for (name, uses) in defs {
         if let Some(r) = &uses.unsaved {
-            return Err(format!("{name} reads {} {r} where it may be unbound: {}", uses.kind(*r), bind_before(uses, *r)));
+            return Err(noted(uses.unsaved_at.as_ref(), format!("{name} reads {} {r} where it may be unbound: {}", uses.kind(*r), bind_before(uses, *r))));
         }
     }
     Ok(())
@@ -244,7 +248,7 @@ pub(crate) struct Checked {
 /// Writes to `cell` the dictionary of `show` for a value of type `t`, `who` what writes it.
 fn shown(t: crate::types::Ty, cell: &super::ast::Cell, who: &str) -> Result<(), String> {
     use crate::types::traits::{Core, Ob, Want, Who, core_for, missing, sources};
-    let ob = Ob { want: Want::Trait(core_for(Core::Show, who)?), args: std::sync::Arc::new([t]), who: Who::Text(who.into()) };
+    let ob = Ob { want: Want::Trait(core_for(Core::Show, who)?), args: std::sync::Arc::new([t]), who: Who::Text(who.into()), at: None };
     missing(&ob)?;
     cell.set_dicts(sources(&ob.want, &ob.args, &ob.who, &Vec::new())?.into());
     Ok(())
@@ -349,6 +353,12 @@ pub(crate) struct Uses {
     /// Each function variable bound to a closure, with the positions in `bound` of the bindings
     /// in its body; inner ones first.
     pub(crate) closures: Vec<(Name, std::ops::Range<usize>)>,
+    /// Where each of `closures` is bound.
+    closures_at: Vec<Option<Written>>,
+    /// Where the innermost node walked that is written is.
+    at: Option<Written>,
+    /// Where `unsaved` is read.
+    unsaved_at: Option<Written>,
     /// The `case`s whose `_` takes no tag.
     pub(crate) idle_cases: Vec<String>,
     /// The step whose value ends a module's statements, where nothing reads it.
@@ -390,6 +400,17 @@ impl Uses {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.walk(p));
         }
+        match p.at() {
+            Some(w) => {
+                let outer = self.at.replace(w.clone());
+                self.walk_in(p);
+                self.at = outer;
+            }
+            None => self.walk_in(p),
+        }
+    }
+
+    fn walk_in(&mut self, p: &Pipe) {
         match p {
             Pipe::App(Fun::Builtin(b), args) => self.app(b, args),
             Pipe::Bind(Slot::Local(r, Holds::Value), p, ..) => {
@@ -406,6 +427,7 @@ impl Uses {
                 self.walk(p);
                 if t.reads_given() && !super::ast::is_given(p) && !cell.held().is_some_and(|h| h.once) {
                     self.closures.push((*r, start..self.bound.len()));
+                    self.closures_at.push(self.at.clone());
                 }
                 self.bound_as(*r, FUNCTION);
             }
@@ -576,7 +598,7 @@ impl Uses {
     /// too, and that variable: the closure holds a copy, so the assignment is lost.
     /// A binding at `j` inside a closure counts for the closures around it below the outermost
     /// run, of those around it, whose own bindings (not those of its closures) bind that name too.
-    fn lost_assignment(&self) -> Option<(Name, Name)> {
+    fn lost_assignment(&self) -> Option<(Name, Name, Option<Written>)> {
         let n = self.bound.len();
         // The closures that bind something, outer ones first where they start at one place.
         let mut order: Vec<usize> = (0..self.closures.len()).filter(|&k| !self.closures[k].1.is_empty()).collect();
@@ -648,7 +670,7 @@ impl Uses {
             }
             _ => {}
         });
-        self.closures.iter().zip(&first).find_map(|((f, _), j)| j.map(|j| (*f, self.bound[j])))
+        self.closures.iter().zip(&first).zip(&self.closures_at).find_map(|(((f, _), j), at)| j.map(|j| (*f, self.bound[j], at.clone())))
     }
 
     /// What `r` is, for messages: a value variable unless bound or read as another kind.
@@ -665,6 +687,7 @@ impl Uses {
         self.seen(r);
         if self.unsaved.is_none() && !self.saved.has(&r) {
             self.unsaved = Some(r);
+            self.unsaved_at = self.at.clone();
         }
     }
 }

@@ -50,7 +50,7 @@
 (type money <cents: num>)
 (impl (ord money) (def (< x y) x |> (case (cents a) (y |> (case (cents b) a < b)))))
 
-# expect error: (impl (ord money)) has no <=: write (def (<= x y) ...)
+# expect error: 4:1: (impl (ord money)) has no <=: write (def (<= x y) ...)
 
 # ---
 (type money <cents: num>)
@@ -60,7 +60,7 @@
   (def (/ x y) x)
   (def (% x y) x))
 
-# expect error: (impl (arith money)) has no -: write (def @prefix (- x) ...)
+# expect error: 2:1: (impl (arith money)) has no -: write (def @prefix (- x) ...)
 
 # ---
 # Untyped parameters used only by comparisons or arithmetic are of a type the check leaves open,
@@ -85,20 +85,20 @@
 x = (sym "x")
 (print (x < x))
 
-# expect error: x < x: sym has no ord: write (impl (ord sym) ...)
+# expect error: 4:8: x < x: sym has no ord: write (impl (ord sym) ...)
 
 # ---
 (import toy)
 x = (sym "x")
 (print (x > x))
 
-# expect error: x > x: sym has no ord: write (impl (ord sym) ...)
+# expect error: 3:8: x > x: sym has no ord: write (impl (ord sym) ...)
 
 # ---
 # Texts have no arithmetic.
 ("a" - "b")
 
-# expect error: "a" - "b": text has no arith: write (impl (arith text) ...)
+# expect error: 2:1: "a" - "b": text has no arith: write (impl (arith text) ...)
 
 # ---
 # Texts and lists have plus: + joins them, x first.
@@ -116,7 +116,7 @@ x = (sym "x")
 (print (twice "ab") (part (twice 4) 2))
 (part (twice "a") "b")
 
-# expect error: part: text has no arith: write (impl (arith text) ...)
+# expect error: 5:1: part: text has no arith: write (impl (arith text) ...)
 
 # ---
 # x % y is what x / y leaves: x equals (x / y) * y + x % y, also for a 0 divisor, where x / 0
@@ -138,7 +138,7 @@ x = (sym "x")
   (def (/ x y) x)
   (def @prefix (- x) x))
 
-# expect error: (impl (arith money)) has no %: write (def (% x y) ...)
+# expect error: 3:1: (impl (arith money)) has no %: write (def (% x y) ...)
 
 # ---
 # An X? where an X is needed, and a list where an element is, are written out.
@@ -146,14 +146,14 @@ x = (sym "x")
 x = (sym "x + y")
 x |> (if ((size main) < 3) id id)
 
-# expect error: size takes s:sym; main gives sym?, not a sym: write (else D main)
+# expect error: 4:17: size takes s:sym; main gives sym?, not a sym: write (else D main)
 
 # ---
 (import toy)
 x = (sym "x + y")
 (print ((size (main x)) > (size (main x))))
 
-# expect error: size takes s:sym; (main x) gives sym?, not a sym: write (else D (main x))
+# expect error: 3:15: size takes s:sym; (main x) gives sym?, not a sym: write (else D (main x))
 
 # ---
 (import toy)
@@ -166,31 +166,31 @@ x |> (union id id) |> (if (size < 3) id id)
 # Operands of two types.
 (1 < "a")
 
-# expect error: 1 < "a" has operands of two types: num and text
+# expect error: 2:6: 1 < "a" has operands of two types: num and text
 
 # ---
 (1 > "a")
 
-# expect error: 1 > "a" has operands of two types: num and text
+# expect error: 1:6: 1 > "a" has operands of two types: num and text
 
 # ---
 # A long operand is written in full.
 x = 1
 ((x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x) > "a")
 
-# expect error: (x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x) > "a" has operands of two types: num and text
+# expect error: 3:103: (x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x) > "a" has operands of two types: num and text
 
 # ---
 x = 1
 ((list.index (x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x) (list.one 1)) > 0)
 
-# expect error: (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)) > 0 has operands of two types: num? and num: write (else D (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)))
+# expect error: 2:110: (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)) > 0 has operands of two types: num? and num: write (else D (index x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x (one 1)))
 
 # ---
 x = 1
 ("a" != (x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x))
 
-# expect error: "a" != (x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x) compares text and num
+# expect error: 2:9: "a" != (x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x && x) compares text and num
 
 # ---
 # && and || evaluate a later operand only while the result is open: the operands after the
@@ -222,9 +222,9 @@ toy.time_limit = 0
 # name is never ambiguous.
 (def (> x y) y < x)
 
-# expect error: def (> x y): no (infix ...) of module program declares > before it; a function with an operator name needs one
+# expect error: 3:1: def (> x y): no (infix ...) of module program declares > before it; a function with an operator name needs one
 
 # ---
 (infix none 4 >)
 
-# expect error: > is declared infix twice here: num (infix none 4) and program (infix none 4)
+# expect error: 1:1: > is declared infix twice here: num (infix none 4) and program (infix none 4)

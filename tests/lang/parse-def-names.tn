@@ -14,145 +14,145 @@
 (import toy)
 (def @inline (toy.limit) id)
 
-# expect error: def @inline (toy.limit): the name of a variable
+# expect error: 2:1: def @inline (toy.limit): the name of a variable
 
 # ---
 (import toy)
 (def @inline (toy.use_upper) id)
 
-# expect error: def @inline (toy.use_upper): the name of a variable
+# expect error: 2:1: def @inline (toy.use_upper): the name of a variable
 
 # ---
 (import toy)
 (def @inline (toy.time_limit) id)
 
-# expect error: def @inline (toy.time_limit): the name of a variable
+# expect error: 2:1: def @inline (toy.time_limit): the name of a variable
 
 # ---
 (import toy)
 (def @inline (toy.skip) id)
 
-# expect error: def @inline (toy.skip): toy.skip is a built-in function
+# expect error: 2:1: def @inline (toy.skip): toy.skip is a built-in function
 
 # ---
 (import toy)
 (def @inline (sym.vowels) id)
 
-# expect error: def @inline (sym.vowels): sym.vowels is a built-in function
+# expect error: 2:1: def @inline (sym.vowels): sym.vowels is a built-in function
 
 # ---
 (import toy)
 (def @inline (sym.size) id)
 
-# expect error: def @inline (sym.size): sym.size is a built-in function
+# expect error: 2:1: def @inline (sym.size): sym.size is a built-in function
 
 # ---
 (import toy)
 (def @inline (sym.same) id)
 
-# expect error: def @inline (sym.same): sym has no same: a program defines new names only in its own module
+# expect error: 2:1: def @inline (sym.same): sym has no same: a program defines new names only in its own module
 
 # ---
 (import toy)
 (def @inline (list.empty) id)
 
-# expect error: def @inline (list.empty): list.empty is a built-in function
+# expect error: 2:1: def @inline (list.empty): list.empty is a built-in function
 
 # ---
 (import toy)
 (def @inline (toy.chars) id)
 
-# expect error: def @inline (toy.chars): toy.chars is a built-in function
+# expect error: 2:1: def @inline (toy.chars): toy.chars is a built-in function
 
 # ---
 (import toy)
 (def @inline (toy.on_chars) id)
 
-# expect error: def @inline (toy.on_chars): toy.on_chars is a built-in function
+# expect error: 2:1: def @inline (toy.on_chars): toy.on_chars is a built-in function
 
 # ---
 (import toy)
 (def @inline (toy.counted) id)
 
-# expect error: def @inline (toy.counted): toy.counted is a built-in function
+# expect error: 2:1: def @inline (toy.counted): toy.counted is a built-in function
 
 # ---
 (import toy)
 (def @inline (toy.best) id)
 
-# expect error: def @inline (toy.best): toy.best is a built-in function
+# expect error: 2:1: def @inline (toy.best): toy.best is a built-in function
 
 # ---
 (import toy)
 (def @inline (def) id)
 
-# expect error: def @inline (def): def is a word of the language
+# expect error: 2:1: def @inline (def): def is a word of the language
 
 # ---
 (import toy)
 (def @inline (extern) id)
 
-# expect error: def @inline (extern): extern is a word of the language
+# expect error: 2:1: def @inline (extern): extern is a word of the language
 
 # ---
 (import toy)
 (def (toy.limit g) g |> id)
 
-# expect error: def (toy.limit g): the name of a variable
+# expect error: 2:1: def (toy.limit g): the name of a variable
 
 # ---
 (import toy)
 (def (toy.skip g) g |> id)
 
-# expect error: def (toy.skip g): toy.skip is a built-in function
+# expect error: 2:1: def (toy.skip g): toy.skip is a built-in function
 
 # ---
 (import toy)
 (def (sym.size) id)
 
-# expect error: def (sym.size): sym.size is a built-in function
+# expect error: 2:1: def (sym.size): sym.size is a built-in function
 
 # ---
 (import toy)
 (def (list.empty) id)
 
-# expect error: def (list.empty): list.empty is a built-in function
+# expect error: 2:1: def (list.empty): list.empty is a built-in function
 
 # ---
 (import toy)
 (def (toy.upper g) g |> id)
 
-# expect error: def (toy.upper g): toy.upper is a built-in function
+# expect error: 2:1: def (toy.upper g): toy.upper is a built-in function
 
 # ---
 (import toy)
 (def (toy.best g) g |> id)
 
-# expect error: def (toy.best g): toy.best is a built-in function
+# expect error: 2:1: def (toy.best g): toy.best is a built-in function
 
 # ---
 (import toy)
 (def (toy.drop_first g) g |> id)
 
-# expect error: def (toy.drop_first g): toy.drop_first is a built-in function
+# expect error: 2:1: def (toy.drop_first g): toy.drop_first is a built-in function
 
 # ---
 (import toy)
 (def (toy.memo g) g |> id)
 
-# expect error: def (toy.memo g): toy.memo is a built-in function
+# expect error: 2:1: def (toy.memo g): toy.memo is a built-in function
 
 # ---
 (import toy)
 (def (def) id)
 
-# expect error: def (def): def is a word of the language
+# expect error: 2:1: def (def): def is a word of the language
 
 # ---
 (import toy)
 (def (pipe.id) id)
 
-# expect error: def (pipe.id): pipe.id is a built-in function
+# expect error: 2:1: def (pipe.id): pipe.id is a built-in function
 
 # ---
 (import toy)

@@ -19,31 +19,31 @@ sub |> c6 |> r = id |> (print "a def returning a function that reads its own loc
 (def (c7 g) g |> main |> (mk 4))
 sub |> c7 |> r = id |> (print "a closure passed on reads the local of the def it is written in:" r)
 
-# expect error: def (c1 g): (else 0 size) - 5 takes sym; here it gets a?
+# expect error: 4:30: def (c1 g): (else 0 size) - 5 takes sym; here it gets a?
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> n = 3 |> f:sym->num = size |> rewrite)
 
-# expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
+# expect error: 2:63: def (toy.steps g): rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> use_upper = rewrite)
 
-# expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
+# expect error: 2:45: def (toy.steps g): rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> n = 1 |> n = rewrite)
 
-# expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
+# expect error: 2:46: def (toy.steps g): rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (def (toy.steps g) g |> main |> size = 3)
 
-# expect error: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 2:33: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
 # Top-level local variables are checked over the whole program, as those of a def body are:
@@ -136,4 +136,4 @@ cap = 0
 (def (g n:num) t)
 (print (g 1))
 
-# expect error: unknown name t
+# expect error: 4:16: unknown name t

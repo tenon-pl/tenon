@@ -96,7 +96,8 @@ fn a_main_program_writes_and_exits_as_tenon_does() {
     for (k, source) in PROGRAMS.iter().enumerate() {
         put(&files.join(format!("p{k}.tn")), source);
         let mut p = tenon_lang::Program::in_dir(&files);
-        let (c, warned) = p.read(source.to_string()).and_then(|_| p.finish()).unwrap_or_else(|e| panic!("{source}: {e}"));
+        let named = tenon_lang::Text::from(source.to_string()).named(files.join(format!("p{k}.tn")).display().to_string());
+        let (c, warned) = p.read(named).and_then(|_| p.finish()).unwrap_or_else(|e| panic!("{source}: {e}"));
         warnings.push(warned);
         put(&dir.join(format!("src/bin/p{k}.rs")), &tenon_rust::main_source(&tenon_rust::compile(&c).unwrap()));
         manifest += &format!("\n[[bin]]\nname = \"p{k}\"\npath = \"src/bin/p{k}.rs\"\n");

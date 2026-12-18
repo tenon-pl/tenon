@@ -17,8 +17,8 @@ test("a run writes warnings, output and the value or error as tenon does", async
   const t = await load();
   assert.equal(t.run('(print "hi" 1)\n6 * 7'), "hi 1\n42\n");
   assert.equal(t.run("x = 3"), "warning: x is defined and never read\n");
-  assert.equal(t.run("1 +"), "error: expected an expression, found the end\n");
-  assert.equal(t.run("(import geometry)"), "error: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
+  assert.equal(t.run("1 +"), "<source>:1:4: error: expected an expression, found the end\n");
+  assert.equal(t.run("(import geometry)"), "<source>:1:1: error: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
   assert.equal(t.run('(print "é√")\n"日本"'), "é√\n日本\n");
 });
 
@@ -27,8 +27,8 @@ test("numbers are written with their sign, in their type's range", async () => {
   assert.equal(t.run("(print (3 - 5) (9223372036854775807 + 1) (-9223372036854775808))"), "-2 -9223372036854775808 -9223372036854775808\n");
   assert.equal(t.run("(18446744073709551615u64, -1u64, 0xffffffffffffffff)"), "(18446744073709551615, 18446744073709551615, -1)\n");
   assert.equal(t.run("(index 4294967296 [1])"), "none\n");
-  assert.equal(t.run("9223372036854775808"), "error: 9223372036854775808: number too large; num literals are at most 9223372036854775807\n");
-  assert.equal(t.run("7 / 0"), "error: 7 / 0: / takes no literal 0 as its divisor\n");
+  assert.equal(t.run("9223372036854775808"), "<source>:1:1: error: 9223372036854775808: number too large; num literals are at most 9223372036854775807\n");
+  assert.equal(t.run("7 / 0"), "<source>:1:1: error: 7 / 0: / takes no literal 0 as its divisor\n");
 });
 
 test("load takes a path, a URL, bytes or a module", async () => {
@@ -43,7 +43,7 @@ test("load takes a path, a URL, bytes or a module", async () => {
 test("deep recursion ends with the language's depth error", async () => {
   const t = await load();
   assert.equal(t.run(`${DOWN}(down 490)`), "490\n");
-  assert.equal(t.run(`${DOWN}(down 510)`), "error: recursion deeper than 500 calls in down, the run's limit\n");
+  assert.equal(t.run(`${DOWN}(down 510)`), "<source>:1:38: error: recursion deeper than 500 calls in down, the run's limit\n");
 });
 
 test("a session replies as tenon repl does, with the continuation prompt", async () => {
@@ -58,7 +58,7 @@ test("a session replies as tenon repl does, with the continuation prompt", async
   assert.equal(s.line("(dbl 21)"), "42\n");
   assert.equal(s.line('"日本"'), '"日本"\n');
   assert.equal(s.line(":t dbl"), "num->num\n");
-  assert.equal(s.line("nosuch"), "error: unknown name nosuch\n");
+  assert.equal(s.line("nosuch"), "<repl>:1:1: error: unknown name nosuch\n");
   assert.equal(s.line(":save f.txt"), "error: :save is not available here; tenon repl has it\n");
   s.close();
   s.close();
@@ -77,10 +77,10 @@ test("sessions open at once are kept apart", async () => {
   assert.equal(b.line("x"), "2\n");
   a.line("n + x)");
   assert.equal(a.line("(f 10)"), "11\n");
-  assert.equal(b.line("(f 10)"), "error: unknown name f\n");
+  assert.equal(b.line("(f 10)"), "<repl>:1:2: error: unknown name f\n");
   a.close();
   assert.equal(b.line("x + 1"), "3\n");
-  assert.equal(t.run("x"), "error: unknown name x\n");
+  assert.equal(t.run("x"), "<source>:1:1: error: unknown name x\n");
 });
 
 test("a trap is a TenonError, and the next call starts a new instance", async () => {
@@ -136,7 +136,7 @@ test("a worker runs programs and sessions", async () => {
   const w = await loadWorker();
   try {
     assert.equal(await w.run('(print "hi" 1)\n6 * 7'), "hi 1\n42\n");
-    assert.equal(await w.run(`${DOWN}(down 510)`), "error: recursion deeper than 500 calls in down, the run's limit\n");
+    assert.equal(await w.run(`${DOWN}(down 510)`), "<source>:1:38: error: recursion deeper than 500 calls in down, the run's limit\n");
     const s = await w.repl();
     assert.equal(await s.line("(def (dbl n:num)"), "");
     assert.equal(s.prompt, "  .. ");
@@ -144,7 +144,7 @@ test("a worker runs programs and sessions", async () => {
     assert.equal(s.prompt, "> ");
     assert.equal(await s.line("(dbl 21)"), "42\n");
     const b = await w.repl();
-    assert.equal(await b.line("(dbl 21)"), "error: unknown name dbl\n");
+    assert.equal(await b.line("(dbl 21)"), "<repl>:1:2: error: unknown name dbl\n");
     const run = await w.session("(def (dbl n:num) n * 2)\n", "x = 4\n# nothing\n(dbl x)\n");
     assert.deepEqual(run, { setup: "", items: [{ lines: [0, 1], text: "" }, { lines: [2, 3], text: "8\n" }] });
     await assert.rejects(w.run(DEEP), TenonError);

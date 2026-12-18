@@ -4,50 +4,50 @@ t = (sym "xy")
 (print (sym.size (list.index 0 t)) toy.keep)
 t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 
-# expect error: size takes s:sym; (index 0 t) gives sym?, not a sym: write (else D (index 0 t))
+# expect error: 4:18: size takes s:sym; (index 0 t) gives sym?, not a sym: write (else D (index 0 t))
 
 # ---
 # Everything before the last '.' is the module: a.b.c is c of a module a.b.
 (sym "x") |> a.b.c
 
-# expect error: no module a.b
+# expect error: 2:1: no module a.b
 
 # ---
 # A part of a name starts with a letter or _.
 (sym "x") |> x.2
 
-# expect error: a name part starts with a letter or _: x.2
+# expect error: 2:14: a name part starts with a letter or _: x.2
 
 # ---
 # No white space around the '.'.
 (sym "x") |> list. main
 
-# expect error: unexpected . after the pipeline
+# expect error: 2:18: unexpected . after the pipeline
 
 # ---
 # index is a name of list and of the program, both visible: written alone it is an error.
 (def (index n:num g:[sym]) g)
 (sym "x") |> (index 0)
 
-# expect error: index is ambiguous: program.index and list.index are both visible; write one of them
+# expect error: 3:1: index is ambiguous: program.index and list.index are both visible; write one of them
 
 # ---
 # A module not read.
 (sym "x") |> (lst.index 0)
 
-# expect error: no module lst; did you mean list?
+# expect error: 2:1: no module lst; did you mean list?
 
 # ---
 # A name the module does not have.
 (sym "x") |> (list.indx 0)
 
-# expect error: list has no indx; did you mean list.index?
+# expect error: 2:1: list has no indx; did you mean list.index?
 
 # ---
 # A function of a module the program does not import.
 (sym "x") |> upper
 
-# expect error: unknown name upper; upper is toy.upper, which this program does not import: (import toy)
+# expect error: 2:14: unknown name upper; upper is toy.upper, which this program does not import: (import toy)
 
 # ---
 # @qualified reads a module without opening it: its names are written in full.
@@ -60,13 +60,13 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 (import @qualified toy)
 (sym "x") |> upper
 
-# expect error: unknown name upper; upper is not opened: write toy.upper
+# expect error: 2:14: unknown name upper; upper is not opened: write toy.upper
 
 # ---
 # An unknown attribute of import.
 (import @open toy)
 
-# expect error: unknown attribute @open of import; known: @qualified
+# expect error: 2:1: unknown attribute @open of import; known: @qualified
 
 # ---
 # A def without a module defines a name of the program's own module, which may share it with
@@ -75,7 +75,7 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 (def (rewrite t) t |> upper)
 (sym "x") |> rewrite
 
-# expect error: rewrite is ambiguous: program.rewrite and toy.rewrite are both visible; write one of them
+# expect error: 5:1: rewrite is ambiguous: program.rewrite and toy.rewrite are both visible; write one of them
 
 # ---
 # Written in full, each is the one named.
@@ -90,13 +90,13 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # A program defines new names only in its own module.
 (def (list.foo) id)
 
-# expect error: def (list.foo): list has no foo: a program defines new names only in its own module
+# expect error: 2:1: def (list.foo): list has no foo: a program defines new names only in its own module
 
 # ---
 (import toy)
 toy.foo = 3
 
-# expect error: toy.foo = 3: toy has no foo: a program defines new names only in its own module
+# expect error: 2:1: toy.foo = 3: toy has no foo: a program defines new names only in its own module
 
 # ---
 # A variable of the program's own module beside one of toy of the same name.
@@ -111,16 +111,16 @@ keep = 3
 keep = 3
 (print keep)
 
-# expect error: keep is ambiguous: program.keep and toy.keep are both visible; write one of them
+# expect error: 3:1: keep is ambiguous: program.keep and toy.keep are both visible; write one of them
 
 # ---
 # A local name has no '.'.
 (def (f a.b) id)
 
-# expect error: def (f a.b): a local name has no '.': a.b
+# expect error: 2:1: def (f a.b): a local name has no '.': a.b
 
 # ---
 # A form cannot be defined again.
 (def (case) id)
 
-# expect error: def (case): case is a word of the language
+# expect error: 2:1: def (case): case is a word of the language

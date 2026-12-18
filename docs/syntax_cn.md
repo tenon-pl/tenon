@@ -159,7 +159,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `unexpected . after the pipeline`（`1.`）；`expected a name or (, found .`（`.5`）
 - `unknown escape \q in a string: only \" and \\ are read`：`\"`、`\\` 以外的 `\`
 - `unclosed string`：行尾还没收尾的字符串
-- `line 1: unclosed form: (print (1`：到源的结尾还没收尾的括号
+- `unclosed form: (print (1`：到源的结尾还没收尾的括号
 - `1 + "x" has operands of two types: num and text`（`(1 + "x")`）
 - `filter takes c:a->num; "x" gives text, not a num`：函数类型的位置上的字符串（`(filter "x" empty)`）
 - `inf is ambiguous: program.inf and num.inf are both visible; write one of them`

@@ -29,6 +29,18 @@ o = (list.index 5 l)                            # num?，none
 (def (f2 g:[num]) g)
 ```
 
+<a id="positions"></a>
+## 0. 错误在哪里
+
+在源里有位置的错误写成一行 `PATH:LINE:COL: error: MESSAGE`（`prog.tn:3:6: error: unknown name sqrr; did you mean sqr?`），和 rustc、gcc 的写法一样；没有位置的错误，如读不了的文件、安装库的错误、用错的命令行，写成 `error: MESSAGE`。
+
+- 读错误、检查错误和运行时失败（第 2 节）都有位置：在程序自己的文本里、在它导入的文件里，或在它导入的库登记的源里。`install` 在登记的源里发现的错误则在消息里写出行号（`the source of w: line 2: ...`）。
+- `LINE` 和 `COL` 从 1 数起。`COL` 数字符，不数字节：`数` 占一列。
+- 位置是消息所说的东西开始的地方：读停下的那个记号，检查拒绝的表达式、步骤或项，失败的那个调用。
+- `PATH` 是文件给出或找到时的路径：程序的文件按命令行上写的，导入的文件按程序的目录和模块的路径（`lib/util.tn`），库登记的源是 `MODULE.tn`（`list.tn`），库从文件登记的是那个文件。不是文件的文本按它从哪里来命名：`tenon -e SOURCE` 是 `<-e>`，`tenon -` 是 `<stdin>`，`tenon repl` 读的每一项是 `<repl>`，行从这一项的第一行数起（一个 `:{` ... `:}` 块是一项），宿主不给名字的文本是 `<source>`（《[宿主怎样登记](host_cn.md#running)》 第 6 节）。
+- 消息里提到第二个位置时写全：`k is already defined at prog.tn:1:1: a source text defines a name once`、`f is defined at prog.tn:2:1 as (f x:num) num; a later definition replaces it only with the same signature, not ...`。
+- 消息里引用的源照原样：`prog.tn:4:5: error: k = "five": k holds num, so it cannot be bound to text: "five" gives text`。
+
 <a id="check-errors"></a>
 ## 1. 检查错误
 
@@ -45,13 +57,13 @@ o = (list.index 5 l)                            # num?，none
 
 - 读了顶层不一定绑定过的局部变量：`the program reads variable t where it may be unbound: ...`
 - `import` 写在顶层以外；没有这个模块的登记的源或文件；成环。
-- 一个源文本里定义了两次（《[程序](program_cn.md#define-once)》 第 1.1 节）；错误报在第二个定义上，写出第一个的行号：
-  - 函数、变量、类型或 trait：`k is already defined at line 1: a source text defines a name once`
-  - 运算符的声明：`~~ is already declared infix at line 1: a source text declares an operator once`
-  - 一种字面量：`integer literals are already bound at line 1: a source text binds a kind of literal once`
-  - `impl`：`(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
+- 一个源文本里定义了两次（《[程序](program_cn.md#define-once)》 第 1.1 节）；错误报在第二个定义上，写出第一个的位置（第 0 节）：
+  - 函数、变量、类型或 trait：`k is already defined at prog.tn:1:1: a source text defines a name once`
+  - 运算符的声明：`~~ is already declared infix at prog.tn:1:1: a source text declares an operator once`
+  - 一种字面量：`integer literals are already bound at prog.tn:1:1: a source text binds a kind of literal once`
+  - `impl`：`(impl (show t)) is already defined at prog.tn:2:1: a source text implements a trait for a type once`
 - 之后的源文本再定义同一个变量时存的是另一种值（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）：
-  - 全局变量和顶层的函数变量互换：`NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`
+  - 全局变量和顶层的函数变量互换：`NAME is defined at PATH:LINE:COL as A; a later definition replaces it only with the same kind of value, not B`
   - 全局变量换了类型：`s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - 全局变量的定义定不下类型：`e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`
 - 一行写了几项：`;` 报 `unexpected character ';' in pipeline`（《[词法和语法](syntax_cn.md#lines)》 第 2 节）。
@@ -63,7 +75,7 @@ o = (list.index 5 l)                            # num?，none
 - 一步读它自己定义的名字：`n = n * 2 reads n, the name it defines`（`m.n = n * 2`，模块 `m` 里有 `n = 2`）
 - 一步读一个定义在它之后执行的变量：替换的定义在被替换的位置执行，所以模块 `m` 里有 `p = 1`，接着是 `q = 2` 时，`m.p = q * 2` 报 `p = q * 2 reads q before it is defined`
 - 没有定义过的变量是未知的名字：`(print keep2)` 报 `unknown name keep2; did you mean keep?`
-- 两项经由全局变量互相用到，如 `(def (f n:num) n + x)` 之后的 `x = (f 1)`：`this item uses the item at line N, which uses it: only functions (def without @inline) may use each other`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
+- 两项经由全局变量互相用到，如 `(def (f n:num) n + x)` 之后的 `x = (f 1)`：`this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
 
 <a id="names"></a>
 ### 1.2 名字和模块
@@ -394,7 +406,7 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 
 不照文法（《[词法和语法](syntax_cn.md#grammar)》 第 3 节）读得通的项在读停下的地方报错。词法错误和数、字面量的错误列在《[词法和语法](syntax_cn.md#lexical)》 第 1、8 节。
 
-- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found ]`、`line 1: unclosed form: (print (1`
+- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found ]`、`unclosed form: (print (1`
 - 步骤和元组：`expected = after x:num, found 3`、`expected , or ) in a tuple, found 3`、`expected an expression, found )`
 - 括号字面量（《[词法和语法](syntax_cn.md#literals)》 第 8 节）：`expected , or ] in [...], found 2`、`an element of [...] is a value, not an assignment: x = ...`、`an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`、`no (literal "{_}" ...) is visible: {1, 2} has no type`；项的：`(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` 和那里列的其余几条
 - `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`
@@ -409,6 +421,8 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 ## 2. 运行时失败
 
 检查通过的程序求值不出错（《[求值](evaluation_cn.md#model)》 第 0 节）；运行时结束一次运行的只有语言之外的失败。
+
+- 错误报在失败的那个调用上，也只报那里（第 0 节）：`assert`，超过运行层数的那个调用，给出错误的库函数的调用；不写出通向它的调用。编译成 Rust 的程序给出同一个位置。
 
 - `assert` 不成立：错误是它的 `msg`。
 - 递归超过运行设定的层数（默认 2000）：`recursion deeper than 2000 calls in f, the run's limit`

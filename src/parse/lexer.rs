@@ -342,6 +342,10 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
     let cs = s.as_bytes();
     let mut i = 0;
     let space_at = |k: usize| k >= cs.len() || cs[k].is_ascii_whitespace() || cs[k] == b'#' || cs[k] >= 0x80 && s[k..].chars().next().is_some_and(char::is_whitespace);
+    let fault = |k: usize, e: String| {
+        crate::parse::source::fault_in(&s[k..], &e);
+        e
+    };
     let space_before = |k: usize| k == 0 || cs[k - 1].is_ascii_whitespace() || cs[k - 1] >= 0x80 && s[..k].chars().next_back().is_some_and(char::is_whitespace);
     while i < cs.len() {
         let c = cs[i];
@@ -359,7 +363,7 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
                 continue;
             }
             b'"' => {
-                let len = string_len(&s[i..])?;
+                let len = string_len(&s[i..]).map_err(|e| fault(i, e))?;
                 (Tok::Str(&s[i..i + len]), len)
             }
             b'\'' if cs.get(i + 1).is_some_and(|c| name_start(*c as char)) => {
@@ -373,7 +377,7 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
             c if symbol_char(c as char) => {
                 let len = symbol_len(&s[i..]);
                 if c == b'.' && len == 1 && cs.get(i + 1).is_some_and(|c| name_start(*c as char)) {
-                    let end = i + 1 + name_len(&s[i + 1..])?;
+                    let end = i + 1 + name_len(&s[i + 1..]).map_err(|e| fault(i, e))?;
                     out.push(Token { tok: Tok::Field(&s[i + 1..end]), start: i as u32, end: end as u32 });
                     i = end;
                     continue;
@@ -382,7 +386,7 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
                 (sym_tok(&s[i..i + len], spacing), len)
             }
             c if c.is_ascii_digit() => {
-                let (n, len) = number_at(&s[i..])?;
+                let (n, len) = number_at(&s[i..]).map_err(|e| fault(i, e))?;
                 (Tok::Num(n), len)
             }
             c if name_start(c as char) => {
@@ -395,7 +399,7 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
                     i = e;
                     continue;
                 }
-                let len = name_len(&s[i..])?;
+                let len = name_len(&s[i..]).map_err(|e| fault(i, e))?;
                 match &s[i + len..] {
                     r if r.starts_with('.') && r[1..].starts_with(|c: char| symbol_char(c) && c != '.') => {
                         let sym = 1 + symbol_len(&r[1..]);
@@ -409,8 +413,8 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), S
                     _ => (Tok::Name(&s[i..i + len]), len),
                 }
             }
-            _ if s.split('\n').any(|l| code_part(l).contains("(extern")) => return Err(NO_EXTERN.into()),
-            _ => return Err(format!("unexpected character {:?} in pipeline", s[i..].chars().next().unwrap())),
+            _ if s.split('\n').any(|l| code_part(l).contains("(extern")) => return Err(fault(i, NO_EXTERN.into())),
+            _ => return Err(fault(i, format!("unexpected character {:?} in pipeline", s[i..].chars().next().unwrap()))),
         };
         out.push(Token { tok, start: i as u32, end: (i + len) as u32 });
         i += len;

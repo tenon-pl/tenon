@@ -39,100 +39,100 @@ _x = 3
 # ---
 _ = 7
 
-# expect error: _ = 7: _ is a word of the language, not a variable
+# expect error: 1:1: _ = 7: _ is a word of the language, not a variable
 
 # ---
 (def (f) (_ = 7) |> 1)
 
-# expect error: _ is a word of the language and cannot be assigned
+# expect error: 1:11: _ is a word of the language and cannot be assigned
 
 # ---
 (def (f _) 1)
 
-# expect error: def (f _): parameter _ is a word of the language
+# expect error: 1:1: def (f _): parameter _ is a word of the language
 
 # ---
 (def (_ x) x)
 
-# expect error: def (_ x): _ is a word of the language
+# expect error: 1:1: def (_ x): _ is a word of the language
 
 # ---
 (print _)
 
-# expect error: _ is a word of the language, which a pattern writes to bind nothing, and no value
+# expect error: 1:8: _ is a word of the language, which a pattern writes to bind nothing, and no value
 
 # ---
 x = (1 + _)
 
-# expect error: x = (1 + _): _ is a word of the language, which a pattern writes to bind nothing, and no value
+# expect error: 1:10: x = (1 + _): _ is a word of the language, which a pattern writes to bind nothing, and no value
 
 # ---
 (print (_ 3))
 
-# expect error: _ is a word of the language, which a pattern writes to bind nothing, and no value
+# expect error: 1:9: _ is a word of the language, which a pattern writes to bind nothing, and no value
 
 # ---
 # A branch that binds nothing reads no _.
 (print (case (some _) _ none 0 (some 3)))
 
-# expect error: _ is a word of the language, which a pattern writes to bind nothing, and no value
+# expect error: 2:23: _ is a word of the language, which a pattern writes to bind nothing, and no value
 
 # ---
 (print (case (some _:num) 1 none 0 (some 3)))
 
-# expect error: _:num in (some _:num): _ binds nothing, so no type is written for it
+# expect error: 1:8: _:num in (some _:num): _ binds nothing, so no type is written for it
 
 # ---
 (print (case (some (a, _:num)) a none 0 (some (3, 4))))
 
-# expect error: _:num in (some (a, _:num)): _ binds nothing, so no type is written for it
+# expect error: 1:8: _:num in (some (a, _:num)): _ binds nothing, so no type is written for it
 
 # ---
 (a, _:num) = (1, 2)
 
-# expect error: _:num in (a, _:num) = ...: _ binds nothing, so no type is written for it
+# expect error: 1:1: _:num in (a, _:num) = ...: _ binds nothing, so no type is written for it
 
 # ---
 (print (case (none _) 1 _ 0 none))
 
-# expect error: none carries no value: write none, not (none _)
+# expect error: 1:8: none carries no value: write none, not (none _)
 
 # ---
 (type _ <a | b>)
 
-# expect error: expected a type name, found _, a word of the language, which is no name
+# expect error: 1:7: expected a type name, found _, a word of the language, which is no name
 
 # ---
 (type (t _) <a: num | b>)
 
-# expect error: expected a type parameter or ) in (type (t ...), found _, a word of the language, which is no name
+# expect error: 1:10: expected a type parameter or ) in (type (t ...), found _, a word of the language, which is no name
 
 # ---
 (type t <_ | b>)
 
-# expect error: _ is no tag, it is the branch of case for the tags not written: <_ | b>
+# expect error: 1:10: _ is no tag, it is the branch of case for the tags not written: <_ | b>
 
 # ---
 (trait (_ a) (f x:a) num)
 
-# expect error: expected a trait name after (trait (, found _, a word of the language, which is no name
+# expect error: 1:9: expected a trait name after (trait (, found _, a word of the language, which is no name
 
 # ---
 (trait (tr _) (f x:a) num)
 
-# expect error: expected a parameter or ) in (trait (tr ...), found _, a word of the language, which is no name
+# expect error: 1:12: expected a parameter or ) in (trait (tr ...), found _, a word of the language, which is no name
 
 # ---
 (trait (tr a) (_ x:a) num)
 
-# expect error: expected a name after (trait (, found _, a word of the language, which is no name
+# expect error: 1:16: expected a name after (trait (, found _, a word of the language, which is no name
 
 # ---
 (trait (tr a) (f _:a) num)
 
-# expect error: expected a parameter NAME:TYPE or ) in (f ...), found _, a word of the language, which is no name
+# expect error: 1:18: expected a parameter NAME:TYPE or ) in (f ...), found _, a word of the language, which is no name
 
 # ---
 (print 3__)
 
-# expect error: 3__: a suffix is a name after the digits, and _ does not group digits
+# expect error: 1:8: 3__: a suffix is a name after the digits, and _ does not group digits

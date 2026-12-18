@@ -342,7 +342,7 @@ n = 3
 
 **报错**
 
-- `k is already defined at line 1: a source text defines a name once`
+- `k is already defined at prog.tn:1:1: a source text defines a name once`
 - `NAME holds A, so it cannot be bound to B: ...`（替换的定义类型不同）；如先前的源文本里有 `s = "y"` 时，`s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B`（替换顶层的函数变量）
 - `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`

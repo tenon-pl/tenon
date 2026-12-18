@@ -3,7 +3,7 @@
 (def (c g) g |> main |> t = id |> small:sym->num = (same (main t)) |> u = rewrite |> (union id rewrite) |> (filter small) |> u)
 (sym "(x | y) - (x & y)") |> c |> r = id |> (print r)
 
-# expect error: def (c g): main takes l:[sym] here, for l:[a]; t is a?: write (else D t)
+# expect error: 3:58: def (c g): main takes l:[sym] here, for l:[a]; t is a?: write (else D t)
 
 # ---
 # A step held by a function value, called for each element: each call reads what its frame held

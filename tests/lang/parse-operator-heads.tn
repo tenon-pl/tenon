@@ -3,17 +3,17 @@
 # operands.
 (print (== 1 2))
 
-# expect error: write a == b: an infix operator stands between its operands
+# expect error: 4:9: write a == b: an infix operator stands between its operands
 
 # ---
 (print (num.== 1 2))
 
-# expect error: write a num.== b: an infix operator stands between its operands
+# expect error: 1:9: write a num.== b: an infix operator stands between its operands
 
 # ---
 (print 1 |> == 2)
 
-# expect error: write a == b: an infix operator stands between its operands
+# expect error: 1:13: write a == b: an infix operator stands between its operands
 
 # ---
 # A program's own infix operator.
@@ -21,27 +21,27 @@
 (def (+. a:num b:num) a)
 (print (+. 1 2))
 
-# expect error: write a +. b: an infix operator stands between its operands
+# expect error: 4:9: write a +. b: an infix operator stands between its operands
 
 # ---
 # A prefix operator stands right before its operand, also where its symbol is infix too.
 (print (! 1))
 
-# expect error: write !1: a prefix operator stands right before its operand
+# expect error: 2:9: write !1: a prefix operator stands right before its operand
 
 # ---
 (print (num.- 1))
 
-# expect error: write num.-1: a prefix operator stands right before its operand
+# expect error: 1:9: write num.-1: a prefix operator stands right before its operand
 
 # ---
 # An operator no declaration seen here makes one: ops is read in, not opened.
 (import @qualified imports.ops)
 (print (<+> 1 2))
 
-# expect error: <+> is no operator here: no visible (infix ...) or (prefix ...) declares it
+# expect error: 3:9: <+> is no operator here: no visible (infix ...) or (prefix ...) declares it
 
 # ---
 (print (nosuch.== 1 2))
 
-# expect error: no module nosuch
+# expect error: 1:9: no module nosuch

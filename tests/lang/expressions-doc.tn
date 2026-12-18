@@ -49,13 +49,13 @@ l = (list.concat (list.one 1) (list.one 2))
 (import imports.flow)
 (print (1 < 2 == 1))
 
-# expect error: 1 < 2 == 1: < does not chain; write parentheses
+# expect error: 3:9: 1 < 2 == 1: < does not chain; write parentheses
 
 # ---
 (import imports.flow)
 (print ("x" < 3))
 
-# expect error: "x" < 3 has operands of two types: text and num
+# expect error: 2:15: "x" < 3 has operands of two types: text and num
 
 # ---
 # Arithmetic on num wraps modulo 2^64; / rounds toward 0 and gives 0 for a 0 divisor; ! is 1 on 0.
@@ -87,28 +87,28 @@ o = (list.index 5 l)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l < l))
 
-# expect error: l < l: [num] has no ord, though num has
+# expect error: 3:1: l < l: [num] has no ord, though num has
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l + 1))
 
-# expect error: l + 1 has operands of two types: [num] and num
+# expect error: 3:13: l + 1 has operands of two types: [num] and num
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 (print (inc == inc))
 
-# expect error: == needs a value; inc is num->num (the program starts with no previous output)
+# expect error: 3:9: == needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 # ! && || take only num.
 (import imports.flow)
 (print (!(1.0)))
 
-# expect error: ! needs a num; 1.0 gives f64
+# expect error: 3:11: ! needs a num; 1.0 gives f64
 
 # ---
 # Numeric functions, else, same, any and all.
@@ -163,14 +163,14 @@ e = (l |> (filter 0))
 l = (list.concat (list.one 1) (list.one 2))
 (print ((list.index 5 l) + 1))
 
-# expect error: (index 5 l) + 1 has operands of two types: num? and num: write (else D (index 5 l))
+# expect error: 4:28: (index 5 l) + 1 has operands of two types: num? and num: write (else D (index 5 l))
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l |> (filter (list.index 0 l))))
 
-# expect error: filter takes c:num->num here, for c:a->num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
+# expect error: 3:22: filter takes c:num->num here, for c:a->num; (index 0 l) gives num?, not a num: write (else D (index 0 l))
 
 # ---
 # Pipelines in parentheses.

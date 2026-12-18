@@ -59,7 +59,7 @@ fn cases(name: &str) -> Result<(), tenon_lang::Error> {
             let mut lib = tenon_lang::Library::declared("host");
             lib.source("bare", "# A thing.\n(foreign thing obj)\n", "");
             tenon_lang::install(vec![tenon_std::library(), lib])?;
-            tenon_rust::host_registration(&["bare"]).map(drop).map_err(tenon_lang::Error::new)
+            tenon_rust::host_registration(&["bare"]).map(drop)
         }
         "no_program" => build(&[("gone", "gone.tn")], None),
         "bad_program" => build(&[("bad", "bad.tn")], None),
@@ -97,7 +97,7 @@ fn a_build_script_writes_the_programs_and_the_registration() {
     if let Ok(name) = std::env::var(CASE) {
         println!();
         if let Err(e) = cases(&name) {
-            println!("ERROR: {e}");
+            println!("ERROR: {}", e.report());
         }
         return;
     }
@@ -136,11 +136,11 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
         "the generic items, and those with @mut or @rust parameters, are the host's to register"
     );
     for (name, out_dir, e) in [
-        ("no_source", true, "cannot read gone.tn: entity not found"),
-        ("no_program", true, "cannot read gone.tn: entity not found"),
-        ("bad_program", true, "bad.tn: unknown name nope; did you mean none?"),
-        ("no_path", true, "the foreign type bare.thing declares no Rust path"),
-        ("no_out_dir", false, "OUT_DIR is not set: build runs in a build script"),
+        ("no_source", true, "error: cannot read gone.tn: entity not found"),
+        ("no_program", true, "error: cannot read gone.tn: entity not found"),
+        ("bad_program", true, "bad.tn:1:2: error: unknown name nope; did you mean none?"),
+        ("no_path", true, "error: the foreign type bare.thing declares no Rust path"),
+        ("no_out_dir", false, "error: OUT_DIR is not set: build runs in a build script"),
     ] {
         assert_eq!(run(name, out_dir).1, e, "{name}");
     }

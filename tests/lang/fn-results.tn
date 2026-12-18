@@ -37,7 +37,7 @@ t = (list.one 1)
 (def (l1 t:num) (list.one t))
 ((l1 3) + 1)
 
-# expect error: (l1 3) + 1 has operands of two types: [num] and num
+# expect error: 3:11: (l1 3) + 1 has operands of two types: [num] and num
 
 # ---
 # A function with no parameters: (f) is a call, (f < 3) a pipeline in parentheses.

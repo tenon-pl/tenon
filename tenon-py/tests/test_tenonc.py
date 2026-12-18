@@ -62,11 +62,11 @@ def plain():
 def test_programs_run_on_the_library(plain, monkeypatch):
     monkeypatch.chdir(PLAIN)
     out = []
-    with pytest.raises(plain.Error, match="^plain.parse: invalid digit found in string$"):
+    with pytest.raises(plain.Error, match=": error: plain.parse: invalid digit found in string$"):
         plain.run((PLAIN / "prog.tn").read_text(), output=out.append)
     assert "".join(out) == PROG
     out = []
-    with pytest.raises(plain.Error, match="^plain.sum_x takes its argument, which the program still holds"):
+    with pytest.raises(plain.Error, match=": error: plain.sum_x takes its argument, which the program still holds"):
         plain.run((PLAIN / "shared.tn").read_text(), output=out.append)
     assert "".join(out) == "1 [0, 1, 2] [0, 1, 2]\n"
 
@@ -97,7 +97,7 @@ def test_tuples_of_more_than_twelve_positions(monkeypatch):
     three = tuple(range(3, 16))
     assert long.run("(import long)\n((from 3), (both (5, (from 3))))") == (three, (three, 23))
     assert long.run('(import long)\n(pieces "3 up")') == ("3 up", "up", 4, 1, 1, 2, 3, 4, 5, 6, 7, 8, (["3", "up"], three))
-    with pytest.raises(long.Error, match="^long.pieces: invalid digit found in string$"):
+    with pytest.raises(long.Error, match=": error: long.pieces: invalid digit found in string$"):
         long.run('(import long)\n(pieces "up")')
 
 

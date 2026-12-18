@@ -159,6 +159,8 @@ pub(crate) struct DefItem<'t> {
     pub(crate) head: Head,
     /// `None` for `(def (NAME PARAMS))`, a function without a result.
     pub(crate) body: Option<Pipeline<'t>>,
+    /// Where the item is written.
+    pub(crate) at: super::source::Written,
 }
 
 impl<'t> Pipeline<'t> {

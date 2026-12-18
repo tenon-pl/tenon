@@ -46,77 +46,77 @@
 (def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 - "a")
 1
 
-# expect error: def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 - "a": text has no arith: write (impl (arith text) ...)
+# expect error: 2:49: def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 - "a": text has no arith: write (impl (arith text) ...)
 
 # ---
 (def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 + p13 - "a")
 1
 
-# expect error: def (f p1 p2 p3 p4 ... (13 parameters)): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 + p13 - "a": text has no arith: write (impl (arith text) ...)
+# expect error: 1:53: def (f p1 p2 p3 p4 ... (13 parameters)): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 + p13 - "a": text has no arith: write (impl (arith text) ...)
 
 # ---
 (def @inline (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 - "a")
 1
 
-# expect error: def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 - "a": text has no arith: write (impl (arith text) ...)
+# expect error: 1:57: def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 - "a": text has no arith: write (impl (arith text) ...)
 
 # ---
 (def @inline (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 + p13 - "a")
 1
 
-# expect error: def (f p1 p2 p3 p4 ... (13 parameters)): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 + p13 - "a": text has no arith: write (impl (arith text) ...)
+# expect error: 1:61: def (f p1 p2 p3 p4 ... (13 parameters)): p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11 + p12 + p13 - "a": text has no arith: write (impl (arith text) ...)
 
 # ---
 # A name a `def` cannot have, and an operator's parameters.
 (def (case p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1)
 1
 
-# expect error: def (case p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): case is a word of the language
+# expect error: 2:1: def (case p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): case is a word of the language
 
 # ---
 (def (case p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1)
 1
 
-# expect error: def (case p1 p2 p3 p4 ... (13 parameters)): case is a word of the language
+# expect error: 1:1: def (case p1 p2 p3 p4 ... (13 parameters)): case is a word of the language
 
 # ---
 (infix left 5 ~~)
 (def (~~ p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1)
 1
 
-# expect error: def (~~ p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): an infix operator takes two operands; one written before its operand is @prefix
+# expect error: 2:1: def (~~ p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): an infix operator takes two operands; one written before its operand is @prefix
 
 # ---
 (infix left 5 ~~)
 (def (~~ p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1)
 1
 
-# expect error: def (~~ p1 p2 p3 p4 ... (13 parameters)): an infix operator takes two operands; one written before its operand is @prefix
+# expect error: 2:1: def (~~ p1 p2 p3 p4 ... (13 parameters)): an infix operator takes two operands; one written before its operand is @prefix
 
 # ---
 # The shape of a `@junction` and of a `@convert`.
 (def @junction (j p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1)
 1
 
-# expect error: def @junction (j p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)
+# expect error: 2:1: def @junction (j p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)
 
 # ---
 (def @junction (j p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1)
 1
 
-# expect error: def @junction (j p1 p2 p3 p4 ... (13 parameters)): a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)
+# expect error: 1:1: def @junction (j p1 p2 p3 p4 ... (13 parameters)): a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)
 
 # ---
 (def @convert (c p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1)
 1
 
-# expect error: def @convert (c p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): a @convert def takes one parameter, the value it converts: (NAME x)
+# expect error: 1:1: def @convert (c p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): a @convert def takes one parameter, the value it converts: (NAME x)
 
 # ---
 (def @convert (c p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1)
 1
 
-# expect error: def @convert (c p1 p2 p3 p4 ... (13 parameters)): a @convert def takes one parameter, the value it converts: (NAME x)
+# expect error: 1:1: def @convert (c p1 p2 p3 p4 ... (13 parameters)): a @convert def takes one parameter, the value it converts: (NAME x)
 
 # ---
 # A method an implementation lacks, and the `def` of one.
@@ -124,56 +124,56 @@
 (impl (eg num))
 1
 
-# expect error: (impl (eg num)) has no m: write (def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) ...)
+# expect error: 3:1: (impl (eg num)) has no m: write (def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) ...)
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a p13:a) num)
 (impl (eg num))
 1
 
-# expect error: (impl (eg num)) has no m: write (def (m p1 p2 p3 p4 ... (13 parameters)) ...)
+# expect error: 2:1: (impl (eg num)) has no m: write (def (m p1 p2 p3 p4 ... (13 parameters)) ...)
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a) num)
 (impl (eg num) (def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) "a"))
 1
 
-# expect error: def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) in (impl (eg num)): the body gives text, where its definition before gives num
+# expect error: 2:64: def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) in (impl (eg num)): the body gives text, where its definition before gives num
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a p13:a) num)
 (impl (eg num) (def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) "a"))
 1
 
-# expect error: def (m p1 p2 p3 p4 ... (13 parameters)) in (impl (eg num)): the body gives text, where its definition before gives num
+# expect error: 2:68: def (m p1 p2 p3 p4 ... (13 parameters)) in (impl (eg num)): the body gives text, where its definition before gives num
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a) num)
 (impl (eg num) (def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12:text) 1))
 1
 
-# expect error: def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) in (impl (eg num)): parameter p12:text is num in (impl (eg num))
+# expect error: 2:1: def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) in (impl (eg num)): parameter p12:text is num in (impl (eg num))
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a p13:a) num)
 (impl (eg num) (def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13:text) 1))
 1
 
-# expect error: def (m p1 p2 p3 p4 ... (13 parameters)) in (impl (eg num)): parameter p13:text is num in (impl (eg num))
+# expect error: 2:1: def (m p1 p2 p3 p4 ... (13 parameters)) in (impl (eg num)): parameter p13:text is num in (impl (eg num))
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a) num)
 (impl (eg num) (def @inline (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) 1))
 1
 
-# expect error: def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) in (impl (eg num)): the def of a method has no attributes
+# expect error: 2:1: def (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) in (impl (eg num)): the def of a method has no attributes
 
 # ---
 (trait (eg a) (m p1:a p2:a p3:a p4:a p5:a p6:a p7:a p8:a p9:a p10:a p11:a p12:a p13:a) num)
 (impl (eg num) (def @inline (m p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) 1))
 1
 
-# expect error: def (m p1 p2 p3 p4 ... (13 parameters)) in (impl (eg num)): the def of a method has no attributes
+# expect error: 2:1: def (m p1 p2 p3 p4 ... (13 parameters)) in (impl (eg num)): the def of a method has no attributes
 
 # ---
 # What lacks an implementation.
@@ -181,14 +181,14 @@
 (def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) p1 < red)
 1
 
-# expect error: def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): p1 < red: color has no ord: write (impl (ord color) ...)
+# expect error: 3:49: def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): p1 < red: color has no ord: write (impl (ord color) ...)
 
 # ---
 (type color <red | blue>)
 (def (f p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) p1 < red)
 1
 
-# expect error: def (f p1 p2 p3 p4 ... (13 parameters)): p1 < red: color has no ord: write (impl (ord color) ...)
+# expect error: 2:53: def (f p1 p2 p3 p4 ... (13 parameters)): p1 < red: color has no ord: write (impl (ord color) ...)
 
 # ---
 # A type to write in another `def` of the group.
@@ -198,7 +198,7 @@
 (def (s g) g |> (h 1 1 1 1 1 1 1 1 1 1 1 rewrite))
 (sym "x + 0") |> r |> main |> show
 
-# expect error: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p12:TYPE in def @inline (h p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12)
+# expect error: 5:42: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p12:TYPE in def @inline (h p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12)
 
 # ---
 (import toy)
@@ -207,7 +207,7 @@
 (def (s g) g |> (h 1 1 1 1 1 1 1 1 1 1 1 1 rewrite))
 (sym "x + 0") |> r |> main |> show
 
-# expect error: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p13:TYPE in def @inline (h p1 p2 p3 p4 ... (13 parameters))
+# expect error: 4:44: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p13:TYPE in def @inline (h p1 p2 p3 p4 ... (13 parameters))
 
 # ---
 # A type that only an argument tells.
@@ -217,7 +217,7 @@
 (def (h p1:(num->num)->num p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12) (p1 ((p2 inc) |> w = (tk2 p2) |> id)))
 1
 
-# expect error: def (h p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): nothing outside ((p2 inc) |> w = (tk2 p2) |> id) tells the type of p2, which says how it is read: write p2:TYPE
+# expect error: 5:1: def (h p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12): nothing outside ((p2 inc) |> w = (tk2 p2) |> id) tells the type of p2, which says how it is read: write p2:TYPE
 
 # ---
 (import imports.flow)
@@ -226,4 +226,4 @@
 (def (h p1:(num->num)->num p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13) (p1 ((p2 inc) |> w = (tk2 p2) |> id)))
 1
 
-# expect error: def (h p1 p2 p3 p4 ... (13 parameters)): nothing outside ((p2 inc) |> w = (tk2 p2) |> id) tells the type of p2, which says how it is read: write p2:TYPE
+# expect error: 4:1: def (h p1 p2 p3 p4 ... (13 parameters)): nothing outside ((p2 inc) |> w = (tk2 p2) |> id) tells the type of p2, which says how it is read: write p2:TYPE

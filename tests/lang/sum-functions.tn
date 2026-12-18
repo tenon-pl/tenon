@@ -185,7 +185,7 @@ h:num->num = (held_in dbl (boxed (dbl)))
 (type (op a) <run: num->a | idle>)
 (def (run_at n d o) o |> (case (run f) (f n) idle d))
 
-# expect error: f is a value variable, which takes no arguments: write f alone; a variable holds a function where a function type is written for it (f:A->B)
+# expect error: 4:40: f is a value variable, which takes no arguments: write f alone; a variable holds a function where a function type is written for it (f:A->B)
 
 # ---
 # sums.md section 3: a list of rules each carrying its function, and a lazy stream.
@@ -270,13 +270,13 @@ rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("ad
 # A tuple needs a value for every position, beside a function too.
 (type s <a: (s, s->num)>)
 
-# expect error: s has no finite value: some tag must carry no s
+# expect error: 2:1: s has no finite value: some tag must carry no s
 
 # ---
 (type (wrap a) <x: (a, num->a)>)
 (type s <a: (wrap s)>)
 
-# expect error: s has no finite value: some tag must carry no s
+# expect error: 2:1: s has no finite value: some tag must carry no s
 
 # ---
 # Signatures write such types by their name.
@@ -373,42 +373,42 @@ v = (mk 4)
 (type sw <on: num->num | off>)
 (def (f s:sw) (case (on g) g off id s))
 
-# expect error: def (f s): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG g:num->num)
+# expect error: 4:15: def (f s): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG g:num->num)
 
 # ---
 (import imports.flow)
 (type sw <on: (num->num, num) | off>)
 (def (f s:sw) (case (on (g, n)) (g n) off 0 s))
 
-# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+# expect error: 3:33: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (import imports.flow)
 (type sw <on: num->num | off>)
 (def (f s:sw) (case (on g:text->num) (g "a") off 0 s))
 
-# expect error: def (f s): g holds text->num; the value it is bound to is num->num
+# expect error: 3:15: def (f s): g holds text->num; the value it is bound to is num->num
 
 # ---
 (import imports.flow)
 (type sw <on: num->num | off>)
 (def (f s:sw) (case (on g:num->num) (g 1) s))
 
-# expect error: case on sw has no branch for off: write off BODY, or _ BODY
+# expect error: 3:15: case on sw has no branch for off: write off BODY, or _ BODY
 
 # ---
 # Arguments that are no function of the carried type.
 (type sw <on: num->num | off>)
 (on "a")
 
-# expect error: on takes v:num->num; "a" gives text, not a num
+# expect error: 3:5: on takes v:num->num; "a" gives text, not a num
 
 # ---
 (import imports.flow)
 (type sw <on: num->num | off>)
 3 |> on
 
-# expect error: on takes v:num->num; here it gets a num: (on v:num->num) sw
+# expect error: 3:6: on takes v:num->num; here it gets a num: (on v:num->num) sw
 
 # ---
 (import imports.flow)
@@ -416,26 +416,26 @@ v = (mk 4)
 (def @inline (m n) n + 1)
 (on m)
 
-# expect error: m is @inline, a macro put in place where it is written, which is no function value: on takes v:num->num: (on v:num->num) sw; write the steps it stands for, or define m without @inline
+# expect error: 4:5: m is @inline, a macro put in place where it is written, which is no function value: on takes v:num->num: (on v:num->num) sw; write the steps it stands for, or define m without @inline
 
 # ---
 (type sw <on: num->num | off>)
 (on id id)
 
-# expect error: on takes 1 argument: (on v:num->num) sw
+# expect error: 2:1: on takes 1 argument: (on v:num->num) sw
 
 # ---
 (type sw <on: num->num->num | off>)
 (def (inc n:num) n + 1)
 (on inc)
 
-# expect error: on takes v:num->num->num; inc is num->num
+# expect error: 3:5: on takes v:num->num->num; inc is num->num
 
 # ---
 # A carried function type is written with a result.
 (type t <a: num-> | b>)
 
-# expect error: expected a type after ->, found |
+# expect error: 2:19: expected a type after ->, found |
 
 # ---
 # Nor does a function without a result become a carried value.
@@ -444,52 +444,52 @@ v = (mk 4)
 (def (say n:num) (print n))
 (b say)
 
-# expect error: say is a function without a result, which is no value, where b takes v:a
+# expect error: 5:4: say is a function without a result, which is no value, where b takes v:a
 
 # ---
 # A sum that carries a function derives no impl, however deep the function is.
 (type @derive show sw <on: num->num | off>)
 
-# expect error: cannot derive show for sw: num->num has no show: function values have no impls
+# expect error: 2:1: cannot derive show for sw: num->num has no show: function values have no impls
 
 # ---
 (type @derive eq sw <on: (num, (num->num)?) | off>)
 
-# expect error: cannot derive eq for sw: num->num has no eq: function values have no impls
+# expect error: 1:1: cannot derive eq for sw: num->num has no eq: function values have no impls
 
 # ---
 (type @derive ord sw <off | on: num->num>)
 
-# expect error: cannot derive ord for sw: num->num has no ord: function values have no impls
+# expect error: 1:1: cannot derive ord for sw: num->num has no ord: function values have no impls
 
 # ---
 (type @derive eq t <off | on: num->t>)
 
-# expect error: cannot derive eq for t: num->t has no eq: function values have no impls
+# expect error: 1:1: cannot derive eq for t: num->t has no eq: function values have no impls
 
 # ---
 (type @derive show (op a) <run: num->a | idle>)
 
-# expect error: cannot derive show for (op a): num->a has no show: function values have no impls
+# expect error: 1:1: cannot derive show for (op a): num->a has no show: function values have no impls
 
 # ---
 # Without an impl such a value is not written or compared, whatever its tag.
 (type sw <on: num->num | off>)
 off
 
-# expect error: the program writes its value off: sw has no show: write (impl (show sw) ...)
+# expect error: 3:1: the program writes its value off: sw has no show: write (impl (show sw) ...)
 
 # ---
 (type sw <on: num->num | off>)
 (print ((on id) == off))
 
-# expect error: (on id) == off: sw has no eq: write (impl (eq sw) ...)
+# expect error: 2:8: (on id) == off: sw has no eq: write (impl (eq sw) ...)
 
 # ---
 (type sw <on: num->num | off>)
 (list.distinct (list.one (on id)))
 
-# expect error: distinct: sw has no eq: write (impl (eq sw) ...)
+# expect error: 2:1: distinct: sw has no eq: write (impl (eq sw) ...)
 
 # ---
 # A sum with a type variable has its impls where its argument does.
@@ -499,7 +499,7 @@ off
 (def (inc n:num) n + 1)
 (print (b inc))
 
-# expect error: print writes (b inc): num->num has no show: function values have no impls
+# expect error: 6:1: print writes (b inc): num->num has no show: function values have no impls
 
 # ---
 (import imports.flow)
@@ -507,7 +507,7 @@ off
 (def (inc n:num) n + 1)
 (print ((b inc) == off))
 
-# expect error: (b inc) == off: num->num has no eq: function values have no impls
+# expect error: 4:8: (b inc) == off: num->num has no eq: function values have no impls
 
 # ---
 # A program writes the impls itself.
@@ -615,4 +615,4 @@ off
 (type (p a) <pair: (a->a, a) | gone>)
 (def (f g:text->num) (pair (g, 1)))
 
-# expect error: def (f g): position 0 of the tuple takes num->num; g is text->num
+# expect error: 2:28: def (f g): position 0 of the tuple takes num->num; g is text->num

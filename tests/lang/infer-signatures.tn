@@ -25,7 +25,7 @@
 (import toy)
 (def (f g) g |> x = (size main) |> (clip cap))
 
-# expect error: def (f g): size takes s:sym; main gives a?, not a sym: write (else D main)
+# expect error: 3:27: def (f g): size takes s:sym; main gives a?, not a sym: write (else D main)
 
 # ---
 (import toy)

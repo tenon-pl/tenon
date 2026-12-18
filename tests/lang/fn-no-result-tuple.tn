@@ -93,37 +93,37 @@
 (import imports.flow)
 (0, "stopped") |> assert
 
-# expect error: stopped
+# expect error: 2:19: stopped
 
 # ---
 (import imports.flow)
 (list.concat (list.one (1, "first")) (list.one (0, "second"))) |> assert
 
-# expect error: second
+# expect error: 2:67: second
 
 # ---
 (import imports.flow)
 1 |> assert
 
-# expect error: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)
+# expect error: 2:6: assert takes (c:num, msg:text); here it gets a num: (assert c:num msg:text)
 
 # ---
 (import imports.flow)
 (1, "a", 2) |> assert
 
-# expect error: assert takes (c:num, msg:text); here it gets (num, text, num): (assert c:num msg:text)
+# expect error: 2:16: assert takes (c:num, msg:text); here it gets (num, text, num): (assert c:num msg:text)
 
 # ---
 (import imports.flow)
 ("a", 1) |> assert
 
-# expect error: assert takes (c:num, msg:text); here it gets (text, num): (assert c:num msg:text)
+# expect error: 2:13: assert takes (c:num, msg:text); here it gets (text, num): (assert c:num msg:text)
 
 # ---
 # With no @junction in view the tuple is not handed over.
 (1, "a") |> assert
 
-# expect error: assert takes (c:num, msg:text); the value before it, (num, text), fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 2:13: assert takes (c:num, msg:text); the value before it, (num, text), fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # It is still no function value.
@@ -131,20 +131,20 @@
 (def (ap f x) (f x))
 (ap assert (1, "a"))
 
-# expect error: assert is a function without a result, which is no value, where ap takes f:a->b
+# expect error: 4:5: assert is a function without a result, which is no value, where ap takes f:a->b
 
 # ---
 (import imports.flow)
 (def (ap f x) (f x))
 (ap assert 1)
 
-# expect error: assert is a function without a result, which is no value, where ap takes f:a->b
+# expect error: 3:5: assert is a function without a result, which is no value, where ap takes f:a->b
 
 # ---
 (import imports.flow)
 (1, "a") |> assert + 1
 
-# expect error: assert gives no value, where + needs a value
+# expect error: 2:13: assert gives no value, where + needs a value
 
 # ---
 # A @convert that gives the tuple, for one with a result and one without.

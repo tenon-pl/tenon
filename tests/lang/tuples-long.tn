@@ -192,12 +192,12 @@ t = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 
 (def (f t:(num, num, num, num, num, num, num, num, num, num, num, num, num)) t)
 (f (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "x"))
 
-# expect error: position 12 of the tuple takes num; "x" gives text, not a num
+# expect error: 3:44: position 12 of the tuple takes num; "x" gives text, not a num
 
 # ---
 (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
 
-# expect error: (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) binds 14 names, but (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) is (num, num, num, num, num, num, num, num, num, num, num, num, num), which has 13 positions
+# expect error: 1:1: (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13) = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) binds 14 names, but (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13) is (num, num, num, num, num, num, num, num, num, num, num, num, num), which has 13 positions
 
 # ---
 # Host functions of any type, the types written or not: each is given the value, or the position

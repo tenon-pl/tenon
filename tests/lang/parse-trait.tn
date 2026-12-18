@@ -12,12 +12,12 @@
 # A trait has one parameter, a name of any spelling.
 (trait (eg a b) (m x:a) num)
 
-# expect error: eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)
+# expect error: 2:1: eg: a trait has one parameter, a name without a module, as in (eg a); found (eg a b)
 
 # ---
 (trait (eg toy.x) (m x:num) num)
 
-# expect error: eg: a trait has one parameter, a name without a module, as in (eg a); found (eg toy.x)
+# expect error: 1:1: eg: a trait has one parameter, a name without a module, as in (eg a); found (eg toy.x)
 
 # ---
 (trait (eg elem) (m x:elem) num)
@@ -31,27 +31,27 @@
 # A method's types use the trait's parameter and the types a program writes.
 (trait (eg a) (m x:b) num)
 
-# expect error: unknown type b in (trait (eg a) (m x:b) num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:1: unknown type b in (trait (eg a) (m x:b) num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (trait (eg a) (m x:a))
 
-# expect error: m: a method gives a value: write its type after (m ...)
+# expect error: 1:1: m: a method gives a value: write its type after (m ...)
 
 # ---
 (trait (eg a) @inline (m x:a) num)
 
-# expect error: a method takes the attributes @prefix and @pure; found @inline
+# expect error: 1:1: a method takes the attributes @prefix and @pure; found @inline
 
 # ---
 (trait (eg a) (m x:a) num (m y:a) text)
 
-# expect error: eg has two methods named m
+# expect error: 1:1: eg has two methods named m
 
 # ---
 (trait (eg a))
 
-# expect error: trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)
+# expect error: 1:15: trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)
 
 # ---
 # A trait's name is a type name: not that of a type definition of its module, nor a foreign type's.
@@ -59,7 +59,7 @@
 # --- later text
 (trait (maybe a) (m x:a) num)
 
-# expect error: maybe is defined in module program as a type and as a trait
+# expect error: 1:1: maybe is defined in module program as a type and as a trait
 
 # ---
 # A trait may share its name with a foreign type of another module: a type position names the
@@ -78,58 +78,58 @@
 # --- later text
 (trait (eg a) (n x:a) num)
 
-# expect error: trait eg is defined again in module program, and differently: it adds the method n
+# expect error: 1:1: trait eg is defined again in module program, and differently: it adds the method n
 
 # ---
 # A method is a function of the module: no other function, def, variable or tag has its name.
 (trait (eg a) (m x:a) num)
 (trait (other a) (m x:a) text)
 
-# expect error: m is defined in module program as a method of other and as a method of eg
+# expect error: 3:1: m is defined in module program as a method of other and as a method of eg
 
 # ---
 (trait (eg a) (m x:a) num)
 (def (m x) 1)
 
-# expect error: def (m x): m is a method of eg; impls give it, not a definition
+# expect error: 2:1: def (m x): m is a method of eg; impls give it, not a definition
 
 # ---
 (trait (eg a) (m x:a) num)
 (type (maybe a) <nothing | m: a>)
 
-# expect error: m is defined in module program as a tag of maybe and as a method of eg
+# expect error: 2:1: m is defined in module program as a tag of maybe and as a method of eg
 
 # ---
 # The type written first: the method is the second definition of m.
 (type maybe <m | n>)
 (trait (eg a) (m x:a) text)
 
-# expect error: m is defined in module program as a method of eg and as a tag
+# expect error: 3:1: m is defined in module program as a method of eg and as a tag
 
 # ---
 (trait (eg a) (size x:a) num)
 (size 3)
 
-# expect error: size is ambiguous: program.size and sym.size are both visible; write one of them
+# expect error: 2:1: size is ambiguous: program.size and sym.size are both visible; write one of them
 
 # ---
 # The head of an impl is a type constructor with distinct letters.
 (trait (eg a) (m x:a) num)
 (impl (eg (opt num)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)
+# expect error: 3:1: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt num)
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg a) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found a
+# expect error: 2:1: the type of an impl is a type with distinct names as its parameters, as in (opt a); found a
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg (num, num)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (num, num)
+# expect error: 2:1: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (num, num)
 
 # ---
 # An impl head's names that name no type are its parameters, of any spelling.
@@ -145,68 +145,68 @@
 (trait (eg a) (m x:a) num)
 (impl (egg num) (def (m x) 1))
 
-# expect error: unknown trait egg; did you mean eg?
+# expect error: 2:1: unknown trait egg; did you mean eg?
 
 # ---
 # Each method once, a def without attributes, its parameters those of the method.
 (trait (eg a) (m x:a) num (n x:a) num)
 (impl (eg num) (def (m x) 1))
 
-# expect error: (impl (eg num)) has no n: write (def (n x) ...)
+# expect error: 3:1: (impl (eg num)) has no n: write (def (n x) ...)
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg num) (def (m x) 1) (def (m y) 2))
 
-# expect error: (impl (eg num)) writes m twice
+# expect error: 2:1: (impl (eg num)) writes m twice
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg num) (def (k x) 1))
 
-# expect error: k is no method of eg; its methods: m
+# expect error: 2:1: k is no method of eg; its methods: m
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg num) (def @inline (m x) 1))
 
-# expect error: def (m x) in (impl (eg num)): the def of a method has no attributes
+# expect error: 2:1: def (m x) in (impl (eg num)): the def of a method has no attributes
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg num) (def (m x y) 1))
 
-# expect error: def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num
+# expect error: 2:1: def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg num) (def (m x:text) 1))
 
-# expect error: def (m x) in (impl (eg num)): parameter x:text is num in (impl (eg num))
+# expect error: 2:1: def (m x) in (impl (eg num)): parameter x:text is num in (impl (eg num))
 
 # ---
 (trait (eg a) (m x:a) num)
 (impl (eg num) (extern (m x:num) num))
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 2:1: extern declarations are only read from the sources the language and the host register
 
 # ---
 # A program writes no constraints.
 (trait (eg a) (m x:a) num)
 (def (f x) (m x) where a: eg)
 
-# expect error: a program writes no constraints: the check gives them
+# expect error: 3:18: a program writes no constraints: the check gives them
 
 # ---
 # trait, impl and where are reserved.
 (def (impl x) 1)
 
-# expect error: def (impl x): impl is a word of the language
+# expect error: 2:1: def (impl x): impl is a word of the language
 
 # ---
 (def (f where) 1)
 
-# expect error: def (f where): parameter where is a word of the language
+# expect error: 1:1: def (f where): parameter where is a word of the language
 
 # ---
 # A program's trait and impl.
@@ -221,4 +221,4 @@
 (trait @equality (same2 a) (== x:a y:a) num)
 1
 
-# expect error: trait same2: @equality is written only in the sources the language and the host register
+# expect error: 2:1: trait same2: @equality is written only in the sources the language and the host register

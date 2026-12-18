@@ -98,7 +98,8 @@ impl<'f> Fc<'f> {
         let e = format!("f{}({CX_ARG}{}{CX_ARG}{})", c.f, c.f, args.join(", "));
         let short = tenon_lang::ir::short_name(h.name);
         let cx = if c.depth > 0 { self.cx() } else { "cx" };
-        Ok(format!("{}?", entered(cx, &format!("{short:?}"), c.depth, e)))
+        let here = here();
+        Ok(format!("{}?", placed(here.as_deref(), &entered(cx, &format!("{short:?}"), c.depth, e, here.as_deref()))))
     }
 
     // Built-ins.
@@ -249,14 +250,14 @@ impl<'f> Fc<'f> {
     fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String]) -> String {
         let name = name.to_string();
         if sig.is_some_and(|s| !s.takes_cx) {
-            return format!("rt::wrap({path}({})).ok({name:?})?", args.join(", "));
+            return format!("{}?", placed(here().as_deref(), &format!("rt::wrap({path}({})).ok({name:?})", args.join(", "))));
         }
         let cx = self.cx();
         let tuple = match args.len() {
             1 => format!("({},)", args[0]),
             _ => format!("({})", args.join(", ")),
         };
-        format!("rt::wrap(rt::host({cx}, {path}, {tuple})).ok({name:?})?")
+        format!("{}?", placed(here().as_deref(), &format!("rt::wrap(rt::host({cx}, {path}, {tuple})).ok({name:?})")))
     }
 
     /// Argument `k` of the host function `b` declared `sig`, `a`, for its declared parameter `p`:
@@ -474,9 +475,12 @@ impl<'f> Fc<'f> {
         Ok(match r {
             Role::Eq | Role::Ord => {
                 let (a, b) = (self.refer(g, given[0])?, self.refer(g, given[1])?);
-                g.truth(ty, &format!("{d}({cx}, {a}, {b})?"))?
+                g.truth(ty, &format!("{}?", placed(here().as_deref(), &format!("{d}({cx}, {a}, {b})"))))?
             }
-            Role::Show => format!("Arc::<str>::from({d}({cx}, {})?)", self.refer(g, given[0])?),
+            Role::Show => {
+                let a = self.refer(g, given[0])?;
+                format!("Arc::<str>::from({}?)", placed(here().as_deref(), &format!("{d}({cx}, {a})")))
+            }
         })
     }
 }
@@ -531,7 +535,7 @@ fn given_ty(t: &Ty) -> Ty {
 /// the closures' types from the function's, inside `rt::caught`, which gives the error of a
 /// closure that failed.
 fn closures_call(path: &str, name: Full, args: &[String]) -> String {
-    format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))?", args.join(", "), name.to_string())
+    format!("{}?", placed(here().as_deref(), &format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))", args.join(", "), name.to_string())))
 }
 
 /// The argument of the `@mut` parameter `j` (counted among them) of the Rust library function of
@@ -539,7 +543,7 @@ fn closures_call(path: &str, name: Full, args: &[String]) -> String {
 /// in `mut_argJ`, which `mutable_call` declares, so rustc reads its type from the function's
 /// parameter or its `@rust`.
 pub(super) fn mutable_arg(x: &str, j: usize, name: Full) -> String {
-    format!("{{ mut_arg{j} = rt::Owned::owned({x}, {:?})?; &mut mut_arg{j} }}", name.to_string())
+    format!("{{ mut_arg{j} = {}?; &mut mut_arg{j} }}", placed(here().as_deref(), &format!("rt::Owned::owned({x}, {:?})", name.to_string())))
 }
 
 /// The position of the `@mut` parameter `p` among those of `sig`.
@@ -644,7 +648,7 @@ pub(super) fn pass(r: &str) -> String {
 /// A host function's argument of a type holding one held in an `Rc` (`rt::Given`), `x` the value
 /// it is given, `name` the function's full name.
 pub(super) fn given(x: &str, name: Full) -> String {
-    format!("rt::Given::given({x}, &mut Default::default(), {:?})?", name.to_string())
+    format!("{}?", placed(here().as_deref(), &format!("rt::Given::given({x}, &mut Default::default(), {:?})", name.to_string())))
 }
 
 /// The compiled value of type `t` of the result `e` of the Rust library function of the `extern`
@@ -714,11 +718,40 @@ pub(super) fn declared(c: &Callee) -> Option<&'static tenon_lang::Sig> {
 }
 
 /// The call `call` of a def's function, `depth` calls of `name` deeper, as a Rust expression
-/// giving a `Result`; the function switches to a new stack itself.
-pub(super) fn entered(cx: &str, name: &str, depth: u8, call: String) -> String {
+/// giving a `Result`, written at `here` (`placed`); the function switches to a new stack itself.
+pub(super) fn entered(cx: &str, name: &str, depth: u8, call: String, here: Option<&str>) -> String {
     if depth == 0 {
         return call;
     }
-    let guards: String = (0..depth).map(|_| format!("let _d = rt::enter({cx}, {name})?; ")).collect();
+    let enter = placed(here, &format!("rt::enter({cx}, {name})"));
+    let guards: String = (0..depth).map(|_| format!("let _d = {enter}?; ")).collect();
     format!("{{ {guards}let r = {call}; r }}")
+}
+
+thread_local! {
+    /// Where the call being written is, as the arguments of `rt::at` after the result: an error
+    /// it ends with takes this position where it has none.
+    static HERE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Where the call being written is (`HERE`).
+pub(super) fn here() -> Option<String> {
+    HERE.with_borrow(Clone::clone)
+}
+
+/// `f` writing the call at `here`.
+pub(super) fn with_here<T>(here: Option<String>, f: impl FnOnce() -> T) -> T {
+    let outer = HERE.replace(here);
+    let r = f();
+    HERE.set(outer);
+    r
+}
+
+/// The Rust expression `e`, which gives a `Result`, its error at the position `here` writes
+/// (`rt::at`) where it has none.
+pub(super) fn placed(here: Option<&str>, e: &str) -> String {
+    match here {
+        Some(h) => format!("rt::at({e}, {h})"),
+        None => e.to_string(),
+    }
 }

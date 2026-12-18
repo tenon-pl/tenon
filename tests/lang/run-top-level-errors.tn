@@ -3,31 +3,31 @@
 (import toy)
 clip
 
-# expect error: the program writes its value, and clip is tally->sym->sym (the program starts with no previous output): function values have no show
+# expect error: 4:1: the program writes its value, and clip is tally->sym->sym (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 rewrite
 
-# expect error: the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
+# expect error: 2:1: the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 t = (sym "x")
 rewrite
 
-# expect error: the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
+# expect error: 3:1: the program writes its value, and rewrite is [sym]->[sym] (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
 t = ((clip cap) |> upper)
 
-# expect error: t = ((clip cap) |> upper): upper takes s:sym; (clip cap) gives sym->sym (the program starts with no previous output)
+# expect error: 2:20: t = ((clip cap) |> upper): upper takes s:sym; (clip cap) gives sym->sym (the program starts with no previous output)
 
 # ---
 show
 
-# expect error: the program writes its value, and show is a->text (the program starts with no previous output): function values have no show
+# expect error: 1:1: the program writes its value, and show is a->text (the program starts with no previous output): function values have no show
 
 # ---
 (import toy)
@@ -38,16 +38,16 @@ show
 # ---
 (size (index 0 t))
 
-# expect error: unknown name t
+# expect error: 1:16: unknown name t
 
 # ---
 (import toy)
 (sym "x") |> main |> show |> rewrite
 
-# expect error: rewrite takes g:[sym]; here it gets a text: (rewrite g:[sym]) [sym]
+# expect error: 2:30: rewrite takes g:[sym]; here it gets a text: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> (repeat 2 show)
 
-# expect error: repeat takes p:[sym]->[sym]; show is a->text
+# expect error: 2:24: repeat takes p:[sym]->[sym]; show is a->text

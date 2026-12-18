@@ -11,10 +11,10 @@ two = 2
 (import toy)
 (every 0 [(sym "a")])
 
-# expect error: (every 0 [(sym "a")]): every takes no literal 0 as its n
+# expect error: 2:1: (every 0 [(sym "a")]): every takes no literal 0 as its n
 
 # ---
 (import toy)
 (every (0x00) [(sym "a")])
 
-# expect error: (every 0x00 [(sym "a")]): every takes no literal 0 as its n
+# expect error: 2:1: (every 0x00 [(sym "a")]): every takes no literal 0 as its n

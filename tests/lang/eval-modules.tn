@@ -40,14 +40,14 @@ imports.modf.count = 5
 (import @qualified imports.modf)
 (sym "y") |> f
 
-# expect error: unknown name f; f is not opened: write imports.modf.f
+# expect error: 2:14: unknown name f; f is not opened: write imports.modf.f
 
 # ---
 # The module's name is its whole path: the file's name alone names no module.
 (import imports.modf)
 (print modf.count)
 
-# expect error: no module modf
+# expect error: 3:1: no module modf
 
 # ---
 # A module names itself by its path.
@@ -69,54 +69,54 @@ imports.modf.count = 5
 # Each part of a module's name is a name.
 (import imports.bad-name)
 
-# expect error: import imports.bad-name: a module's name is names joined by '.', and bad-name has '-'
+# expect error: 2:1: import imports.bad-name: a module's name is names joined by '.', and bad-name has '-'
 
 # ---
 (import imports.3d)
 
-# expect error: import imports.3d: a module's name is names joined by '.', and 3d starts with a digit
+# expect error: 1:1: import imports.3d: a module's name is names joined by '.', and 3d starts with a digit
 
 # ---
 (import imports.case)
 
-# expect error: import imports.case: a module's name is names joined by '.', and case is a word of the language
+# expect error: 1:1: import imports.case: a module's name is names joined by '.', and case is a word of the language
 
 # ---
 (import imports..modf)
 
-# expect error: import imports..modf: a module's name is names joined by '.', and it has an empty part
+# expect error: 1:1: import imports..modf: a module's name is names joined by '.', and it has an empty part
 
 # ---
 # An import writes the module alone.
 (import "imports/modf.tn")
 
-# expect error: expected (import MODULE), @qualified after import: (import "imports/modf.tn")
+# expect error: 2:1: expected (import MODULE), @qualified after import: (import "imports/modf.tn")
 
 # ---
 (import modf "imports/modf.tn")
 
-# expect error: expected (import MODULE), @qualified after import: (import modf "imports/modf.tn")
+# expect error: 1:1: expected (import MODULE), @qualified after import: (import modf "imports/modf.tn")
 
 # ---
 (import @quietly imports.modf)
 
-# expect error: unknown attribute @quietly of import; known: @qualified
+# expect error: 1:1: unknown attribute @quietly of import; known: @qualified
 
 # ---
 # A name no source is registered as and no file has.
 (import nosuch)
 
-# expect error: import nosuch: no source is registered as nosuch, and there is no file nosuch.tn
+# expect error: 2:1: import nosuch: no source is registered as nosuch, and there is no file nosuch.tn
 
 # ---
 (import imports.nosuch)
 
-# expect error: import imports.nosuch: no source is registered as imports.nosuch, and there is no file imports/nosuch.tn
+# expect error: 1:1: import imports.nosuch: no source is registered as imports.nosuch, and there is no file imports/nosuch.tn
 
 # ---
 (import list)
 
-# expect error: import list: every program opens list
+# expect error: 1:1: import list: every program opens list
 
 # ---
 # The program's own module is program; a program defines its names there.

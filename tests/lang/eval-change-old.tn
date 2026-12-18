@@ -63,7 +63,7 @@ v = (p (1, empty))
 (print (up (up (up v))))
 
 # expect stderr: (p (.x = 2, .l = [1])) (p (.x = 1, .l = []))
-# expect error: large
+# expect error: 4:20: large
 
 # ---
 # Two fields exchanged, values held in an Rc and not, in one tag, in several, through a whole old value.

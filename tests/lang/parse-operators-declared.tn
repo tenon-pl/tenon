@@ -11,7 +11,7 @@ b = (sym "cde")
 (import @qualified toy)
 (sym "ab") +. (sym "c")
 
-# expect error: +. is no infix operator here: no visible (infix ...) declares it
+# expect error: 3:1: +. is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # M.SYM writes the operator of a module read but not opened, grouped as M declares it.
@@ -48,7 +48,7 @@ b = (sym "cde")
 (def @prefix (~~ a:num) a + 100)
 (print (5 ~~ 2) ~~5)
 
-# expect error: (...) ~~5: write (...) ~~ 5 or (...) (~~5)
+# expect error: 6:17: (...) ~~5: write (...) ~~ 5 or (...) (~~5)
 
 # ---
 # A prefix operator takes into its operand the infix ones above its level: ! at 3 takes <
@@ -70,12 +70,12 @@ b = (sym "cde")
 (def (<=> a:num b:num) a < b)
 1 <=> 2 <=> 3
 
-# expect error: 1 <=> 2 <=> 3: <=> does not chain; write parentheses
+# expect error: 3:1: 1 <=> 2 <=> 3: <=> does not chain; write parentheses
 
 # ---
 1 == 2 == 3
 
-# expect error: 1 == 2 == 3: == does not chain; write parentheses
+# expect error: 1:1: 1 == 2 == 3: == does not chain; write parentheses
 
 # ---
 # A declaration holds from where it is written: f is read before it.
@@ -84,7 +84,7 @@ b = (sym "cde")
 (def (<> a:num b:num) a + b)
 (print (f 1 2))
 
-# expect error: <> is no infix operator here: no visible (infix ...) declares it
+# expect error: 2:22: <> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 (infix left 5 <>)
@@ -106,36 +106,36 @@ b = (sym "cde")
 (import imports.ops)
 (print g)
 
-# expect error: <+> is no infix operator here: no visible (infix ...) declares it
+# expect error: 1:10: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # A declaration an import brings beside another of the same symbol is an error at the import.
 (import imports.ops)
 (import imports.opsb)
 
-# expect error: <+> is declared infix twice here: imports.ops (infix left 6) and imports.opsb (infix left 4)
+# expect error: 3:1: <+> is declared infix twice here: imports.ops (infix left 6) and imports.opsb (infix left 4)
 
 # ---
 (infix left 5 +)
 
-# expect error: + is declared infix twice here: num (infix left 5) and program (infix left 5)
+# expect error: 1:1: + is declared infix twice here: num (infix left 5) and program (infix left 5)
 
 # ---
 (infix left 5 ~~ ~~)
 
-# expect error: ~~ is written twice in one declaration
+# expect error: 1:1: ~~ is written twice in one declaration
 
 # ---
 (infix up 5 ~~)
 
-# expect error: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found up
+# expect error: 1:1: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found up
 
 # ---
 (infix left 10 ~~)
 
-# expect error: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found 10
+# expect error: 1:1: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found 10
 
 # ---
 (prefix 5 num.!)
 
-# expect error: num.!: a declaration names the operators of its own module, without one
+# expect error: 1:1: num.!: a declaration names the operators of its own module, without one

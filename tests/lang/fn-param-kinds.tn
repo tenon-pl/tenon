@@ -161,7 +161,7 @@ n = 3
 (def (u h) (k2 h) + (k3 h) + (k4 h) + (k (i h)))
 (print (u inc))
 
-# expect error: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or h:_ for the function it holds
+# expect error: 10:1: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or h:_ for the function it holds
 
 # ---
 # A parameter of a value type.
@@ -222,7 +222,7 @@ n = 3
 (def (c g) (g 3) |> (add ((kk g) |> tk)))
 (print (c inc))
 
-# expect error: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
+# expect error: 7:1: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -286,7 +286,7 @@ n = 3
 (def @inline (b g) (if 1 ((kk g) |> tk) (g 1) 0))
 (print (b inc))
 
-# expect error: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
+# expect error: 6:1: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -295,7 +295,7 @@ n = 3
 (def @inline (c g) (f:num->num, n) = ((kk g), 1) |> (g n) + (f 2))
 (print (c inc))
 
-# expect error: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
+# expect error: 4:1: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 # A function parameter read as a value is a function value, with a copy of the variables it reads.
@@ -323,7 +323,7 @@ n = 3
 (def (f h) x = h |> (h 4))
 (f inc)
 
-# expect error: def (f h): h is num->a, a function value: a variable holds one where a function type is written for it, as in x:num->_ = ...
+# expect error: 7:12: def (f h): h is num->a, a function value: a variable holds one where a function type is written for it, as in x:num->_ = ...
 
 # ---
 # A parameter with no type that has to be a number and a function.
@@ -335,7 +335,7 @@ n = 3
 (def (f h) ((kk h) |> tk) |> (add h))
 (f inc)
 
-# expect error: def (f h): h goes where tk takes g:num->num and where add takes k:num
+# expect error: 7:30: def (f h): h goes where tk takes g:num->num and where add takes k:num
 
 # ---
 # The last parameter of an inferred function type reads its argument as one of a written type.
@@ -392,7 +392,7 @@ n = 3
 (print (k (inc + 0)))
 (k inc)
 
-# expect error: k takes g:num->num?; inc is num->num
+# expect error: 9:4: k takes g:num->num?; inc is num->num
 
 # ---
 # Of several parameters, and of types the call gives.
@@ -558,7 +558,7 @@ n = 3
 (def (b h) 7 |> h ~~ 3)
 (b inc)
 
-# expect error: b takes h:num; inc is num->num (the program starts with no previous output)
+# expect error: 7:4: b takes h:num; inc is num->num (the program starts with no previous output)
 
 # ---
 # With no previous output it reads no value.
@@ -571,7 +571,7 @@ n = 3
 (def @inline (~~ g n) (tk g) + n)
 inc ~~ 3
 
-# expect error: ~~ needs a value; inc is num->num (the program starts with no previous output)
+# expect error: 9:1: ~~ needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -584,7 +584,7 @@ inc ~~ 3
 (def (u h:num->num) h ~~ 3)
 (u inc)
 
-# expect error: def (u h): ~~ needs a value; h is num->num (the body starts with no previous output)
+# expect error: 8:21: def (u h): ~~ needs a value; h is num->num (the body starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -597,7 +597,7 @@ inc ~~ 3
 (def (u h) h ~~ 3)
 (u inc)
 
-# expect error: u takes h:num; inc is num->num (the program starts with no previous output)
+# expect error: 9:4: u takes h:num; inc is num->num (the program starts with no previous output)
 
 # ---
 # A value operand that holds a function.
@@ -665,7 +665,7 @@ inc ~~ 3
 (def @inline (a n) inc ~~ n)
 (a 3)
 
-# expect error: the program writes its value, and (a 3) gives num->num (the program starts with no previous output): function values have no show
+# expect error: 9:1: the program writes its value, and (a 3) gives num->num (the program starts with no previous output): function values have no show
 
 # ---
 # A step given to an @inline function that calls it and reads the previous output.
@@ -712,7 +712,7 @@ inc |> k |> (print id)
 (def (inc n:num) n + 1)
 1 && inc
 
-# expect error: && needs a value; inc is num->num (the program starts with no previous output)
+# expect error: 3:6: && needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 # A call with its function argument written reads nothing of the step before, where it starts an

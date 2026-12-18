@@ -8,7 +8,7 @@
 (import toy)
 (sym "x") |> rewrite |> size |> (clip cap)
 
-# expect error: clip takes s:sym; here it gets [num]: (clip t:tally s:sym) sym
+# expect error: 2:33: clip takes s:sym; here it gets [num]: (clip t:tally s:sym) sym
 
 # ---
 (import toy)

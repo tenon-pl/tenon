@@ -73,6 +73,8 @@ pub(crate) struct FnVars {
     list: Vec<(Sym, Ty, bool)>,
     /// By name, the places in `list` where it is seen.
     at: crate::hash::FastMap<Sym, Vec<usize>>,
+    /// Where each of `list` is bound.
+    written: Vec<Option<crate::parse::source::Written>>,
 }
 
 impl PartialEq for FnVars {
@@ -82,12 +84,14 @@ impl PartialEq for FnVars {
 }
 
 impl FnVars {
-    pub(crate) fn push(&mut self, f: (Sym, Ty)) {
+    pub(crate) fn push(&mut self, f: (Sym, Ty), at: Option<crate::parse::source::Written>) {
         self.at.entry(f.0).or_default().push(self.list.len());
         self.list.push((f.0, f.1, true));
+        self.written.push(at);
     }
 
     pub(crate) fn truncate(&mut self, n: usize) {
+        self.written.truncate(n);
         while self.list.len() > n {
             let (f, _, seen) = self.list.pop().expect("a function variable");
             if seen {
@@ -127,9 +131,18 @@ impl FnVars {
 
     /// The type of the last binding of `f` among the first `before`.
     pub(crate) fn latest(&self, f: Sym, before: usize) -> Option<&Ty> {
+        self.last_of(f, before).map(|i| &self.list[i].1)
+    }
+
+    /// Where the last binding of `f` among the first `before` is written.
+    pub(crate) fn place(&self, f: Sym, before: usize) -> Option<&crate::parse::source::Written> {
+        self.last_of(f, before).and_then(|i| self.written[i].as_ref())
+    }
+
+    fn last_of(&self, f: Sym, before: usize) -> Option<usize> {
         let at = self.at.get(&f)?;
         let k = at.partition_point(|&i| i < before);
-        k.checked_sub(1).map(|k| &self.list[at[k]].1)
+        k.checked_sub(1).map(|k| at[k])
     }
 }
 
@@ -166,6 +179,8 @@ pub(crate) struct Elab<'a> {
     pub(crate) assigned: crate::hash::ListSet<Sym>,
     /// The names the branches of `case` being read bind, each renamed apart from all others.
     pub(crate) apart: Apart,
+    /// Where the innermost step being read is written.
+    pub(crate) here: Option<crate::parse::source::Written>,
 }
 
 /// Names renamed apart, latest last, with the latest renaming of each name at hand.
@@ -257,6 +272,11 @@ impl TopNames {
         values.chain(self.fns.iter().map(|(n, _)| (*n, true))).collect()
     }
 
+    /// Where the function variable `n` of the statements so far is bound last.
+    pub(crate) fn fn_place(&self, n: Sym) -> Option<&crate::parse::source::Written> {
+        self.fns.place(n, usize::MAX)
+    }
+
     /// The type of the function variable `n` of the statements so far by their check.
     pub(crate) fn fn_type(&self, n: Sym) -> Option<&Ty> {
         self.types.locals.iter().find(|(m, t)| matches!(t, Ty::Fn(..)) && *m == Name::from(n)).map(|(_, t)| t)
@@ -278,6 +298,7 @@ impl<'a> Elab<'a> {
             top: false,
             assigned: Default::default(),
             apart: Apart::default(),
+            here: None,
         }
     }
 
@@ -462,9 +483,9 @@ impl<'a> Elab<'a> {
         if let Some(was) = self.fns.latest(n, self.earlier_fns)
             && !super::solve::unifiable(was, &ty)
         {
-            return Err(replaced_kind(&n, &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
+            return Err(replaced_kind(&n, self.fns.place(n, self.earlier_fns), &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
         }
-        self.fns.push((n, ty.clone()));
+        self.fns.push((n, ty.clone()), self.here.clone());
         Ok(Pipe::Bind(Slot::Local(self.local(n), Holds::Fn(ty, Cell::new())), f.into(), Cell::new(), None))
     }
 
@@ -522,7 +543,19 @@ impl<'a> Elab<'a> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.stage(x));
         }
-        Ok(self.stage_in(x)?.placed(self.at(x)))
+        let at = self.at(x);
+        let outer = std::mem::replace(&mut self.here, at.get().cloned());
+        let r = self.stage_in(x);
+        self.here = outer;
+        match r {
+            Ok(p) => Ok(p.placed(at)),
+            Err(e) => {
+                if let Some(w) = at.get() {
+                    crate::parse::source::fault(w, &e);
+                }
+                Err(e)
+            }
+        }
     }
 
     fn stage_in(&mut self, x: &Syn) -> Result<Pipe, String> {
@@ -645,7 +678,7 @@ impl<'a> Elab<'a> {
         if let (Node::Name(n), 1, 1) = (&x.node, ss.len(), ss.at(0).len())
             && self.fn_var(*n).is_some()
         {
-            return Ok(vec![Top { pipe: std::sync::Arc::new(self.fn_read(*n)), gives: Gives::Fn, defines: false, run: true, seq: 0, joins: false }]);
+            return Ok(vec![Top { pipe: std::sync::Arc::new(self.fn_read(*n)), gives: Gives::Fn, defines: false, run: true, seq: 0, joins: false, at: None }]);
         }
         Ok(self.stages(ss, Vec::new())?.into_iter().map(Top::step).collect())
     }
@@ -966,9 +999,15 @@ pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, 
     Ok(tops)
 }
 
-/// The error where a top-level item defines `n`, which an earlier one defines as `was`, as `now`.
-pub(crate) fn replaced_kind(n: &str, was: &str, now: &str) -> String {
-    format!("{n} is defined before as {was}; a later definition replaces it only with the same kind of value, not {now}")
+/// The error where a top-level item defines `n`, which an earlier one, written at `at`, defines
+/// as `was`, as `now`.
+pub(crate) fn replaced_kind(n: &str, at: Option<&crate::parse::source::Written>, was: &str, now: &str) -> String {
+    format!("{n} is defined {} as {was}; a later definition replaces it only with the same kind of value, not {now}", defined_at(at))
+}
+
+/// Where an earlier definition is, `at PATH:LINE:COL`, as an error that names it writes it.
+pub(crate) fn defined_at(at: Option<&crate::parse::source::Written>) -> String {
+    at.and_then(|w| w.position()).map_or_else(|| "before".into(), |p| format!("at {p}"))
 }
 
 /// The error for the type `now` written for the variable `n`, which holds `had`.

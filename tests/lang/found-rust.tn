@@ -563,7 +563,7 @@ p = ((list.one 1), 2)
 (f299n 10)
 
 # expect stderr: 0
-# expect error: recursion deeper than 2000 calls in f99n, the run's limit
+# expect error: 102:20: recursion deeper than 2000 calls in f99n, the run's limit
 
 # ---
 # Function values nested 100 deep, each passed to the same function.

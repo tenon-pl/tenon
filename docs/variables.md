@@ -342,7 +342,7 @@ n = 3
 
 **Errors**
 
-- `k is already defined at line 1: a source text defines a name once`
+- `k is already defined at prog.tn:1:1: a source text defines a name once`
 - `NAME holds A, so it cannot be bound to B: ...` (a replacing definition of another type); for example, after an earlier source text with `s = "y"`, `s = 3: s holds text, so it cannot be bound to num: 3 gives num`
 - `NAME is defined before as A; a later definition replaces it only with the same kind of value, not B` (replacing a top-level function variable)
 - `e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...`

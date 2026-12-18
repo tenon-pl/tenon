@@ -88,7 +88,7 @@ f:num->num = size_of
 (import imports.sized)
 (impl (sized text) (def (size_of x) 3))
 
-# expect error: (impl (sized text)) is written in module program; an impl is written in the module of sized (imports.sized) or of text (io)
+# expect error: 3:1: (impl (sized text)) is written in module program; an impl is written in the module of sized (imports.sized) or of text (io)
 
 # ---
 # The module of the trait and that of the type each write an impl, the trait's module naming
@@ -97,7 +97,7 @@ f:num->num = size_of
 (import imports.tr_of_program)
 (impl (tr t) (def (m x) 1))
 
-# expect error: tr t is implemented in imports.tr_of_program and in program: one impl for a type
+# expect error: 5:1: tr t is implemented in imports.tr_of_program and in program: one impl for a type
 
 # ---
 # Two modules' type definitions of one structure are two types, each with its own impl.
@@ -118,7 +118,7 @@ f:num->num = size_of
 (def (m x:(perhaps num)) (size_of x))
 (print (m (imports.optsized.just 4)) (imports.sized.doubled 3) (imports.sized.doubled (imports.optsized.just 1)))
 
-# expect error: def (m x): size_of: (perhaps num) has no sized: write (impl (sized (perhaps a)) ...)
+# expect error: 6:26: def (m x): size_of: (perhaps num) has no sized: write (impl (sized (perhaps a)) ...)
 
 # ---
 # Functions that call each other, and an impl whose method calls a def that uses the impl.

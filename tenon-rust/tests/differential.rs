@@ -52,7 +52,7 @@ fn outcome(printed: &[String], r: Result<Option<String>, tenon_lang::Error>, hit
     match r {
         Ok(Some(v)) => writeln!(s, "value: {v}").unwrap(),
         Ok(None) => {}
-        Err(e) => writeln!(s, "error: {e}").unwrap(),
+        Err(e) => writeln!(s, "{}", e.report()).unwrap(),
     }
     writeln!(s, "memo hits: {hits}").unwrap();
     s
@@ -182,7 +182,7 @@ fn main_source(parts: &[Part]) -> String {
         match r {
             Ok(Ok(Some(v))) => println!("value: {v}"),
             Ok(Ok(None)) => {}
-            Ok(Err(e)) => println!("error: {e}"),
+            Ok(Err(e)) => println!("{}", e.report()),
             Err(_) => println!("panic"),
         }
         println!("memo hits: {}", toy::memo_hits());

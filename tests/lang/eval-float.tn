@@ -54,7 +54,7 @@ z = 0.0 * (0.0 - 1.0)
 # ---
 round
 
-# expect error: unknown name round; round is f64.round, which this program does not import: (import f64)
+# expect error: 1:1: unknown name round; round is f64.round, which this program does not import: (import f64)
 
 # ---
 # inf is a function without parameters of num, which gives an f64.
@@ -72,14 +72,14 @@ top
 # inf is a name like any other: a parameter cannot have it, as it names a visible function.
 (def (f inf) inf + 1)
 
-# expect error: def (f inf): parameter inf is the name of a variable, function or definition
+# expect error: 2:1: def (f inf): parameter inf is the name of a variable, function or definition
 
 # ---
 # A program may define its own inf in its module; reading inf is then ambiguous.
 (def (inf) 5)
 (print inf)
 
-# expect error: inf is ambiguous: program.inf and num.inf are both visible; write one of them
+# expect error: 3:1: inf is ambiguous: program.inf and num.inf are both visible; write one of them
 
 # ---
 # Written in full, the program's own inf is read.
@@ -92,7 +92,7 @@ top
 # num.inf is a function, not a variable.
 num.inf = 3
 
-# expect error: num.inf = 3: inf names a function or a definition, not a variable
+# expect error: 2:1: num.inf = 3: inf names a function or a definition, not a variable
 
 # ---
 # f64 of a num: the nearest f64.

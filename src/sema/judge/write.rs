@@ -379,7 +379,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
         };
         let mut dicts: Arc<[DictSrc]> = Arc::default();
         if !r.def.role.as_ref().expect("a role definition").wheres.get().is_empty() || r.def.role.as_ref().is_some_and(|r| r.needs) {
-            let need = self.j.obligation(self.s, &mut self.w, self.tys, &Need::Role(r.def.clone(), u.vars.clone()));
+            let need = self.j.obligation(self.s, &mut self.w, self.tys, &Need::Role(r.def.clone(), u.vars.clone()), None);
             self.needs.push(need);
             dicts = Arc::from([DictSrc::Slot(self.needs.len() as u32 - 1)]);
         }

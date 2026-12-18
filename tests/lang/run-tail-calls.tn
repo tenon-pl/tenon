@@ -83,7 +83,7 @@
 (def (down n:num) (if n ((down (n - 1)) + 1) 0 n))
 (down 5000)
 
-# expect error: recursion deeper than 2000 calls in down, the run's limit
+# expect error: 2:26: recursion deeper than 2000 calls in down, the run's limit
 
 # ---
 # So does one whose value another step reads.
@@ -91,7 +91,7 @@
 (def (down n:num x:num) x |> (if (n == 0) id ((down (n - 1)) |> id)))
 (down 5000 7)
 
-# expect error: recursion deeper than 2000 calls in down, the run's limit
+# expect error: 3:47: recursion deeper than 2000 calls in down, the run's limit
 
 # ---
 # Calls of each other in tail position count, one for each.
@@ -101,7 +101,7 @@
 (ev 2000)
 
 # expect stderr: 0
-# expect error: recursion deeper than 2000 calls in ev, the run's limit
+# expect error: 3:32: recursion deeper than 2000 calls in ev, the run's limit
 
 # ---
 # The assignments of each round are seen in the next, and all end with the first call.

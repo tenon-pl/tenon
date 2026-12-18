@@ -5,16 +5,16 @@
 (t |> (print u (size (main t)) (size (list.index 0 u)) (size (list.index 1 u))))
 (t |> main |> (print (same (main t)) (same (main e)) (same (list.index 1 u)) (same (list.index 2 u)) (rewrite |> main |> (same (list.index 1 u)))))
 
-# expect error: size takes s:sym; (main t) gives sym?, not a sym: write (else D (main t))
+# expect error: 4:27: size takes s:sym; (main t) gives sym?, not a sym: write (else D (main t))
 
 # ---
 (import toy)
 (sym "x") |> t = id |> (print (size (list.index 1 t)))
 
-# expect error: size takes s:sym; (index 1 t) gives sym?, not a sym: write (else D (index 1 t))
+# expect error: 2:37: size takes s:sym; (index 1 t) gives sym?, not a sym: write (else D (index 1 t))
 
 # ---
 (import toy)
 (sym "x") |> t = id |> (print (size (list.index unlimited t)))
 
-# expect error: size takes s:sym; (index unlimited t) gives sym?, not a sym: write (else D (index unlimited t))
+# expect error: 2:37: size takes s:sym; (index unlimited t) gives sym?, not a sym: write (else D (index unlimited t))

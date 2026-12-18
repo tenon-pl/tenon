@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use tenon_lang::Error;
 use tenon_lang::shell::{note, put};
 use tenon_rust::cargo::plain_path;
 
@@ -73,7 +74,7 @@ fn main() -> ExitCode {
         return match built {
             Ok(exe) => put(&format!("{}\n", exe.display())),
             Err(e) => {
-                note(format_args!("error: {e}\n"));
+                note(format_args!("{}\n", e.report()));
                 ExitCode::from(1)
             }
         };
@@ -90,7 +91,7 @@ fn main() -> ExitCode {
             None => put(&text),
         },
         Err(e) => {
-            note(format_args!("error: {e}\n"));
+            note(format_args!("{}\n", e.report()));
             ExitCode::from(1)
         }
     }
@@ -98,13 +99,13 @@ fn main() -> ExitCode {
 
 /// The program in the file `file` read and checked, with std and the libraries whose sources it
 /// imports installed, and the file's name without `.tn`.
-fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
+fn read(file: &str) -> Result<(tenon_lang::Compiled, String), Error> {
     let path = Path::new(file);
     let mut libs = vec![tenon_std::library()];
-    libs.extend(tenon_rust::file_libraries(path).map_err(|e| e.to_string())?);
-    tenon_lang::install(libs).map_err(|e| e.to_string())?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {}", e.kind()))?;
-    let (c, _) = tenon_rust::read_file_program(path, text).map_err(|e| e.to_string())?;
+    libs.extend(tenon_rust::file_libraries(path)?);
+    tenon_lang::install(libs)?;
+    let text = std::fs::read_to_string(path).map_err(|e| Error::new(format!("cannot read {file}: {}", e.kind())))?;
+    let (c, _) = tenon_rust::read_file_program(path, tenon_lang::Text::from(text).named(file))?;
     let name = path.file_name().map(|n| {
         let n = n.to_string_lossy();
         n.strip_suffix(".tn").unwrap_or(&n).to_string()
@@ -112,13 +113,13 @@ fn read(file: &str) -> Result<(tenon_lang::Compiled, String), String> {
     Ok((c, name))
 }
 
-fn run(file: &str, ir: bool, main: bool) -> Result<String, String> {
+fn run(file: &str, ir: bool, main: bool) -> Result<String, Error> {
     let (c, _) = read(file)?;
     if ir {
-        let p = tenon_lang::ir::compile(&c).map_err(|e| e.to_string())?;
+        let p = tenon_lang::ir::compile(&c)?;
         return Ok(tenon_lang::ir::dump(&p));
     }
-    let module = tenon_rust::compile(&c).map_err(|e| e.to_string())?;
+    let module = tenon_rust::compile(&c)?;
     Ok(match main {
         true => tenon_rust::main_source(&module),
         false => module,
@@ -127,25 +128,25 @@ fn run(file: &str, ir: bool, main: bool) -> Result<String, String> {
 
 /// Writes the crate of the program in `file` to `out` (default `./NAME`) and builds it; gives the
 /// path of its executable.
-fn build_crate(file: &Path, out: Option<&str>, release: bool) -> Result<PathBuf, String> {
+fn build_crate(file: &Path, out: Option<&str>, release: bool) -> Result<PathBuf, Error> {
     let (c, name) = read(&file.to_string_lossy())?;
     check_package(&name, &file.to_string_lossy())?;
-    let module = tenon_rust::compile(&c).map_err(|e| e.to_string())?;
+    let module = tenon_rust::compile(&c)?;
     cargo_build(&name, out, &Kind::Bin(tenon_rust::main_source(&module)), release)
 }
 
 /// Checks that Cargo takes `name`, which `said` gives, as a package's name.
-fn check_package(name: &str, said: &str) -> Result<(), String> {
+fn check_package(name: &str, said: &str) -> Result<(), Error> {
     let starts = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
     match starts && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         true => Ok(()),
-        false => Err(format!("{said}: a package's name is ASCII letters, digits, - and _, starting with a letter or _")),
+        false => Err(Error::new(format!("{said}: a package's name is ASCII letters, digits, - and _, starting with a letter or _"))),
     }
 }
 
 /// Writes the crate `name`, `tenon` with the libraries the files `files` are or import, to `out`
 /// (default `./NAME`) and builds it; gives the path of its executable.
-fn tenon_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -> Result<PathBuf, String> {
+fn tenon_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -> Result<PathBuf, Error> {
     check_package(name, &format!("--name {name}"))?;
     let (items, libs) = registered(files)?;
     let main = format!(
@@ -158,10 +159,10 @@ fn tenon_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -
 /// Writes the crate `name`, the Python module `name` with the libraries the files `files` are or
 /// import, to `out` (default `./NAME`) and builds it; gives the path of the module file, copied
 /// into `out`.
-fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -> Result<PathBuf, String> {
+fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -> Result<PathBuf, Error> {
     let ident = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     if !ident {
-        return Err(format!("--name {name}: a Python module's name is ASCII letters, digits and _, not starting with a digit"));
+        return Err(Error::new(format!("--name {name}: a Python module's name is ASCII letters, digits and _, not starting with a digit")));
     }
     let (items, libs) = registered(files)?;
     let lib = format!(
@@ -173,11 +174,11 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
 
 /// The registration of the libraries the files `files` are or import, installed here: its items
 /// (`library_K()` per library, `K` from 0) and the expression of every library to install, std first.
-fn registered(files: &[String]) -> Result<(String, String), String> {
+fn registered(files: &[String]) -> Result<(String, String), Error> {
     let paths: Vec<&Path> = files.iter().map(Path::new).collect();
-    let found = tenon_lang::library_files(&paths).map_err(|e| e.to_string())?;
+    let found = tenon_lang::library_files(&paths)?;
     if found.is_empty() {
-        return Err(format!("{} declare and import no library source (a file with (crate ...) or (rust ...))", files.join(" ")));
+        return Err(Error::new(format!("{} declare and import no library source (a file with (crate ...) or (rust ...))", files.join(" "))));
     }
     let texts: Vec<String> = found.iter().map(|f| f.text.replace("\r\n", "\n")).collect();
     let mut libs = vec![tenon_std::library()];
@@ -187,9 +188,9 @@ fn registered(files: &[String]) -> Result<(String, String), String> {
         lib.source_file(module, &f.path, text.clone().leak());
         libs.push(lib);
     }
-    tenon_lang::install(libs).map_err(|e| e.to_string())?;
+    tenon_lang::install(libs)?;
     let sources: Vec<tenon_rust::Source> = found.iter().zip(&texts).map(|(f, text)| tenon_rust::Source { module: &f.module, file: &f.path, text }).collect();
-    let items = tenon_rust::registration(&sources).map_err(|e| e.to_string())?;
+    let items = tenon_rust::registration(&sources)?;
     let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain((0..found.len()).map(|k| format!("library_{k}()"))).collect();
     Ok((items, calls.join(", ")))
 }
@@ -202,9 +203,9 @@ enum Kind {
 
 /// Writes the crate `name` of the kind `kind` to `out` (default `./NAME`) and builds it; gives the
 /// path of its executable, or of its Python module copied into `out`.
-fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Result<PathBuf, String> {
+fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Result<PathBuf, Error> {
     let dir = PathBuf::from(out.unwrap_or(name));
-    std::fs::create_dir_all(dir.join("src")).map_err(|e| format!("cannot make {}: {}", dir.join("src").display(), e.kind()))?;
+    std::fs::create_dir_all(dir.join("src")).map_err(|e| Error::new(format!("cannot make {}: {}", dir.join("src").display(), e.kind())))?;
     let manifest = manifest(name, &tenon_lang::installed().crates(), kind)?;
     write(&dir.join("Cargo.toml"), &manifest)?;
     match kind {
@@ -224,7 +225,7 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
     if release {
         cmd.arg("--release");
     }
-    let mut child = cmd.spawn().map_err(|e| format!("cannot run {cargo}: {}", e.kind()))?;
+    let mut child = cmd.spawn().map_err(|e| Error::new(format!("cannot run {cargo}: {}", e.kind())))?;
     // Cargo's count of the compiler's errors is not the count of those written below.
     let progress = child.stderr.take().map(|err| {
         std::thread::spawn(move || {
@@ -235,7 +236,7 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
             }
         })
     });
-    let built = child.wait_with_output().map_err(|e| format!("cannot run {cargo}: {}", e.kind()))?;
+    let built = child.wait_with_output().map_err(|e| Error::new(format!("cannot run {cargo}: {}", e.kind())))?;
     if let Some(p) = progress {
         let _ = p.join();
     }
@@ -246,10 +247,10 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
     let (messages, errors) = tenon_rust::diagnose::diagnose(&String::from_utf8_lossy(&built.stdout), &dir.join("src").join(src), text);
     note(format_args!("{messages}"));
     if !built.status.success() {
-        return Err(match errors {
+        return Err(Error::new(match errors {
             0 => format!("cargo build of {} failed", dir.display()),
             n => format!("cargo build of {} failed: {n} error{}", dir.display(), if n == 1 { "" } else { "s" }),
-        });
+        }));
     }
     let target = match std::env::var_os("CARGO_TARGET_DIR") {
         Some(t) => dir.join(t),
@@ -261,21 +262,21 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
         Kind::Python(_) => {
             let lib = built.join(format!("{}{name}{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
             let module = dir.join(if cfg!(windows) { format!("{name}.pyd") } else { format!("{name}.abi3.so") });
-            std::fs::copy(&lib, &module).map_err(|e| format!("cannot copy {} to {}: {}", lib.display(), module.display(), e.kind()))?;
+            std::fs::copy(&lib, &module).map_err(|e| Error::new(format!("cannot copy {} to {}: {}", lib.display(), module.display(), e.kind())))?;
             module
         }
     };
     Ok(std::fs::canonicalize(&made).map(|p| plain_path(&p)).unwrap_or(made))
 }
 
-fn write(path: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e.kind()))
+fn write(path: &Path, text: &str) -> Result<(), Error> {
+    std::fs::write(path, text).map_err(|e| Error::new(format!("cannot write {}: {}", path.display(), e.kind())))
 }
 
 /// The `Cargo.toml` of the crate `name` of the kind `kind`: `tenon-lang`, `tenon-std` (and for a Python module
 /// `tenon-py`) from the tree this `tenonc` was built from, or of its version from crates.io, and the
 /// packages the libraries' `(crate ...)` items name.
-fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<String, String> {
+fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<String, Error> {
     let tree = tenon_rust::cargo::source_tree(Path::new(env!("CARGO_MANIFEST_DIR")));
     let python = matches!(kind, Kind::Python(_));
     let mut deps = tenon_rust::cargo::tenon_dependencies(tree.as_deref(), env!("CARGO_PKG_VERSION"), python);
@@ -283,12 +284,12 @@ fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<Str
     for c in crates {
         if let Some(w) = written.iter().find(|w| w.name == c.name) {
             if (tenon_lang::Crate { module: w.module, ..c.clone() }) != **w {
-                return Err(format!("crate \"{}\" is declared differently by {} and {}", c.name, w.module, c.module));
+                return Err(Error::new(format!("crate \"{}\" is declared differently by {} and {}", c.name, w.module, c.module)));
             }
             continue;
         }
         written.push(c);
-        deps += &tenon_rust::cargo::dependency(c)?;
+        deps += &tenon_rust::cargo::dependency(c).map_err(Error::new)?;
         deps.push('\n');
     }
     let mut lib = String::new();

@@ -58,11 +58,11 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | `check(source)` | Reads and checks `source` without running it; gives the list of warnings (`list[str]`) |
 | `Program(source)` | Reads and checks once (module `program`); can run many times. `warnings`: the list of warnings; `value_type`: the type of the program's value, as the language writes it (`"(num, num?, [num])"`), `None` when there is no value; `run(max_depth=None, output=None)`: runs once and gives the program's value |
 | `Session()` | An interactive session (section 4) |
-| `Error` | An error from reading, checking or running (`tenon_lang::Error`); the message is the same as what the command `tenon` writes after `error: ` |
+| `Error` | An error from reading, checking or running (`tenon_lang::Error`); its text is the line the command `tenon` writes for it, with its position: `<source>:1:1: error: no` |
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
 
 - No parameter sets global variables. To set a variable, write `NAME = VALUE` in the source; for another module, write the full name (`toy.time_limit = 0`).
-- A source is given as text, so the files it imports are counted from the current directory ([Names and modules](modules.md#import) section 3).
+- A source is given as text, so the files it imports are counted from the current directory ([Names and modules](modules.md#import) section 3), and the positions of its errors are written with the name `<source>`, lines counted from the start of the text a call is given ([Checks and warnings](errors.md#positions) section 0).
 - `max_depth` is the largest number of nested calls, 2000 by default ([Programs](program.md#run-api) section 3).
 - Warnings are not written to stderr: `check` gives them, and `Program.warnings` and `Session.warnings` keep them; `run` drops them.
 - When `output=` is a callable, it is the output of this run (`Options::output`): it is called once for each write to the output, with the text written. When it is not given, output goes to `sys.stderr`.
@@ -78,7 +78,7 @@ p.value_type                           # 'num'
 out = []
 p.run(output=out.append)               # 5
 out                                    # ['a 1\n']
-tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is 'no'
+tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is '<source>:1:1: error: no'
 ```
 
 </details>

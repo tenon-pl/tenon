@@ -8,11 +8,11 @@ fn passes(source: &str) -> Compiled {
     p.finish().unwrap().0
 }
 
-/// The program read with its files counted from `dir`.
+/// The program read with its files counted from `dir`; an error as `report` writes it.
 fn read_in(dir: &std::path::Path, source: &str) -> Result<Compiled, String> {
     let mut p = Program::in_dir(dir);
-    p.read(source.to_string()).map_err(|e| e.to_string())?;
-    p.finish().map(|c| c.0).map_err(|e| e.to_string())
+    p.read(source.to_string()).map_err(|e| e.report())?;
+    p.finish().map(|c| c.0).map_err(|e| e.report())
 }
 
 #[test]
@@ -27,12 +27,31 @@ fn imports() {
     let p = read_in(&dir, "(import a)\n(import a)").unwrap();
     assert_eq!(p.program.len(), 2, "a file imported once per program, its imports counted from the program's directory");
     let other_case = read_in(&dir, "(import Sub.b)").err().unwrap();
-    assert_eq!(other_case, "import Sub.b: no source is registered as Sub.b, and there is no file Sub/b.tn", "on a file system that ignores case too");
+    assert_eq!(other_case, "<source>:1:1: error: import Sub.b: no source is registered as Sub.b, and there is no file Sub/b.tn", "on a file system that ignores case too");
     let e = read_in(&dir, "(import sub.c)").err().unwrap();
     let full = |f: &str| std::fs::canonicalize(dir.join("sub").join(f)).unwrap().display().to_string();
     let (c, d) = (full("c.tn"), full("d.tn"));
-    assert_eq!(e, format!("sub/c.tn: line 1: sub/d.tn: line 1: import cycle: {c} -> {d} -> {c}"), "the files on the cycle in full, after the imports that lead to it");
+    let at = dir.join("sub").join("d.tn").display().to_string();
+    assert_eq!(e, format!("{at}:1:1: error: import cycle: {c} -> {d} -> {c}"), "the files on the cycle in full, at the import that closes it");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_error_is_at_the_position_of_what_it_is_about() {
+    super::install();
+    let mut p = Program::new();
+    let text = crate::Text::from("x = 1\n(print \"数字\" nosuch)\n".to_string()).named("p.tn");
+    let e = p.read(text).unwrap_err();
+    let at = e.position().expect("a position");
+    assert_eq!((at.path(), at.line(), at.column()), ("p.tn", 2, 13), "the column counts characters");
+    assert_eq!(e.report(), "p.tn:2:13: error: unknown name nosuch");
+    assert_eq!(e.to_string(), "unknown name nosuch", "Display writes the message alone");
+    let e = crate::Error::new("no");
+    assert_eq!((e.position(), e.report()), (None, "error: no".to_string()));
+    let e = e.at(crate::Position::new("q.tn", 3, 4));
+    assert_eq!(e.report(), "q.tn:3:4: error: no");
+    let mut p = Program::new();
+    assert_eq!(p.read("nosuch".to_string()).unwrap_err().report(), "<source>:1:1: error: unknown name nosuch", "a text without a name");
 }
 
 /// A file two paths give is one module: the second name is an error.
@@ -46,7 +65,7 @@ fn a_file_is_one_module() {
     std::os::unix::fs::symlink(dir.join("sub/b.tn"), dir.join("link.tn")).unwrap();
     assert!(read_in(&dir, "(import link)").is_ok());
     let e = read_in(&dir, "(import sub.b)\n(import link)").err().unwrap();
-    assert_eq!(e, "module link is read from sub/b.tn, which is module sub.b");
+    assert_eq!(e, "<source>:2:1: error: module link is read from sub/b.tn, which is module sub.b");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -60,9 +79,9 @@ fn a_file_may_not_take_the_name_of_a_registered_source_or_the_program() {
         std::fs::write(dir.join(f), "x = 1\n").unwrap();
     }
     let cases = [
-        ("(import f64)", "import f64: the source registered as f64 and the file f64.tn are both module f64"),
-        ("(import list)", "import list: the source registered as list and the file list.tn are both module list"),
-        ("(import program)", "module program is read from the program and from program.tn"),
+        ("(import f64)", "<source>:1:1: error: import f64: the source registered as f64 and the file f64.tn are both module f64"),
+        ("(import list)", "<source>:1:1: error: import list: the source registered as list and the file list.tn are both module list"),
+        ("(import program)", "<source>:1:1: error: module program is read from the program and from program.tn"),
     ];
     for (source, e) in cases {
         assert_eq!(read_in(&dir, source).err().as_deref(), Some(e), "{source}");

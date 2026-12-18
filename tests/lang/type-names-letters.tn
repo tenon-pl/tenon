@@ -5,7 +5,7 @@
 (type t <a: num>)
 (print ((a 1) == (a 1)))
 
-# expect error: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
+# expect error: 6:8: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
 
 # ---
 (import imports.flow)
@@ -39,7 +39,7 @@
 (trait (eg a) (m x:a) num)
 (impl (eg (opt t)) (def (m x) 1))
 
-# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt t)
+# expect error: 3:1: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (opt t)
 
 # ---
 # In a def's signature, and by the full name of a module read without opening it.
@@ -48,7 +48,7 @@
 (def (f x:t y:imports.td_t.t) y)
 (print ((f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2)))
 
-# expect error: (f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2): imports.td_t.t has no eq: write (impl (eq imports.td_t.t) ...)
+# expect error: 5:8: (f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2): imports.td_t.t has no eq: write (impl (eq imports.td_t.t) ...)
 
 # ---
 # A module's t that the source does not open is no type there: t stays a type variable.
@@ -67,7 +67,7 @@
 (type (two a b) <l: a | r: b>)
 (impl (eg (two t u)) (def (m x) 4))
 
-# expect error: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (two t u)
+# expect error: 5:1: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (two t u)
 
 # ---
 # The letter a trait's head defines is its parameter in the trait, whatever type has that name.
@@ -84,7 +84,7 @@
 (def (f x:t y:imports.td_t.t) y)
 (f (imports.td_t.tq 1) (imports.td_t.tq 2))
 
-# expect error: f takes x:t; (imports.td_t.tq 1) gives imports.td_t.t
+# expect error: 4:4: f takes x:t; (imports.td_t.tq 1) gives imports.td_t.t
 
 # ---
 # A type variable prints as a letter that names no visible type, so that it reads back.

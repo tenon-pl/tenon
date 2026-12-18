@@ -2,75 +2,75 @@
 (def (f a:num) (x = a))
 (print (f 1))
 
-# expect error: f gives no value, where print takes x:a...
+# expect error: 3:8: f gives no value, where print takes x:a...
 
 # ---
 (print (x = 3))
 
-# expect error: x = 3 gives no value, where print takes x:a...
+# expect error: 1:8: x = 3 gives no value, where print takes x:a...
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 (inc (x = 3))
 
-# expect error: x = 3 gives no value, where inc takes n:num
+# expect error: 3:6: x = 3 gives no value, where inc takes n:num
 
 # ---
 ((x = 3) + 1)
 
-# expect error: x = 3 gives no value, where + needs a value
+# expect error: 1:2: x = 3 gives no value, where + needs a value
 
 # ---
 (1 == (x = 3))
 
-# expect error: x = 3 gives no value, where == needs a value
+# expect error: 1:7: x = 3 gives no value, where == needs a value
 
 # ---
 (print (1, (x = 3)))
 
-# expect error: x = 3 gives no value, where a position of the tuple takes a value
+# expect error: 1:12: x = 3 gives no value, where a position of the tuple takes a value
 
 # ---
 (print (1, (print 3)))
 
-# expect error: print gives no value, where a position of the tuple takes a value
+# expect error: 1:12: print gives no value, where a position of the tuple takes a value
 
 # ---
 (y = (x = 3) |> y)
 
-# expect error: x = 3 gives no value, where y is bound
+# expect error: 1:6: x = 3 gives no value, where y is bound
 
 # ---
 (y = 1 |> y = (x = 3) |> y)
 
-# expect error: x = 3 gives no value, where y is bound
+# expect error: 1:15: x = 3 gives no value, where y is bound
 
 # ---
 (y:num = (x = 3) |> y)
 
-# expect error: x = 3 gives no value, where y is bound
+# expect error: 1:10: x = 3 gives no value, where y is bound
 
 # ---
 g = (x = 3)
 
-# expect error: g = (x = 3): x = 3 gives no value, where g is bound
+# expect error: 1:5: g = (x = 3): x = 3 gives no value, where g is bound
 
 # ---
 ((a, b) = (x = 3) |> a)
 
-# expect error: x = 3 gives no value, where (a, b) is bound
+# expect error: 1:11: x = 3 gives no value, where (a, b) is bound
 
 # ---
 (h:num->num->num = (x = 3) |> 1)
 
-# expect error: x = 3 gives no value, where h is bound
+# expect error: 1:20: x = 3 gives no value, where h is bound
 
 # ---
 (def (twice f:num->num->num) (f 1 2))
 (print (twice (x = 3)))
 
-# expect error: x = 3 gives no value, where twice takes f:num->num->num
+# expect error: 2:15: x = 3 gives no value, where twice takes f:num->num->num
 
 # ---
 # With a value before it, an assignment passes that value on.
@@ -103,7 +103,7 @@ g = (x = 3)
 (def (say o:num?) (case (some v) (print v) none (print "none") o))
 (print (say none))
 
-# expect error: say gives no value, where print takes x:a...
+# expect error: 2:8: say gives no value, where print takes x:a...
 
 # ---
 # A case that gives no value on one whose type only the branches tell, with and without a value
@@ -154,7 +154,7 @@ g = (x = 3)
 (def (a n:num) (b n) |> (print "a" n))
 (1 |> (a 1))
 
-# expect error: def (b n): a gives no value, where inc takes n:num
+# expect error: 3:26: def (b n): a gives no value, where inc takes n:num
 
 # ---
 (import imports.flow)
@@ -162,7 +162,7 @@ g = (x = 3)
 (def (a n:num) (b n) |> (print "a" n))
 (1 |> (a 1))
 
-# expect error: def (b n): a gives no value, where x is bound
+# expect error: 2:21: def (b n): a gives no value, where x is bound
 
 # ---
 # A definition again gives a value where the one before gives one, and none where it gives none.
@@ -170,7 +170,7 @@ g = (x = 3)
 # --- later text
 (def (g n:num) n)
 
-# expect error: def (g n): the body gives num, where its definition before gives no value
+# expect error: 1:1: def (g n): the body gives num, where its definition at <test>:2:1 gives no value
 
 # ---
 (def (g n) (print n))
@@ -185,19 +185,19 @@ g = (x = 3)
 # --- later text
 (def (g n:num) (x = n))
 
-# expect error: g is defined before as (g n:num) num; a later definition replaces it only with the same signature, not (g n:num)
+# expect error: 1:1: g is defined at <test>:1:1 as (g n:num) num; a later definition replaces it only with the same signature, not (g n:num)
 
 # ---
 # What the calls of a def take its result as: in its own body, or in the group it is in.
 (def (f n:num) (y = ((f (n - 1)) + 1)) |> "a")
 
-# expect error: def (f n): the body gives text, where its calls take num
+# expect error: 2:16: def (f n): the body gives text, where its calls take num
 
 # ---
 (def (f n:num) (y = ((g (n - 1)) + 1)) |> 1)
 (def (g n:num) (y = ((f (n - 1)) + 1)) |> "a")
 
-# expect error: def (g n): the body gives text, where its calls take num
+# expect error: 2:16: def (g n): the body gives text, where its calls take num
 
 # ---
 # A function without a result is no value, however it is given.
@@ -205,7 +205,7 @@ g = (x = 3)
 (print)
 2
 
-# expect error: print needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 3:2: print needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)
@@ -213,7 +213,7 @@ g = (x = 3)
 (kk (assert 0))
 1
 
-# expect error: (assert 0) gives a function without a result, which is no value (the program starts with no previous output), where kk takes g:a
+# expect error: 3:5: (assert 0) gives a function without a result, which is no value (the program starts with no previous output), where kk takes g:a
 
 # ---
 (import imports.flow)
@@ -221,27 +221,27 @@ g = (x = 3)
 (assert 0) |> kk
 1
 
-# expect error: kk takes g:a; (assert 0) gives a function without a result, which is no value (the program starts with no previous output)
+# expect error: 3:15: kk takes g:a; (assert 0) gives a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 (import imports.flow)
 ((assert 1), 2)
 2
 
-# expect error: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value
+# expect error: 2:2: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where a position of the tuple takes a value
 
 # ---
 (import imports.flow)
 (def (f) (assert 1))
 2
 
-# expect error: def (f): the body gives a function without a result (the body starts with no previous output), which is no value
+# expect error: 2:10: def (f): the body gives a function without a result (the body starts with no previous output), which is no value
 
 # ---
 (import imports.flow)
 1 |> (1 || print)
 
-# expect error: print gives no value, where || needs a value
+# expect error: 2:12: print gives no value, where || needs a value
 
 # ---
 # A step that prints the value before it, or hands it on as an argument by an assignment, reads it.
@@ -263,4 +263,4 @@ g = (x = 3)
 (print |> kk)
 2
 
-# expect error: kk takes g:a; print is a function without a result, which is no value (the program starts with no previous output)
+# expect error: 3:11: kk takes g:a; print is a function without a result, which is no value (the program starts with no previous output)

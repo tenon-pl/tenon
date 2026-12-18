@@ -69,7 +69,7 @@
 (def @junction (keep step x) (step x) |> x)
 1
 
-# expect error: def @junction (keep step x): x alone as a step is a function where no type is written for it, and no @junction hands it the value before it: write x:TYPE
+# expect error: 2:30: def @junction (keep step x): x alone as a step is a function where no type is written for it, and no @junction hands it the value before it: write x:TYPE
 
 # ---
 # A body whose calls need implementations has their constraints.
@@ -85,7 +85,7 @@
 (def (inc n:num) n + 1)
 (apply inc 4)
 
-# expect error: unknown name apply
+# expect error: 4:2: unknown name apply
 
 # ---
 # The junctions of the core tests do not overlap, and none has a name a program calls, in its
@@ -98,4 +98,4 @@ xs = (list.concat (list.one 0) (list.one 2))
 (print (imports.flow.apply inc 4) (imports.flow.map inc xs) (imports.flow.flat_each twice xs) (imports.flow.keep_some at xs))
 (imports.flow.wrap 3)
 
-# expect error: imports.flow has no apply
+# expect error: 8:1: imports.flow has no apply

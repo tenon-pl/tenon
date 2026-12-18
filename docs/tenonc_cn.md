@@ -41,7 +41,7 @@ r = (compile "a+b")
 ```
 
 - `tenonc build prog.tn` 写出 crate `prog`（依赖 `regex = "1"`、`tenon-lang` 和 `tenon-std`），构建它，把可执行文件的路径写到 stdout。
-- 运行它写出 `1 0 1`，然后以 `error: regex.compile: regex parse error: ...`（`regex::Error` 的 `Display`，几行）结束，退出码 1。
+- 运行它写出 `1 0 1`，然后以 `prog.tn:6:16: error: regex.compile: regex parse error: ...`（在失败的那个调用上，然后是 `regex::Error` 的 `Display`，几行）结束，退出码 1。
 - `tenonc tenon regex.tn` 构建 `tenon`，`tenon prog.tn` 在进程里写出同样的东西。
 
 <details>
@@ -413,7 +413,7 @@ t = (tally 1)
 | `tenonc tenon FILE.tn ...` | 在进程里运行调用这些库的程序的 `tenon`（第 6.2 节） |
 | `tenonc python FILE.tn ...` | Python 模块，用法同模块 `tenon`（第 6.3 节） |
 
-- 用法不对时把各命令的用法写到 stderr，退出码 2；别的错误写成 `error: ...`，退出码 1。
+- 用法不对时把各命令的用法写到 stderr，退出码 2；别的错误照 `tenon` 的写法写，在源里有位置的写成 `PATH:LINE:COL: error: ...`，否则 `error: ...`，退出码 1。
 
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
@@ -427,7 +427,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个按它的路径名装成一个只有声明的库（同所有 import 一样从 `FILE` 的目录数起），和 std 一起装上，再读、查程序。
 - 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
 - `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
-- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，同 `tenon`，流关闭了或写不进去时也一样（《[程序](program_cn.md#command)》第 4 节）。
+- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写到 stderr、退出码 1，同 `tenon`（`prog.tn:6:16: error: ...`，失败的那个调用在给 `tenonc` 的文件里的位置），流关闭了或写不进去时也一样（《[程序](program_cn.md#command)》第 4 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#tenonc)》 第 10.1 节）。
 
 <details>

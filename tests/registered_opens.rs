@@ -80,6 +80,13 @@ fn install() {
     tenon_lang::install(vec![tenon_std::library(), l]).unwrap_or_else(|e| panic!("{e}"));
 }
 
+/// The error the program `source` gives, as `tenon` writes it.
+fn positioned(source: &str) -> String {
+    install();
+    let mut p = Program::new();
+    p.read(source.to_string()).and_then(|_| p.finish()).err().map(|e| e.report()).unwrap_or_default()
+}
+
 /// The value the program `source` gives, as its `show` writes it, or its error.
 fn run(source: &str) -> Result<String, String> {
     install();
@@ -103,7 +110,9 @@ fn a_registered_source_sees_what_it_imports() {
 #[test]
 fn a_registered_source_opens_nothing_it_does_not_import() {
     let e = run("(import short)\n(go 3)").unwrap_err();
-    assert!(e.starts_with("short: ") && e.contains("unknown name inc"), "{e}");
+    assert!(e.contains("unknown name inc"), "{e}");
+    let e = positioned("(import short)\n(go 3)");
+    assert!(e.starts_with("short.tn:"), "the position of the error in the source of short: {e}");
     let e = run("(import piped)\n(go 3)").unwrap_err();
     assert!(e.contains("j.inc takes n:num; the value before it, a num, fits, but no @junction here hands it on"), "j's junction, which every program opens, hands j.inc no value in go: {e}");
 }

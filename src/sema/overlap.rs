@@ -23,15 +23,16 @@ pub(crate) fn check<'d>(defs: &'d [Arc<Def>]) -> Result<(), String> {
             for (b, pb) in &ds[i + 1..] {
                 let Some(m) = meet(pa, pb) else { continue };
                 let both = || format!("{} {} and {}", role.attr(), a.shown(), b.shown());
+                let at = |e: String| crate::parse::source::noted(b.at.as_ref(), e);
                 if variant(pa, pb) {
-                    return Err(format!("{} both {}; keep one", both(), matched(role, pa)));
+                    return Err(at(format!("{} both {}; keep one", both(), matched(role, pa))));
                 }
                 if variant(&m, pa) || variant(&m, pb) || ds.iter().any(|(_, pc)| variant(&m, pc)) {
                     continue;
                 }
                 let (m, one) = (matched(role, &m), role.attr());
                 let e = format!("{} both {m}, and neither is more specific", both());
-                return Err(format!("{e}: define a {one} for that"));
+                return Err(at(format!("{e}: define a {one} for that")));
             }
         }
     }

@@ -27,7 +27,7 @@
 t = (2, 1)
 (g t)
 
-# expect error: g takes t:(num?, num); t is (num, num)
+# expect error: 5:1: g takes t:(num?, num); t is (num, num)
 
 # ---
 (import imports.flow)
@@ -41,7 +41,7 @@ t = (2, 1)
 (def (two n:num) (n, n))
 t:(num?, num) = (two 1)
 
-# expect error: t:(num?, num) = (two 1): t holds (num?, num), so it cannot be bound to (num, num): (two 1) gives (num, num)
+# expect error: 3:17: t:(num?, num) = (two 1): t holds (num?, num), so it cannot be bound to (num, num): (two 1) gives (num, num)
 
 # ---
 # One @convert, not two.
@@ -49,7 +49,7 @@ t:(num?, num) = (two 1)
 (def (g t:([num?], num)) t)
 (g (2, 1))
 
-# expect error: position 0 of the tuple takes [num?]; 2 gives num
+# expect error: 4:5: position 0 of the tuple takes [num?]; 2 gives num
 
 # ---
 # Where a variable holds a tuple, where one is written for it, and where names bound before take its
@@ -74,7 +74,7 @@ t
 (import imports.flow)
 (y, k) = ((some 1), 2) |> (y, k) = ("a", 2) |> y
 
-# expect error: y holds num?, so it cannot be bound to text: "a" gives text
+# expect error: 2:37: y holds num?, so it cannot be bound to text: "a" gives text
 
 # ---
 # What a function taken gives, and what a later definition of a function gives.
@@ -100,28 +100,28 @@ t
 (def (b x t) (p, _) = t |> (p == x))
 (b (some 1) (1, 2))
 
-# expect error: position 0 of the tuple takes num?; 1 gives num
+# expect error: 5:14: position 0 of the tuple takes num?; 1 gives num
 
 # ---
 (import imports.flow)
 (def (b t x) (p, _) = t |> (p == x))
 (b (1, 2) (some 1))
 
-# expect error: b takes x:num here, for x:a; (some 1) gives num?, not a num: write (else D (some 1))
+# expect error: 3:11: b takes x:num here, for x:a; (some 1) gives num?, not a num: write (else D (some 1))
 
 # ---
 (import imports.flow)
 (def (alike t u) t == u)
 (alike (1, (some 2)) (1, 2))
 
-# expect error: alike takes u:(num, num?) here, for u:a; (1, 2) gives (num, num): write a value of type (num, num?)
+# expect error: 3:22: alike takes u:(num, num?) here, for u:a; (1, 2) gives (num, num): write a value of type (num, num?)
 
 # ---
 (import imports.flow)
 (def (alike t u) t == u)
 (alike (1, 2) (1, (some 2)))
 
-# expect error: alike takes u:(num, num) here, for u:a; (1, (some 2)) gives (num, num?): write a value of type (num, num)
+# expect error: 3:15: alike takes u:(num, num) here, for u:a; (1, (some 2)) gives (num, num?): write a value of type (num, num)
 
 # ---
 # A function position is the place of a function: a step's result is converted, a constant too, a
@@ -137,7 +137,7 @@ t
 (def (g fs:(num->[num], num)) (f:num->[num], n) = fs |> (f n))
 (g (id, 1))
 
-# expect error: position 0 of the tuple takes num->[num]; id is a->a
+# expect error: 3:5: position 0 of the tuple takes num->[num]; id is a->a
 
 # ---
 # What a tag carries.
@@ -171,17 +171,17 @@ t
 (def (w x) (h (x, 1) x) + (h (2, x) 1))
 (w 1)
 
-# expect error: def (w x): x goes where position 0 of the tuple takes num? and where h takes x:num and where position 1 of the tuple takes num: write x:TYPE
+# expect error: 3:12: def (w x): x goes where position 0 of the tuple takes num? and where h takes x:num and where position 1 of the tuple takes num: write x:TYPE
 
 # ---
 (def (g t:(num, u8)) t)
 (g (1, 3))
 
-# expect error: position 1 of the tuple takes u8; 3 gives num, not a u8; write 3u8
+# expect error: 2:8: position 1 of the tuple takes u8; 3 gives num, not a u8; write 3u8
 
 # ---
 (import imports.flow)
 (def (g t:(num, num)) t)
 (g ((some 1), 3))
 
-# expect error: position 0 of the tuple takes num; (some 1) gives num?, not a num: write (else D (some 1))
+# expect error: 3:5: position 0 of the tuple takes num; (some 1) gives num?, not a num: write (else D (some 1))

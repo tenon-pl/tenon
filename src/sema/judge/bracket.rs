@@ -42,7 +42,7 @@ impl<'a> Judge<'a> {
             let at = j.needs.len() as u32;
             for (k, t) in f.sig.wheres.iter() {
                 s.has_trait(vars[*k as usize]);
-                j.need(Some(cell), Need::Trait(t.clone(), vars[*k as usize], Full::new(f.module, f.name)));
+                j.need(Some(cell), None, Need::Trait(t.clone(), vars[*k as usize], Full::new(f.module, f.name)));
             }
             (at..j.needs.len() as u32).map(DictSrc::Slot).collect()
         };

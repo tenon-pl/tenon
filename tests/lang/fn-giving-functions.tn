@@ -211,7 +211,7 @@ h:num->num->num = (sel_id add2)
 f:num->num->num = (num.if c id (tag 0) add2)
 (print (f 1 2))
 
-# expect error: if takes q:(num->num->num)->(num->num->num) here, for q:a->b; (tag 0) gives (num->num->num, num): write a value of type num->num->num
+# expect error: 8:32: if takes q:(num->num->num)->(num->num->num) here, for q:a->b; (tag 0) gives (num->num->num, num): write a value of type num->num->num
 
 # ---
 # So in a polymorphic def, whose b is a type variable of its own.
@@ -227,7 +227,7 @@ o = (opt.some add2)
 f:num->num->num = (pick 1 o add2)
 (print (pick 1 (opt.some 5) 7) (f 1 2))
 
-# expect error: def (pick s o d): if takes q:num->a here, for q:a->b; (pairy v) gives (a, num), and no type holds itself: write d:TYPE
+# expect error: 8:58: def (pick s o d): if takes q:num->a here, for q:a->b; (pairy v) gives (a, num), and no type holds itself: write d:TYPE
 
 # ---
 # A call with parameters left in a polymorphic def whose arguments read the value it is handed,

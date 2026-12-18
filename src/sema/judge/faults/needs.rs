@@ -15,7 +15,7 @@ impl<'a> Faults<'_, 'a> {
                 if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].0, &ob.args[..], self.text.value()) {
                     return Some(self.unshown(&v, t));
                 }
-                if let ((None, Need::Trait(_, t, _)), true) = (&self.j.needs[n], ob.args[0].has_vars())
+                if let ((None, Need::Trait(_, t, _), _), true) = (&self.j.needs[n], ob.args[0].has_vars())
                     && let Some(v) = self.text.value()
                 {
                     return Some(self.untold_value(&v, *t));
@@ -40,7 +40,7 @@ impl<'a> Faults<'_, 'a> {
 
     /// The call whose need is at `n` in `Judge::needs`, and how messages name it.
     pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String) {
-        let (cell, need) = &self.j.needs[n];
+        let (cell, need, _) = &self.j.needs[n];
         let Some(cell) = cell else {
             return (None, self.text.value().map_or_else(String::new, |n| self.value_of(&n)));
         };
@@ -62,7 +62,7 @@ impl<'a> Faults<'_, 'a> {
         };
         // Those for the arguments that each have a type of their own come last, in their order.
         let s = sig(f);
-        let before = self.j.needs[..n].iter().filter(|(c, _)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
+        let before = self.j.needs[..n].iter().filter(|(c, ..)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
         let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named) };
         let of = match args.get(k / each + s.params.len() - 1) {
             Some(a) => stage(a),

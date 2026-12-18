@@ -262,7 +262,7 @@ ox = (opt.some 4)
 (def @inline (w y:_->_->_) (t2 y))
 (print (w (mk 1)))
 
-# expect error: w takes y:num->num->num; (mk 1) gives num->num
+# expect error: 6:11: w takes y:num->num->num; (mk 1) gives num->num
 
 # ---
 # A call in parentheses that lacks its last parameter, in a tuple given to a function in an @inline body.
@@ -286,7 +286,7 @@ ox = (opt.some 4)
 (def @inline (z x) (x ((t2), iw)))
 (print (z (tp 5 ox)))
 
-# expect error: def @inline (z x): nothing tells whether x takes a value or a function, and (t2, iw) is read in another way for each: write x:TYPE
+# expect error: 7:23: def @inline (z x): nothing tells whether x takes a value or a function, and (t2, iw) is read in another way for each: write x:TYPE
 
 # ---
 # A function whose first parameter takes several is a function value where nothing comes before it, in a step

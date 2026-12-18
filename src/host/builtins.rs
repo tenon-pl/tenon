@@ -408,7 +408,9 @@ pub(crate) struct Words {
 /// (`NativeFn::with_tail`): the parameter's position and the value to call it on.
 pub(crate) type WordCall = dyn Fn(&[u64]) -> Result<u64, Error> + Send + Sync;
 
-pub(crate) type WordCode = dyn Fn(Vec<crate::interp::exec::Opd>) -> crate::interp::exec::W + Send + Sync;
+/// The code of a call on words made with the code of its operands, `Site` where the call is
+/// written.
+pub(crate) type WordCode = dyn Fn(Vec<crate::interp::exec::Opd>, crate::interp::exec::Site) -> crate::interp::exec::W + Send + Sync;
 
 pub(crate) type Choose = dyn Fn(&Call, Last<'_>) -> Result<(usize, Value), Error> + Send + Sync;
 

@@ -150,7 +150,7 @@ impl<'a> Elab<'a> {
             self.local_name(n)?;
             match &holds {
                 Holds::Value if !self.value_var(n) => self.values.push(n),
-                Holds::Fn(t, _) => self.fns.push((n, t.clone())),
+                Holds::Fn(t, _) => self.fns.push((n, t.clone()), self.here.clone()),
                 _ => {}
             }
             slots.push(Slot::Local(n.into(), holds));

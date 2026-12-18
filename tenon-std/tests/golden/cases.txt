@@ -59,3 +59,9 @@ tests/golden/fixtures/repl/fields.txt
 tests/golden/fixtures/repl/reload.txt
 # Bracket literals: values, and the program :show writes.
 tests/golden/fixtures/repl/brackets.txt
+# Errors are at <repl>, lines counted from the start of each item; :t counts columns from the start of its line.
+tests/golden/fixtures/repl/positions.txt
+
+[full]
+# A run error and a check error in a file are at its path; stdin is <stdin>.
+tests/golden/fixtures/positions.tn

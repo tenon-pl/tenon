@@ -12,46 +12,46 @@
 (import toy)
 (def (toy.steps g) g |> size |> rewrite)
 
-# expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets [num]: (rewrite g:[sym]) [sym]
+# expect error: 2:33: def (toy.steps g): rewrite takes g:[sym]; here it gets [num]: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (def (toy.steps g) g |> rewrite |> size |> rewrite)
 
-# expect error: def (toy.steps g): rewrite takes g:[sym]; here it gets [num]: (rewrite g:[sym]) [sym]
+# expect error: 2:44: def (toy.steps g): rewrite takes g:[sym]; here it gets [num]: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (def (big k g:[sym]) (else 0 (size (main g))) > k)
 (def (toy.steps g) g |> big |> rewrite)
 
-# expect error: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
+# expect error: 2:36: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
 
 # ---
 (import toy)
 (def (big k g:[sym]) (on_main 0 size g) > k)
 (def (toy.steps g) g |> (big 3 ((clip cap) |> upper)))
 
-# expect error: def (toy.steps g): the body gives num, where its definition before gives [sym]
+# expect error: 3:20: def (toy.steps g): the body gives num, where its definition at toy.tn:86:1 gives [sym]
 
 # ---
 (import toy)
 (def (big k g:[sym]) (else 0 (size (main g))) > k)
 (def (toy.steps g) g |> id |> t = (big 3 ((clip cap) |> upper)) |> t = id)
 
-# expect error: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
+# expect error: 2:36: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
 
 # ---
 (import toy)
 (def (big k g:[sym]) size > k)
 
-# expect error: def (big k g): > needs a value; size is sym->num (the body starts with no previous output)
+# expect error: 2:22: def (big k g): > needs a value; size is sym->num (the body starts with no previous output)
 
 # ---
 (import toy)
 (def @pipe (f g) rewrite)
 
-# expect error: unknown attribute @pipe of def; known: @inline @prefix @junction @convert
+# expect error: 2:7: unknown attribute @pipe of def; known: @inline @prefix @junction @convert
 
 # ---
 (import toy)
@@ -64,20 +64,20 @@
 (import toy)
 (def (f x:bogus) id)
 
-# expect error: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:16: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (import toy)
 (def (f p:[sym]->[sym]) (repeat p id))
 
-# expect error: def (f p): repeat takes n:num; p is [sym]->[sym] (the body starts with no previous output)
+# expect error: 2:25: def (f p): repeat takes n:num; p is [sym]->[sym] (the body starts with no previous output)
 
 # ---
 (import toy)
 (def (twice p g) (p (p g)))
 (def (toy.steps g) g |> all_of |> (twice rewrite t))
 
-# expect error: unknown name t
+# expect error: 3:50: unknown name t
 
 # ---
 (import toy)
@@ -85,32 +85,32 @@
 (def (h a:[sym]) (f id a))
 (def (toy.steps g) g |> (h u))
 
-# expect error: unknown name u
+# expect error: 4:28: unknown name u
 
 # ---
 (import toy)
 (def (f p:[sym]->[sym] g:[sym]) g |> p)
 (def (toy.steps g) g |> (f id u))
 
-# expect error: unknown name u
+# expect error: 3:31: unknown name u
 
 # ---
 (import toy)
 (def (f p:[sym]->[sym] g:[sym]) g |> p)
 (def (toy.steps g) g |> (f id 1))
 
-# expect error: def (toy.steps g): f takes g:[sym]; 1 gives num
+# expect error: 3:31: def (toy.steps g): f takes g:[sym]; 1 gives num
 
 # ---
 (import toy)
 (def (big k g:[sym]) (else 0 (size (main g))) > k)
 (def (toy.steps g) g |> id |> t = (big 3) |> t = id)
 
-# expect error: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
+# expect error: 2:36: def (big k g): size takes s:sym; (main g) gives sym?, not a sym: write (else D (main g))
 
 # ---
 (import toy)
 (def (big k g:[sym]) (on_main 0 size g) > k)
 (def (toy.steps g) g |> t = (k + 1))
 
-# expect error: unknown name k
+# expect error: 3:30: unknown name k

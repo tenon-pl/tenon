@@ -228,7 +228,10 @@ impl<'a> Faults<'_, 'a> {
             Where::Names(xs, w) => t.map_or_else(|| format!("{} is bound", shown_names(xs, w)), |t| format!("{} holds {t}", shown_names(xs, w))),
             Where::Branch => t.map_or_else(|| "a branch of case gives a value".into(), |t| format!("another branch of case gives {t}")),
             Where::Step => t.map_or_else(|| "the next step reads it".into(), |t| format!("the next step takes {t}")),
-            Where::Body => t.map_or_else(|| "the body gives a value".into(), |t| format!("its definition before gives {t}")),
+            Where::Body => {
+                let before = self.failed.and_then(|i| self.text.own(i)).and_then(|o| o.def.before);
+                t.map_or_else(|| "the body gives a value".into(), |t| format!("its definition {} gives {t}", crate::sema::elab::defined_at(before)))
+            }
         }
     }
 

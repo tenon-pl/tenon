@@ -2,20 +2,20 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balanc = 1))
 
-# expect error: no type here has a field balanc; did you mean .balance?
+# expect error: 3:17: no type here has a field balanc; did you mean .balance?
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.name = "x", .size = 1))
 
-# expect error: no type here has a field size
+# expect error: 2:17: no type here has a field size
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: def (f a): .name is a field of account and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:17: def (f a): .name is a field of account and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # The fields of one change tell its type together.
@@ -23,7 +23,7 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x", .balance = 1))
 
-# expect error: def (f a): (.name = ..., .balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:17: def (f a): (.name = ..., .balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (import imports.flow)
@@ -39,25 +39,25 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: def (f a): .name is a field of imports.zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:17: def (f a): .name is a field of imports.zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.accoun.name = "x"))
 
-# expect error: .accoun.name: no type accoun is seen here; did you mean account?
+# expect error: 2:17: .accoun.name: no type accoun is seen here; did you mean account?
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.account.nam = "x"))
 
-# expect error: account has no field nam; did you mean .name?
+# expect error: 2:17: account has no field nam; did you mean .name?
 
 # ---
 (type pair <two: (num, num)>)
 (def (f a) a |> (.pair.x = 1))
 
-# expect error: pair has no fields with names: change it with case
+# expect error: 2:17: pair has no fields with names: change it with case
 
 # ---
 # Fields of two types in one change.
@@ -65,127 +65,127 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.balance = 1, .age = 2))
 
-# expect error: .balance is a field of account and .age of person: one change is of one type
+# expect error: 4:17: .balance is a field of account and .age of person: one change is of one type
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.account.name = "x", .person.name = "y"))
 
-# expect error: .name is a field of account and .name of person: one change is of one type
+# expect error: 3:17: .name is a field of account and .name of person: one change is of one type
 
 # ---
 # A field written twice, also with its type.
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, .balance = 2))
 
-# expect error: .balance is written twice in one change
+# expect error: 3:17: .balance is written twice in one change
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, .name = "x", .account.balance = 2))
 
-# expect error: .balance is written twice in one change
+# expect error: 2:17: .balance is written twice in one change
 
 # ---
 # A field that only some tags have, or with another type in each.
 (type shape <circle: (r: num) | dot>)
 (def (f s) s |> (.r = 1))
 
-# expect error: .r: shape has the field r only in its tag circle: change it with case
+# expect error: 3:17: .r: shape has the field r only in its tag circle: change it with case
 
 # ---
 (type shape <circle: (r: num) | ring: (r: num, w: num) | sq: (w: num)>)
 (def (f s) s |> (.r = 1))
 
-# expect error: .r: shape has the field r only in its tags circle and ring: change it with case
+# expect error: 2:17: .r: shape has the field r only in its tags circle and ring: change it with case
 
 # ---
 (type shape <circle: (r: num) | ring: (r: text, w: num)>)
 (def (f s) s |> (.r = 1))
 
-# expect error: .r: the field r of shape is num in circle and text in ring: change it with case
+# expect error: 2:17: .r: the field r of shape is num in circle and text in ring: change it with case
 
 # ---
 (type (two a b) <x1: (v: a) | x2: (v: b)>)
 (def (f s) s |> (.v = 1))
 
-# expect error: .v: the field v of two is a in x1 and b in x2: change it with case
+# expect error: 2:17: .v: the field v of two is a in x1 and b in x2: change it with case
 
 # ---
 # A change stands in parentheses, every part with its field and its dot.
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> .balance = 1)
 
-# expect error: write .balance = ... in parentheses: (.balance = ...)
+# expect error: 3:17: write .balance = ... in parentheses: (.balance = ...)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (g b a) a)
 (def (f a) (g .balance = 1 a))
 
-# expect error: write .balance = ... in parentheses: (.balance = ...)
+# expect error: 3:15: write .balance = ... in parentheses: (.balance = ...)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, name = "x"))
 
-# expect error: write a field with its dot: .name = ...
+# expect error: 2:17: write a field with its dot: .name = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, name:text = "x"))
 
-# expect error: write a field with its dot: .name = ...
+# expect error: 2:17: write a field with its dot: .name = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, "x"))
 
-# expect error: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 2:17: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, x = 2))
 
-# expect error: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 2:17: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (3, .balance = 1))
 
-# expect error: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 2:17: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 # A value is one item.
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1 |> id))
 
-# expect error: what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))
+# expect error: 3:17: what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, .name = "a" |> id))
 
-# expect error: what a field is given is one value or step: write a pipeline in parentheses, as in (.name = ("a" |> ...))
+# expect error: 2:17: what a field is given is one value or step: write a pipeline in parentheses, as in (.name = ("a" |> ...))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = .balance a))
 
-# expect error: expected , or ) after what a field is given, found a
+# expect error: 2:17: expected , or ) after what a field is given, found a
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = n = 1))
 
-# expect error: what a field is given is a value, not an assignment: n = ...
+# expect error: 2:17: what a field is given is a value, not an assignment: n = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance =))
 
-# expect error: expected an expression, found )
+# expect error: 2:28: expected an expression, found )
 
 # ---
 # A field of a field is changed layer by layer.
@@ -193,27 +193,27 @@
 (type bank <bank: (owner: account)>)
 (def (f b) b |> (.owner.balance = 1))
 
-# expect error: .owner.balance: owner is a field, not a type: write (.owner = (.owner |> (.balance = ...)))
+# expect error: 4:17: .owner.balance: owner is a field, not a type: write (.owner = (.owner |> (.balance = ...)))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type bank <bank: (owner: account)>)
 (def (f b) (.owner.balance b))
 
-# expect error: .owner.balance: owner is a field, not a type: write .owner |> .balance
+# expect error: 3:12: .owner.balance: owner is a field, not a type: write .owner |> .balance
 
 # ---
 # A change takes no value beside it: it stands after a step.
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (.balance = 1 a))
 
-# expect error: expected , or ) after what a field is given, found a
+# expect error: 3:12: expected , or ) after what a field is given, found a
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) ((.balance = 1) a))
 
-# expect error: expected ), found a
+# expect error: 2:12: expected ), found a
 
 # ---
 # A name alone is bound, also one that a field has.
@@ -230,7 +230,7 @@
 (type act <act: account->account>)
 (act (.balanc = 1))
 
-# expect error: no type here has a field balanc; did you mean .balance?
+# expect error: 4:6: no type here has a field balanc; did you mean .balance?
 
 # ---
 (import imports.flow)
@@ -238,14 +238,14 @@
 (type act <act: account->account>)
 (act (.balance = "a"))
 
-# expect error: the field balance takes num; "a" gives text, not a num
+# expect error: 4:18: the field balance takes num; "a" gives text, not a num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type act <act: account->account>)
 (act (.balance = 1, 2))
 
-# expect error: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 3:6: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 (import imports.flow)
@@ -253,28 +253,28 @@
 (type act <act: num->num>)
 (act (.balance = 1))
 
-# expect error: (.balance = ...) takes x:account; here it gets a num
+# expect error: 4:6: (.balance = ...) takes x:account; here it gets a num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type hold <hold: account>)
 (hold (.balance = 1))
 
-# expect error: hold takes v:account; (.balance = 1) gives account->account (the program starts with no previous output)
+# expect error: 3:7: hold takes v:account; (.balance = 1) gives account->account (the program starts with no previous output)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type hold <hold: account>)
 (hold (.balanc = 1))
 
-# expect error: no type here has a field balanc; did you mean .balance?
+# expect error: 3:7: no type here has a field balanc; did you mean .balance?
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type pair <two: (text, num)>)
 (two (.name = "a", .balance = 1))
 
-# expect error: two takes v:(text, num); (.name = "a", .balance = 1) gives account->account (the program starts with no previous output)
+# expect error: 3:6: two takes v:(text, num); (.name = "a", .balance = 1) gives account->account (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -282,7 +282,7 @@
 (type count <count: num>)
 (def (f a) a |> (count (.balance = 1)))
 
-# expect error: def (f a): count takes v:num; (.balance = 1) gives account, not a num
+# expect error: 4:24: def (f a): count takes v:num; (.balance = 1) gives account, not a num
 
 # ---
 # A message writes a change that a tag with fields carries so that it reads as one.
@@ -292,14 +292,14 @@
 (def (f n:num) n)
 (f (act ((.balance = 1))))
 
-# expect error: f takes n:num; (act ((.balance = 1))) gives act, not a num
+# expect error: 6:4: f takes n:num; (act ((.balance = 1))) gives act, not a num
 
 # ---
 # A type is seen after it is defined.
 (def (f a) a |> (.balance = 1))
 (type account <acc: (name: text, balance: num)>)
 
-# expect error: no type here has a field balance
+# expect error: 2:17: no type here has a field balance
 
 # ---
 # A change in messages and in printed definitions is as written, with the type where others have the field.
@@ -308,4 +308,4 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.account.name = "x" , .balance = (.balance |> id + 1)) |> (.age))
 
-# expect error: def (f a): .age takes x:person; here it gets account: (.age x:person) num
+# expect error: 5:76: def (f a): .age takes x:person; here it gets account: (.age x:person) num

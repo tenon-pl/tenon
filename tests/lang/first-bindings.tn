@@ -11,7 +11,7 @@
 (import imports.flow)
 (def (f n:num) y = n |> y = (some 1) |> y)
 
-# expect error: def (f n): y holds num, so it cannot be bound to num?: (some 1) gives num?: write (else D (some 1))
+# expect error: 2:25: def (f n): y holds num, so it cannot be bound to num?: (some 1) gives num?: write (else D (some 1))
 
 # ---
 # Where the first binding does not tell it, the uses do.
@@ -45,13 +45,13 @@
 (import imports.flow)
 (def (f r) t = r |> t = 3 |> t = (some 4) |> t)
 
-# expect error: def (f r): t is bound to num and to num?: write t:TYPE where it is bound first
+# expect error: 2:30: def (f r): t is bound to num and to num?: write t:TYPE where it is bound first
 
 # ---
 (import imports.flow)
 (def (f r) t = r |> t = (some 4) |> t = 3 |> t)
 
-# expect error: def (f r): t is bound to num? and to num: write t:TYPE where it is bound first
+# expect error: 2:37: def (f r): t is bound to num? and to num: write t:TYPE where it is bound first
 
 # ---
 (import imports.flow)
@@ -65,7 +65,7 @@
 (import imports.flow)
 (def (f r) t = r |> (if 1 (t = 3 |> 1) (t = (some 3) |> 2) 5) |> t)
 
-# expect error: def (f r): t is bound to num and to num?: write t:TYPE where it is bound first
+# expect error: 2:41: def (f r): t is bound to num and to num?: write t:TYPE where it is bound first
 
 # ---
 # A position of a tuple taken apart is a first binding too.
@@ -81,7 +81,7 @@
 (import imports.flow)
 (def (f r) (a, b) = r |> a = 1 |> a = (some 1) |> (a, b))
 
-# expect error: def (f r): a is bound to num and to num?: write a:TYPE where it is bound first
+# expect error: 2:35: def (f r): a is bound to num and to num?: write a:TYPE where it is bound first
 
 # ---
 # A binding inside the right side of another is before it.
@@ -96,7 +96,7 @@
 (import imports.flow)
 (def (f n:num) t = (t = n |> (some 3)) |> t)
 
-# expect error: def (f n): t holds num, so it cannot be bound to num?: (t = n |> (some 3)) gives num?: write (else D (t = n |> (some 3)))
+# expect error: 2:16: def (f n): t holds num, so it cannot be bound to num?: (t = n |> (some 3)) gives num?: write (else D (t = n |> (some 3)))
 
 # ---
 # The first in the text is first also where what it is written in waits for the types of the group.
@@ -104,7 +104,7 @@
 (def (h p x) (if (x > 3) (f x) (p + 0) x))
 (def (f n:num) (h (t = n |> t + 1) 1) |> t = (some 2) |> 3)
 
-# expect error: def (f n): t holds num, so it cannot be bound to num?: (some 2) gives num?: write (else D (some 2))
+# expect error: 4:42: def (f n): t holds num, so it cannot be bound to num?: (some 2) gives num?: write (else D (some 2))
 
 # ---
 (import imports.flow)
@@ -121,21 +121,21 @@
 (def (h p x) (if (x > 3) (f x) (p + 0) x))
 (def (f n:num) (h (t = n |> t + 1) 1) + (h (t = (some 2) |> (else 0 t)) 1))
 
-# expect error: def (f n): t holds num, so it cannot be bound to num?: (some 2) gives num?: write (else D (some 2))
+# expect error: 3:45: def (f n): t holds num, so it cannot be bound to num?: (some 2) gives num?: write (else D (some 2))
 
 # ---
 (import imports.flow)
 (def (h p x) (if (x > 3) (f x) (p + 0) x))
 (def (f n:num) ((h 1 1) |> t = n) |> (a, t) = (1, (some n)) |> t)
 
-# expect error: def (f n): t holds num, so it cannot be bound to num?: (some n) gives num?: write (else D (some n))
+# expect error: 3:51: def (f n): t holds num, so it cannot be bound to num?: (some n) gives num?: write (else D (some n))
 
 # ---
 (import imports.flow)
 (def (h p x) (if (x > 3) (f x) (p + 0) x))
 (def (f n:num) (h (t = n |> t + 1) 1) |> t:num? = none |> 3)
 
-# expect error: def (f n): t holds num, so it cannot be bound to num?
+# expect error: 3:42: def (f n): t holds num, so it cannot be bound to num?
 
 # ---
 (import imports.flow)

@@ -51,7 +51,7 @@ const CASES: &[Case] = &[
     case("trait_rust_name_alone", &[("w", "# Eg.\n(trait (eg a) @pure @rust m (m x:a) num)\n")], "the source of w: line 2: trait eg: m has a Rust name, and the trait no @rust PATH"),
     case("blank_in_an_extern_parameter", &[("w", "# f.\n(extern @pure (f x:[_]) num)\n")], "the source of w: line 2: f: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type, in x:[_]"),
     case("blank_in_an_extern_result", &[("w", "# f.\n(extern @pure (f x:num) _)\n")], "the source of w: line 2: f: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type"),
-    Case { name: "blank_in_a_type", sources: &[("w", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import w)\n(def (f x) x)", error: "w: line 2: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
+    Case { name: "blank_in_a_type", sources: &[("w", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import w)\n(def (f x) x)", error: "w.tn:2:18: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
     case("blank_in_a_trait", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure (m x:_) num)\n")], "the source of w: line 3: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type"),
     Case { name: "blank_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:_) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @pure (show x:_) text)): _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
     Case { name: "tail_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @tail x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @pure (show @tail x:w) text)): show: @tail: the parameters of a method take no attributes but @signed and @nonzero" },
@@ -121,7 +121,7 @@ const CASES: &[Case] = &[
         opens: &["w1", "w2"],
         first: false,
         program: "(def (f x:tally) x)",
-        error: "type tally of parameter x: tally is ambiguous: w1.tally and w2.tally are both visible; write one of them",
+        error: "<source>:1:1: type tally of parameter x: tally is ambiguous: w1.tally and w2.tally are both visible; write one of them",
     },
     Case {
         name: "two_types_named_alike_in_full",
@@ -147,7 +147,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(def (f x:w.a) x)",
-        error: "type w.a of parameter x: no module w",
+        error: "<source>:1:1: type w.a of parameter x: no module w",
     },
     case("foreign_params_twice", &[("w", "# A type.\n(foreign (w key key) obj)\n")], "the source of w: line 2: w: the parameters of a type are distinct; found key twice"),
     case("declared_alias_params_twice", &[("w", "# A box.\n(type (box item item) <box: item>)\n")], "the source of w: line 2: box: the parameters of a type are distinct; found item twice"),
@@ -235,9 +235,17 @@ fn what_is_installed_is_asked_for_after_install() {
     assert_eq!(p.downcast_ref::<&str>(), Some(&"no libraries are installed: call tenon_lang::install first"));
 }
 
+/// The error `e` with its position before it, where it has one.
+fn shown(e: &tenon_lang::Error) -> String {
+    match e.position() {
+        Some(p) => format!("{p}: {}", e.message()),
+        None => e.message().to_string(),
+    }
+}
+
 /// Installs std and the library of `c`, each source importing num after its items, which keeps
-/// the lines of its errors; writes the error, or the signature of `f` in its program, after
-/// `INSTALL: `.
+/// the lines of its errors; writes the error (`shown`), or the signature of `f` in its program,
+/// after `INSTALL: `.
 fn install(c: &Case) {
     let mut l = Library::declared("lib");
     for (m, text) in c.sources {
@@ -254,9 +262,9 @@ fn install(c: &Case) {
         Ok(()) => {
             let mut p = tenon_lang::Program::new();
             let sig = p.read(c.program.to_string()).and_then(|_| p.finish()).map(|(c, _)| c.signature("f").unwrap_or_default());
-            println!("INSTALL: {}", sig.unwrap_or_else(|e| e.to_string()));
+            println!("INSTALL: {}", sig.unwrap_or_else(|e| shown(&e)));
         }
-        Err(e) => println!("INSTALL: {e}"),
+        Err(e) => println!("INSTALL: {}", shown(&e)),
     }
 }
 

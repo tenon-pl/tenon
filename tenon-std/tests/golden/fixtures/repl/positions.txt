@@ -1,0 +1,12 @@
+(print "数字" nosuch)
+:{
+k = 1
+(print k)
+k = 2
+:}
+:t (show (list.empty))
+:t   nosuch
+(def (down n:num) 1 + (down (n - 1)))
+(down 1)
+(print "a")
+(assert 0 "stop")

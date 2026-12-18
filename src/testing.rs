@@ -54,18 +54,32 @@ fn sections(text: &str) -> Vec<String> {
     out
 }
 
-/// Reads the program `source` of a language file into `program`: its source texts in order.
+/// The name of each source text of a program of a language file (`read_texts`).
+pub const TEXT: &str = "<test>";
+
+/// Reads the program `source` of a language file into `program`: its source texts in order, each
+/// named `TEXT`, its lines counted from its own start.
 pub fn read_texts(program: &mut Program, source: &str) -> Result<(), Error> {
     let mut text = String::new();
     for l in source.lines() {
         if l.trim_end() == LATER {
-            program.read(std::mem::take(&mut text))?;
+            program.read(crate::Text::from(std::mem::take(&mut text)).named(TEXT))?;
             continue;
         }
         text.push_str(l);
         text.push('\n');
     }
-    program.read(text)
+    program.read(crate::Text::from(text).named(TEXT))
+}
+
+/// The error `e` as a language file expects it: `LINE:COL: MESSAGE` in a text of the program,
+/// `PATH:LINE:COL: MESSAGE` in another, the message alone at no position.
+pub fn expected_error(e: &Error) -> String {
+    match e.position() {
+        Some(p) if p.path() == TEXT => format!("{}:{}: {}", p.line(), p.column(), e.message()),
+        Some(p) => format!("{p}: {}", e.message()),
+        None => e.message().to_string(),
+    }
 }
 
 /// Runs program `section` of the file `path`, without its `# expect` lines, and writes its
@@ -89,7 +103,7 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     let (compiled, warnings) = match read {
         Ok(r) => r,
         Err(e) => {
-            return tagged("error", e.message());
+            return tagged("error", &expected_error(&e));
         }
     };
     warnings.iter().for_each(|w| tagged("warning", w));
@@ -116,7 +130,7 @@ fn ran(p: &Compiled, write: bool) -> Vec<(&'static str, String)> {
     let r = execute(p, &Options { output: Some(Rc::new(output)), ..Options::default() });
     let last = match r {
         Ok(ran) => ran.written.map(|w| ("value", w)),
-        Err(e) => Some(("error", e.message().to_string())),
+        Err(e) => Some(("error", expected_error(&e))),
     };
     [("stderr", out.take())].into_iter().chain(last).collect()
 }

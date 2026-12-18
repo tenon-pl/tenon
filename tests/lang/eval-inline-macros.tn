@@ -4,7 +4,7 @@
 (def @inline (h) rewrite |> rewrite)
 (sym "x + 0") |> (best 1 h rewrite) |> main |> show
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: best takes p:[sym]->[sym]...: (best k:num p:[sym]->[sym]... g:[sym]) [sym]; write the steps it stands for, or define h without @inline
+# expect error: 5:26: h is @inline, a macro put in place where it is written, which is no function value: best takes p:[sym]->[sym]...: (best k:num p:[sym]->[sym]... g:[sym]) [sym]; write the steps it stands for, or define h without @inline
 
 # ---
 # Nor stored in a function variable.
@@ -12,7 +12,7 @@
 (def @inline (h) rewrite |> rewrite)
 f:[sym]->[sym] = h
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: f holds [sym]->[sym]; write the steps it stands for, or define h without @inline
+# expect error: 4:18: h is @inline, a macro put in place where it is written, which is no function value: f holds [sym]->[sym]; write the steps it stands for, or define h without @inline
 
 # ---
 # Nor printed as a value.
@@ -20,7 +20,7 @@ f:[sym]->[sym] = h
 (def @inline (h) id)
 (print h)
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: print takes x:a...: (print x:a...) where a: show; write the steps it stands for, or define h without @inline
+# expect error: 4:8: h is @inline, a macro put in place where it is written, which is no function value: print takes x:a...: (print x:a...) where a: show; write the steps it stands for, or define h without @inline
 
 # ---
 # Steps that call it are a pipeline like any other.
@@ -53,7 +53,7 @@ f:[sym]->[sym] = h
 (def @inline (h g) g |> h)
 (sym "x") |> h
 
-# expect error: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
+# expect error: 2:1: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
 
 # ---
 # Nor another @inline function defined after it.
@@ -61,7 +61,7 @@ f:[sym]->[sym] = h
 (def @inline (h2 g) g |> h1)
 (sym "x") |> h1
 
-# expect error: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:1: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # A function that runs on its own uses one only after its definition.
@@ -69,7 +69,7 @@ f:[sym]->[sym] = h
 (def @inline (h g) g |> id)
 (sym "x") |> f
 
-# expect error: h is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:1: h is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # Its body is checked where it is put in place, with the types of that call: the parameter
@@ -97,20 +97,20 @@ f:[sym]->[sym] = h
 (print (inc 2))
 (print (inc "a"))
 
-# expect error: inc takes n:num; "a" gives text, not a num
+# expect error: 4:13: inc takes n:num; "a" gives text, not a num
 
 # ---
 # Also inside a function's body, which the error names first.
 (def @inline (inc n) n + 1)
 (def (f s:text) (inc s))
 
-# expect error: def (f s): inc takes n:num; s is text, not a num
+# expect error: 3:17: def (f s): inc takes n:num; s is text, not a num
 
 # ---
 # Its definition is read for names when defined, before any call.
 (def @inline (h g) g |> nope)
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:25: unknown name nope; did you mean none?
 
 # ---
 # The body starts from p, a value, and runs it as a step: where it is put in place, p is to be a
@@ -120,7 +120,7 @@ f:[sym]->[sym] = h
 (def @inline (twice p) p |> p)
 (twice inc)
 
-# expect error: def @inline (twice p): p takes a; p is a->b, and no type holds itself: write p:TYPE
+# expect error: 5:24: def @inline (twice p): p takes a; p is a->b, and no type holds itself: write p:TYPE
 
 # ---
 # A function parameter's argument is read as a step, a value parameter's as it is written.
@@ -129,7 +129,7 @@ f:[sym]->[sym] = h
 (def @inline (add k n) n + k)
 (print ((sym "x + y") |> (union id (sym "x")) |> (keep_if (size <= 1)) |> show) (add 2 (3 * 4)))
 
-# expect error: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
+# expect error: 5:75: show gets [sym] by @junction apply and @junction map alike: write (show X), X the whole [sym]
 
 # ---
 # The local variables an @inline body binds are its own at each call: two calls in one
@@ -150,7 +150,7 @@ f:[sym]->[sym] = h
 (def (g n:num) (f n) |> x)
 (g 1)
 
-# expect error: unknown name x
+# expect error: 4:25: unknown name x
 
 # ---
 # Nor are its function variables.
@@ -160,7 +160,7 @@ f:[sym]->[sym] = h
 (def (g n:num) (k n) |> (h 2))
 (g 1)
 
-# expect error: unknown name h
+# expect error: 5:26: unknown name h
 
 # ---
 # Each call binds a function variable of its own.
@@ -213,7 +213,7 @@ f:[sym]->[sym] = h
 (def @inline (second t) (a, b) = t |> b)
 (second 3)
 
-# expect error: second takes t:(a, b); 3 gives num
+# expect error: 4:9: second takes t:(a, b); 3 gives num
 
 # ---
 # An @inline body that binds its parameters and then gives a tuple of the names it bound reads no
@@ -246,7 +246,7 @@ f:[sym]->[sym] = h
 (def @inline (under k) dbl <= k)
 (under 7)
 
-# expect error: the program writes its value, and (under 7) gives num->num (the program starts with no previous output): function values have no show
+# expect error: 5:1: the program writes its value, and (under 7) gives num->num (the program starts with no previous output): function values have no show
 
 # ---
 # A body that starts with a call whose arguments are all written reads the previous step's output
@@ -322,7 +322,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 (def (f k:num) (show2 k))
 (f 1)
 
-# expect error: def (f k): the body gives a function without a result (the body starts with no previous output), which is no value
+# expect error: 5:16: def (f k): the body gives a function without a result (the body starts with no previous output), which is no value
 
 # ---
 (import imports.flow)
@@ -330,7 +330,7 @@ xs = (list.concat (list.one 2) (list.one 5))
 (def @inline (show2 k) (print dbl k))
 (show2 7)
 
-# expect error: the program writes its value, and (show2 7) gives a function without a result, which is no value (the program starts with no previous output)
+# expect error: 4:1: the program writes its value, and (show2 7) gives a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 # An @inline body that starts with an expression or a tuple that reads nothing starts with a value, in

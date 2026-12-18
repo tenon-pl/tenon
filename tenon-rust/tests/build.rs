@@ -16,7 +16,7 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     [[1], [1, 2], [1, 2, 3]] [1, 3, 6] [4, none] [p<1 2>]\n\
     x none [2, 3, 4] [a, b] two (bbb, 3) a/b\n\
     [0, 1, 2] [a, bb, c] [(0, x), (1, y)] [1, 2, 3]\n5 1 10 ONCE 6\n<7> <x> [\"a\", \"b\"] Some(1.5) None Rect(2, 3) Square(2) 6 9\n2 [amber, amber] [none, none] (green 4) none\n[1, 2, 9] [1, 2] [1, 2, 3, 4] (50, 5) ABC (6, 6) full [0, 0] [1, 2] abc\n([1, 2], [3, 4]) (500, 5, hi!) ([1], [1, 2, 2]) [1, 2] ([1, 2], [1, 2, 3, 4, 3, 4])\n5 10 42 7 [7] 3 [1, 1, 2, 3]\n123\n\
-    error: plain.parse: invalid digit found in string\n";
+    prog.tn:49:8: error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/forms_prog.tn` writes to stderr.
 const FORMS: &str = "7 -3 -3 1.5\n\
@@ -45,19 +45,19 @@ const LONG: &str = "4294967303 a b 4 5 4294967303 Some(\"c\") [\"d\", \"e\"] 9 1
     31 1378\n\
     ((5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17), 5) (12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)\n\
     a2 b3 [7, 1] size 1 6 [7]\n\
-    error: long.pieces: invalid digit found in string\n";
+    long_prog.tn:24:1: error: long.pieces: invalid digit found in string\n";
 
 /// What `tests/plain/aware_prog.tn` writes to stderr.
 const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n";
 
 /// What `tests/plain/fails.tn` writes to stderr.
-const FAILS: &str = "2\nerror: plain.parse: invalid digit found in string\n";
+const FAILS: &str = "2\nfails.tn:5:21: error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/shared_mut.tn` writes to stderr.
-const SHARED_MUT: &str = "1 (2, 2)\nerror: plain.grow takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use\n";
+const SHARED_MUT: &str = "1 (2, 2)\nshared_mut.tn:7:11: error: plain.grow takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use\n";
 
 /// What `tests/plain/shared.tn` writes to stderr.
-const SHARED: &str = "1 [0, 1, 2] [0, 1, 2]\nerror: plain.sum_x takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use\n";
+const SHARED: &str = "1 [0, 1, 2] [0, 1, 2]\nshared.tn:6:8: error: plain.sum_x takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use\n";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -123,12 +123,14 @@ fn ran(exe: &PathBuf, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n")
 }
 
-/// The stderr of `exe ARGS`, which fails.
+/// The stderr of `exe ARGS`, which fails, a file of `tests/plain` written by its name: a program
+/// built writes it as `tenonc` was given it, `tenon` as it is given.
 fn failing(exe: &PathBuf, args: &[&str]) -> String {
     let ran = output(Command::new(exe).args(args).current_dir(root()));
     assert!(!ran.status.success(), "the program ends with an error");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
-    String::from_utf8_lossy(&ran.stderr).replace("\r\n", "\n")
+    let err = String::from_utf8_lossy(&ran.stderr).replace("\r\n", "\n");
+    err.lines().map(|l| format!("{}\n", l.strip_prefix("tests/plain/").unwrap_or(l))).collect()
 }
 
 #[test]
@@ -192,7 +194,7 @@ fn tenon_with_the_library_runs_the_programs_in_process() {
     assert_eq!(failing(&named, &["tests/plain/shared.tn"]), SHARED);
     let by_name = output(Command::new(&exe).args(["-e", "(import plain)\n(add 2 3)"]).current_dir(root().join("tests/plain")));
     assert_eq!(String::from_utf8_lossy(&by_name.stdout).trim_end(), "5", "{}", String::from_utf8_lossy(&by_name.stderr));
-    let other = "error: import tests.plain.plain: the file tests/plain/plain.tn is the source registered as plain\n";
+    let other = "<-e>:1:1: error: import tests.plain.plain: the file tests/plain/plain.tn is the source registered as plain\n";
     assert_eq!(failing(&exe, &["-e", "(import tests.plain.plain)"]), other);
 }
 

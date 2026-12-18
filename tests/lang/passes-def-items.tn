@@ -4,7 +4,7 @@
 # --- later text
 (def (f n:num g) g |> (repeat n id))
 
-# expect error: f is defined before as (f g:a) a; a later definition replaces it only with the same signature, not (f n:num g:[sym]) [sym]
+# expect error: 1:1: f is defined at <test>:3:1 as (f g:a) a; a later definition replaces it only with the same signature, not (f n:num g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -12,7 +12,7 @@
 # --- later text
 (def (f t) t |> size + 1)
 
-# expect error: f is defined before as (f t:a) a; a later definition replaces it only with the same signature, not (f t:sym) num
+# expect error: 1:1: f is defined at <test>:2:1 as (f t:a) a; a later definition replaces it only with the same signature, not (f t:sym) num
 
 # ---
 (import toy)
@@ -20,7 +20,7 @@
 # --- later text
 (def @inline (f) id)
 
-# expect error: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 1:1: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
@@ -28,7 +28,7 @@
 # --- later text
 (def @inline (f) id)
 
-# expect error: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 1:1: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
@@ -36,77 +36,77 @@
 # --- later text
 (def (f) id)
 
-# expect error: def (f): f is already defined as a function @inline; a later definition replaces it only with the same attributes
+# expect error: 1:1: def (f): f is already defined as a function @inline; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
 (def (toy.cap g) g |> id)
 
-# expect error: def (toy.cap g): toy.cap is already defined as a function @inline; a later definition replaces it only with the same attributes
+# expect error: 2:1: def (toy.cap g): toy.cap is already defined as a function @inline; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
 (def (toy.upper g) g |> id)
 
-# expect error: def (toy.upper g): toy.upper is a built-in function
+# expect error: 2:1: def (toy.upper g): toy.upper is a built-in function
 
 # ---
 (import toy)
 (def (toy.limit g) g |> id)
 
-# expect error: def (toy.limit g): the name of a variable
+# expect error: 2:1: def (toy.limit g): the name of a variable
 
 # ---
 (import toy)
 (def @inline (toy.steps) id)
 
-# expect error: def @inline (toy.steps): toy.steps is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 2:1: def @inline (toy.steps): toy.steps is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
 (def (toy.steps n:num g) g |> all_of)
 
-# expect error: steps is defined before as (steps g:[sym]) [sym]; a later definition replaces it only with the same signature, not (steps n:num g:[sym]) [sym]
+# expect error: 2:1: steps is defined at toy.tn:86:1 as (steps g:[sym]) [sym]; a later definition replaces it only with the same signature, not (steps n:num g:[sym]) [sym]
 
 # ---
 (import toy)
 (def @inline (toy.best) id)
 
-# expect error: def @inline (toy.best): toy.best is a built-in function
+# expect error: 2:1: def @inline (toy.best): toy.best is a built-in function
 
 # ---
 (import toy)
 (def (f g) g |> (filter (same (main t))))
 
-# expect error: unknown name t
+# expect error: 2:37: unknown name t
 
 # ---
 (import toy)
 (def (f t2) t2 |> (t = all_of))
 (def (toy.steps g) g |> f |> (filter (same (main t))))
 
-# expect error: unknown name t
+# expect error: 3:50: unknown name t
 
 # ---
 (import toy)
 (def (f t) t |> id)
 (def (toy.steps g) g |> (f 1))
 
-# expect error: def (toy.steps g): the body gives num, where its definition before gives [sym]
+# expect error: 3:20: def (toy.steps g): the body gives num, where its definition at toy.tn:86:1 gives [sym]
 
 # ---
 (import toy)
 (def (f t) t |> id)
 (def (toy.steps g) g |> (if f id id))
 
-# expect error: def (toy.steps g): if takes x:num; here it gets [sym]: (if c:a->num p:a->b q:a->b x:a) b
+# expect error: 3:25: def (toy.steps g): if takes x:num; here it gets [sym]: (if c:a->num p:a->b q:a->b x:a) b
 
 # ---
 (import toy)
 (def (f t) t |> id)
 (def (toy.steps g) g |> f = 1)
 
-# expect error: f is a function and cannot be assigned: (f t:a) a
+# expect error: 3:25: f is a function and cannot be assigned: (f t:a) a
 
 # ---
 (import toy)
@@ -115,7 +115,7 @@
 (def (f g) g |> rewrite)
 (def (toy.steps g) g |> f)
 
-# expect error: f is defined before as (f g:a) a; a later definition replaces it only with the same signature, not (f g:[sym]) [sym]
+# expect error: 1:1: f is defined at <test>:2:1 as (f g:a) a; a later definition replaces it only with the same signature, not (f g:[sym]) [sym]
 
 # ---
 (import toy)

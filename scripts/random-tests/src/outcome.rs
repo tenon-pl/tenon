@@ -39,7 +39,7 @@ pub fn outcome(f: impl FnOnce(&Options) -> Result<Option<String>, Error>) -> Str
     match r {
         Ok(Some(v)) => writeln!(out, "value: {v}").unwrap(),
         Ok(None) => {}
-        Err(e) => writeln!(out, "error: {e}").unwrap(),
+        Err(e) => writeln!(out, "{}", e.report()).unwrap(),
     }
     out
 }

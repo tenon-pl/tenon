@@ -51,18 +51,18 @@ impl std::io::Write for Written {
 pub fn run(text: &str) -> String {
     let w = Written::default();
     if let Err(e) = install(libraries()) {
-        return format!("error: {e}\n");
+        return format!("{}\n", e.report());
     }
     let mut prog = Program::new();
     match prog.read(text.to_string()).and_then(|_| prog.finish()) {
-        Err(e) => w.put(&format!("error: {e}\n")),
+        Err(e) => w.put(&format!("{}\n", e.report())),
         Ok((compiled, warnings)) => {
             for warning in warnings {
                 w.put(&format!("warning: {warning}\n"));
             }
             match execute(&compiled, &w.options()) {
                 Ok(ran) => ran.written.iter().for_each(|v| w.put(&format!("{v}\n"))),
-                Err(e) => w.put(&format!("error: {e}\n")),
+                Err(e) => w.put(&format!("{}\n", e.report())),
             }
         }
     }
@@ -113,7 +113,7 @@ pub struct Item {
 impl Repl {
     /// A new session, or the error that started none, as `tenon repl` writes it.
     pub fn new() -> Result<Repl, String> {
-        let mut session = Session::new(libraries()).map_err(|e| format!("error: {e}\n"))?;
+        let mut session = Session::new(libraries()).map_err(|e| format!("{}\n", e.report()))?;
         let printed = Written::default();
         session.set_options(printed.options());
         Ok(Repl { session, typed: Typed::default(), printed })

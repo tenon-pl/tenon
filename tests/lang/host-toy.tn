@@ -78,7 +78,7 @@ h = (kept short (list.concat (list.concat g (list.one (sym "abc"))) g))
 # expect stderr: asked ab
 # expect stderr: asked c
 # expect stderr: asked abc
-# expect error: too long
+# expect error: 4:41: too long
 
 # ---
 # Types held as one Rust type have their own implementations, also inside lists and tuples.

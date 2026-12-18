@@ -273,7 +273,7 @@ struct Judge<'a> {
     /// The expressions that take one value before them, each with the nodes of its readers.
     made: Vec<(&'a Cell, Vec<Option<&'a Cell>>)>,
     /// Each with the cell of the call.
-    needs: Vec<(Option<&'a Cell>, Need<'a>)>,
+    needs: Vec<(Option<&'a Cell>, Need<'a>, Option<&'a crate::parse::source::Written>)>,
     /// By body.
     codes: Vec<Code>,
     /// The terms of the bodies of the group.
@@ -471,10 +471,10 @@ impl<'a> Judge<'a> {
         Term::new(Kind::Later(self.open.len() as u32 - 1), ty(t))
     }
 
-    /// Notes what the call at `cell` in the body under way needs.
-    fn need(&mut self, cell: Option<&'a Cell>, what: Need<'a>) {
+    /// Notes what the call at `cell`, written at `at`, in the body under way needs.
+    fn need(&mut self, cell: Option<&'a Cell>, at: Option<&'a crate::parse::source::Written>, what: Need<'a>) {
         self.codes[self.body].asked.push(self.needs.len());
-        self.needs.push((cell, what));
+        self.needs.push((cell, what, at));
     }
 
     /// A variable of the body `k`, of type `t`.

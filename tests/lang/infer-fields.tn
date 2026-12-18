@@ -25,31 +25,31 @@
 (type account <acc: (name: text, balance: num)>)
 (acc (.balance = "a", .name = "b"))
 
-# expect error: the field balance takes num; "a" gives text, not a num
+# expect error: 3:18: the field balance takes num; "a" gives text, not a num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f n:num) (acc (.name = n, .balance = n)))
 
-# expect error: def (f n): the field name takes text; n is num, not a text
+# expect error: 2:21: def (f n): the field name takes text; n is num, not a text
 
 # ---
 (type shape <circle: (r: num) | dot>)
 (circle (.r = "a"))
 
-# expect error: the field r takes num; "a" gives text, not a num
+# expect error: 2:15: the field r takes num; "a" gives text, not a num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc (.balance = 1.5, .name = "b"))
 
-# expect error: the field balance takes num; 1.5 gives f64, not a num
+# expect error: 2:18: the field balance takes num; 1.5 gives f64, not a num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc (.balance = (assert 1), .name = "b"))
 
-# expect error: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where the field balance takes a value
+# expect error: 2:18: (assert 1) gives a function without a result, which is no value (the program starts with no previous output), where the field balance takes a value
 
 # ---
 # A function where a field takes a value.
@@ -57,78 +57,78 @@
 (def (inc n:num) n + 1)
 (acc (.balance = inc, .name = "b"))
 
-# expect error: the field balance takes num; inc is num->num (the program starts with no previous output)
+# expect error: 4:18: the field balance takes num; inc is num->num (the program starts with no previous output)
 
 # ---
 (type shape <circle: (r: num) | dot>)
 (def (inc n:num) n + 1)
 (circle (.r = inc))
 
-# expect error: the field r takes num; inc is num->num (the program starts with no previous output)
+# expect error: 3:15: the field r takes num; inc is num->num (the program starts with no previous output)
 
 # ---
 (type rule <rule: (name: text, run: num->num)>)
 (rule (.run = "a", .name = "b"))
 
-# expect error: the field run takes num->num; "a" gives text, not a num
+# expect error: 2:15: the field run takes num->num; "a" gives text, not a num
 
 # ---
 (type rule <rule: (run: num->num)>)
 (def (two a:num b:num) a + b)
 (rule (.run = two))
 
-# expect error: the field run takes num->num; two is num->num->num
+# expect error: 3:15: the field run takes num->num; two is num->num->num
 
 # ---
 (import imports.flow)
 (type (pair a) <pair: (left: a, right: a)>)
 (pair (.right = 1, .left = "a"))
 
-# expect error: the field left takes num; "a" gives text, not a num
+# expect error: 3:28: the field left takes num; "a" gives text, not a num
 
 # ---
 # A function taken by a field needs its type written.
 (type rule <rule: (name: text, run: num->num)>)
 (def (f r) (case (rule (g = .run)) (g 1) r))
 
-# expect error: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+# expect error: 3:36: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (type rule <rule: (name: text, run: num->num)>)
 (def (f r) (case (rule (g = .run, n = .name)) g r))
 
-# expect error: def (f r): the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))
+# expect error: 2:12: def (f r): the field run gives num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))
 
 # ---
 (type rule <rule: (run: num->num)>)
 (def (f r) (case (rule (g = .run)) g r))
 
-# expect error: def (f r): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))
+# expect error: 2:12: def (f r): g holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG (g:num->num = .run))
 
 # ---
 # The type written for a name is checked against its field.
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc (b:text = .balance)) b a))
 
-# expect error: def (f a): b holds text; the field balance gives num
+# expect error: 3:12: def (f a): b holds text; the field balance gives num
 
 # ---
 (type rule <rule: (name: text, run: num->num)>)
 (def (f r) (case (rule (g:text->num = .run)) (g "a") r))
 
-# expect error: def (f r): g holds text->num; the field run gives num->num
+# expect error: 2:12: def (f r): g holds text->num; the field run gives num->num
 
 # ---
 (type shape <circle: (r: num) | dot>)
 (def (f s) (case (circle (x:text = .r)) x dot "" s))
 
-# expect error: def (f s): x holds text; the value it is bound to is num
+# expect error: 2:12: def (f s): x holds text; the value it is bound to is num
 
 # ---
 (type (pair a b) <pair: (left: a, right: b)>)
 (def (f p:(pair num text)) (case (pair (x:num = .right)) x p))
 
-# expect error: def (f p): case takes x:(pair a num) here, for x:(pair a b); p is (pair num text)
+# expect error: 2:28: def (f p): case takes x:(pair a num) here, for x:(pair a b); p is (pair num text)
 
 # ---
 # A name bound by a field and not read.
@@ -144,41 +144,41 @@
 (type account <acc: (name: text, balance: num)>)
 (acc (.balance = 1, .name = "a")) + 1
 
-# expect error: (acc (.balance = 1, .name = "a")) + 1 has operands of two types: account and num
+# expect error: 3:37: (acc (.balance = 1, .name = "a")) + 1 has operands of two types: account and num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (g t:text) t)
 (def (f a) (g (case (acc (b = .balance)) b a)))
 
-# expect error: def (f a): g takes t:text; (case (acc (b = .balance)) b a) gives num, not a text
+# expect error: 3:15: def (f a): g takes t:text; (case (acc (b = .balance)) b a) gives num, not a text
 
 # ---
 (type shape <circle: (r: num) | dot>)
 (def (g t:text) t)
 (g (circle (.r = 2 + 3)))
 
-# expect error: g takes t:text; (circle (.r = 2 + 3)) gives shape, not a text
+# expect error: 3:4: g takes t:text; (circle (.r = 2 + 3)) gives shape, not a text
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc (b = .balance)) b (other (b = .x)) 0 a))
 
-# expect error: unknown name other
+# expect error: 2:12: unknown name other
 
 # ---
 (type rule <rule: (name: text, run: num->num) | plain: (f: num->num)>)
 (def @inline (m n:num) n + 1)
 (plain (.f = m))
 
-# expect error: m is @inline, a macro put in place where it is written, which is no function value: the field f takes num->num; write the steps it stands for, or define m without @inline
+# expect error: 3:14: m is @inline, a macro put in place where it is written, which is no function value: the field f takes num->num; write the steps it stands for, or define m without @inline
 
 # ---
 (type rule <rule: (name: text, run: num->num) | plain: (f: num->num)>)
 (def @inline (m n:num) n + 1)
 (rule (.run = m, .name = "m"))
 
-# expect error: m is @inline, a macro put in place where it is written, which is no function value: the field run takes num->num; write the steps it stands for, or define m without @inline
+# expect error: 3:15: m is @inline, a macro put in place where it is written, which is no function value: the field run takes num->num; write the steps it stands for, or define m without @inline
 
 # ---
 # The field tells the type of what it is read from.
@@ -228,72 +228,72 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f p:num) (.balance p))
 
-# expect error: def (f p): .balance takes x:account; p is num
+# expect error: 2:16: def (f p): .balance takes x:account; p is num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f p) (.balance p) == "a")
 
-# expect error: def (f p): (.balance p) == "a" compares num and text
+# expect error: 2:28: def (f p): (.balance p) == "a" compares num and text
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (print (.balance 3))
 
-# expect error: .balance takes x:account; 3 gives num
+# expect error: 2:18: .balance takes x:account; 3 gives num
 
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
 3 |> .balance
 
-# expect error: .balance takes x:account; here it gets a num: (.balance x:account) num
+# expect error: 3:6: .balance takes x:account; here it gets a num: (.balance x:account) num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (print .balance)
 
-# expect error: print writes .balance: account->num has no show: function values have no impls
+# expect error: 2:1: print writes .balance: account->num has no show: function values have no impls
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 f:num->num = .balance
 
-# expect error: f holds num->num; .balance is account->num
+# expect error: 2:14: f holds num->num; .balance is account->num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 f = .balance
 
-# expect error: f = .balance: .balance gives account->num, a function value: a variable holds one where a function type is written for it, as in f:account->num = ...
+# expect error: 2:1: f = .balance: .balance gives account->num, a function value: a variable holds one where a function type is written for it, as in f:account->num = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (type person <per: (age: num)>)
 (def (f p) (.balance p) + (.age p))
 
-# expect error: def (f p): p goes where .balance takes x:account and where .age takes x:person
+# expect error: 3:27: def (f p): p goes where .balance takes x:account and where .age takes x:person
 
 # ---
 (type (box a) <box: (v: a, n: num)>)
 (def (f b:(box text)) (.v b) + 1)
 
-# expect error: def (f b): .v takes x:(box num) here, for x:(box a); b is (box text)
+# expect error: 2:23: def (f b): .v takes x:(box num) here, for x:(box a); b is (box text)
 
 # ---
 (type rule <rule: (run: num->num)>)
 (def (f r) (print (.run r)))
 
-# expect error: def (f r): print writes (.run r): num->num has no show: function values have no impls
+# expect error: 2:12: def (f r): print writes (.run r): num->num has no show: function values have no impls
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (acc .name)
 
-# expect error: acc takes v:(text, num); .name is account->text (the program starts with no previous output)
+# expect error: 2:6: acc takes v:(text, num); .name is account->text (the program starts with no previous output)
 
 # ---
 (type shape <circle: (r: num)>)
 (circle (.r))
 
-# expect error: circle takes v:num; .r is shape->num (the program starts with no previous output)
+# expect error: 2:9: circle takes v:num; .r is shape->num (the program starts with no previous output)

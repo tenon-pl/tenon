@@ -61,6 +61,8 @@ pub struct Def {
     /// What a function argument that is a call of it alone tells itself apart by (`fun::serial`).
     pub(crate) serial: crate::host::fun::Serial,
     pub(crate) count: crate::interp::live::Counted,
+    /// Where its item is written; none for one the language makes.
+    pub(crate) at: Option<crate::parse::source::Written>,
 }
 
 /// The role of an `@inline` def written `@junction` or `@convert`.
@@ -161,6 +163,7 @@ impl Def {
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.alone())), ..sig }, takes, slot, written: d.written.clone(),
             open: false, real: Default::default(), wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
+            at: d.at.clone(),
         }
     }
 
@@ -175,6 +178,7 @@ impl Def {
             sig, takes: None, slot: None, written: Vec::new(), open: false, real: Default::default(),
             wheres: Default::default(), method: false, role: None,
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
+            at: None,
         }
     }
 
@@ -188,6 +192,7 @@ impl Def {
             written: self.written.clone(), open: false, real: Default::default(), wheres: self.wheres.clone(),
             method: self.method, role: self.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
+            at: self.at.clone(),
         })
     }
 
@@ -410,7 +415,7 @@ pub struct Definition {
     /// and those of the definition it replaces, with its signature.
     pub wheres: crate::types::traits::WhereCell,
     pub(crate) obs: Vec<crate::types::traits::Ob>,
-    pub(crate) before: Option<(crate::types::traits::WhereCell, Sig)>,
+    pub(crate) before: Option<(crate::types::traits::WhereCell, Sig, Option<crate::parse::source::Written>)>,
     /// The types its head writes for its parameters.
     pub written: Vec<Option<Ty>>,
     /// For a `@junction` or `@convert` def, its role and signature, and what the calls in its
@@ -420,6 +425,8 @@ pub struct Definition {
     /// How it is written where its module declares it an operator; `None` for a `@junction` one,
     /// which no program writes.
     pub op: Option<crate::types::Operator>,
+    /// Where its item is written.
+    pub(crate) at: Option<crate::parse::source::Written>,
 }
 
 /// `body` without the last parameter `g` it starts from, where it reads it nowhere else.
@@ -541,7 +548,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
         in_ty: if item.body.is_none() { Ty::Nothing } else { in_ty }, result,
         notes: Vec::new(), written: h.types.clone(), wheres: Default::default(), obs: Vec::new(),
         before: None, role: None, role_obs: Vec::new(),
-        op,
+        op, at: Some(item.at.clone()),
     };
     Ok(Def { open: true, ..Def::of(&d, Arc::new(super::ast::given_value()), Some(slot)) })
 }
@@ -707,6 +714,7 @@ pub(crate) struct Read<'a> {
     written: Vec<Option<Ty>>,
     /// What the calls in its group name, of an `@inline` one.
     pub(crate) declared: Option<Arc<Def>>,
+    at: crate::parse::source::Written,
     op: Option<crate::types::Operator>,
     at_call: bool,
     printed: bool,
@@ -849,7 +857,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     }
     let written = types.clone();
     let none = Some(Ty::Nothing);
-    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, declared: None, op, at_call: inline && role.is_none(), printed: kind == DefKind::Run && role.is_none() };
+    let mut r = Read { wheres: Default::default(), link: false, written, p, what, full, kind, pipe, last, step: inline, notes, names, seeds, lead_at, before, in_seed: none.clone().filter(|_| !inline), result: None, declared: None, op, at_call: inline && role.is_none(), printed: kind == DefKind::Run && role.is_none(), at: item.at.clone() };
     let (reads, gives) = r.check().marks();
     r.step = last.is_some() || inline && reads;
     let before = r.before.as_ref();
@@ -869,13 +877,14 @@ impl<'a> Read<'a> {
             wheres: &self.wheres, link: self.link, what: &self.what, full: self.full, at_call: self.at_call, printed: self.printed, infix: self.kind == DefKind::Inline && self.op.is_some(),
             names: &self.names, places: &self.p.places, params: &self.seeds, written: &self.written, lead: self.lead_at,
             last: self.in_seed.as_ref(), result: self.result.as_ref(), body: &self.pipe, declared: self.declared.as_deref(),
+            before: self.before.as_ref().and_then(|d| d.at.as_ref()),
         }
     }
 
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
     pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
-    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, declared: _, op, at_call: _, printed: _ } = self;
+    let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, declared: _, op, at_call: _, printed: _, at } = self;
     let mut others = types.params.into_iter();
     for (i, (_, t)) in p.params.iter_mut().enumerate() {
         *t = Some(match Some(i) == lead_at {
@@ -901,10 +910,10 @@ impl<'a> Read<'a> {
         }
         _ => (last, pipe),
     };
-    let before = before.map(|d| (d.wheres.clone(), sig_of(&d)));
+    let before = before.map(|d| (d.wheres.clone(), sig_of(&d), d.at.clone()));
     Ok(Definition {
         name, module, kind, params, pipe, last, step, in_ty, result,
-        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), op,
+        notes, written, wheres, obs: types.obs, before, role: None, role_obs: Vec::new(), op, at: Some(at),
     })
     }
 }

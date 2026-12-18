@@ -51,7 +51,7 @@ fn functions_take_their_parameters_as_ownership_marks_them() {
             "continue 'top",
             "rt::tail_param::<i64>(1), rt::tail_param::<i64>(2)",
             "rt::tail_parts(",
-            "{ let _d = rt::enter(cx, \"deep\")?; let r = f",
+            "{ let _d = rt::at(rt::enter(cx, \"deep\"), \"<source>\", 5, 40)?; let r = f",
             "if rt::run_low() {\nreturn rt::again(|| f",
         ],
     );
@@ -89,9 +89,9 @@ fn host_functions_are_called_by_their_paths() {
         "s = (sym \"ab\")\n(print (list.distinct (list.one 1)) (s |> upper) (1 + 2) ((1, s) == (1, s)))\n(print (list.one s |> (best 1)) (list.one s |> (best 1 id)) (list.one s |> (best 1 id rewrite)) (list.filter (id > 0) (list.one 1)))".replace("(list.one s |>", "((list.one s) |>").as_str(),
         &[
             "rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D",
-            ".ok(\"list.distinct\")?",
+            ".ok(\"list.distinct\"), \"<source>\", 4, 8)?",
             "rt::wrap(crate::toy::upper(",
-            "rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"num.(plus num).+\")?",
+            "rt::at(rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"num.(plus num).+\"), \"<source>\", 4, ",
             "impl tenon_std::num::Eq<i64> for D",
             "Ok((eq_",
             "rt::Same::same(",

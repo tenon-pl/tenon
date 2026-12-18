@@ -3,21 +3,21 @@
 (import toy)
 toy.keep = keep * 2
 
-# expect error: keep = keep * 2 reads keep, the name it defines
+# expect error: 4:1: keep = keep * 2 reads keep, the name it defines
 
 # ---
 n = 2
 # --- later text
 n = n + 1
 
-# expect error: n = n + 1 reads n, the name it defines
+# expect error: 1:1: n = n + 1 reads n, the name it defines
 
 # ---
 # Nor a name whose definition now comes after it.
 (import toy)
 toy.keep = limit
 
-# expect error: keep = limit reads limit before it is defined
+# expect error: 3:1: keep = limit reads limit before it is defined
 
 # ---
 a = 1
@@ -25,7 +25,7 @@ b = a + 1
 # --- later text
 a = b
 
-# expect error: a = b reads b before it is defined
+# expect error: 1:1: a = b reads b before it is defined
 
 # ---
 # A replacing definition runs where the one it replaces was, before what that one reads is defined.
@@ -34,14 +34,14 @@ q = 2
 # --- later text
 p = q * 2
 
-# expect error: p = q * 2 reads q before it is defined
+# expect error: 1:1: p = q * 2 reads q before it is defined
 
 # ---
 # A variable no source file has defined yet is an unknown name, also one the toy library reads.
 (print keep)
 keep = 3
 
-# expect error: unknown name keep
+# expect error: 2:8: unknown name keep
 
 # ---
 # A later def replaces a function in place: a definition that calls it reads what the new body
@@ -52,7 +52,7 @@ keep = 3
 # --- later text
 (def (f) keep + 1)
 
-# expect error: x = f reads keep before it is defined
+# expect error: 4:1: x = f reads keep before it is defined
 
 # ---
 # A replacing definition takes the place of the one it replaces: toy.tn defines keep before
@@ -61,7 +61,7 @@ keep = 3
 toy.limit = 5
 toy.keep = limit * 2
 
-# expect error: keep = limit * 2 reads limit before it is defined
+# expect error: 5:1: keep = limit * 2 reads limit before it is defined
 
 # ---
 # A new definition comes last, after every definition it reads.
@@ -96,4 +96,4 @@ toy.keep = 3
 (import toy)
 (sym "x") |> (n = n + 1) |> main |> show
 
-# expect error: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 3:19: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call

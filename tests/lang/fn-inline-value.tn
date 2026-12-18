@@ -74,14 +74,14 @@ xs |> num_of |> print
 (def @inline (check c:num m:text) (print c m))
 (1, "a", 9) |> check
 
-# expect error: check takes (c:num, m:text); here it gets (num, text, num): (check c:num m:text)
+# expect error: 3:16: check takes (c:num, m:text); here it gets (num, text, num): (check c:num m:text)
 
 # ---
 (import imports.flow)
 (def @inline (check c:num m:text) (print c m))
 1 |> check
 
-# expect error: check takes (c:num, m:text); here it gets a num: (check c:num m:text)
+# expect error: 3:6: check takes (c:num, m:text); here it gets a num: (check c:num m:text)
 
 # ---
 # A call with every parameter written needs no @junction; another does.
@@ -95,14 +95,14 @@ xs |> num_of |> print
 (def @inline (isay x) (print x))
 3 |> isay
 
-# expect error: isay takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 2:6: isay takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (import imports.flow)
 (def @inline (isay x) (print x))
 isay
 
-# expect error: isay is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define isay without @inline
+# expect error: 3:1: isay is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define isay without @inline
 
 # ---
 (import imports.flow)
@@ -110,14 +110,14 @@ isay
 (def @inline (isay x) (print x))
 (ap isay 3)
 
-# expect error: isay is @inline, a macro put in place where it is written, which is no function value: ap takes f:a->b: (ap f:a->b x:a) b; write the steps it stands for, or define isay without @inline
+# expect error: 4:5: isay is @inline, a macro put in place where it is written, which is no function value: ap takes f:a->b: (ap f:a->b x:a) b; write the steps it stands for, or define isay without @inline
 
 # ---
 (import imports.flow)
 (def @inline (isay x) (print x))
 (isay 1 2)
 
-# expect error: isay takes 1 argument; |> gives the last: (isay x:a) where a: show
+# expect error: 3:1: isay takes 1 argument; |> gives the last: (isay x:a) where a: show
 
 # ---
 (import imports.flow)
@@ -125,7 +125,7 @@ isay
 (def @inline (isay x) (print x))
 1 |> (inc (isay 2))
 
-# expect error: isay gives no value, where inc takes n:num
+# expect error: 4:11: isay gives no value, where inc takes n:num
 
 # ---
 # In a body, in parentheses, in a branch and in a function argument.
@@ -283,7 +283,7 @@ f
 (def @inline (say k) (print sq k))
 (say 1)
 
-# expect error: the program writes its value, and (say 1) gives a function without a result, which is no value (the program starts with no previous output)
+# expect error: 4:1: the program writes its value, and (say 1) gives a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -291,7 +291,7 @@ f
 (def @inline (say k) (print sq k))
 3 |> say
 
-# expect error: say takes (k:a, g:num); here it gets a num: (say k:a g:num) where a: show
+# expect error: 4:6: say takes (k:a, g:num); here it gets a num: (say k:a g:num) where a: show
 
 # ---
 # A body with a result is read by the same rule: a def that lacks its last parameter reads the value.
@@ -332,7 +332,7 @@ f:num->num = (from 5)
 (def @inline (from k) (add k))
 3 |> from
 
-# expect error: from takes (k:a, g:a); here it gets a num: (from k:a g:a) a where a: plus
+# expect error: 4:6: from takes (k:a, g:a); here it gets a num: (from k:a g:a) a where a: plus
 
 # ---
 # An argument of a function parameter is read once, at the definition: a function where its type
@@ -393,7 +393,7 @@ f:num->num = (from 5)
 (def @inline (ops f k) (print "ops" (f (id + 1)) k))
 3 |> (ops sq 6)
 
-# expect error: def @inline (ops f k): nothing tells whether f takes a value or a function, and id + 1 is read in another way for each: write f:TYPE
+# expect error: 4:40: def @inline (ops f k): nothing tells whether f takes a value or a function, and id + 1 is read in another way for each: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -401,7 +401,7 @@ f:num->num = (from 5)
 (def @inline (give f k) (f (id + 1)) + k)
 3 |> (give sq 7)
 
-# expect error: def @inline (give f k): nothing tells whether f takes a value or a function, and id + 1 is read in another way for each: write f:TYPE
+# expect error: 3:28: def @inline (give f k): nothing tells whether f takes a value or a function, and id + 1 is read in another way for each: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -411,7 +411,7 @@ f:num->num = (from 5)
 (def @inline (app f:(num->num)->num k) (print (f (kk inc)) k))
 (app sq 5)
 
-# expect error: app takes f:(num->num)->num; sq is num->num
+# expect error: 6:6: app takes f:(num->num)->num; sq is num->num
 
 # ---
 (import imports.flow)
@@ -421,7 +421,7 @@ f:num->num = (from 5)
 (def @inline (app f k) (print (f (kk inc)) k))
 (app sq 5)
 
-# expect error: def @inline (app f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
+# expect error: 5:1: def @inline (app f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
 
 # ---
 # A call with every parameter written reads no value, so a step after it that reads none drops the one before;

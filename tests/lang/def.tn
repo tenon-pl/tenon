@@ -5,7 +5,7 @@ t = (sym "x + 0")
 (assert (else 0 (under 5 (main t))) "x + 0 has at most 5 characters")
 t |> pipeline |> (show main)
 
-# expect error: under takes t2:sym; (main t) gives sym?, not a sym: write (else D (main t))
+# expect error: 5:26: under takes t2:sym; (main t) gives sym?, not a sym: write (else D (main t))
 
 # ---
 # A def whose body gives no value is a function without a result, also one without a body; a call passes on what it is given.
@@ -32,7 +32,7 @@ t |> pipeline |> (show main)
 (def (say x:num) (print "v" x))
 1 |> (id (say 2))
 
-# expect error: say gives no value, where id takes x:a
+# expect error: 3:10: say gives no value, where id takes x:a
 
 # ---
 # Without a previous step's output a function without a result is a function value, which
@@ -40,7 +40,7 @@ t |> pipeline |> (show main)
 (def (say x:num) (print "v" x))
 say
 
-# expect error: the program writes its value, and say is a function without a result, which is no value (the program starts with no previous output)
+# expect error: 4:1: the program writes its value, and say is a function without a result, which is no value (the program starts with no previous output)
 
 # ---
 # A def never used is named in the warning with its whole head, its last parameter too.

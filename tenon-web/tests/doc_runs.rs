@@ -22,9 +22,9 @@
 //! other lines explain). The words below are those of `NAME.md`; `NAME_cn.md` uses the Chinese
 //! ones in brackets. "Boundary" means: the comment ends there, or goes on with `:`, `,` or `;`
 //! (or `：`, `，`, `；`) and an explanation.
-//! - `error: PATTERN` [`错误：`]: the item fails, and its error message (after `error: `, lines
-//!   joined by a space) is PATTERN, where each `...` stands for any text. Nothing follows the
-//!   pattern.
+//! - `error: PATTERN` [`错误：`]: the item fails, and its error message (after its position and
+//!   `error: `, lines joined by a space) is PATTERN, where each `...` stands for any text. Nothing
+//!   follows the pattern.
 //! - `warning: PATTERN` [`警告：`]: the item writes a warning that PATTERN matches, as above.
 //!   Nothing else of the item is checked.
 //! - Any other comment, where the item writes something: the comment starts with what it writes,
@@ -156,8 +156,16 @@ fn starts(comment: &str, expected: &str) -> bool {
     comment.strip_prefix(expected).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', ',', ';', '：', '，', '；']))
 }
 
-/// The warnings and errors of a reply, each without its `warning: ` or `error: `, its lines
-/// joined by a space.
+/// The message of the error line `l` written `PATH:LINE:COL: error: MESSAGE`.
+fn after_position(l: &str) -> Option<&str> {
+    let (at, e) = l.split_once(": error: ")?;
+    let mut parts = at.rsplitn(3, ':');
+    let numbers = parts.next()?.parse::<u32>().is_ok() && parts.next()?.parse::<u32>().is_ok();
+    numbers.then_some(e)
+}
+
+/// The warnings and errors of a reply, each without its `warning: ` or its position and
+/// `error: `, its lines joined by a space.
 fn notes(r: &Reply) -> (Vec<String>, Vec<String>) {
     let (mut warnings, mut errors): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     let mut last_error = false;
@@ -165,7 +173,7 @@ fn notes(r: &Reply) -> (Vec<String>, Vec<String>) {
         if let Some(w) = l.strip_prefix("warning: ") {
             warnings.push(w.to_string());
             last_error = false;
-        } else if let Some(e) = l.strip_prefix("error: ") {
+        } else if let Some(e) = l.strip_prefix("error: ").or_else(|| after_position(l)) {
             errors.push(e.to_string());
             last_error = true;
         } else {

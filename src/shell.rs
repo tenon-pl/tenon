@@ -15,19 +15,19 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
         return repl(libs);
     }
     if let Err(e) = install(libs) {
-        note(format_args!("error: {e}\n"));
+        note(format_args!("{}\n", e.report()));
         return ExitCode::from(1);
     }
     let mut prog = Program::new();
     let text = match args {
-        [flag, source] if flag == "-e" => source.clone(),
+        [flag, source] if flag == "-e" => crate::Text::from(source.clone()).named("<-e>"),
         [dash] if dash == "-" => {
             let mut t = String::new();
             if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut t) {
                 note(format_args!("error: cannot read stdin: {}\n", e.kind()));
                 return ExitCode::from(1);
             }
-            t
+            crate::Text::from(t).named("<stdin>")
         }
         [file] if !file.starts_with('-') => {
             let path = std::path::Path::new(file);
@@ -41,7 +41,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 prog = Program::in_dir(dir);
             }
-            t
+            crate::Text::from(t).named(file.as_str())
         }
         _ => {
             note(format_args!("usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl\n"));
@@ -51,7 +51,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
     let (compiled, warnings) = match prog.read(text).and_then(|_| prog.finish()) {
         Ok(r) => r,
         Err(e) => {
-            note(format_args!("error: {e}\n"));
+            note(format_args!("{}\n", e.report()));
             return ExitCode::from(1);
         }
     };
@@ -68,7 +68,7 @@ pub fn end(ran: Result<Option<String>, crate::Error>) -> ExitCode {
         Ok(Some(v)) => put(&format!("{v}\n")),
         Ok(None) => ExitCode::SUCCESS,
         Err(e) => {
-            note(format_args!("error: {e}\n"));
+            note(format_args!("{}\n", e.report()));
             ExitCode::from(1)
         }
     }
@@ -131,6 +131,8 @@ impl Write for Stdout {
 }
 
 const PROMPT: &str = "> ";
+/// The name of what a session is fed, line numbers counted from the start of each input.
+const REPL: &str = "<repl>";
 const MORE: &str = "  .. ";
 
 const HELP: &str = "\
@@ -312,7 +314,7 @@ fn repl(libs: Vec<Library>) -> ExitCode {
     let mut session = match Session::new(libs) {
         Ok(s) => s,
         Err(e) => {
-            note(format_args!("error: {e}\n"));
+            note(format_args!("{}\n", e.report()));
             return ExitCode::from(1);
         }
     };
@@ -443,7 +445,7 @@ impl Typed {
                     self.block = true;
                     return Asks::Nothing;
                 }
-                (":t", e) if !e.is_empty() => session.type_of(e).map(|t| format!("{t}\n")),
+                (":t", e) if !e.is_empty() => session.type_of(crate::Text::from(line.replacen(":t", "  ", 1)).named(REPL)).map(|t| format!("{t}\n")),
                 (":i", n) if !n.is_empty() => session.info(n),
                 (":browse", m) => session.browse(Some(m).filter(|m| !m.is_empty())),
                 (":show", "") => Ok(session.show()),
@@ -456,7 +458,7 @@ impl Typed {
             };
             let _ = match r {
                 Ok(o) => write!(out, "{o}"),
-                Err(e) => writeln!(err, "error: {e}"),
+                Err(e) => writeln!(err, "{}", e.report()),
             };
             let _ = out.flush();
             return Asks::Nothing;
@@ -471,7 +473,7 @@ impl Typed {
         if items.trim().is_empty() {
             return Asks::Nothing;
         }
-        timed(time, out, err, || session.feed(items));
+        timed(time, out, err, || session.feed(crate::Text::from(items).named(REPL)));
         Asks::Fed
     }
 }
@@ -514,7 +516,7 @@ fn timed(time: bool, out: &mut dyn Write, err: &mut dyn Write, f: impl FnOnce() 
             true
         }
         Err(e) => {
-            let _ = writeln!(err, "error: {e}");
+            let _ = writeln!(err, "{}", e.report());
             false
         }
     };

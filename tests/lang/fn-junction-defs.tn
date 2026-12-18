@@ -47,7 +47,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 # --- later text
 (def @convert (j x) (opt.some x))
 
-# expect error: def @convert (j x): j is already defined as a function @junction; a later definition replaces it only with the same attributes
+# expect error: 1:1: def @convert (j x): j is already defined as a function @junction; a later definition replaces it only with the same attributes
 
 # ---
 (def @junction (j step x) (step x))
@@ -62,7 +62,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 (import imports.junction_apply)
 (def @junction (apply step x) (step x))
 
-# expect error: @junction apply and apply both take a step a->b on a; keep one
+# expect error: 3:1: @junction apply and apply both take a step a->b on a; keep one
 
 # ---
 # A step inferred with two parameters does not fit at junction sites; the body hands a tuple.
@@ -70,7 +70,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 (def (add k:num n:num) n + k)
 3 |> (add 1)
 
-# expect error: add takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:6: add takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # No junction is chosen in a body: x |> step is an error there.
@@ -78,13 +78,13 @@ xs = (list.concat (list.one 1) (list.one 2))
 1
 
 # expect signature apply: (none)
-# expect error: def @junction (apply step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+# expect error: 2:31: def @junction (apply step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 # The body can call an ordinary def, not itself.
 (def @junction (apply step x) (apply step x))
 
-# expect error: unknown name apply
+# expect error: 2:32: unknown name apply
 
 # ---
 # With constraints, the signature carries them.

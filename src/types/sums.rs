@@ -185,11 +185,12 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
             None => crate::parse::names::builtin_of(f).map(|b| (fits(&b.sig), b.sig.to_string())),
         };
         let wanted = format!("@default names a function ({shown} D X) of a default and a value of {}, giving what X holds, else D", a.name);
-        match found {
-            Some((true, _)) => {}
-            Some((false, is)) => return Err(format!("{}: @default {shown} is {is}; {wanted}", a.name)),
-            None => return Err(format!("{}: @default {shown} names no function; {wanted}", a.name)),
-        }
+        let e = match found {
+            Some((true, _)) => continue,
+            Some((false, is)) => format!("{}: @default {shown} is {is}; {wanted}", a.name),
+            None => format!("{}: @default {shown} names no function; {wanted}", a.name),
+        };
+        return Err(crate::parse::source::noted(Some(&a.item), e));
     }
     Ok(())
 }
@@ -411,14 +412,15 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     }
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let alias = Arc::new(Alias { name: full.name, module: own, params: letters.clone(), ty: ty.clone(), tags, getters: Default::default(), item: crate::parse::source::written(item), seq, default, attrs });
+    let at = crate::parse::source::written(item);
+    let alias = Arc::new(Alias { name: full.name, module: own, params: letters.clone(), ty: ty.clone(), tags, getters: Default::default(), item: at.clone(), seq, default, attrs });
     crate::parse::names::parsed_mut(|p| p.space.add_alias(own, alias));
     let mut made = Vec::new();
     for (i, w) in derives.iter().enumerate() {
         if derives[..i].contains(w) {
             return Err(format!("{written} derives {w} twice"));
         }
-        made.push(super::traits::derive(*w, &written, &ty, &letters, &derived)?);
+        made.push(super::traits::derive(*w, &written, &ty, &letters, &derived, &at)?);
     }
     Ok(made)
 }
@@ -1314,7 +1316,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         if let Some(k) = self.local_kind(n).filter(|k| *k != "function") {
             return Err(format!("{n} is a {k} variable, so it cannot hold a function value"));
         }
-        self.fns.push((n, ty.clone()));
+        self.fns.push((n, ty.clone()), self.here.clone());
         Ok(Slot::Local(self.local(n), Holds::Fn(ty.clone(), Default::default())))
     }
 

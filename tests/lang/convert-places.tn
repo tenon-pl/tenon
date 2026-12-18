@@ -4,14 +4,14 @@
 (def (s2 x y) (x == y))
 (s2 1 (some 1))
 
-# expect error: s2 takes y:num here, for y:a; (some 1) gives num?, not a num: write (else D (some 1))
+# expect error: 5:7: s2 takes y:num here, for y:a; (some 1) gives num?, not a num: write (else D (some 1))
 
 # ---
 (import imports.flow)
 (def (s2 x y) (x == y))
 (s2 (some 1) 1)
 
-# expect error: s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?
+# expect error: 3:14: s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?
 
 # ---
 (import imports.flow)
@@ -26,34 +26,34 @@
 (def (s2 x y) (x == y))
 (some 1) |> (s2 1)
 
-# expect error: s2 takes y:num; here it gets num?: (s2 x:a y:a) num where a: eq
+# expect error: 4:13: s2 takes y:num; here it gets num?: (s2 x:a y:a) num where a: eq
 
 # ---
 (import imports.flow)
 (def (s2 x y) (x == y))
 1 |> (s2 (some 1))
 
-# expect error: s2 takes y:num?; here it gets a num: (s2 x:a y:a) num where a: eq; write a value of type num?
+# expect error: 3:6: s2 takes y:num?; here it gets a num: (s2 x:a y:a) num where a: eq; write a value of type num?
 
 # ---
 (import imports.flow)
 (def (s2 x y) (x == y))
 1 |> (s2 id (some 1)) + 1
 
-# expect error: (s2 id (some 1)) + 1 takes num?; here it gets a num; write a value of type num?
+# expect error: 3:6: (s2 id (some 1)) + 1 takes num?; here it gets a num; write a value of type num?
 
 # ---
 # What the functions given to one parameter type a->b give is of one type, in either order.
 (import imports.flow)
 (some 1) |> (if 1 id 1)
 
-# expect error: if takes q:num?->num? here, for q:a->b; 1 gives num: write a value of type num?
+# expect error: 3:22: if takes q:num?->num? here, for q:a->b; 1 gives num: write a value of type num?
 
 # ---
 (import imports.flow)
 (some 1) |> (if 1 1 id)
 
-# expect error: if takes q:num?->num here, for q:a->b; id is a->a
+# expect error: 2:21: if takes q:num?->num here, for q:a->b; id is a->a
 
 # ---
 (import imports.flow)
@@ -75,14 +75,14 @@
 (def (two o:num??) o)
 (two (some 1))
 
-# expect error: two takes o:num??; (some 1) gives num?
+# expect error: 4:6: two takes o:num??; (some 1) gives num?
 
 # ---
 (import imports.flow)
 (def (two o:num??) o)
 (some 1) |> two
 
-# expect error: two takes o:num??; here it gets num?: (two o:num??) num??
+# expect error: 3:13: two takes o:num??; here it gets num?: (two o:num??) num??
 
 # ---
 (import imports.flow)
@@ -96,14 +96,14 @@
 (def (tol l:[num?]) l)
 (tol (list.one 3))
 
-# expect error: tol takes l:[num?]; (one 3) gives [num]
+# expect error: 3:6: tol takes l:[num?]; (one 3) gives [num]
 
 # ---
 (import imports.flow)
 (def (tol l:[num?]) l)
 (list.one 3) |> tol
 
-# expect error: tol takes l:[num?]; here it gets [num]: (tol l:[num?]) [num?]
+# expect error: 3:17: tol takes l:[num?]; here it gets [num]: (tol l:[num?]) [num?]
 
 # ---
 (import imports.flow)
@@ -118,18 +118,18 @@ l:[num?] = empty
 # --- later text
 l = (list.one 3)
 
-# expect error: l = (list.one 3): l holds [num?], so it cannot be bound to [num]: (one 3) gives [num]
+# expect error: 1:5: l = (list.one 3): l holds [num?], so it cannot be bound to [num]: (one 3) gives [num]
 
 # ---
 # So a @convert between two is refused where it is defined.
 (def @convert (same_list l:[num]) (list.one "a"))
 
-# expect error: def @convert (same_list l): a value goes to a place of its own outermost type only as it is, so no @convert makes [num] [text]: write a def and call it
+# expect error: 2:1: def @convert (same_list l): a value goes to a place of its own outermost type only as it is, so no @convert makes [num] [text]: write a def and call it
 
 # ---
 (def @convert (swapped t:(num, text)) (a, b) = t |> (b, a))
 
-# expect error: def @convert (swapped t): a value goes to a place of its own outermost type only as it is, so no @convert makes (num, text) (text, num): write a def and call it
+# expect error: 1:1: def @convert (swapped t): a value goes to a place of its own outermost type only as it is, so no @convert makes (num, text) (text, num): write a def and call it
 
 # ---
 (import imports.flow)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Every error with a place in a source is written as one line `PATH:LINE:COL: error: MESSAGE`: read and check
+  errors, errors in an imported file or a library's registered source (`list.tn`), and runtime failures, which
+  give the call that failed, the same in process and compiled to Rust. Columns count characters. A text with no
+  file is `<-e>`, `<stdin>`, `<repl>` (lines counted per item) or `<source>`. Messages that named a line of an
+  earlier definition name its full position. `Error` gains `position()`, `at()` and `report()`, `Text` gains
+  `named()`, and the Python module and the site write the same line.
 - Patterns of `case` go into what a tag carries, to any depth: `(some (some v))`, `(cons (a, (cons (b, _))))`,
   `(acc ((some v) = .owner))`; and `case` takes a tuple apart: `(case ((some x), (some y)) x + y _ 0 (a, b))`.
   The branches are tried in the order written, and the check tells the values left out and the branches no value

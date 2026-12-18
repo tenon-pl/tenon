@@ -22,7 +22,7 @@
 (print ((n1 (sym "x + y")) + 1))
 (print ((l1 (sym "x + y")) + 1))
 
-# expect error: (l1 (sym "x + y")) + 1 has operands of two types: [sym] and num
+# expect error: 6:30: (l1 (sym "x + y")) + 1 has operands of two types: [sym] and num
 
 # ---
 (import toy)
@@ -33,7 +33,7 @@
 (print ((n1 (sym "x + y")) + 1))
 (print ((l1 (sym "x + y")) + 1))
 
-# expect error: (l1 (sym "x + y")) + 1 has operands of two types: [sym] and num
+# expect error: 7:30: (l1 (sym "x + y")) + 1 has operands of two types: [sym] and num
 
 # ---
 # A call that gives a text where a text is taken.

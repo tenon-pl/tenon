@@ -36,7 +36,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (sq xs)
 
-# expect error: sq takes n:num; xs is [num], not a num
+# expect error: 4:1: sq takes n:num; xs is [num], not a num
 
 # ---
 # A value parameter in the body is a value, the same as the argument; a later step leaves it as
@@ -81,21 +81,21 @@ cap = 1
 (def (inner) n)
 (def (outer n:num) (inner))
 
-# expect error: unknown name n
+# expect error: 3:14: unknown name n
 
 # ---
 (import imports.flow)
 (def (f r:[text]) r)
 (f 3)
 
-# expect error: f takes r:[text]; 3 gives num
+# expect error: 3:4: f takes r:[text]; 3 gives num
 
 # ---
 # A parameter cannot be assigned.
 (import imports.flow)
 (def (f n:num) n = 3 |> n)
 
-# expect error: parameter n cannot be assigned
+# expect error: 3:16: parameter n cannot be assigned
 
 # ---
 # functions.md section 2.2: a step at a parameter of a function type with one parameter reads
@@ -129,7 +129,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (use4 h xs)
 
-# expect error: use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->([num]->[num])
+# expect error: 6:7: use4 takes f:num->[num]->([num]->[num])->[num]; h is num->[num]->([num]->[num])
 
 # ---
 # A function parameter passed on is its argument, and adds no depth level, also level by level
@@ -196,7 +196,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (sub2 m n) m - n)
 (sub2 "a" "b")
 
-# expect error: sub2: text has no arith: write (impl (arith text) ...)
+# expect error: 3:1: sub2: text has no arith: write (impl (arith text) ...)
 
 # ---
 # Value parameter uses: alone on the right side of an assignment, an operator's operand, a tuple
@@ -264,7 +264,7 @@ cap = 0
 (import imports.flow)
 (def (f x:a) x)
 
-# expect error: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 3:12: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # All written forms of parameter types.
@@ -297,44 +297,44 @@ cap = 0
 v = 1
 (def (f v) v)
 
-# expect error: def (f v): parameter v is the name of a variable, function or definition
+# expect error: 5:1: def (f v): parameter v is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (f inf) inf)
 
-# expect error: def (f inf): parameter inf is the name of a variable, function or definition
+# expect error: 2:1: def (f inf): parameter inf is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (g) 1)
 (def (f g) g)
 
-# expect error: def (f g): parameter g is the name of a variable, function or definition
+# expect error: 3:1: def (f g): parameter g is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (f def) 1)
 
-# expect error: def (f def): parameter def is a word of the language
+# expect error: 2:1: def (f def): parameter def is a word of the language
 
 # ---
 (import imports.flow)
 (def (f extern) 1)
 
-# expect error: def (f extern): parameter extern is a word of the language
+# expect error: 2:1: def (f extern): parameter extern is a word of the language
 
 # ---
 (import imports.flow)
 (def (f f) 1)
 
-# expect error: def (f f): parameter f is the name of a variable, function or definition
+# expect error: 2:1: def (f f): parameter f is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (f a a) a)
 
-# expect error: def (f a a): parameter a is written twice
+# expect error: 2:1: def (f a a): parameter a is written twice
 
 # ---
 # Argument counts, by count with the signature attached.
@@ -342,13 +342,13 @@ v = 1
 (def (add k:num n:num) n + k)
 (add 1 2 3)
 
-# expect error: add takes 2 arguments; |> gives the last: (add k:num n:num) num
+# expect error: 4:1: add takes 2 arguments; |> gives the last: (add k:num n:num) num
 
 # ---
 (import imports.flow)
 (empty 1)
 
-# expect error: empty takes 0 arguments: (empty) [a]
+# expect error: 2:1: empty takes 0 arguments: (empty) [a]
 
 # ---
 # When an argument is wrong, only that argument's error is reported.
@@ -356,7 +356,7 @@ v = 1
 (def (add k:num n:num) n + k)
 (add (nope 1) "x")
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 4:7: unknown name nope; did you mean none?
 
 # ---
 # A parameter never used, also of a function with no body.
@@ -375,26 +375,26 @@ v = 1
 (import imports.flow)
 (def (f p g) (print p) |> g |> p)
 
-# expect error: def (f p g): print writes p: a->b has no show: function values have no impls
+# expect error: 3:14: def (f p g): print writes p: a->b has no show: function values have no impls
 
 # ---
 # With a value before it, writing the type of one would call it there.
 (import imports.flow)
 (def (f p g) g |> p |> (print p))
 
-# expect error: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or give p where a function is taken, for the one it holds
+# expect error: 3:1: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or give p where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
 (def (f n:num g) (n g))
 
-# expect error: def (f n g): n is num, and here it is called as a->b
+# expect error: 2:18: def (f n g): n is num, and here it is called as a->b
 
 # ---
 (import imports.flow)
 (def (f c:num->text g:[num]) g |> (filter c))
 
-# expect error: def (f c g): filter takes c:num->num here, for c:a->num; c is num->text
+# expect error: 2:35: def (f c g): filter takes c:num->num here, for c:a->num; c is num->text
 
 # ---
 (import imports.flow)
@@ -403,13 +403,13 @@ v = 1
 (def (head l:[num]) (else 0 (index 0 l)))
 (def (a3 g) (sq g) + (head (grow g)))
 
-# expect error: def (a3 g): g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE
+# expect error: 5:28: def (a3 g): g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE
 
 # ---
 (import imports.flow)
 (def (f a) a = id |> a)
 
-# expect error: parameter a cannot be assigned
+# expect error: 2:12: parameter a cannot be assigned
 
 # ---
 (import imports.flow)
@@ -418,4 +418,4 @@ v = 1
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (f grow)
 
-# expect error: f takes n:num; grow gives [num], not a num
+# expect error: 5:10: f takes n:num; grow gives [num], not a num

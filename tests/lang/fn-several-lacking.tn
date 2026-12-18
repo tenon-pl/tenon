@@ -65,7 +65,7 @@ m:num->_ = (add3 1)
 h:_->_ = add
 (print (h (1, 2)))
 
-# expect error: h holds a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write h:TYPE
+# expect error: 4:10: h holds a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write h:TYPE
 
 # ---
 # In functions that call each other, whichever is written first, and one that calls itself in tail
@@ -105,7 +105,7 @@ h:_->_ = add
 (def (f x) (ap add x))
 (print (f (1, 2)))
 
-# expect error: def (f x): ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE
+# expect error: 5:16: def (f x): ap takes f:a->b; add lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE
 
 # ---
 # The type the value is told by counts wherever it is: what takes it, a later binding, what takes
@@ -182,7 +182,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (under k:num n:num) n < k)
 (list.one 1) |> (filter under)
 
-# expect error: filter takes c:num->num here, for c:a->num; under is num->num->num
+# expect error: 3:25: filter takes c:num->num here, for c:a->num; under is num->num->num
 
 # ---
 (import imports.flow)
@@ -190,7 +190,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (two g:num->num n:num) (g n))
 3 |> (two add)
 
-# expect error: two takes g:num->num; add is num->num->num
+# expect error: 4:11: two takes g:num->num; add is num->num->num
 
 # ---
 (import imports.flow)
@@ -198,7 +198,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (ap f x) (f x))
 (ap add "a")
 
-# expect error: ap takes f:text->a here, for f:a->b; add is num->num->num
+# expect error: 4:5: ap takes f:text->a here, for f:a->b; add is num->num->num
 
 # ---
 (import imports.flow)
@@ -206,7 +206,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (ap f x) (f x))
 (ap add3 (1, 2))
 
-# expect error: ap takes f:(num, num)->a here, for f:a->b; add3 is num->num->num->num
+# expect error: 4:5: ap takes f:(num, num)->a here, for f:a->b; add3 is num->num->num->num
 
 # ---
 (import imports.flow)
@@ -214,7 +214,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (ap f x) (f x))
 (ap add 1) + 1
 
-# expect error: ap takes f:num->num here, for f:a->b; add is num->num->num
+# expect error: 4:5: ap takes f:num->num here, for f:a->b; add is num->num->num
 
 # ---
 (import imports.flow)
@@ -222,7 +222,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (ap f x) (f x))
 (ap iadd 1)
 
-# expect error: iadd is @inline, a macro put in place where it is written, which is no function value: ap takes f:a->b: (ap f:a->b x:a) b; write the steps it stands for, or define iadd without @inline
+# expect error: 4:5: iadd is @inline, a macro put in place where it is written, which is no function value: ap takes f:a->b: (ap f:a->b x:a) b; write the steps it stands for, or define iadd without @inline
 
 # ---
 # The arguments written of a function taken as itself read no value, as in a variable.
@@ -234,7 +234,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (print (tk (ap (add3 (inc 4)) 2)) (tk (ap (add3 (1 |> inc)) 2)))
 (print (tk (ap (add3 inc) 2)))
 
-# expect error: add3 takes (b:num, c:num); here it gets a num: (add3 a:num b:num c:num) num
+# expect error: 8:16: add3 takes (b:num, c:num); here it gets a num: (add3 a:num b:num c:num) num
 
 # ---
 (import imports.flow)
@@ -242,7 +242,7 @@ h:_->_ = (ap (add3 (loud 1)) 2)
 (def (add3 a:num b:num c:num) a * 100 + b * 10 + c)
 g:num->num->num = (add3 inc)
 
-# expect error: add3 takes a:num; inc is num->num (the program starts with no previous output)
+# expect error: 4:25: add3 takes a:num; inc is num->num (the program starts with no previous output)
 
 # ---
 # A function variable and a parameter are read alike, alone or with some arguments written.
@@ -398,7 +398,7 @@ g:num->num->num = add
 g:num->num->num = add
 (t2 (ap g (1, 2)))
 
-# expect error: t2 takes g:num->num->num; (ap g (1, 2)) gives num
+# expect error: 6:5: t2 takes g:num->num->num; (ap g (1, 2)) gives num
 
 # ---
 (import imports.flow)
@@ -408,7 +408,7 @@ g:num->num->num = add
 g:num->num->num = add
 (t2 (ap g 1))
 
-# expect error: t2 takes g:num->num->num; (ap g 1) gives num->num
+# expect error: 6:5: t2 takes g:num->num->num; (ap g 1) gives num->num
 
 # ---
 (import imports.flow)
@@ -416,7 +416,7 @@ g:num->num->num = add
 (def (t2 g:num->num->num) (g 5 6))
 (def (z f:num->num->num) (t2 (ap f (1, 2))))
 
-# expect error: def (z f): t2 takes g:num->num->num; (ap f (1, 2)) gives num
+# expect error: 4:30: def (z f): t2 takes g:num->num->num; (ap f (1, 2)) gives num
 
 # ---
 (import imports.flow)
@@ -424,7 +424,7 @@ g:num->num->num = add
 (def (t2 g:num->num->num) (g 5 6))
 (def (z f) (t2 f) + (t2 (ap f (1, 2))))
 
-# expect error: def (z f): t2 takes g:num->num->num; (ap f (1, 2)) gives num
+# expect error: 4:25: def (z f): t2 takes g:num->num->num; (ap f (1, 2)) gives num
 
 # ---
 (import imports.flow)
@@ -432,7 +432,7 @@ g:num->num->num = add
 (def (t2 g:num->num->num) (g 5 6))
 (def (z f:num->num->num->num) (f 1 2 3) + (t2 (ap (f 1) (2, 3))))
 
-# expect error: def (z f): t2 takes g:num->num->num; (ap (f 1) (2, 3)) gives num
+# expect error: 4:47: def (z f): t2 takes g:num->num->num; (ap (f 1) (2, 3)) gives num
 
 # ---
 (import imports.flow)
@@ -441,7 +441,7 @@ g:num->num->num = add
 g:num->num->num = add
 (ap g "a")
 
-# expect error: ap takes f:text->a here, for f:a->b; g is num->num->num
+# expect error: 5:1: ap takes f:text->a here, for f:a->b; g is num->num->num
 
 # ---
 (import imports.flow)
@@ -449,7 +449,7 @@ g:num->num->num = add
 (def (t2 g:num->num->num) (g 5 6))
 (def (z f) (t2 f) + (ap f "a"))
 
-# expect error: def (z f): ap takes f:text->num here, for f:a->b; f is num->num->num: write f:TYPE
+# expect error: 4:21: def (z f): ap takes f:text->num here, for f:a->b; f is num->num->num: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -457,7 +457,7 @@ g:num->num->num = add
 g:num->num->num = add
 (list.one 1) |> (filter g)
 
-# expect error: filter takes c:num->num here, for c:a->num; g is num->num->num
+# expect error: 4:17: filter takes c:num->num here, for c:a->num; g is num->num->num
 
 # ---
 (import imports.flow)
@@ -466,7 +466,7 @@ g:num->num->num = add
 g:num->num->num = add
 (ap g (1, 2, 3))
 
-# expect error: ap takes f:(num, num, num)->a here, for f:a->b; g is num->num->num
+# expect error: 5:1: ap takes f:(num, num, num)->a here, for f:a->b; g is num->num->num
 
 # ---
 (import imports.flow)
@@ -475,7 +475,7 @@ g:num->num->num = add
 (def (by f:num->num->num x) (ap f x))
 (by add 1)
 
-# expect error: def (by f x): ap takes f:a->b; f lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE
+# expect error: 4:29: def (by f x): ap takes f:a->b; f lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write x:TYPE
 
 # ---
 (import imports.flow)
@@ -486,4 +486,4 @@ h:num->num->num->num = add3
 (def (inc n:num) n + 1)
 (tk (ap (h inc) 2))
 
-# expect error: h takes (num, num); here it gets a num
+# expect error: 7:9: h takes (num, num); here it gets a num

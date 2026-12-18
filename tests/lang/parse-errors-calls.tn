@@ -2,19 +2,19 @@
 (import toy)
 (sym "x") |> main |> (filter (size vowels))
 
-# expect error: vowels takes s:sym; here it gets sym?: (vowels s:sym) num
+# expect error: 3:36: vowels takes s:sym; here it gets sym?: (vowels s:sym) num
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (memo "round" budget rewrite) id id)
 
-# expect error: memo takes g:[sym]; here it gets sym?: (memo k:text t:tally p:[sym]->[sym] g:[sym]) [sym]
+# expect error: 2:26: memo takes g:[sym]; here it gets sym?: (memo k:text t:tally p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (best 1 id) id id)
 
-# expect error: best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
+# expect error: 2:26: best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -27,14 +27,14 @@
 (import toy)
 (sym "x") |> main |> (if (else 0 vowels) id id id)
 
-# expect error: vowels takes s:sym; here it gets sym?: (vowels s:sym) num
+# expect error: 2:34: vowels takes s:sym; here it gets sym?: (vowels s:sym) num
 
 # ---
 # A function value given where a function of a list is taken.
 (import toy)
 (sym "x") |> (retry vowels id id)
 
-# expect error: retry takes c:[sym]->num; vowels is sym->num
+# expect error: 3:21: retry takes c:[sym]->num; vowels is sym->num
 
 # ---
 (import toy)
@@ -54,25 +54,25 @@
 (import toy)
 (sym "x") |> main |> (seq)
 
-# expect error: unknown name seq
+# expect error: 2:23: unknown name seq
 
 # ---
 (import toy)
 (sym "x") |> main |> (best 1)
 
-# expect error: best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
+# expect error: 2:22: best takes g:[sym]; here it gets sym?: (best k:num p:[sym]->[sym]... g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> (memo "k" t id 1)
 
-# expect error: unknown name t
+# expect error: 2:32: unknown name t
 
 # ---
 (import toy)
 (sym "x") |> main |> (trim)
 
-# expect error: trim takes (n:num, s:sym); here it gets sym?: (trim n:num s:sym) sym
+# expect error: 2:23: trim takes (n:num, s:sym); here it gets sym?: (trim n:num s:sym) sym
 
 # ---
 (import toy)
@@ -85,7 +85,7 @@
 (import toy)
 (sym "x") |> main |> (upper x)
 
-# expect error: unknown name x
+# expect error: 2:29: unknown name x
 
 # ---
 (import toy)
@@ -105,13 +105,13 @@
 (import toy)
 (sym "x") |> main |> rewrite |> size |> rewrite
 
-# expect error: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
+# expect error: 2:22: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> (load t)
 
-# expect error: unknown name load
+# expect error: 2:23: unknown name load
 
 # ---
 (import toy)
@@ -124,91 +124,91 @@
 (import toy)
 (sym "x") |> main |> (if any id id)
 
-# expect error: if takes c:sym?->num here, for c:a->num; any is (a->num)->[a]->num
+# expect error: 2:26: if takes c:sym?->num here, for c:a->num; any is (a->num)->[a]->num
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (same) id id)
 
-# expect error: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
+# expect error: 2:27: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (same t 1) id id)
 
-# expect error: unknown name t
+# expect error: 2:32: unknown name t
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (size t) id id)
 
-# expect error: unknown name t
+# expect error: 2:32: unknown name t
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (size (rewrite)) id id)
 
-# expect error: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
+# expect error: 2:33: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (any vowels (main t)) id id)
 
-# expect error: unknown name t
+# expect error: 2:44: unknown name t
 
 # ---
 (import toy)
 (sym "x") |> main |> memo/x
 
-# expect error: unknown name x
+# expect error: 2:27: unknown name x
 
 # ---
 (import toy)
 (sym "x") |> main |> tag/b
 
-# expect error: unknown name b
+# expect error: 2:26: unknown name b
 
 # ---
 (import toy)
 (sym "x") |> main |> best/factor
 
-# expect error: unknown name factor
+# expect error: 2:27: unknown name factor
 
 # ---
 (import toy)
 (sym "x") |> main |> (tag best/factor upper)
 
-# expect error: unknown name factor
+# expect error: 2:32: unknown name factor
 
 # ---
 (import toy)
 (sym "x") |> main |> semi/bit_split = 0 |> rewrite
 
-# expect error: an assignment is a step; compare with ==
+# expect error: 2:37: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (if poly/masked id id)
 
-# expect error: unknown name poly
+# expect error: 2:26: unknown name poly
 
 # ---
 (import toy)
 (sym "x") |> main |> extern
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 2:22: extern declarations are only read from the sources the language and the host register
 
 # ---
 (import toy)
 (sym "x") |> main |> (extern (x g:[sym]) [sym])
 
-# expect error: extern declarations are only read from the sources the language and the host register
+# expect error: 2:23: extern declarations are only read from the sources the language and the host register
 
 # ---
 (import toy)
 (sym "x") |> main |> rewrite = 1
 
-# expect error: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
+# expect error: 2:22: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
 
 # ---
 # A partial call of a function whose first parameter is a tuple.
@@ -222,72 +222,72 @@
 (import toy)
 (sym "x") |> main |> same = 1
 
-# expect error: same is a function and cannot be assigned: (same r:a? x:a?) num where a: eq
+# expect error: 2:22: same is a function and cannot be assigned: (same r:a? x:a?) num where a: eq
 
 # ---
 (import toy)
 (sym "x") |> main |> nope
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:22: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (sym "x") |> main |> (if nope id id)
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:26: unknown name nope; did you mean none?
 
 # ---
 # A value variable is read alone; written with arguments it is an error.
 (def (f g) w = 2 |> (w g))
 
-# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 2:21: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # A name a branch of case binds without a type is a value variable too.
 (import toy)
 (case (some w) (w 3) none 0 (some 1))
 
-# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 3:16: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # A global variable holds a value and takes no arguments.
 (import toy)
 (limit 3)
 
-# expect error: limit is a global variable, which holds a value and takes no arguments: write limit alone
+# expect error: 3:1: limit is a global variable, which holds a value and takes no arguments: write limit alone
 
 # ---
 # More arguments than a function takes are reported by their count, for built-ins and defs alike.
 (id 1 2)
 
-# expect error: id takes 1 argument; |> gives the last: (id x:a) a
+# expect error: 2:1: id takes 1 argument; |> gives the last: (id x:a) a
 
 # ---
 l = (list.concat (list.one 1) (list.one 2))
 (list.distinct l l)
 
-# expect error: distinct takes 1 argument; |> gives the last: (distinct l:[a]) [a] where a: eq
+# expect error: 2:1: distinct takes 1 argument; |> gives the last: (distinct l:[a]) [a] where a: eq
 
 # ---
 l = (list.concat (list.one 1) (list.one 2))
 (list.index 0 l 3)
 
-# expect error: index takes 2 arguments; |> gives the last: (index i:num l:[a]) a?
+# expect error: 2:1: index takes 2 arguments; |> gives the last: (index i:num l:[a]) a?
 
 # ---
 (def (f n:num) n)
 (f 1 2)
 
-# expect error: f takes 1 argument; |> gives the last: (f n:num) num
+# expect error: 2:1: f takes 1 argument; |> gives the last: (f n:num) num
 
 # ---
 (def (g n:num) (list.one n))
 (g 1 2)
 
-# expect error: g takes 1 argument; |> gives the last: (g n:num) [num]
+# expect error: 2:1: g takes 1 argument; |> gives the last: (g n:num) [num]
 
 # ---
 (def (two) 2)
 (two 1)
 
-# expect error: two takes 0 arguments: (two) num
+# expect error: 2:1: two takes 0 arguments: (two) num

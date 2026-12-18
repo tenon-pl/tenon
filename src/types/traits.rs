@@ -327,6 +327,8 @@ pub struct ImplDef {
     context: WhereCell,
     /// Made by `@derive` on the alias of its type.
     pub derived: bool,
+    /// Where the definition of the type that derives it is written.
+    from: Option<Written>,
     /// Written `@structural`: its `extern` method compares or writes as the carrier does.
     marked: bool,
     structural: OnceLock<bool>,
@@ -385,6 +387,11 @@ pub(crate) struct DerivedTag {
 }
 
 impl ImplDef {
+    /// Where it is written: its item, or the definition of the type that derives it.
+    fn written(&self) -> &Written {
+        self.from.as_ref().unwrap_or(&self.item)
+    }
+
     /// Its methods, in the order of its trait's.
     pub(crate) fn methods(&self) -> &[Method] {
         self.methods.get_or_init(|| {
@@ -889,6 +896,8 @@ pub(crate) struct Ob {
     pub(crate) want: Want,
     pub(crate) args: Arc<[Ty]>,
     pub(crate) who: Who,
+    /// Where the call that needs it is written.
+    pub(crate) at: Option<crate::parse::source::Written>,
 }
 
 /// The variables of a signature, of the first `FREE`, that the needs `obs` ask a trait of themselves:
@@ -920,7 +929,9 @@ pub(crate) struct Owner {
     pub(crate) what: String,
     pub(crate) wheres: WhereCell,
     pub(crate) obs: Vec<Ob>,
-    pub(crate) before: Option<(WhereCell, Sig, Sig)>,
+    pub(crate) before: Option<(WhereCell, Sig, Sig, Option<crate::parse::source::Written>)>,
+    /// Where it is written.
+    pub(crate) at: Option<crate::parse::source::Written>,
 }
 
 /// Settles the constraints of the functions `owners` and the contexts of the implementations
@@ -930,7 +941,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
     loop {
         let mut changed = false;
         for i in impls {
-            let w = i.needs()?;
+            let w = i.needs().inspect_err(|e| crate::parse::source::fault(i.written(), e))?;
             if w != i.context() {
                 i.context.set(w);
                 changed = true;
@@ -956,7 +967,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
         }
     }
     for o in owners {
-        if let Some((before, old, new)) = &o.before {
+        if let Some((before, old, new, old_at)) = &o.before {
             let mut now = Vec::new();
             for ob in &o.obs {
                 needs(ob, &mut now).map_err(|e| at(o, e))?;
@@ -964,7 +975,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
             let (was, now) = (before.get(), sorted(now));
             if now.iter().any(|w| !was.contains(w)) {
                 let new = Sig { wheres: now, ..new.clone() };
-                return Err(at(o, format!("{} is defined before as {old}; a later definition replaces it only with the same signature, not {new}", old.name)));
+                return Err(at(o, format!("{} is defined {} as {old}; a later definition replaces it only with the same signature, not {new}", old.name, crate::sema::elab::defined_at(old_at.as_ref()))));
             }
         }
     }
@@ -980,7 +991,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Stri
                 }
                 Method::Derived { tags, recipes } => {
                     let who = Deriving(&i.tr, &i.head);
-                    let made = tags.iter().map(|t| t.carries.as_ref().map(|c| src(&i.tr, c, &i.context(), &who)).transpose()).collect::<Result<Vec<_>, _>>()?;
+                    let made = tags.iter().map(|t| t.carries.as_ref().map(|c| src(&i.tr, c, &i.context(), &who)).transpose()).collect::<Result<Vec<_>, _>>().inspect_err(|e| crate::parse::source::fault(i.written(), e))?;
                     let _ = recipes.set(SyncArc::new(made));
                 }
                 _ => {}
@@ -1027,10 +1038,11 @@ pub(crate) fn settle(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Str
 }
 
 fn at(o: &Owner, e: String) -> String {
-    match o.what.is_empty() {
+    let e = match o.what.is_empty() {
         true => e,
         false => format!("{}: {e}", o.what),
-    }
+    };
+    crate::parse::source::noted(o.at.as_ref(), e)
 }
 
 /// The dictionaries of each call of `obs`, the run's constraints `wheres`.
@@ -1075,11 +1087,15 @@ fn src(t: &Arc<Trait>, ty: &Ty, wheres: &Wheres, who: &(impl std::fmt::Display +
 
 /// Adds to `set` the constraints on the signature's variables the obligation `ob` needs.
 fn needs(ob: &Ob, set: &mut Wheres) -> Result<(), String> {
-    match &ob.want {
+    let r = match &ob.want {
         Want::Trait(t) => need(t, &ob.args[0], set, &ob.who),
         Want::Compare => need(&core_for(Core::Eq, &ob.who)?, &ob.args[0], set, &ob.who),
         Want::Def(w) => w.get().iter().try_for_each(|(k, t)| need(t, &ob.args[*k as usize], set, &ob.who)),
+    };
+    if let (Err(e), Some(w)) = (&r, &ob.at) {
+        crate::parse::source::fault(w, e);
     }
+    r
 }
 
 /// The constraints on the signature's variables the obligations `obs` need.
@@ -1682,9 +1698,13 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         Some(o) if o.module == own && o.head == head && !o.derived => {
             if o.at.0 == at.0 {
                 // The items of a text are read by what they use, so this may be the one written first.
-                let (first, later) = if o.at < at { (o.item.line(), at) } else { (crate::parse::source::written(item).line(), o.at) };
+                let this = crate::parse::source::written(item);
+                let (first, second, later) = if o.at < at { (o.item.clone(), this, at) } else { (this, o.item.clone(), o.at) };
                 crate::parse::names::read_at(later);
-                return Err(format!("{} is already defined at line {first}: a source text implements a trait for a type once", shown()));
+                let first = first.position().map_or_else(String::new, |p| p.to_string());
+                let e = format!("{} is already defined at {first}: a source text implements a trait for a type once", shown());
+                crate::parse::source::fault(&second, &e);
+                return Err(e);
             }
             if o.marked != marked {
                 return Err(format!("{} is defined again in module {own}, and differently: it is {}@structural", shown(), if marked { "" } else { "not " }));
@@ -1761,7 +1781,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         written[k] = Some((j, stoks, e));
     }
     if let Some(lazy) = installed.and_then(|i| lazy_methods(i, &written, head_text, own)) {
-        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, from: None, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
         LAZY.lock().unwrap_or_else(|e| e.into_inner()).push(imp.clone());
         put(&imp);
         return Ok(Read { imp, defs: Vec::new() });
@@ -1804,11 +1824,11 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         if sig.pure && !crate::sema::check::pure_body(&def.body, &[]) {
             return Err(format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown()));
         }
-        let before = earlier.map(|(e, was)| (kept_wheres(&e, &was, &vars), crate::sema::defs::sig_of(&e), def.sig.clone()));
-        out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before }));
+        let before = earlier.map(|(e, was)| (kept_wheres(&e, &was, &vars), crate::sema::defs::sig_of(&e), def.sig.clone(), e.at.clone()));
+        out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before, at: def.at.clone() }));
         methods.push(Method::Def { def, vars, cell: Default::default() });
     }
-    let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+    let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, from: None, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
     put(&imp);
     Ok(Read { imp, defs: out })
 }
@@ -1964,7 +1984,7 @@ pub(crate) fn method_sig(full: Full) -> Option<&'static Sig> {
 /// The implementation of the trait the alias item `alias` names `w` after `@derive`, for its
 /// type `head` (its letters `letters`) of the tags `tags` (carrying the alias itself where it refers
 /// to itself): by the tag, then by the implementations for the types they carry.
-pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[DerivedTag]) -> Result<Arc<ImplDef>, String> {
+pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[DerivedTag], from: &Written) -> Result<Arc<ImplDef>, String> {
     let tr = match lookup(w)? {
         Some(t) => t,
         None => {
@@ -1997,6 +2017,7 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[De
         seq: next_seq(),
         context: WhereCell::default(),
         derived: true,
+        from: Some(from.clone()),
         marked: false,
         structural: OnceLock::new(),
         _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef),

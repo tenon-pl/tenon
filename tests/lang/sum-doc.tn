@@ -28,13 +28,13 @@
 (def (g x:(maybe num)) x)
 (g (opt.some 3))
 
-# expect error: g takes x:(maybe num); (opt.some 3) gives num?
+# expect error: 6:4: g takes x:(maybe num); (opt.some 3) gives num?
 
 # ---
 (type (maybe a) <none | some: a>)
 (print (program.some 3))
 
-# expect error: print writes (program.some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
+# expect error: 2:1: print writes (program.some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
 
 # ---
 # A sum is written as the right side of a type definition; its tags carry other types by name,
@@ -58,7 +58,7 @@ c:result->num = (case (ok v) v (err e) 0)
 # A sum written in place of a type is an error.
 (def (f r:<err: text | ok: num>) 1)
 
-# expect error: type <err: text | ok: num> of parameter r: a sum type is defined by (type NAME <err: text | ok: num>) and written by its name
+# expect error: 2:31: type <err: text | ok: num> of parameter r: a sum type is defined by (type NAME <err: text | ok: num>) and written by its name
 
 # ---
 # Tags belong to the type definition that declares them: another module's definition of the
@@ -69,7 +69,7 @@ c:result->num = (case (ok v) v (err e) 0)
 (def (f x:(maybe num)) x |> (case (just v) v nothing 0))
 (f (imports.opt2.just 3))
 
-# expect error: f takes x:(maybe num); (imports.opt2.just 3) gives (imports.opt2.maybe num)
+# expect error: 7:4: f takes x:(maybe num); (imports.opt2.just 3) gives (imports.opt2.maybe num)
 
 # ---
 # Printing: by the type definition, by its notation.
@@ -111,7 +111,7 @@ c:result->num = (case (ok v) v (err e) 0)
 (type (opt a) <nothing | just: a>)
 (def (f x:(opt num)) x)
 
-# expect error: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
+# expect error: 4:11: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
 
 # ---
 # A constructor: written in full, filled by the previous step's output, alone a function value;
@@ -144,21 +144,21 @@ f:num->(opt num) = some
 (import imports.flow)
 (list.one 1) |> some
 
-# expect error: some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]
+# expect error: 2:17: some gets [num] by @junction apply and @junction keep_some alike: write (some X), X the whole [num]
 
 # ---
 (import imports.flow)
 (type @derive show result <ok: num | err: text>)
 "a" |> ok
 
-# expect error: ok takes v:num; here it gets a text: (ok v:num) result
+# expect error: 3:8: ok takes v:num; here it gets a text: (ok v:num) result
 
 # ---
 (import imports.flow)
 (type @derive show result <ok: num | err: text>)
 (ok "a")
 
-# expect error: ok takes v:num; "a" gives text, not a num
+# expect error: 3:5: ok takes v:num; "a" gives text, not a num
 
 # ---
 # sums.md section 4: the examples.
@@ -190,7 +190,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (inc n:num) n + 1)
 f:num?->num = (case some inc none inc)
 
-# expect error: the branches of case give num and num->num
+# expect error: 5:26: the branches of case give num and num->num
 
 # ---
 # A typed name in a pattern binds a function variable.
@@ -207,7 +207,7 @@ o = (some inc)
 o = (some inc)
 o |> (case (some f:text->num) 1 none 0)
 
-# expect error: case takes x:(text->num)?; here it gets (num->num)?: (case some:a->b none:b x:a?) b
+# expect error: 4:6: case takes x:(text->num)?; here it gets (num->num)?: (case some:a->b none:b x:a?) b
 
 # ---
 # A pattern names a tag by its full name too.
@@ -262,7 +262,7 @@ l = (list.concat (list.one (some 1)) (list.one (some 3)))
 (type result <ok: num | err: text>)
 (case ok 1 err 2 3)
 
-# expect error: case takes x:result; 3 gives num
+# expect error: 3:18: case takes x:result; 3 gives num
 
 # ---
 # A value of a sum is taken apart through apply; an X given where X? is taken apart through
@@ -292,7 +292,7 @@ l = (list.one 5)
 (def (f l:(list num)) l)
 (f (cons ((two (1, 1)), nil)))
 
-# expect error: f takes l:(list num); (cons ((two (1, 1)), nil)) gives (list (twice num))
+# expect error: 7:4: f takes l:(list num); (cons ((two (1, 1)), nil)) gives (list (twice num))
 
 # ---
 # Sums compare through eq; a sum carrying no impl has none.
@@ -300,7 +300,7 @@ l = (list.one 5)
 (def (inc n:num) n + 1)
 (some inc) == (some inc)
 
-# expect error: (some inc) == (some inc): num->num has no eq: function values have no impls
+# expect error: 4:1: (some inc) == (some inc): num->num has no eq: function values have no impls
 
 # ---
 # Values of one type compare by tag; @derive show writes the form of
@@ -322,21 +322,21 @@ l = (list.one 5)
 o = (index 0 (list.one 1))
 (inc o)
 
-# expect error: inc takes n:num; o is num?, not a num: write (else D o)
+# expect error: 6:1: inc takes n:num; o is num?, not a num: write (else D o)
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 o + 1
 
-# expect error: o + 1 has operands of two types: num? and num: write (else D o)
+# expect error: 3:5: o + 1 has operands of two types: num? and num: write (else D o)
 
 # ---
 (import imports.flow)
 n = 0
 (def (f) n = (index 0 (list.one 1)) |> n)
 
-# expect error: def (f): n holds num, so it cannot be bound to num?: (index 0 (one 1)) gives num?: write (else D (index 0 (one 1)))
+# expect error: 3:14: def (f): n holds num, so it cannot be bound to num?: (index 0 (one 1)) gives num?: write (else D (index 0 (one 1)))
 
 # ---
 (import imports.flow)
@@ -344,21 +344,21 @@ n = 0
 (def (inc n:num) n + 1)
 (inc (just 1))
 
-# expect error: inc takes n:num; (just 1) gives (maybe num), not a num
+# expect error: 4:6: inc takes n:num; (just 1) gives (maybe num), not a num
 
 # ---
 (import imports.flow)
 (type @default pick (two a b) <one | two: a>)
 (def (pick d x) (case (two v) v one d x))
 
-# expect error: two: @default pick is on a type of one parameter, whose value the function gives with a default, as in (type @default pick (two a) ...)
+# expect error: 2:1: two: @default pick is on a type of one parameter, whose value the function gives with a default, as in (type @default pick (two a) ...)
 
 # ---
 (import imports.flow)
 (type @default pick @default pick (two a) <one | two: a>)
 (def (pick d x) (case (two v) v one d x))
 
-# expect error: a type has @default once
+# expect error: 2:22: a type has @default once
 
 # ---
 # else on a function value: a function name alone as its default is its function value where
@@ -370,7 +370,7 @@ o = (some inc)
 (print ((else inc o) |> (ap 5)))
 1 |> (else inc o)
 
-# expect error: else takes x:num? here, for x:a?; o is (num->num)?
+# expect error: 8:6: else takes x:num? here, for x:a?; o is (num->num)?
 
 # ---
 # Section 3: a lazy list of any type, the function of its rest bound with `_` in its type.

@@ -90,14 +90,14 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def (f d) y = (some d) |> y = d |> y)
 (print (f 3))
 
-# expect error: def (f d): y holds a?, so it cannot be bound to a: d is a, and no type holds itself: write d:TYPE
+# expect error: 3:28: def (f d): y holds a?, so it cannot be bound to a: d is a, and no type holds itself: write d:TYPE
 
 # ---
 (import imports.flow)
 (def (f d) (list.concat d (list.one d)))
 (print (f 3))
 
-# expect error: def (f d): concat takes x:[a]; d is a, and no type holds itself: write d:TYPE
+# expect error: 2:12: def (f d): concat takes x:[a]; d is a, and no type holds itself: write d:TYPE
 
 # ---
 # A conversion is found for the type given, the most specific.
@@ -114,33 +114,33 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def @convert (wrap x) (opt.some x))
 (print (y = (some 2) |> y = 3 |> y))
 
-# expect error: @convert some and wrap each turn num into num?: keep one
+# expect error: 3:25: @convert some and wrap each turn num into num?: keep one
 
 # ---
 # At most one conversion.
 (import imports.flow)
 (print (y = (some (some 1)) |> y = 3 |> y))
 
-# expect error: y holds num??, so it cannot be bound to num: 3 gives num
+# expect error: 3:32: y holds num??, so it cannot be bound to num: 3 gives num
 
 # ---
 (import imports.flow)
 (print (y = 3 |> y = (some 4) |> y))
 
-# expect error: y holds num, so it cannot be bound to num?: (some 4) gives num?: write (else D (some 4))
+# expect error: 2:18: y holds num, so it cannot be bound to num?: (some 4) gives num?: write (else D (some 4))
 
 # ---
 (import imports.flow)
 (def (f r) t = r |> t = (some 3) |> t + 1)
 (print (f 1))
 
-# expect error: def (f r): t holds num, so it cannot be bound to num?: (some 3) gives num?: write (else D (some 3))
+# expect error: 2:21: def (f r): t holds num, so it cannot be bound to num?: (some 3) gives num?: write (else D (some 3))
 
 # ---
 (import imports.flow)
 (print (y = (some 3) |> y = "a" |> y))
 
-# expect error: y holds num?, so it cannot be bound to text: "a" gives text
+# expect error: 2:25: y holds num?, so it cannot be bound to text: "a" gives text
 
 # ---
 # A parameter whose type only this assignment and another use tell, as with two arguments.
@@ -149,7 +149,7 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def (f r) y = 1 |> y = r |> (print (opt_of r)) |> y)
 (print (f 1))
 
-# expect error: def (f r): r goes where y holds num and where opt_of takes x:num?: write r:TYPE
+# expect error: 4:37: def (f r): r goes where y holds num and where opt_of takes x:num?: write r:TYPE
 
 # ---
 (import imports.flow)
@@ -220,7 +220,7 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (import imports.flow)
 (print (h:num->num = (id + 1) |> h = (id + 2) |> (h 1)))
 
-# expect error: h is a function variable, so it cannot hold the value id + 2 gives
+# expect error: 2:34: h is a function variable, so it cannot hold the value id + 2 gives
 
 # ---
 # A variable of another module.
@@ -238,7 +238,7 @@ imports.rebinding.maybe = 4
 # A number keeps the type its own spelling gives, also where the variable's type is known.
 (print (x = 3u8 |> x = 4 |> x))
 
-# expect error: x holds u8, so it cannot be bound to num: 4 gives num; write 4u8
+# expect error: 2:20: x holds u8, so it cannot be bound to num: 4 gives num; write 4u8
 
 # ---
 (print (x = 3u8 |> x = 4u8 |> x))
@@ -249,29 +249,29 @@ imports.rebinding.maybe = 4
 # ---
 x:f32 = 1.5
 
-# expect error: x:f32 = 1.5: x holds f32, so it cannot be bound to f64: 1.5 gives f64; write 1.5_f32
+# expect error: 1:9: x:f32 = 1.5: x holds f32, so it cannot be bound to f64: 1.5 gives f64; write 1.5_f32
 
 # ---
 # No suffix where its type cannot hold the number, or none gives the type.
 x:u8 = 300
 
-# expect error: x:u8 = 300: x holds u8, so it cannot be bound to num: 300 gives num
+# expect error: 2:8: x:u8 = 300: x holds u8, so it cannot be bound to num: 300 gives num
 
 # ---
 x:f64 = 3
 
-# expect error: x:f64 = 3: x holds f64, so it cannot be bound to num: 3 gives num
+# expect error: 1:9: x:f64 = 3: x holds f64, so it cannot be bound to num: 3 gives num
 
 # ---
 (print (4 == 3u8))
 
-# expect error: 4 == 3u8 compares num and u8; write 4u8
+# expect error: 1:14: 4 == 3u8 compares num and u8; write 4u8
 
 # ---
 (def (ap f:num->u8) (f 1))
 (print (ap 3))
 
-# expect error: ap takes f:num->u8; 3 gives num, not a u8; write 3u8
+# expect error: 2:12: ap takes f:num->u8; 3 gives num, not a u8; write 3u8
 
 # ---
 # A call that lacks parameters, given on as a function of their tuple, binds the variables around it.

@@ -9,7 +9,7 @@
 # ---
 (print 1); (print 2)
 
-# expect error: unexpected character ';' in pipeline
+# expect error: 1:10: unexpected character ';' in pipeline
 
 # ---
 # show is a sym -> text function: its text goes to the next step, a text parameter or print.
@@ -26,7 +26,7 @@
 (import toy)
 (sym "x") |> empty |> main |> size
 
-# expect error: size takes s:sym; here it gets a?: (size s:sym) num
+# expect error: 2:31: size takes s:sym; here it gets a?: (size s:sym) num
 
 # ---
 # A call with all its arguments and only its last parameter left gives a function value where there is no previous step's output.
@@ -56,7 +56,7 @@ r = (sym "x")
 # --- later text
 r = 5
 
-# expect error: r = 5: r holds sym, so it cannot be bound to num: 5 gives num; write 5s
+# expect error: 1:5: r = 5: r holds sym, so it cannot be bound to num: 5 gives num; write 5s
 
 # ---
 # toy's time_limit holds a deadline in the ms of its clock.

@@ -708,13 +708,13 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 **报错**
 
-- `f is already defined at line 1: a source text defines a name once`：一个源文本里有 `f` 的两个 `def`，或有 `f` 的 `def` 和变量 `f`。
+- `f is already defined at prog.tn:1:1: a source text defines a name once`：一个源文本里有 `f` 的两个 `def`，或有 `f` 的 `def` 和变量 `f`。
 - `list.empty is a built-in function`、`the name of a variable`：函数名和同一个模块里内置函数或变量的名字重复（`(def (list.empty) 1)`，先前的源文本里有 `x = 1` 或 `x:num->num = inc` 时的 `(def @inline (x) 1)`）。
 - `def (case x): case is a word of the language`：名字是语言的词（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）；`def (_ x)` 也这样，参数写 `_` 是 `def (f _): parameter _ is a word of the language`。
 - `f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes`，反过来是 `... as a function @inline; ...`。
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
 - `the body gives text, where its definition before gives [num]`：原来给出列表，新的 `(def (f g) (show g))` 给出文本。
-- `this item uses the item at line N, which uses it: only functions (def without @inline) may use each other`：经过全局变量的环。
+- `this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other`：经过全局变量的环。
 - `recursion deeper than 2000 calls in f, the run's limit`：运行时。
 
 </details>

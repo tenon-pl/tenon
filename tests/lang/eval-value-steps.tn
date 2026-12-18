@@ -4,7 +4,7 @@
 t = (sym "x + y")
 t |> main |> size |> double
 
-# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: 5:14: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -30,7 +30,7 @@ t |> main |> size |> double
 t = (sym "x + y")
 t |> main |> show |> sym |> main |> (print size)
 
-# expect error: size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: 3:44: size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 (import toy)
@@ -48,7 +48,7 @@ t |> main |> show |> sym |> main |> (print size)
 x = ((sym "x + y") |> main |> size |> double)
 x
 
-# expect error: x = ((sym "x + y") |> main |> size |> double): size takes s:sym; here it gets sym?: (size s:sym) num
+# expect error: 3:31: x = ((sym "x + y") |> main |> size |> double): size takes s:sym; here it gets sym?: (size s:sym) num
 
 # ---
 # Only a type that does not fit is an error.
@@ -64,7 +64,7 @@ t |> size |> double
 (def (double n:num) n * 2)
 size |> double
 
-# expect error: double takes n:num; size is sym->num (the program starts with no previous output)
+# expect error: 3:9: double takes n:num; size is sym->num (the program starts with no previous output)
 
 # ---
 # A function variable alone at the start of the top level is its function value too.
@@ -73,30 +73,30 @@ size |> double
 f:sym->num = size
 f |> double
 
-# expect error: double takes n:num; f is sym->num (the program starts with no previous output)
+# expect error: 5:6: double takes n:num; f is sym->num (the program starts with no previous output)
 
 # ---
 (import toy)
 (sym "x") |> 1 |> (clip cap)
 
-# expect error: clip takes s:sym; here it gets a num: (clip t:tally s:sym) sym
+# expect error: 2:19: clip takes s:sym; here it gets a num: (clip t:tally s:sym) sym
 
 # ---
 # The top level starts with no previous step's output: a call that reads it is an error there.
 (import toy)
 (print (tag "t" id))
 
-# expect error: print writes (tag "t" id): [sym]->[sym] has no show: function values have no impls
+# expect error: 3:1: print writes (tag "t" id): [sym]->[sym] has no show: function values have no impls
 
 # ---
 (import toy)
 (def (h t) t |> size + 1)
 (print (h))
 
-# expect error: print writes h: sym->num has no show: function values have no impls
+# expect error: 3:1: print writes h: sym->num has no show: function values have no impls
 
 # ---
 (import toy)
 (print (size main))
 
-# expect error: main is @inline, a macro put in place where it is written, which is no function value: size takes s:sym: (size s:sym) num; write the steps it stands for, or define main without @inline
+# expect error: 2:14: main is @inline, a macro put in place where it is written, which is no function value: size takes s:sym: (size s:sym) num; write the steps it stands for, or define main without @inline

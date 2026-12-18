@@ -28,121 +28,121 @@
 # A number the type has not is a read error at the literal.
 256u8
 
-# expect error: 256u8: number too large; u8 literals are at most 255
+# expect error: 2:1: 256u8: number too large; u8 literals are at most 255
 
 # ---
 0x100_i8
 
-# expect error: 0x100_i8: number too large; i8 literals are at most 0xff in hexadecimal
+# expect error: 1:1: 0x100_i8: number too large; i8 literals are at most 0xff in hexadecimal
 
 # ---
 65536u16
 
-# expect error: 65536u16: number too large; u16 literals are at most 65535
+# expect error: 1:1: 65536u16: number too large; u16 literals are at most 65535
 
 # ---
 255i8
 
-# expect error: 255i8: number too large; i8 literals are at most 127
+# expect error: 1:1: 255i8: number too large; i8 literals are at most 127
 
 # ---
 128i8
 
-# expect error: 128i8: number too large; i8 literals are at most 127
+# expect error: 1:1: 128i8: number too large; i8 literals are at most 127
 
 # ---
 -129i8
 
-# expect error: -129i8: number too small; i8 literals are at least -128
+# expect error: 1:1: -129i8: number too small; i8 literals are at least -128
 
 # ---
 -(128i8)
 
-# expect error: 128i8: number too large; i8 literals are at most 127
+# expect error: 1:3: 128i8: number too large; i8 literals are at most 127
 
 # ---
 32768i16
 
-# expect error: 32768i16: number too large; i16 literals are at most 32767
+# expect error: 1:1: 32768i16: number too large; i16 literals are at most 32767
 
 # ---
 -32769i16
 
-# expect error: -32769i16: number too small; i16 literals are at least -32768
+# expect error: 1:1: -32769i16: number too small; i16 literals are at least -32768
 
 # ---
 0x10000_i16
 
-# expect error: 0x10000_i16: number too large; i16 literals are at most 0xffff in hexadecimal
+# expect error: 1:1: 0x10000_i16: number too large; i16 literals are at most 0xffff in hexadecimal
 
 # ---
 2147483648i32
 
-# expect error: 2147483648i32: number too large; i32 literals are at most 2147483647
+# expect error: 1:1: 2147483648i32: number too large; i32 literals are at most 2147483647
 
 # ---
 -2147483649i32
 
-# expect error: -2147483649i32: number too small; i32 literals are at least -2147483648
+# expect error: 1:1: -2147483649i32: number too small; i32 literals are at least -2147483648
 
 # ---
 0x100000000_i32
 
-# expect error: 0x100000000_i32: number too large; i32 literals are at most 0xffffffff in hexadecimal
+# expect error: 1:1: 0x100000000_i32: number too large; i32 literals are at most 0xffffffff in hexadecimal
 
 # ---
 0x100_u8
 
-# expect error: 0x100_u8: number too large; u8 literals are at most 255
+# expect error: 1:1: 0x100_u8: number too large; u8 literals are at most 255
 
 # ---
 0x10000_u16
 
-# expect error: 0x10000_u16: number too large; u16 literals are at most 65535
+# expect error: 1:1: 0x10000_u16: number too large; u16 literals are at most 65535
 
 # ---
 4294967296u32
 
-# expect error: 4294967296u32: number too large; u32 literals are at most 4294967295
+# expect error: 1:1: 4294967296u32: number too large; u32 literals are at most 4294967295
 
 # ---
 0x100000000_u32
 
-# expect error: 0x100000000_u32: number too large; u32 literals are at most 4294967295
+# expect error: 1:1: 0x100000000_u32: number too large; u32 literals are at most 4294967295
 
 # ---
 18446744073709551616u64
 
-# expect error: 18446744073709551616u64: number too large; u64 literals are at most 18446744073709551615
+# expect error: 1:1: 18446744073709551616u64: number too large; u64 literals are at most 18446744073709551615
 
 # ---
 0x10000000000000000_u64
 
-# expect error: 0x10000000000000000_u64: number too large; u64 literals are at most 18446744073709551615
+# expect error: 1:1: 0x10000000000000000_u64: number too large; u64 literals are at most 18446744073709551615
 
 # ---
 -256u8
 
-# expect error: 256u8: number too large; u8 literals are at most 255
+# expect error: 1:2: 256u8: number too large; u8 literals are at most 255
 
 # ---
 # num has the suffix of no type: i64 is none.
 5i64
 
-# expect error: unknown literal suffix i64 in 5i64
+# expect error: 2:1: unknown literal suffix i64 in 5i64
 
 # ---
 (def (f x:i64) x)
 1
 
-# expect error: unknown type i64 of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:14: unknown type i64 of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # The literal is read where it is written, in a def never called too.
 (def (f) 300u8)
 1
 
-# expect error: 300u8: number too large; u8 literals are at most 255
+# expect error: 2:10: 300u8: number too large; u8 literals are at most 255
 
 # ---
 # An f32 literal is the f32 nearest to its digits; show writes the shortest digits that read back
@@ -157,26 +157,26 @@
 # A finite number past the largest f32 is a read error.
 3.4028236e38_f32
 
-# expect error: 3.4028236e38_f32: number too large; f32 literals are at most 3.4028235e38
+# expect error: 2:1: 3.4028236e38_f32: number too large; f32 literals are at most 3.4028235e38
 
 # ---
 1.0e39_f32
 
-# expect error: 1.0e39_f32: number too large; f32 literals are at most 3.4028235e38
+# expect error: 1:1: 1.0e39_f32: number too large; f32 literals are at most 3.4028235e38
 
 # ---
 # The suffixes of integers and of floats are bound apart: f32 takes no integer, i32 no float.
 5_f32
 
-# expect error: unknown literal suffix f32 in 5_f32
+# expect error: 2:1: unknown literal suffix f32 in 5_f32
 
 # ---
 1.5_i32
 
-# expect error: unknown literal suffix i32 in 1.5_i32
+# expect error: 1:1: unknown literal suffix i32 in 1.5_i32
 
 # ---
 # A program cannot call the function that converts a literal.
 (num.u8_literal 3)
 
-# expect error: u8_literal converts literals; a program does not call it
+# expect error: 2:1: u8_literal converts literals; a program does not call it

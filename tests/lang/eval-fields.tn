@@ -52,7 +52,7 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 (print (t2 (.b = (say "b" 1), .a = (check 2))))
 
 # expect stderr: b
-# expect error: small
+# expect error: 4:20: small
 
 # ---
 (type @derive show two <t2: (a: num, b: num)>)
@@ -60,7 +60,7 @@ b = (acc (.name = (say "name" "bob"), .balance = (say "balance" 2)))
 (def (check n:num) (assert (n > 3) "small") |> n)
 (print (t2 (.b = (check 2), .a = (say "a" 1))))
 
-# expect error: small
+# expect error: 3:20: small
 
 # ---
 # A field is read as that position is: the previous step's output fills a call, and a bare
@@ -341,7 +341,7 @@ ann = (acc ("ann", 5))
 (def (add_to p) (list.map (id + (.balance p))))
 (print ((list.one 1) |> (add_to ann)))
 
-# expect error: print writes ((one 1) |> (add_to ann)): [num]->[num] has no show: function values have no impls
+# expect error: 17:1: print writes ((one 1) |> (add_to ann)): [num]->[num] has no show: function values have no impls
 
 # ---
 # A type with parameters, at several types; a field of the type itself; one value with a name.

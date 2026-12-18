@@ -37,7 +37,7 @@ fn files(name: &str) -> std::path::PathBuf {
 fn a_program_is_read_from_stdin() {
     let dir = files("stdin");
     assert_eq!(tenon(&["-"], &dir, b"(print \"a\" 1)\n2 + 3\n"), gives(0, "5\n", "a 1\n"));
-    assert_eq!(tenon(&["-"], &dir, b"(nosuch 1)"), gives(1, "", "error: unknown name nosuch\n"));
+    assert_eq!(tenon(&["-"], &dir, b"(nosuch 1)"), gives(1, "", "<stdin>:1:2: error: unknown name nosuch\n"));
     assert_eq!(tenon(&["-"], &dir, b"\xff"), gives(1, "", "error: cannot read stdin: invalid data\n"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -46,9 +46,9 @@ fn a_program_is_read_from_stdin() {
 fn imports_are_counted_from_the_file_or_the_current_directory() {
     let dir = files("imports");
     assert_eq!(tenon(&["sub/main.tn"], &dir, b""), gives(0, "8\n", ""));
-    let none = "error: import lib: no source is registered as lib, and there is no file lib.tn\n";
-    for (args, input) in [(["-e", IMPORTS_LIB].as_slice(), ""), (["-"].as_slice(), IMPORTS_LIB)] {
-        assert_eq!(tenon(args, &dir, input.as_bytes()), gives(1, "", none));
+    let none = "1:1: error: import lib: no source is registered as lib, and there is no file lib.tn\n";
+    for (args, input, name) in [(["-e", IMPORTS_LIB].as_slice(), "", "<-e>"), (["-"].as_slice(), IMPORTS_LIB, "<stdin>")] {
+        assert_eq!(tenon(args, &dir, input.as_bytes()), gives(1, "", &format!("{name}:{none}")));
         assert_eq!(tenon(args, &dir.join("sub"), input.as_bytes()), gives(0, "8\n", ""));
     }
     std::fs::remove_dir_all(&dir).unwrap();

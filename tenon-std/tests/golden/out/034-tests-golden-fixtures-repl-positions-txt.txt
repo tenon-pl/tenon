@@ -1,0 +1,25 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/positions.txt
+==== exit
+0
+==== stdout
+> (print "数字" nosuch)
+> :{
+  .. k = 1
+  .. (print k)
+  .. k = 2
+  .. :}
+> :t (show (list.empty))
+> :t   nosuch
+> (def (down n:num) 1 + (down (n - 1)))
+> (down 1)
+> (print "a")
+> (assert 0 "stop")
+==== stderr
+<repl>:1:13: error: unknown name nosuch
+<repl>:3:1: error: k is already defined at <repl>:1:1: a source text defines a name once
+<repl>:1:4: error: show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+<repl>:1:6: error: unknown name nosuch
+<repl>:1:23: error: recursion deeper than 2000 calls in down, the run's limit
+a
+<repl>:1:1: error: stop

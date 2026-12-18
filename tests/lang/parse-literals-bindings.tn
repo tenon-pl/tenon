@@ -12,14 +12,14 @@
 (def (never) 99999999999s)
 (print 1)
 
-# expect error: 99999999999s: a symbol of digits holds a number up to 4294967295
+# expect error: 4:14: 99999999999s: a symbol of digits holds a number up to 4294967295
 
 # ---
 # Without toy opened, s binds nothing here.
 (import @qualified toy)
 12s
 
-# expect error: unknown literal suffix s in 12s
+# expect error: 3:1: unknown literal suffix s in 12s
 
 # ---
 # A binding is seen from the items after it: the def before it is read without it, wherever
@@ -29,7 +29,7 @@
 (literal integer t toy.sym_of)
 (print f 5t)
 
-# expect error: unknown literal suffix t in 5t
+# expect error: 4:10: unknown literal suffix t in 5t
 
 # ---
 (import toy)
@@ -45,18 +45,18 @@
 (import imports.lits)
 12s
 
-# expect error: 12s: the literal suffix s is bound twice here: toy (literal integer s toy.sym_of) and imports.lits (literal integer s toy.sym_of)
+# expect error: 4:1: 12s: the literal suffix s is bound twice here: toy (literal integer s toy.sym_of) and imports.lits (literal integer s toy.sym_of)
 
 # ---
 (import toy)
 (import imports.lits)
 "ab"
 
-# expect error: "ab": string literals are bound twice here: io (literal string text io.of_literal) and imports.lits (literal string sym toy.sym_of)
+# expect error: 3:1: "ab": string literals are bound twice here: io (literal string text io.of_literal) and imports.lits (literal string sym toy.sym_of)
 
 # ---
 # toy.sym_of converts literals; a program does not call it.
 (import toy)
 (sym_of "12")
 
-# expect error: sym_of converts literals; a program does not call it
+# expect error: 3:1: sym_of converts literals; a program does not call it

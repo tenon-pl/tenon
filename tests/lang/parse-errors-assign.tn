@@ -2,201 +2,201 @@
 (import toy)
 (sym "x") |> main |> (if (size = 3) id id)
 
-# expect error: an assignment is a step; compare with ==
+# expect error: 3:22: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (filter (vowels = 2 || size > 1))
 
-# expect error: an assignment is a step; compare with ==
+# expect error: 2:22: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (if size = 3 id id)
 
-# expect error: an assignment is a step; compare with ==
+# expect error: 2:22: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (repeat n = 3 id)
 
-# expect error: an assignment is a step; compare with ==
+# expect error: 2:22: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> size = 1
 
-# expect error: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 2:22: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
 (import toy)
 (sym "x") |> main |> vowels = 1
 
-# expect error: vowels is a function and cannot be assigned: (vowels s:sym) num
+# expect error: 2:22: vowels is a function and cannot be assigned: (vowels s:sym) num
 
 # ---
 (import toy)
 (sym "x") |> main |> clip = 1
 
-# expect error: clip is a function and cannot be assigned: (clip t:tally s:sym) sym
+# expect error: 2:22: clip is a function and cannot be assigned: (clip t:tally s:sym) sym
 
 # ---
 (import toy)
 (sym "x") |> main |> limit = on
 
-# expect error: unknown name on
+# expect error: 2:30: unknown name on
 
 # ---
 (import toy)
 (sym "x") |> main |> (if nope id id)
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:26: unknown name nope; did you mean none?
 
 # ---
 (import toy)
 (sym "x") |> main |> (if same id id)
 
-# expect error: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
+# expect error: 2:26: if takes c:sym?->num here, for c:a->num; same is a?->a?->num
 
 # ---
 (import toy)
 (sym "x") |> main |> limit = 18446744073709551616
 
-# expect error: 18446744073709551616: number too large; num literals are at most 9223372036854775807
+# expect error: 2:30: 18446744073709551616: number too large; num literals are at most 9223372036854775807
 
 # ---
 (import toy)
 (sym "x") |> main |> limit =
 
-# expect error: expected an expression, found the end
+# expect error: 2:29: expected an expression, found the end
 
 # ---
 (import toy)
 (sym "x") |> main |> (with budget=8 limit=2 rewrite)
 
-# expect error: unknown name with
+# expect error: 2:23: unknown name with
 
 # ---
 (import toy)
 (sym "x") |> main |> rewrite |> (with keep=2 rewrite)
 
-# expect error: unknown name with
+# expect error: 2:34: unknown name with
 
 # ---
 (import toy)
 (sym "x") |> main |> with
 
-# expect error: unknown name with
+# expect error: 2:22: unknown name with
 
 # ---
 (import toy)
 (sym "x") |> main |> (time-limit 500) |> rewrite
 
-# expect error: unknown name time; did you mean timed?
+# expect error: 2:23: unknown name time; did you mean timed?
 
 # ---
 (import toy)
 (sym "x") |> main |> rewrite |> time-limit
 
-# expect error: unknown name time; did you mean timed?
+# expect error: 2:33: unknown name time; did you mean timed?
 
 # ---
 (import toy)
 (sym "x") |> main |> (if true id id)
 
-# expect error: unknown name true
+# expect error: 2:26: unknown name true
 
 # ---
 (import toy)
 (sym "x") |> main |> (filter (true && vowels))
 
-# expect error: unknown name true
+# expect error: 2:31: unknown name true
 
 # ---
 (import toy)
 (sym "x") |> main |> limit = size-vowels-x
 
-# expect error: unknown name x
+# expect error: 2:42: unknown name x
 
 # ---
 (import toy)
 (sym "x") |> main |> upper-whole
 
-# expect error: unknown name whole
+# expect error: 2:28: unknown name whole
 
 # ---
 (import toy)
 (sym "x") |> main |> limit = size-vowels |> upper-whole
 
-# expect error: unknown name whole
+# expect error: 2:51: unknown name whole
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (fast-calls) id id)
 
-# expect error: unknown name fast; did you mean past?
+# expect error: 2:27: unknown name fast; did you mean past?
 
 # ---
 (import toy)
 (sym "x") |> main |> t = u + 1
 
-# expect error: unknown name u
+# expect error: 2:26: unknown name u
 
 # ---
 (import toy)
 (sym "x") |> main |> t = (u)
 
-# expect error: unknown name u
+# expect error: 2:27: unknown name u
 
 # ---
 (import toy)
 (sym "x") |> main |> keep = rewrite
 
-# expect error: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
+# expect error: 2:29: rewrite takes g:[sym]; here it gets sym?: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> keep = id
 
-# expect error: keep holds num, so it cannot be bound to sym?: id gives sym?
+# expect error: 2:29: keep holds num, so it cannot be bound to sym?: id gives sym?
 
 # ---
 (import toy)
 (sym "x") |> main |> (if (same (main use_upper)) id id)
 
-# expect error: same takes r:sym? here, for r:a?; (main use_upper) gives num?
+# expect error: 2:32: same takes r:sym? here, for r:a?; (main use_upper) gives num?
 
 # ---
 (import toy)
 (sym "x") |> main |> rewrite = id
 
-# expect error: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
+# expect error: 2:22: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (sym "x") |> main |> size = id
 
-# expect error: size is a function and cannot be assigned: (size s:sym) num
+# expect error: 2:22: size is a function and cannot be assigned: (size s:sym) num
 
 # ---
 (import toy)
 (sym "x") |> main |> t = rewrite = 1
 
-# expect error: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
+# expect error: 2:26: rewrite is a function and cannot be assigned: (rewrite g:[sym]) [sym]
 
 # ---
 (import toy)
 (def @inline (g) (clip cap))
 (sym "x") |> main |> g = id
 
-# expect error: g is a function defined by def and cannot be assigned
+# expect error: 3:22: g is a function defined by def and cannot be assigned
 
 # ---
 # A global variable holds a number: the step's type is written.
 (import toy)
 (sym "x") |> keep = (clip cap)
 
-# expect error: keep holds num, so it cannot be bound to sym: (clip cap) gives sym
+# expect error: 3:21: keep holds num, so it cannot be bound to sym: (clip cap) gives sym
 
 # ---
 f:num->num = (1 + 1)
@@ -209,7 +209,7 @@ f:num->num = (1 + 1)
 # --- later text
 f:num->num = sq
 
-# expect error: f is a function defined by def and cannot be assigned
+# expect error: 1:1: f is a function defined by def and cannot be assigned
 
 # ---
 # A later top-level item replaces a function variable only with a function value of its type.
@@ -218,7 +218,7 @@ f:num->num = inc
 # --- later text
 f = 3
 
-# expect error: f = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
+# expect error: 1:1: f = 3: f is defined at <test>:3:1 as a function num->num; a later definition replaces it only with the same kind of value, not num
 
 # ---
 (def (inc n:num) n + 1)
@@ -226,7 +226,7 @@ f:num->num = inc
 # --- later text
 f:text->text = show
 
-# expect error: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not a function text->text
+# expect error: 1:1: f is defined at <test>:2:1 as a function num->num; a later definition replaces it only with the same kind of value, not a function text->text
 
 # ---
 (def (inc n:num) n + 1)
@@ -234,7 +234,7 @@ f = 3
 # --- later text
 f:num->num = inc
 
-# expect error: f holds num, so it cannot be bound to num->num
+# expect error: 1:1: f holds num, so it cannot be bound to num->num
 
 # ---
 (import imports.flow)
@@ -251,24 +251,24 @@ f:num->num = (add 5)
 # ---
 y = (assert 1 "no")
 
-# expect error: y = (assert 1 "no"): assert gives no value, where y is bound
+# expect error: 1:5: y = (assert 1 "no"): assert gives no value, where y is bound
 
 # ---
 (def (say x:num) (print x))
 y = (say 1)
 
-# expect error: y = (say 1): say gives no value, where y is bound
+# expect error: 2:5: y = (say 1): say gives no value, where y is bound
 
 # ---
 y = 1
 # --- later text
 y = (print 1)
 
-# expect error: y = (print 1): print gives no value, where y is bound
+# expect error: 1:5: y = (print 1): print gives no value, where y is bound
 
 # ---
 y = 1
 (def (f) (y = (print 1)))
 (f)
 
-# expect error: def (f): print gives no value, where y is bound
+# expect error: 2:15: def (f): print gives no value, where y is bound

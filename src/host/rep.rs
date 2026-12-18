@@ -1078,7 +1078,11 @@ macro_rules! natives {
                         $(let $last = <$last as Arg>::of_word(ws[k]);)?
                         self($($a,)* $($last)?).word_out()
                     }),
-                    code: Box::new(move |ws: Vec<Opd>| {
+                    code: Box::new(move |ws: Vec<Opd>, site: crate::interp::exec::Site| {
+                        let at = move |r: Result<u64, Error>| match <R as HostRet>::FALLIBLE {
+                            true => r.map_err(|e| crate::interp::exec::at_site(e, &site)),
+                            false => r,
+                        };
                         let ws = match crate::interp::exec::two_leaves(ws) {
                             Ok((a, b)) if $two => return crate::interp::exec::words2(a, b, move |x, y| {
                                 let ws = [x, y];
@@ -1086,7 +1090,7 @@ macro_rules! natives {
                                 $(let $a = <$a as HostArg>::of_word(ws[k]);
                                 k += 1;)*
                                 $(let $last = <$last as Arg>::of_word(ws[k]);)?
-                                self($($a,)* $($last)?).word_out()
+                                at(self($($a,)* $($last)?).word_out())
                             }),
                             Ok((a, b)) => vec![a, b],
                             Err(ws) => ws,
@@ -1097,7 +1101,7 @@ macro_rules! natives {
                         Box::new(move |cx| {
                             $(let $a = <$a as HostArg>::of_word($a(cx)?);)*
                             $(let $last = <$last as Arg>::of_word($last(cx)?);)?
-                            self($($a,)* $($last)?).word_out()
+                            at(self($($a,)* $($last)?).word_out())
                         })
                     }),
                 });

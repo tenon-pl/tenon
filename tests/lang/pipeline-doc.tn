@@ -24,7 +24,7 @@
 (def (f x:(opt num)) x)
 (f "a")
 
-# expect error: f takes x:num?; "a" gives text
+# expect error: 2:4: f takes x:num?; "a" gives text
 
 # ---
 # X?? is another type: some none is not none.
@@ -57,12 +57,12 @@
 # Without the import, toy's tally is no type here.
 (def (f x:tally) 1)
 
-# expect error: unknown type tally of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:16: unknown type tally of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f x:toy.tally) 1)
 
-# expect error: type toy.tally of parameter x: no module toy
+# expect error: 1:1: type toy.tally of parameter x: no module toy
 
 # ---
 # (X) is only grouping; a function type as a type parameter needs parentheses.
@@ -75,24 +75,24 @@
 # ---
 (def (f x:(array num->num)) 1)
 
-# expect error: expected a type argument, found ->
+# expect error: 1:21: expected a type argument, found ->
 
 # ---
 (def (f x:(array num text)) 1)
 
-# expect error: type (array num text) of parameter x: array has 1 type parameter, as in (array a); found (array num text)
+# expect error: 1:26: type (array num text) of parameter x: array has 1 type parameter, as in (array a); found (array num text)
 
 # ---
 (def (f x:array) 1)
 
-# expect error: type array of parameter x: array has 1 type parameter, as in (array a); found array
+# expect error: 1:1: type array of parameter x: array has 1 type parameter, as in (array a); found array
 
 # ---
 # Type parameters are invariant.
 (def (f x:[num]) x)
 (def (g y:[text]) (f y))
 
-# expect error: def (g y): f takes x:[num]; y is [text]
+# expect error: 3:19: def (g y): f takes x:[num]; y is [text]
 
 # ---
 # Equality: tuples and X? position by position, a type definition by @derive eq; printing.
@@ -108,7 +108,7 @@
 (def (inc n:num) n + 1)
 (list.one inc)
 
-# expect error: the program writes its value (one inc): num->num has no show: function values have no impls
+# expect error: 3:1: the program writes its value (one inc): num->num has no show: function values have no impls
 
 # ---
 # An assignment passes on the value it received; e takes the previous output.
@@ -132,12 +132,12 @@ keep = 1
 # --- later text
 keep = "a"
 
-# expect error: keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:8: keep = "a": keep holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 3 |> x = 1 |> x = "a" |> x
 
-# expect error: x holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:15: x holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 # A signature with type variables is instantiated at each call.

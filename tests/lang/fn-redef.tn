@@ -29,7 +29,7 @@
 # --- later text
 (def (f n:num g:[num]) g)
 
-# expect error: f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]
+# expect error: 1:1: f is defined at <test>:2:1 as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]
 
 # ---
 (import imports.flow)
@@ -37,7 +37,7 @@
 # --- later text
 (def (f g) (show g))
 
-# expect error: def (f g): the body gives text, where its definition before gives [num]
+# expect error: 1:12: def (f g): the body gives text, where its definition at <test>:2:1 gives [num]
 
 # ---
 # Definitions with and without @inline do not replace each other.
@@ -46,7 +46,7 @@
 # --- later text
 (def @inline (f n:num) n)
 
-# expect error: def @inline (f n): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 1:1: def @inline (f n): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import imports.flow)
@@ -54,7 +54,7 @@
 # --- later text
 (def (f n:num) n)
 
-# expect error: def (f n): f is already defined as a function @inline; a later definition replaces it only with the same attributes
+# expect error: 1:1: def (f n): f is already defined as a function @inline; a later definition replaces it only with the same attributes
 
 # ---
 # def @inline redefines an @inline function: later items use the new definition.
@@ -74,14 +74,14 @@ a = (f 1)
 # --- later text
 v = 1
 
-# expect error: v = 1: v is a function: a source file defines it as (def (v ...) ...)
+# expect error: 1:1: v = 1: v is a function: a source file defines it as (def (v ...) ...)
 
 # ---
 (import imports.flow)
 (def (filter) 2)
 (print filter)
 
-# expect error: filter is ambiguous: program.filter and list.filter are both visible; write one of them
+# expect error: 3:1: filter is ambiguous: program.filter and list.filter are both visible; write one of them
 
 # ---
 # The order of definitions does not affect types: defs call each other, a body calls a def
@@ -158,7 +158,7 @@ later = 5
 (def (f n:num) n + cyc)
 cyc = (f 1)
 
-# expect error: this item uses the item at line 2, which uses it: only functions (def without @inline) may use each other
+# expect error: 3:1: this item uses the item at <test>:2:1, which uses it: only functions (def without @inline) may use each other
 
 # ---
 # Recursion: deeper than the run's limit is an error naming the function of the call that went
@@ -167,7 +167,7 @@ cyc = (f 1)
 (def (loop n:num) (loop n) + 1)
 (loop 1)
 
-# expect error: recursion deeper than 2000 calls in loop, the run's limit
+# expect error: 4:19: recursion deeper than 2000 calls in loop, the run's limit
 
 # ---
 (import imports.flow)
@@ -191,7 +191,7 @@ cyc = (f 1)
 (def (deep n:num x:num) x |> (if (n == 0) id (deep (pred n))) |> (id + 1))
 (deep 2000 0)
 
-# expect error: recursion deeper than 2000 calls in pred, the run's limit
+# expect error: 3:52: recursion deeper than 2000 calls in pred, the run's limit
 
 # ---
 # A function value's level is named by its source text.
@@ -199,7 +199,7 @@ cyc = (f 1)
 (def (down p:num->num n:num) (n |> p) + (down p n))
 (down (id + 1) 1)
 
-# expect error: recursion deeper than 2000 calls in (id + 1), the run's limit
+# expect error: 3:41: recursion deeper than 2000 calls in (id + 1), the run's limit
 
 # ---
 # Tail positions: case branches, the branches of if, an @inline call's body in tail position;
@@ -217,7 +217,7 @@ cyc = (f 1)
 (def (down n:num) (if (n == 0) id ((down (n - 1)) |> id) n))
 (down 100000)
 
-# expect error: recursion deeper than 2000 calls in down, the run's limit
+# expect error: 2:36: recursion deeper than 2000 calls in down, the run's limit
 
 # ---
 (import imports.flow)
@@ -225,7 +225,7 @@ cyc = (f 1)
 (def (is_odd n:num) (if (n == 0) 0 (is_even (n - 1)) n))
 (is_even 100000)
 
-# expect error: recursion deeper than 2000 calls in is_even, the run's limit
+# expect error: 3:36: recursion deeper than 2000 calls in is_even, the run's limit
 
 # ---
 # A self tail call sees global variables as the recursion would: assignments of one round are
@@ -243,7 +243,7 @@ cap = 0
 (def (s o:num?) o |> (case (some v) (if (v == 0) id ((v - 1) |> s) v) none 0))
 (print (s (some 5000)))
 
-# expect error: recursion deeper than 2000 calls in s, the run's limit
+# expect error: 3:65: recursion deeper than 2000 calls in s, the run's limit
 
 # ---
 (import imports.flow)
@@ -257,19 +257,19 @@ cap = 0
 (import imports.deep)
 (loop 1)
 
-# expect error: recursion deeper than 2000 calls in loop, the run's limit
+# expect error: imports/deep.tn:4:19: recursion deeper than 2000 calls in loop, the run's limit
 
 # ---
 (import imports.deep)
 (1 +. 2)
 
-# expect error: recursion deeper than 2000 calls in +., the run's limit
+# expect error: imports/deep.tn:5:23: recursion deeper than 2000 calls in +., the run's limit
 
 # ---
 (import @qualified imports.deep)
 (imports.deep.down (id + imports.deep.one) 1)
 
-# expect error: recursion deeper than 2000 calls in (id + imports.deep.one), the run's limit
+# expect error: imports/deep.tn:6:41: recursion deeper than 2000 calls in (id + imports.deep.one), the run's limit
 
 # ---
 # An @inline name defined several times: each use runs the definition before it, whose types it has.
@@ -465,7 +465,7 @@ cap = 0
 (def @inline (m x:text) 0)
 (def (b n:num) (m "a") + (a 0))
 
-# expect error: def (a n): m takes x:num; "a" gives text, not a num
+# expect error: 1:32: def (a n): m takes x:num; "a" gives text, not a num
 
 # ---
 (import imports.flow)
@@ -473,4 +473,4 @@ cap = 0
 (def @inline (m x:num) x)
 (def (b n:num) (m n) + (a 0))
 
-# expect error: m is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:1: m is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline

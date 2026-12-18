@@ -30,7 +30,7 @@ pub mod testing;
 pub(crate) mod types;
 
 pub use host::builtins::{Builtin, NativeFn, Typed};
-pub use error::Error;
+pub use error::{Error, Position};
 pub use interp::eval::{Cx, Fields, Inner, Last, Value};
 pub use host::fun::Fun;
 pub use parse::lexer::quoted;

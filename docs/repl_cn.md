@@ -15,6 +15,7 @@
 - `def` 的重新定义照《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节原位替换（签名要相同）；之前定义的函数此后调用新的定义。
 - 新的名字的 `NAME = VALUE` 或 `NAME:TYPE = VALUE` 定义全局变量（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节）。
 - **出错的项不留下任何东西**：读、检查出错或运行时失败（`assert`、递归层数、库函数的失败）的项之后，程序、全局变量和顶层局部变量的值、上一条语句的值都回到这一项之前。
+- 错误和文件里一样带着位置写出，路径是 `<repl>`，行从这一项的第一行数起：`<repl>:1:2: error: unknown name nosuch`；`:t EXPR` 的表达式的列从这一行的开头数起，`:t` 也算在内。`:replay` 读的项也是 `<repl>`，`:load` 读的文件用它的路径命名（《[检查与警告](errors_cn.md#positions)》 第 0 节）。
 
 **值的写法**
 
@@ -201,7 +202,7 @@ num is a module
 | 输出 | 写到 |
 |---|---|
 | 值和命令的输出 | stdout |
-| 警告（`warning: `）、错误（`error: `） | stderr |
+| 警告（`warning: `）、错误（`<repl>:LINE:COL: error: `，没有位置时 `error: `） | stderr |
 | 程序的输出口（`print` 写出的） | stderr |
 
 <details>

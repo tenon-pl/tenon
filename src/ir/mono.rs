@@ -24,6 +24,8 @@ pub(crate) trait Polys {
     /// The function `f`, ready.
     fn poly(&self, f: FnId) -> &FnDef;
     fn name(&self, f: FnId) -> Sym;
+    /// Where the definition of `f` is written.
+    fn written(&self, f: FnId) -> Option<crate::parse::source::Written>;
     fn impls(&self) -> &[ImplInfo];
     fn literal_ty(&self, i: LitId) -> Ty;
     /// The function `f`, ready, its body moved out where its only instance may take it, else
@@ -82,7 +84,8 @@ impl Insts {
             if grown.len() > if many { GROWN_MANY } else { GROWN } {
                 let shown = |id: &InstId| self.insts[*id as usize].key.0.iter().map(super::dump::ty_text).collect::<Vec<_>>().join(", ");
                 let shown = grown.iter().take(3).map(shown).collect::<Vec<_>>().join(", then ");
-                return Err(format!("{} is called with ever larger types ({shown}, ...): a function that calls itself with other types is not made monomorphic", src.name(f)));
+                let e = format!("{} is called with ever larger types ({shown}, ...): a function that calls itself with other types is not made monomorphic", src.name(f));
+                return Err(crate::parse::source::noted(src.written(f).as_ref(), e));
             }
         }
         let id = self.insts.len() as InstId;

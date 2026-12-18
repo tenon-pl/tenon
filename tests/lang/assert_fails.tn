@@ -3,4 +3,4 @@ x_fail = 2
 (assert (x_fail > 3) "x_fail is greater than 3")
 (print "not reached")
 
-# expect error: x_fail is greater than 3
+# expect error: 3:1: x_fail is greater than 3

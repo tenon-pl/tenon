@@ -32,6 +32,8 @@ pub struct Top {
     pub seq: usize,
     /// A step past the first of a statement, which `Compiled::items` writes with the steps before.
     pub joins: bool,
+    /// Where its item is written.
+    pub(crate) at: Option<crate::parse::source::Written>,
 }
 
 impl Top {
@@ -41,7 +43,7 @@ impl Top {
             Pipe::Bind(..) | Pipe::Unpack(..) => Gives::Nothing,
             _ => Gives::Value,
         };
-        Top { pipe: std::sync::Arc::new(pipe), gives, defines: false, run: true, seq: 0, joins: false }
+        Top { pipe: std::sync::Arc::new(pipe), gives, defines: false, run: true, seq: 0, joins: false, at: None }
     }
 
     /// The name a whole top-level item `NAME = VALUE` defines, and what it holds.

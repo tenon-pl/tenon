@@ -3,41 +3,41 @@
 (import toy)
 (print (left nope))
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 4:14: unknown name nope; did you mean none?
 
 # ---
 # The last argument after others.
 (import toy)
 (print (sym "ab") |> (trim 1 nope))
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 3:30: unknown name nope; did you mean none?
 
 # ---
 # A middle argument.
 (import toy)
 (print (sym "ab") |> (memo "k" nope id))
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 3:32: unknown name nope; did you mean none?
 
 # ---
 # An operand of an operator.
 (print (list.one (nope + 1)))
 
-# expect error: unknown name nope; did you mean none?
+# expect error: 2:19: unknown name nope; did you mean none?
 
 # ---
 # Inside a def body, with the nearest known name.
 (import toy)
 (def (f g:[sym]) g |> (list.map (trim limt)))
 
-# expect error: unknown name limt; did you mean limit?
+# expect error: 3:39: unknown name limt; did you mean limit?
 
 # ---
 # A name an assignment binds later in the sequence is a local variable read before it is bound.
 (import toy)
 (def (f g:[sym]) g |> (list.map (trim n)) |> n = 2)
 
-# expect error: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 3:33: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 # A global variable, a parameter and a local variable there are read as they are.

@@ -260,7 +260,7 @@ f:num->num = (h id)
 (def (h p x) a = (p (x |> inc)) |> a + (tk1 p) + (tk x))
 (h tk inc)
 
-# expect error: h takes x:num; inc is num->num (the program starts with no previous output)
+# expect error: 6:7: h takes x:num; inc is num->num (the program starts with no previous output)
 
 # ---
 (import imports.flow)
@@ -308,7 +308,7 @@ f:num->num = (h id)
 (def (h p q) (tk2 p) |> (q (q inc)))
 1
 
-# expect error: def (h p q): nothing tells whether q takes a value or a function, and (q inc) is read in another way for each: write q:TYPE
+# expect error: 5:28: def (h p q): nothing tells whether q takes a value or a function, and (q inc) is read in another way for each: write q:TYPE
 
 # ---
 (import imports.flow)
@@ -317,7 +317,7 @@ f:num->num = (h id)
 (def (h p:(num->num)->num q) (p (q inc)))
 1
 
-# expect error: def (h p q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
+# expect error: 4:36: def (h p q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
 
 # ---
 (import imports.flow)
@@ -327,7 +327,7 @@ f:num->num = (h id)
 (def (h q) 1 |> 2 ~~ (q inc))
 1
 
-# expect error: def (h q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
+# expect error: 5:25: def (h q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
 
 # ---
 (import imports.flow)
@@ -337,7 +337,7 @@ f:num->num = (h id)
 (def (h q) (ap (add3 (q inc))))
 1
 
-# expect error: def (h q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
+# expect error: 5:25: def (h q): nothing tells whether q takes a value or a function, and inc is read in another way for each: write q:TYPE
 
 # ---
 (import imports.flow)
@@ -345,7 +345,7 @@ f:num->num = (h id)
 (def (h p) 5 |> (p inc))
 1
 
-# expect error: def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE
+# expect error: 3:20: def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -367,7 +367,7 @@ f:num->num = (h id)
 (def (h p:(num->num)->num q) (p ((q inc) |> w = (tk2 q) |> id)))
 (h tk id)
 
-# expect error: def (h p q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE
+# expect error: 6:1: def (h p q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE
 
 # ---
 # So where the use comes first there, in an operand, and for a parameter of another function of the group.
@@ -378,7 +378,7 @@ f:num->num = (h id)
 (def (h p:(num->num)->num q:_->_) (p (w = (tk2 q) |> (q inc))))
 (h tk id)
 
-# expect error: def (h p q): nothing outside (w = (tk2 q) |> (q inc)) tells the type of q, which says how it is read: write q:TYPE
+# expect error: 6:1: def (h p q): nothing outside (w = (tk2 q) |> (q inc)) tells the type of q, which says how it is read: write q:TYPE
 
 # ---
 (import imports.flow)
@@ -389,7 +389,7 @@ f:num->num = (h id)
 (def (h q) 1 ~~ (w = (tk2 q) |> (q inc)))
 1
 
-# expect error: def (h q): nothing outside (w = (tk2 q) |> (q inc)) tells the type of q, which says how it is read: write q:TYPE
+# expect error: 6:1: def (h q): nothing outside (w = (tk2 q) |> (q inc)) tells the type of q, which says how it is read: write q:TYPE
 
 # ---
 (import imports.flow)
@@ -399,7 +399,7 @@ f:num->num = (h id)
 (def (h p:(num->num)->num k n) (p ((g inc n) |> w = (tk k) + (tk (g k n)) |> id)))
 1
 
-# expect error: def (h p k n): nothing outside ((g inc n) |> w = (tk k) + (tk (g k n)) |> id) tells the type of k, which says how it is read: write k:TYPE
+# expect error: 4:1: def (h p k n): nothing outside ((g inc n) |> w = (tk k) + (tk (g k n)) |> id) tells the type of k, which says how it is read: write k:TYPE
 
 # ---
 # The parameter named is the first that the argument calls, though those before it are open too.
@@ -409,7 +409,7 @@ f:num->num = (h id)
 (def (h p:(num->num)->num r0 r1 q) (p ((q inc) |> w = (tk2 q) |> id)) + (p ((r0 inc) |> w0 = (tk2 r0) |> (r1 inc) |> w1 = (tk2 r1) |> id)))
 1
 
-# expect error: def (h p r0 r1 q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE
+# expect error: 5:1: def (h p r0 r1 q): nothing outside ((q inc) |> w = (tk2 q) |> id) tells the type of q, which says how it is read: write q:TYPE
 
 # ---
 # All the types written together leave the fault in the argument: it is said as it is.
@@ -419,7 +419,7 @@ f:num->num = (h id)
 (def (h p:(num->num)->num q0 q1) (p ((q0 inc) |> w0 = (tk2 q0) |> (q1 inc) |> w1 = (tk2 q1) |> (inc "a") |> id)))
 1
 
-# expect error: def (h p q0 q1): inc takes n:num; "a" gives text, not a num
+# expect error: 5:101: def (h p q0 q1): inc takes n:num; "a" gives text, not a num
 
 # ---
 # So where writing only the first types would leave it elsewhere.
@@ -431,7 +431,7 @@ f:num->num = (h id)
 (def (g p r q0 q1 q2 q3) (h p r q0 q1 q2 q3))
 1
 
-# expect error: def (h p r q3 q1 q0 q2): tk takes g:num->num; q2 is (num->num)->(num->num)
+# expect error: 6:80: def (h p r q3 q1 q0 q2): tk takes g:num->num; q2 is (num->num)->(num->num)
 
 # ---
 # A fault that the type written leaves is said as it is.
@@ -442,4 +442,4 @@ f:num->num = (h id)
 (def (h p:(num->num)->num q) (p ((q inc) |> w = (tk2 q) |> u = (inc "a") |> id)))
 1
 
-# expect error: def (h p q): inc takes n:num; "a" gives text, not a num
+# expect error: 6:69: def (h p q): inc takes n:num; "a" gives text, not a num

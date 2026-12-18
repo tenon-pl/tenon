@@ -34,7 +34,7 @@ keep = 2
 (def @inline (set_m) m = 5)
 3 |> set_m |> m
 
-# expect error: unknown name m
+# expect error: 3:15: unknown name m
 
 # ---
 # The right side of an assignment is a scope even when it is one step.
@@ -52,7 +52,7 @@ keep = 2
 # variables.md section 2: a variable must be defined before it is read.
 (print keep)
 
-# expect error: unknown name keep
+# expect error: 2:8: unknown name keep
 
 # ---
 # A global variable holds a value of any type but a function value: another number type, or a
@@ -119,7 +119,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 l = (list.concat (list.one 1) (list.one 2))
 l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 
-# expect error: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 3:1: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 # The type of a value variable is the type of its right side at check time: binding another
@@ -128,14 +128,14 @@ l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = (index 0) |> n = "a"
 
-# expect error: n holds num?, so it cannot be bound to text: "a" gives text
+# expect error: 5:23: n holds num?, so it cannot be bound to text: "a" gives text
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = ((else 0 (index 0)) * 2) |> n = "a"
 
-# expect error: n holds num, so it cannot be bound to text: "a" gives text
+# expect error: 3:38: n holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 (import imports.flow)
@@ -143,14 +143,14 @@ l |> n = ((else 0 (index 0)) * 2) |> n = "a"
 l = (list.concat (list.one 1) (list.one 2))
 l |> ns = (l |> inc) |> ns = "a"
 
-# expect error: ns holds [num], so it cannot be bound to text: "a" gives text
+# expect error: 4:25: ns holds [num], so it cannot be bound to text: "a" gives text
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> s2 = ((index 0) |> show) |> s2 = 1
 
-# expect error: s2 holds text, so it cannot be bound to num: 1 gives num
+# expect error: 3:34: s2 holds text, so it cannot be bound to num: 1 gives num
 
 # ---
 (import imports.flow)
@@ -158,7 +158,7 @@ l |> s2 = ((index 0) |> show) |> s2 = 1
 l = (list.concat (list.one 1) (list.one 2))
 l |> u = (f 3) |> u = 1
 
-# expect error: u holds (num, num), so it cannot be bound to num: 1 gives num
+# expect error: 4:19: u holds (num, num), so it cannot be bound to num: 1 gives num
 
 # ---
 # [a] and [num] are the same type.
@@ -175,7 +175,7 @@ l |> t = empty |> inc |> t = (union id) |> t
 (import imports.flow)
 (opt.some 3) |> (case (some v) (v 3) none 0)
 
-# expect error: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+# expect error: 3:32: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
 # A function parameter reads and writes the local variables of the run that wrote it.
@@ -193,21 +193,21 @@ l |> t = empty |> inc |> t = (union id) |> t
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union (d = (union id)) d)
 
-# expect error: the program reads variable d where it may be unbound: bind it (d = ...) before the read, not in an argument of a call
+# expect error: 5:6: the program reads variable d where it may be unbound: bind it (d = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = (filter (same (index 0 t)))
 
-# expect error: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 3:24: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = t
 
-# expect error: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 3:6: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 # The errors of section 5.
@@ -216,7 +216,7 @@ l |> t = t
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = (index 0) |> inc |> n = (union id) |> n
 
-# expect error: n holds num?, so it cannot be bound to [num]: (union id) gives [num]
+# expect error: 5:30: n holds num?, so it cannot be bound to [num]: (union id) gives [num]
 
 # ---
 (import imports.flow)
@@ -224,26 +224,26 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 (def (f g) g |> r = id |> r = (show (inc g)) |> r)
 (f 1)
 
-# expect error: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
+# expect error: 3:27: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 3 |> f:num->num = inc |> f = 3
 
-# expect error: f is a function variable, so it cannot hold the value 3 gives
+# expect error: 3:26: f is a function variable, so it cannot hold the value 3 gives
 
 # ---
 (import imports.flow)
 3 |> w = id |> (w 3)
 
-# expect error: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 2:16: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 keep = 2
 (keep 3)
 
-# expect error: keep is a global variable, which holds a value and takes no arguments: write keep alone
+# expect error: 2:1: keep is a global variable, which holds a value and takes no arguments: write keep alone
 
 # ---
 # variables.md section 6: the right side of a global variable is one item, read up to |>; that
@@ -301,7 +301,7 @@ keep = 2
 # --- later text
 keep = (l |> inc)
 
-# expect error: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]
+# expect error: 1:8: keep = (l |> inc): keep holds num, so it cannot be bound to [num]: (l |> inc) gives [num]: write (inc X), X one num of [num]
 
 # ---
 (import imports.flow)
@@ -309,19 +309,19 @@ l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 l |> o = (index 0) |> keep = o
 
-# expect error: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
+# expect error: 4:23: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
 
 # ---
 s = "y"
 3 |> s = 8
 
-# expect error: s holds text, so it cannot be bound to num: 8 gives num
+# expect error: 2:10: s holds text, so it cannot be bound to num: 8 gives num
 
 # ---
 (import imports.flow)
 3 |> t = u + 1
 
-# expect error: unknown name u
+# expect error: 2:10: unknown name u
 
 # ---
 # A misspelled global variable in a def body is a new local variable.
@@ -371,27 +371,27 @@ f:num->num = inc
 # --- later text
 f:[num]->[num] = (union id)
 
-# expect error: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not a function [num]->[num]
+# expect error: 1:1: f is defined at <test>:3:1 as a function num->num; a later definition replaces it only with the same kind of value, not a function [num]->[num]
 
 # ---
 s = "y"
 # --- later text
 s = 3
 
-# expect error: s = 3: s holds text, so it cannot be bound to num: 3 gives num
+# expect error: 1:5: s = 3: s holds text, so it cannot be bound to num: 3 gives num
 
 # ---
 (import imports.flow)
 e = empty
 
-# expect error: e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...
+# expect error: 2:1: e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 f = inc
 
-# expect error: f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
+# expect error: 3:1: f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
 
 # ---
 # NAME = A |> B is a statement when NAME is not yet defined, an error when it is.
@@ -407,14 +407,14 @@ keep = 2
 # --- later text
 keep = (else 0 (index 0)) * 2 |> inc
 
-# expect error: keep = (else 0 (index 0)) * 2 |> inc: unexpected |> after the pipeline
+# expect error: 1:31: keep = (else 0 (index 0)) * 2 |> inc: unexpected |> after the pipeline
 
 # ---
 n = 2
 # --- later text
 n = n * 2
 
-# expect error: n = n * 2 reads n, the name it defines
+# expect error: 1:1: n = n * 2 reads n, the name it defines
 
 # ---
 a = 1
@@ -422,7 +422,7 @@ b = 2
 # --- later text
 a = b * 2
 
-# expect error: a = b * 2 reads b before it is defined
+# expect error: 1:1: a = b * 2 reads b before it is defined
 
 # ---
 # The types the check gives definitions.

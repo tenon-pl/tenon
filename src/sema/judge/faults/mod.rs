@@ -160,7 +160,9 @@ impl<'t, 'a> Faults<'t, 'a> {
             u.said = whole(std::mem::take(&mut u.said));
         }
         self.by_text = self.by_text(i, whole(String::new()));
-        Some(whole(e))
+        let n = self.text.node(i);
+        let at = n.p.at().or_else(|| n.up.iter().rev().find_map(|(_, p, _)| p.at()));
+        Some(crate::parse::source::noted(at, whole(e)))
     }
 
     /// Where the node `i` is in an argument read as the text says, as only what is written there told the types
@@ -229,7 +231,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 };
                 crate::sema::elab::macro_value(&m, &place)
             }
-            Wrong::Gives(t) => format!("the body gives {}, where its definition before gives no value", self.ty(t)),
+            Wrong::Gives(t) => format!("the body gives {}, where its definition {} gives no value", self.ty(t), crate::sema::elab::defined_at(self.text.own(i).and_then(|o| o.def.before))),
             Wrong::Body => format!("the body gives a function without a result{}, which is no value", self.text.unfilled(&n)),
             Wrong::Shown(p, t) => {
                 let t = self.ty(t);

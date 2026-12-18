@@ -43,6 +43,8 @@ pub(crate) struct DefCheck<'a> {
     pub(crate) body: &'a Pipe,
     /// What the calls in the group name, of an `@inline` one.
     pub(crate) declared: Option<&'a Def>,
+    /// Where the definition of the name before it is written, whose result `result` is.
+    pub(crate) before: Option<&'a crate::parse::source::Written>,
 }
 
 /// What tells the functions of a group apart where they are called.
@@ -193,16 +195,20 @@ impl<'a> Items<'a> {
     /// of each in `to`.
     pub(crate) fn tops(&mut self, tops: &mut dyn Iterator<Item = &'a Top>, last: Last<'a>, to: &Drafts) -> Result<(), String> {
         let mut items: Vec<Vec<&'a Pipe>> = Vec::new();
+        let mut at: Vec<Option<&'a crate::parse::source::Written>> = Vec::new();
         for t in tops.filter(|t| t.run && t.gives != Gives::Fn) {
             match items.last_mut() {
                 Some(i) if t.joins => i.push(&t.pipe),
-                _ => items.push(vec![&t.pipe]),
+                _ => {
+                    items.push(vec![&t.pipe]);
+                    at.push(t.at.as_ref());
+                }
             }
         }
         let n = items.len();
         let to = (last != Last::Typed).then_some(to);
         for (k, ps) in items.iter().enumerate() {
-            self.item(ps, if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped }, to, true)?;
+            self.item(ps, if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped }, to, true).map_err(|e| crate::parse::source::noted(at[k], e))?;
         }
         match last {
             Last::Function(_) => self.item(&[], last, None, true).map(|_| ()),
@@ -328,7 +334,7 @@ impl<'a> Judge<'a> {
         use crate::types::traits::{Core, core};
         if let (Last::Shown, Some(v), Some(t)) = (last, self.left, core(Core::Show)) {
             let full = t.full_name();
-            self.need(None, Need::Trait(t, v.ty, full));
+            self.need(None, None, Need::Trait(t, v.ty, full));
         }
         if let Last::Function(p @ Pipe::Var(Slot::Local(n, _))) = last
             && let Some((_, t)) = self.scopes[0].vars.get(n)

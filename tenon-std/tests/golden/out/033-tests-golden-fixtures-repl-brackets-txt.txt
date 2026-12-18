@@ -34,4 +34,4 @@ xs = [1, 2, 3]
 ys = [(inc 1), ([4] |> (index 0) |> (else 0))]
 ys
 ==== stderr
-error: an element of [...] is one value or step: write a pipeline in parentheses, as in [((index 0 xs) |> ...), 1]
+<repl>:1:4: error: an element of [...] is one value or step: write a pipeline in parentheses, as in [((index 0 xs) |> ...), 1]

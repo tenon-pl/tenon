@@ -194,7 +194,7 @@ x:num = 3 |> (print x) |> x:num = 4 |> x
 x:num = 3 |> (print x)
 x:num = 4
 
-# expect error: x:num = 4: x is a local variable of the statements before; NAME = VALUE defines a global variable
+# expect error: 2:1: x:num = 4: x is a local variable of the statements before; NAME = VALUE defines a global variable
 
 # ---
 # A type defined before, and a name of a type that names a function too.
@@ -223,13 +223,13 @@ imports.typed.level:num = 5
 (import imports.typed)
 imports.typed.level:text = "a"
 
-# expect error: imports.typed.level:text = "a": level holds num, so it cannot be bound to text
+# expect error: 2:1: imports.typed.level:text = "a": level holds num, so it cannot be bound to text
 
 # ---
 (import imports.typed)
 1 |> imports.typed.level:num->num = id
 
-# expect error: level holds num, so it cannot be bound to num->num
+# expect error: 2:6: level holds num, so it cannot be bound to num->num
 
 # ---
 # The type written gives a literal no other type than its own.
@@ -242,162 +242,162 @@ y:f64 = 1.5
 # ---
 x:u8 = 3
 
-# expect error: x:u8 = 3: x holds u8, so it cannot be bound to num: 3 gives num; write 3u8
+# expect error: 1:8: x:u8 = 3: x holds u8, so it cannot be bound to num: 3 gives num; write 3u8
 
 # ---
 (def (f) x:u8 = 3 |> x)
 
-# expect error: def (f): x holds u8, so it cannot be bound to num: 3 gives num; write 3u8
+# expect error: 1:17: def (f): x holds u8, so it cannot be bound to num: 3 gives num; write 3u8
 
 # ---
 # Names that are no types.
 x:foo = 3
 
-# expect error: x:foo = 3: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:3: x:foo = 3: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f) x:[foo] = 3 |> x)
 
-# expect error: x:[foo] = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:13: x:[foo] = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 1 |> (a:foo, b) = (1, 2)
 
-# expect error: a:foo in (a:foo, b) = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:1: a:foo in (a:foo, b) = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f o) (case (some v:foo) v none 0 o))
 
-# expect error: v:foo in (some v:foo): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:1: v:foo in (some v:foo): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f o) (case (some (a, b:foo)) a none 0 o))
 
-# expect error: b:foo in (some (a, b:foo)): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:1: b:foo in (some (a, b:foo)): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (type (box a) <boxed: a>)
 x:box = (boxed 1)
 
-# expect error: x:box = (boxed 1): box has 1 type parameter, as in (box a); found box
+# expect error: 2:3: x:box = (boxed 1): box has 1 type parameter, as in (box a); found box
 
 # ---
 x:(num _) = 3
 
-# expect error: x:(num _) = 3: num has no type parameters; found (num _)
+# expect error: 1:9: x:(num _) = 3: num has no type parameters; found (num _)
 
 # ---
 x:(_ num) = 3
 
-# expect error: x:(_ num) = 3: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:6: x:(_ num) = 3: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Types that do not read.
 x: = 3
 
-# expect error: expected a type after :, found =
+# expect error: 2:4: expected a type after :, found =
 
 # ---
 x:num-> = 3
 
-# expect error: expected a type after ->, found =
+# expect error: 1:9: expected a type after ->, found =
 
 # ---
 x:[num = 3
 
-# expect error: expected a type, found =
+# expect error: 1:8: expected a type, found =
 
 # ---
 (a:, b) = (1, 2)
 
-# expect error: expected a type after :, found ,
+# expect error: 1:4: expected a type after :, found ,
 
 # ---
 (a:[num, b) = (1, 2)
 
-# expect error: expected a type, found ,
+# expect error: 1:8: expected a type, found ,
 
 # ---
 # A type after a name that nothing binds.
 x:num
 
-# expect error: expected = after x:num, found the end
+# expect error: 2:6: expected = after x:num, found the end
 
 # ---
 x:num |> (print 1)
 
-# expect error: expected = after x:num, found |>
+# expect error: 1:7: expected = after x:num, found |>
 
 # ---
 (def (f x) (f x:num))
 
-# expect error: expected = after x:num, found )
+# expect error: 1:20: expected = after x:num, found )
 
 # ---
 1 |> (print (1, x:num))
 
-# expect error: expected = after x:num, found )
+# expect error: 1:22: expected = after x:num, found )
 
 # ---
 ((a:num, b), c) = (1, 2)
 
-# expect error: (a:num, b) = ... takes a tuple, as in (a:num, b) = (1, t), a variable that holds one or a call of a function that gives one; 1 is num
+# expect error: 1:20: (a:num, b) = ... takes a tuple, as in (a:num, b) = (1, t), a variable that holds one or a call of a function that gives one; 1 is num
 
 # ---
 (a:num) = 3
 
-# expect error: expected = after a:num, found )
+# expect error: 1:7: expected = after a:num, found )
 
 # ---
 # The value is of another type.
 x:num = "a"
 
-# expect error: x:num = "a": x holds num, so it cannot be bound to text: "a" gives text
+# expect error: 2:9: x:num = "a": x holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 (def (f) x:num = "a" |> x)
 
-# expect error: def (f): x holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:18: def (f): x holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 (def (f g:num?) x:num = g |> x)
 
-# expect error: def (f g): x holds num, so it cannot be bound to num?: g is num?: write (else D g)
+# expect error: 1:17: def (f g): x holds num, so it cannot be bound to num?: g is num?: write (else D g)
 
 # ---
 x:num? = 3
 
-# expect error: x:num? = 3: x holds num?, so it cannot be bound to num: 3 gives num
+# expect error: 1:10: x:num? = 3: x holds num?, so it cannot be bound to num: 3 gives num
 
 # ---
 (def (f r:(num, text)) (a:num, b:num) = r |> a)
 
-# expect error: def (f r): b holds num; position 1 of r gives text
+# expect error: 1:24: def (f r): b holds num; position 1 of r gives text
 
 # ---
 (a:num, b:num) = (1, "a")
 
-# expect error: b holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:22: b holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 (a:num, b:num, c:num) = (1, 2)
 
-# expect error: (a:num, b:num, c:num) = (1, 2) binds 3 names, but (1, 2) is (num, num), which has 2 positions
+# expect error: 1:25: (a:num, b:num, c:num) = (1, 2) binds 3 names, but (1, 2) is (num, num), which has 2 positions
 
 # ---
 (def (f r:num) (a:num, b) = r |> a)
 
-# expect error: def (f r): (a:num, b) = ... takes a tuple, as in (a:num, b) = (1, t), a variable that holds one or a call of a function that gives one; r is num
+# expect error: 1:16: def (f r): (a:num, b) = ... takes a tuple, as in (a:num, b) = (1, t), a variable that holds one or a call of a function that gives one; r is num
 
 # ---
 (def (f o:text?) (case (some v:num) v none 0 o))
 
-# expect error: def (f o): v holds num; the value it is bound to is text
+# expect error: 1:18: def (f o): v holds num; the value it is bound to is text
 
 # ---
 (def (f o:(num, text)?) (case (some (a:num, b:num)) a none 0 o))
 
-# expect error: def (f o): case takes x:(num, num)? here, for x:(a, b)?; o is (num, text)?
+# expect error: 1:25: def (f o): case takes x:(num, num)? here, for x:(a, b)?; o is (num, text)?
 
 # ---
 # Each position of a tuple written out takes a @convert.
@@ -417,98 +417,98 @@ t:(num?, num) = (1, 2)
 # A variable has one type.
 (def (f) x:num = 3 |> x:text = "a" |> x)
 
-# expect error: def (f): x holds num, so it cannot be bound to text
+# expect error: 2:23: def (f): x holds num, so it cannot be bound to text
 
 # ---
 (def (f) x = 3 |> x:text = "a" |> x)
 
-# expect error: def (f): x holds num, so it cannot be bound to text
+# expect error: 1:19: def (f): x holds num, so it cannot be bound to text
 
 # ---
 (def (f) x:[num] = empty |> x:[_] = (list.one "a") |> x)
 
-# expect error: def (f): x holds [num], so it cannot be bound to [text]: (one "a") gives [text]
+# expect error: 1:37: def (f): x holds [num], so it cannot be bound to [text]: (one "a") gives [text]
 
 # ---
 (def (f) a:num = 3 |> (a:text, b) = ("a", 2) |> b)
 
-# expect error: def (f): a holds num, so it cannot be bound to text
+# expect error: 1:23: def (f): a holds num, so it cannot be bound to text
 
 # ---
 (def (f) a:num = 3 |> (a:_, b) = ("a", 2) |> b)
 
-# expect error: def (f): a holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:35: def (f): a holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 x:num = 3
 # --- later text
 x:text = "a"
 
-# expect error: x:text = "a": x holds num, so it cannot be bound to text
+# expect error: 1:1: x:text = "a": x holds num, so it cannot be bound to text
 
 # ---
 x:num = 3
 # --- later text
 x = "a"
 
-# expect error: x = "a": x holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:5: x = "a": x holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 x:num = 3
 1 |> x:text = "a"
 
-# expect error: x holds num, so it cannot be bound to text
+# expect error: 2:6: x holds num, so it cannot be bound to text
 
 # ---
 x:num = 3
 1 |> x:[_] = empty
 
-# expect error: x holds num, so it cannot be bound to [_]
+# expect error: 2:6: x holds num, so it cannot be bound to [_]
 
 # ---
 x:num = 3
 # --- later text
 x:num->num = (id + 1)
 
-# expect error: x holds num, so it cannot be bound to num->num
+# expect error: 1:1: x holds num, so it cannot be bound to num->num
 
 # ---
 f:num->num = (id + 1)
 # --- later text
 f:num = 3
 
-# expect error: f:num = 3: f is defined before as a function num->num; a later definition replaces it only with the same kind of value, not num
+# expect error: 1:1: f:num = 3: f is defined at <test>:1:1 as a function num->num; a later definition replaces it only with the same kind of value, not num
 
 # ---
 (import imports.flow)
 (def (f) g:num->num = (id + 1) |> g:num = 3 |> g)
 
-# expect error: g is a function variable, so it cannot hold the value 3 gives
+# expect error: 2:35: g is a function variable, so it cannot hold the value 3 gives
 
 # ---
 (import imports.flow)
 (def (f) g:num = 3 |> g:num->num = (id + 1) |> g)
 
-# expect error: g is a value variable, so it cannot hold a function value
+# expect error: 2:23: g is a value variable, so it cannot hold a function value
 
 # ---
 (import imports.flow)
 (def (f) g:num->num = (id + 1) |> (g:num, b) = (1, 2) |> b)
 
-# expect error: g is a function variable, so it cannot hold position 0 of (1, 2)
+# expect error: 2:35: g is a function variable, so it cannot hold position 0 of (1, 2)
 
 # ---
 # A function value is bound by a function type only.
 (def (inc n:num) n + 1)
 x:num = inc
 
-# expect error: x:num = inc: x holds num, so it cannot be bound to num->num: inc is num->num
+# expect error: 3:9: x:num = inc: x holds num, so it cannot be bound to num->num: inc is num->num
 
 # ---
 (def (inc n:num) n + 1)
 x:_ = inc
 
-# expect error: x:_ = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...
+# expect error: 2:1: x:_ = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...
 
 # ---
 (def (inc n:num) n + 1)
@@ -521,13 +521,13 @@ x:num->num = inc
 (def (add k:num n:num) n + k)
 (def (f) x:num = (add 1) |> x)
 
-# expect error: def (f): x holds num, so it cannot be bound to num->num: (add 1) gives num->num
+# expect error: 2:18: def (f): x holds num, so it cannot be bound to num->num: (add 1) gives num->num
 
 # ---
 (def (add k:num n:num) n + k)
 (def (f) x = 3 |> x = (add 1) |> x)
 
-# expect error: def (f): x holds num, so it cannot be bound to num->num: (add 1) gives num->num
+# expect error: 2:19: def (f): x holds num, so it cannot be bound to num->num: (add 1) gives num->num
 
 # ---
 (def (add k:num n:num) n + k)
@@ -535,27 +535,27 @@ keep:num = 3
 # --- later text
 keep = (add 1)
 
-# expect error: keep = (add 1): keep holds num, so it cannot be bound to num->num: (add 1) gives num->num
+# expect error: 1:8: keep = (add 1): keep holds num, so it cannot be bound to num->num: (add 1) gives num->num
 
 # ---
 (def (f p:num->num) (a:_, b) = (p, 2) |> b)
 
-# expect error: def (f p): position 0 of (p, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (a:num->num, b) = (p, 2)
+# expect error: 1:21: def (f p): position 0 of (p, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (a:num->num, b) = (p, 2)
 
 # ---
 (def (f o:(num->num)?) (case (some v:_) 1 none 0 o))
 
-# expect error: def (f o): v holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG v:num->num)
+# expect error: 1:24: def (f o): v holds num->num, a function value: a branch of case binds one where a function type is written for it, as in (TAG v:num->num)
 
 # ---
 (def (f o:(num->num)?) (case (some v:num) 1 none 0 o))
 
-# expect error: def (f o): v holds num; the value it is bound to is num->num
+# expect error: 1:24: def (f o): v holds num; the value it is bound to is num->num
 
 # ---
 (def (f n:num) x:num = n |> (x 1))
 
-# expect error: x is a value variable, which takes no arguments: write x alone; a variable holds a function where a function type is written for it (x:A->B)
+# expect error: 1:29: x is a value variable, which takes no arguments: write x alone; a variable holds a function where a function type is written for it (x:A->B)
 
 # ---
 # An instance of a polymorphic def may make what `_` stands for a function type.
@@ -571,12 +571,12 @@ g:num->num->num = (hold add)
 # A part nothing decides.
 xs:[_] = empty
 
-# expect error: xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...
+# expect error: 2:1: xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...
 
 # ---
 (def (f) xs:[_] = empty |> (print xs))
 
-# expect error: def (f): print writes xs needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 1:28: def (f): print writes xs needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)
@@ -589,20 +589,20 @@ xs:[_] = empty
 # The names a variable cannot take, with a type as without.
 (def (f x:num) x:num = 1 |> x)
 
-# expect error: parameter x cannot be assigned
+# expect error: 2:16: parameter x cannot be assigned
 
 # ---
 (def (inc n:num) n + 1)
 (def (f) inc:num = 1 |> inc)
 
-# expect error: inc is a function and cannot be assigned: (inc n:num) num
+# expect error: 2:10: inc is a function and cannot be assigned: (inc n:num) num
 
 # ---
 (def (inc n:num) n + 1)
 # --- later text
 inc:num = 1
 
-# expect error: inc:num = 1: inc names a function or a definition, not a variable
+# expect error: 1:1: inc:num = 1: inc names a function or a definition, not a variable
 
 # ---
 index:num = 1
@@ -613,92 +613,92 @@ index:num = 1
 # ---
 (def (f) index:num = 1 |> index)
 
-# expect error: index is a function and cannot be assigned: (index i:num l:[a]) a?
+# expect error: 1:10: index is a function and cannot be assigned: (index i:num l:[a]) a?
 
 # ---
 case:num = 1
 
-# expect error: case:num = 1: case is a word of the language, not a variable
+# expect error: 1:1: case:num = 1: case is a word of the language, not a variable
 
 # ---
 (def (f) type:num = 1 |> 2)
 
-# expect error: type is a word of the language and cannot be assigned
+# expect error: 1:10: type is a word of the language and cannot be assigned
 
 # ---
 _:num = 3
 
-# expect error: _:num = 3: _ is a word of the language, not a variable
+# expect error: 1:1: _:num = 3: _ is a word of the language, not a variable
 
 # ---
 1 |> _:num = 3
 
-# expect error: _ is a word of the language and cannot be assigned
+# expect error: 1:6: _ is a word of the language and cannot be assigned
 
 # ---
 (a:num, _:num) = (1, 2)
 
-# expect error: _:num in (a:num, _:num) = ...: _ binds nothing, so no type is written for it
+# expect error: 1:1: _:num in (a:num, _:num) = ...: _ binds nothing, so no type is written for it
 
 # ---
 (def (f o) (case (some _:num) 1 none 0 o))
 
-# expect error: _:num in (some _:num): _ binds nothing, so no type is written for it
+# expect error: 1:12: _:num in (some _:num): _ binds nothing, so no type is written for it
 
 # ---
 (a:num, a:num) = (1, 2)
 
-# expect error: a is written twice in (a:num, a:num) = ...
+# expect error: 1:1: a is written twice in (a:num, a:num) = ...
 
 # ---
 keep = 1
 (a:num, keep:num) = (1, 2)
 
-# expect error: keep is a global variable; (a:num, keep:num) = ... binds local variables
+# expect error: 2:1: keep is a global variable; (a:num, keep:num) = ... binds local variables
 
 # ---
 nomod.x:num = 3
 
-# expect error: nomod.x:num = 3: no module nomod
+# expect error: 1:1: nomod.x:num = 3: no module nomod
 
 # ---
 1 |> nomod.x:num = 3
 
-# expect error: no module nomod
+# expect error: 1:1: no module nomod
 
 # ---
 list.foo:num = 3
 
-# expect error: list.foo:num = 3: list has no foo: a program defines new names only in its own module
+# expect error: 1:1: list.foo:num = 3: list has no foo: a program defines new names only in its own module
 
 # ---
 # Read before bound, by itself and in a branch.
 n:num = n + 1
 
-# expect error: n:num = n + 1 reads n, the name it defines
+# expect error: 2:1: n:num = n + 1 reads n, the name it defines
 
 # ---
 (def (f) n:num = n + 1 |> n)
 
-# expect error: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 1:18: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
 (def (f c:num) 1 |> (if c (n:num = 2 |> id) id) |> n)
 
-# expect error: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 2:16: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 a:num = b + 1
 b:num = 2
 
-# expect error: a:num = b + 1: unknown name b
+# expect error: 1:9: a:num = b + 1: unknown name b
 
 # ---
 # An assignment is no value, with a type as without.
 (print (1, x:num = 3))
 
-# expect error: a position of a tuple is a value, not an assignment: x = ...
+# expect error: 2:8: a position of a tuple is a value, not an assignment: x = ...
 
 # ---
 keep:num = 1
@@ -710,17 +710,17 @@ keep:num = 1
 # What gives no value binds nothing.
 x:num = (print 1)
 
-# expect error: x:num = (print 1): print gives no value, where x is bound
+# expect error: 2:9: x:num = (print 1): print gives no value, where x is bound
 
 # ---
 (def (f) (a:num, b) = (print 1) |> a)
 
-# expect error: def (f): print gives no value, where (a:num, b) is bound
+# expect error: 1:23: def (f): print gives no value, where (a:num, b) is bound
 
 # ---
 (def (f) x:num = (assert 1) |> x)
 
-# expect error: def (f): (assert 1) gives a function without a result, which is no value (the body starts with no previous output), where x is bound
+# expect error: 1:18: def (f): (assert 1) gives a function without a result, which is no value (the body starts with no previous output), where x is bound
 
 # ---
 # Warnings name the variable as one without a type.
@@ -756,7 +756,7 @@ f
 (def @inline (m x) y:num = x |> (print y))
 (def (f) 1 |> (m "a"))
 
-# expect error: def (f): m takes x:num; "a" gives text, not a num
+# expect error: 2:18: def (f): m takes x:num; "a" gives text, not a num
 
 # ---
 # Operator expressions, strings and calls on the right, and a comment after.
@@ -775,13 +775,13 @@ d:(num,
 # NAME:TYPE == VALUE is no assignment.
 x:num == 3
 
-# expect error: expected = after x:num, found ==
+# expect error: 2:7: expected = after x:num, found ==
 
 # ---
 (import imports.flow)
 x:num=-1
 
-# expect error: expected = after x:num, found =-
+# expect error: 2:6: expected = after x:num, found =-
 
 # ---
 # A junction and a conversion bind names with types.

@@ -23,7 +23,7 @@ fn libs() -> Vec<Library> {
 }
 
 fn error(e: tenon_lang::Error) -> PyErr {
-    Error::new_err(e.to_string())
+    Error::new_err(e.report())
 }
 
 /// Adds the classes and functions of the binding to `m`, with the libraries `libs` gives installed
@@ -31,7 +31,7 @@ fn error(e: tenon_lang::Error) -> PyErr {
 /// libraries.
 pub fn module(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<()> {
     let libs = *LIBS.get_or_init(|| libs);
-    tenon_lang::install(libs()).map_err(|e| PyImportError::new_err(e.to_string()))?;
+    tenon_lang::install(libs()).map_err(|e| PyImportError::new_err(e.report()))?;
     m.add("Error", m.py().get_type::<Error>())?;
     m.add_class::<Program>()?;
     m.add_class::<Session>()?;
@@ -275,7 +275,7 @@ impl Session {
     }
 
     fn type_of(&self, expr: &str) -> PyResult<String> {
-        self.read(|f| f.session.type_of(expr))?.map_err(error)
+        self.read(|f| f.session.type_of(expr.to_string()))?.map_err(error)
     }
 
     fn info(&self, name: &str) -> PyResult<String> {

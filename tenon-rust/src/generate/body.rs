@@ -42,6 +42,8 @@ pub(super) struct Fc<'f> {
     /// What the body of each closure reads and binds, found when first asked.
     pub(super) bodies: std::cell::OnceCell<walk::Closures>,
     pub(super) cut: Cutting<'f>,
+    /// The statement being written.
+    pub(super) span: Option<&'f Span>,
 }
 
 /// A value that a field is taken out of, held in the Rust variable `name`.
@@ -214,6 +216,7 @@ impl<'f> Fc<'f> {
             envs: FxHashMap::default(),
             bodies: std::cell::OnceCell::new(),
             cut: Cutting::new(g.budget),
+            span: None,
         };
         let mut lets = Vec::new();
         walk_closures(&f.body, &mut lets);
@@ -226,6 +229,18 @@ impl<'f> Fc<'f> {
             fc.repr[p as usize] = borrowed(f, p);
         }
         Ok(fc)
+    }
+
+    /// Where the statement being written is, as the arguments of `rt::at` after the result.
+    pub(super) fn site(&self) -> Option<String> {
+        let p = self.span?.text.position()?;
+        Some(format!("{:?}, {}, {}", p.path(), p.line(), p.column()))
+    }
+
+    /// `f` writing a call of the statement being written (`calls::here`).
+    pub(super) fn at_here(&mut self, f: impl FnOnce(&mut Self) -> R<String>) -> R<String> {
+        let site = self.site();
+        super::calls::with_here(site, || f(self))
     }
 
     /// Whether the closure bound to `l` takes its parameter by reference (`Closure::own`); one
@@ -608,6 +623,7 @@ impl<'f> Fc<'f> {
         }
         self.moves.clone_from(&s.moves);
         self.moves.sort_unstable();
+        self.span = s.span.as_ref();
         match &s.kind {
             StmtKind::Let(l, r) => {
                 if self.inline_tail.contains_key(l) || self.inline_apply.contains_key(l) || self.alias.contains_key(l) || self.global_alias.contains_key(l) {
@@ -895,14 +911,14 @@ impl<'f> Fc<'f> {
                 a => self.read(g, a)?,
             },
             Rhs::Global(i) => format!("g{i}()"),
-            Rhs::Call(c) => self.call(g, c)?,
-            Rhs::Builtin(b) => self.builtin(g, b, ty)?,
+            Rhs::Call(c) => self.at_here(|fc| fc.call(g, c))?,
+            Rhs::Builtin(b) => self.at_here(|fc| fc.builtin(g, b, ty))?,
             Rhs::Same(a, b) => {
                 let a = self.refer(g, a)?;
                 let b = self.refer(g, b)?;
                 g.truth(ty, &format!("rt::Same::same({a}, {b})"))?
             }
-            Rhs::Method(m) => self.method(g, m, ty)?,
+            Rhs::Method(m) => self.at_here(|fc| fc.method(g, m, ty))?,
             Rhs::Case(c) => self.case(g, c)?,
             Rhs::Tag(t) => {
                 let tt = ty.clone();
@@ -935,7 +951,7 @@ impl<'f> Fc<'f> {
                 tuple_of(&xs, spaced)
             }
             Rhs::Closure(c) => self.copy_closure(g, c, ty)?,
-            Rhs::Apply(a) => self.apply(g, a)?,
+            Rhs::Apply(a) => self.at_here(|fc| fc.apply(g, a))?,
             Rhs::Freeze(a) => match a {
                 Atom::Local(l) => self.frozen(*l),
                 _ => return Err("a freeze of no local".into()),
@@ -973,7 +989,7 @@ impl<'f> Fc<'f> {
                     });
                 }
                 let cx = self.cx();
-                Ok(format!("{}?", super::calls::entered(cx, &format!("{short:?}"), 1, format!("f{f}({CX_ARG}{f}{CX_ARG}{})", args.join(", ")))))
+                Ok(format!("{}?", super::calls::entered(cx, &format!("{short:?}"), 1, format!("f{f}({CX_ARG}{f}{CX_ARG}{})", args.join(", ")), None)))
             }
             Conv::Builtin { callee, .. } if callee.host.is_none() => {
                 let tag = callee.name.name();
@@ -989,7 +1005,7 @@ impl<'f> Fc<'f> {
             }
             Conv::Builtin { callee, .. } => {
                 let b = BuiltinCall { callee: callee.clone(), types: Vec::new(), dicts: Vec::new(), args: Vec::new(), last: None, tail: false };
-                let r = self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out)?;
+                let r = super::calls::with_here(None, || self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out))?;
                 let whole = declared(callee).and_then(|s| s.param(0)).is_some_and(|p| matches!(p.ty, Ty::Var(_)));
                 // What the call borrows of `v` ends with the statement, before `v` is dropped.
                 Ok(if whole { r } else { format!("{{ let r = {r}; r }}") })

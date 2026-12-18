@@ -119,8 +119,8 @@ error: x = 3 is an item, not an expression
 error: (x = 3) gives no value
 error: (def (f) 1) is an item, not an expression
 error: (print 1) gives no value
-error: unexpected 2 after the pipeline
-error: unexpected character ';' in pipeline
+<repl>:1:4: error: unexpected 2 after the pipeline
+<repl>:1:5: error: unexpected character ';' in pipeline
 error: expected one expression: # nothing
 error: unknown command or missing argument: :i; :help lists the commands
 error: unknown command or missing argument: :reload x; :help lists the commands

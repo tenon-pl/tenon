@@ -44,7 +44,7 @@
 
 ```text
 k = 1
-k = 10                               # 错误：k is already defined at line 1: a source text defines a name once
+k = 10                               # 错误：k is already defined at prog.tn:1:1: a source text defines a name once
 ```
 
 会话里每一项自己是一个源文本：
@@ -77,10 +77,10 @@ k                                    # 10
 
 这些错误先于文本里别的错误报出，只有 `impl` 的除外，它的类型要先读：
 
-- `k is already defined at line 1: a source text defines a name once`
-- `~~ is already declared infix at line 1: a source text declares an operator once`
-- `integer literals are already bound at line 1: a source text binds a kind of literal once`
-- `(impl (show t)) is already defined at line 2: a source text implements a trait for a type once`
+- `k is already defined at prog.tn:1:1: a source text defines a name once`
+- `~~ is already declared infix at prog.tn:1:1: a source text declares an operator once`
+- `integer literals are already bound at prog.tn:1:1: a source text binds a kind of literal once`
+- `(impl (show t)) is already defined at prog.tn:2:1: a source text implements a trait for a type once`
 
 </details>
 
@@ -162,7 +162,7 @@ k                                    # 10
 | `tenon repl` | 逐项增长的程序（《[交互式会话](repl_cn.md)》） |
 
 - 程序的值写到 stdout，文本照原样写；没有值的程序在那里什么也不写。
-- 警告（`warning: ...`）、错误（`error: ...`）和 `print` 写出的写到 stderr。
+- 警告（`warning: ...`）、错误（`prog.tn:3:6: error: ...`，没有位置时 `error: ...`，《[检查与警告](errors_cn.md#positions)》 第 0 节）和 `print` 写出的写到 stderr。
 - stdout 已经没有谁在读时（`tenon prog.tn | head -1`），值丢掉，不写任何消息，退出状态照旧。
 - 写 stdout 的别的失败（比如磁盘满）是 `error: cannot write to stdout: ` 加系统给的原因，退出状态 1。
 - 写不到 stderr 的就丢掉：程序继续运行，它的值和退出状态照旧。

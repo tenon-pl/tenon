@@ -22,4 +22,4 @@ tenon repl < tests/golden/fixtures/repl/example.txt
 > "a"
 "a"
 ==== stderr
-error: no
+<repl>:1:1: error: no

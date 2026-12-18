@@ -20,5 +20,5 @@ tenon repl < tests/golden/fixtures/repl/reload.txt
 7
 > (pt 1)
 ==== stderr
-error: type point is defined again in module program, and differently: the tag pt carries text, not num
-error: the session writes its value: point has no show: write (impl (show point) ...)
+<repl>:1:1: error: type point is defined again in module program, and differently: the tag pt carries text, not num
+<repl>:1:1: error: the session writes its value: point has no show: write (impl (show point) ...)

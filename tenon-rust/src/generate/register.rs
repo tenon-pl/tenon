@@ -24,11 +24,11 @@ pub struct Source<'a> {
 /// so the `extern` methods of its implementations are known): per library a
 /// `pub fn library_K() -> tenon_lang::Library`, `K` its place in `sources` from 0, and its
 /// functions, after the `use` items they need, for a module or crate root of their own.
-pub fn registration(sources: &[Source]) -> R<String> {
+pub fn registration(sources: &[Source]) -> Result<String, tenon_lang::Error> {
     let modules: Vec<&str> = sources.iter().map(|s| s.module).collect();
     let c = read_impls(&modules)?;
-    let p = tenon_lang::ir::compile(&c).map_err(|e| e.to_string())?;
-    p.with_names(|| libraries(&mut Gen::new(&p, Budget::DEFAULT), sources))
+    let p = tenon_lang::ir::compile(&c)?;
+    p.with_names(|| libraries(&mut Gen::new(&p, Budget::DEFAULT), sources)).map_err(tenon_lang::Error::new)
 }
 
 /// `registration`, the Rust types of the values `g` gives, each sum's `enum` written once before
@@ -244,8 +244,12 @@ fn pathless(module: Sym, name: Sym) -> String {
 /// than 12 positions is generic in
 /// Rust, at types only the host knows, so it is left to the host, as are an item with a `@mut`
 /// or `@rust` parameter and a foreign type with parameters.
-pub fn host_registration(modules: &[&str]) -> R<String> {
+pub fn host_registration(modules: &[&str]) -> Result<String, tenon_lang::Error> {
     read_impls(modules)?;
+    host_items(modules).map_err(tenon_lang::Error::new)
+}
+
+fn host_items(modules: &[&str]) -> R<String> {
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
     for m in modules {
         let module = Sym::of(m);
@@ -280,8 +284,8 @@ pub fn host_registration(modules: &[&str]) -> R<String> {
 
 /// Reads a program importing `modules` (those no library opens, which every program reads), so
 /// the `extern` methods of their implementations are known (`ir::module_externs`).
-fn read_impls(modules: &[&str]) -> R<tenon_lang::Compiled> {
+fn read_impls(modules: &[&str]) -> Result<tenon_lang::Compiled, tenon_lang::Error> {
     let opened: Vec<&str> = tenon_lang::installed().modules().into_iter().filter(|m| m.opened).map(|m| m.name).collect();
     let imports: String = modules.iter().filter(|m| !opened.contains(m)).map(|m| format!("(import @qualified {m})\n")).collect();
-    crate::read(imports).map_err(|e| e.to_string())
+    crate::read(imports)
 }

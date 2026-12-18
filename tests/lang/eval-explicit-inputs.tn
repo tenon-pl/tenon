@@ -65,7 +65,7 @@ sub |> c22 |> r = id |> (print "an explicit input:" r)
 (def (c23 g) g |> main |> rewrite |> u = id |> empty |> k23 |> u)
 sub |> c23 |> r = id |> (print "its list variables are its own, the caller's u is unchanged:" r)
 
-# expect error: def (c1 g): f takes g:[sym]; here it gets a?: (f p:[sym]->[sym] g:[sym]) [sym]
+# expect error: 5:26: def (c1 g): f takes g:[sym]; here it gets a?: (f p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -82,4 +82,4 @@ r = ((sym "x") |> (union id (sym "y + z")))
 (sym "x + 0") |> (print (g2 (else (sym "0") main) 1) (g2 (main |> (clip cap) |> (else (sym "0"))) 2))
 (print (g3 1 r) (r |> (g3 1)) ((sym "a") |> (g3 (else 0 (size main)) r)))
 
-# expect error: clip takes s:sym; here it gets sym?: (clip t:tally s:sym) sym
+# expect error: 7:67: clip takes s:sym; here it gets sym?: (clip t:tally s:sym) sym

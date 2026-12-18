@@ -48,7 +48,7 @@
 (def (f x) (g x))
 (def (g y) y |> (print (f 1) (f "a")))
 
-# expect error: def (g y): x of f is given a num and a text: among functions that call each other it has one type
+# expect error: 4:33: def (g y): x of f is given a num and a text: among functions that call each other it has one type
 
 # ---
 # The calls of a group through an @inline function defined between them.
@@ -85,7 +85,7 @@ k = 5
 (def (f n:num) n + x)
 x = (f 1)
 
-# expect error: this item uses the item at line 3, which uses it: only functions (def without @inline) may use each other
+# expect error: 4:1: this item uses the item at <test>:3:1, which uses it: only functions (def without @inline) may use each other
 
 # ---
 # A function that calls itself with a parameter it was given keeps the parameter's type open.
@@ -104,7 +104,7 @@ x = (f 1)
 # --- later text
 (def (k s:text g) g |> (tag s rewrite))
 
-# expect error: k is defined before as (k n:num g:[sym]) [sym]; a later definition replaces it only with the same signature, not (k s:text g:[sym]) [sym]
+# expect error: 1:1: k is defined at <test>:4:1 as (k n:num g:[sym]) [sym]; a later definition replaces it only with the same signature, not (k s:text g:[sym]) [sym]
 
 # ---
 # What a function of a group gives (a list, a number, a text or no value) is decided by the
@@ -188,7 +188,7 @@ x = (f 1)
 (def (use2 h n g:[sym]) g |> (h 3 rewrite) |> (call2 h n))
 1
 
-# expect error: def (use2 h n g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write h:TYPE
+# expect error: 4:35: def (use2 h n g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write h:TYPE
 
 # ---
 # A step after a call of a function of the group has the previous step's output where the
@@ -227,7 +227,7 @@ x = (f 1)
 (def (f n:num) (id (g n)))
 (def (g n:num) (print "g" (f n)))
 
-# expect error: def (f n): g gives no value, where id takes x:a
+# expect error: 3:20: def (f n): g gives no value, where id takes x:a
 
 # ---
 # An @inline function in a group is put in place in the bodies that call it, which are
@@ -252,4 +252,4 @@ x = (f 1)
 
 # expect signature r: (none)
 # expect signature s: (none)
-# expect error: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p:TYPE in def @inline (h p)
+# expect error: 5:20: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p:TYPE in def @inline (h p)

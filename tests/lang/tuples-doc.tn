@@ -19,7 +19,7 @@
 (def (inc n:num) n + 1)
 (3 |> inc, 1)
 
-# expect error: a position of a tuple is one value or step: write a pipeline in parentheses, as in ((3 |> ...), 1)
+# expect error: 4:1: a position of a tuple is one value or step: write a pipeline in parentheses, as in ((3 |> ...), 1)
 
 # ---
 # At the start of the top level a function written alone is its function value, which print
@@ -28,7 +28,7 @@
 (def (inc n:num) n + 1)
 (print (inc, 1))
 
-# expect error: print writes (inc, 1): num->num has no show: function values have no impls
+# expect error: 5:1: print writes (inc, 1): num->num has no show: function values have no impls
 
 # ---
 # A name that names nothing yet is a local variable where this item binds it, else unknown.
@@ -41,7 +41,7 @@
 # ---
 (foo, 1)
 
-# expect error: unknown name foo
+# expect error: 1:2: unknown name foo
 
 # ---
 # A step at a position of function type gives the type that position takes: (union id), not id.
@@ -56,14 +56,14 @@
 # The left side of a destructuring binding writes names and tuples of them only.
 ((a, 1), c) = ((1, 2), 3)
 
-# expect error: expected a name in (a, b, ...) = ..., found 1
+# expect error: 2:13: expected a name in (a, b, ...) = ..., found 1
 
 # ---
 # A name that already holds another type cannot take a position.
 (def (f) g = "a" |> (n, g) = (1, 2) |> n)
 (f)
 
-# expect error: def (f): g holds text, so it cannot be bound to num: 2 gives num
+# expect error: 2:34: def (f): g holds text, so it cannot be bound to num: 2 gives num
 
 # ---
 # tuples.md section 4: the examples.
@@ -102,7 +102,7 @@
 (def (mix a:num b:num t:(num, num)) a)
 (1, 2) |> (mix 5)
 
-# expect error: mix takes (b:num, t:(num, num)); here it gets (num, num): (mix a:num b:num t:(num, num)) num
+# expect error: 4:11: mix takes (b:num, t:(num, num)); here it gets (num, num): (mix a:num b:num t:(num, num)) num
 
 # ---
 # A call in an argument of a step that passes the tuple on gets the tuple; when it does not fit,
@@ -112,7 +112,7 @@
 (def (pair n:num g:[num]) (g, n))
 (list.one 7) |> (pair 3) |> (print inc)
 
-# expect error: inc takes n:num; here it gets ([num], num): (inc n:num) num
+# expect error: 6:36: inc takes n:num; here it gets ([num], num): (inc n:num) num
 
 # ---
 # A pipeline in parentheses that gives a tuple is a tuple wherever it is written.

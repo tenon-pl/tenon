@@ -60,7 +60,7 @@ cap = 1
 (def @inline (f t) t |> x = id |> x)
 (f 1) |> x
 
-# expect error: unknown name x
+# expect error: 3:10: unknown name x
 
 # ---
 (import imports.flow)
@@ -118,7 +118,7 @@ f:num->num = (say 1)
 (def @inline (inc n) n + 1)
 (inc "a")
 
-# expect error: inc takes n:num; "a" gives text, not a num
+# expect error: 3:6: inc takes n:num; "a" gives text, not a num
 
 # ---
 # The infix @inline operators of num: errors name the call and operands as written.
@@ -126,60 +126,60 @@ f:num->num = (say 1)
 x = "t"
 (print x > 3)
 
-# expect error: x > 3 has operands of two types: text and num
+# expect error: 4:12: x > 3 has operands of two types: text and num
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print o != 3)
 
-# expect error: o != 3 compares num? and num: write (else D o)
+# expect error: 3:13: o != 3 compares num? and num: write (else D o)
 
 # ---
 # An operand meeting a type the body fixes is named alone, as an argument of a builtin is.
 (print (1.0 && 1))
 
-# expect error: && needs a num; 1.0 gives f64
+# expect error: 2:9: && needs a num; 1.0 gives f64
 
 # ---
 (print (1 && 1.0))
 
-# expect error: && needs a num; 1.0 gives f64
+# expect error: 1:14: && needs a num; 1.0 gives f64
 
 # ---
 (print (1.0 || 1))
 
-# expect error: || needs a num; 1.0 gives f64
+# expect error: 1:9: || needs a num; 1.0 gives f64
 
 # ---
 (print (1 || "a"))
 
-# expect error: || needs a num; "a" gives text
+# expect error: 1:14: || needs a num; "a" gives text
 
 # ---
 x = 1.0
 (print (1 && x))
 
-# expect error: && needs a num; x is f64
+# expect error: 2:8: && needs a num; x is f64
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print (o || 1))
 
-# expect error: || needs a num; o is num?: write (else D o)
+# expect error: 3:8: || needs a num; o is num?: write (else D o)
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print (1 && o))
 
-# expect error: && needs a num; o is num?: write (else D o)
+# expect error: 3:8: && needs a num; o is num?: write (else D o)
 
 # ---
 (print (1 >= 1.0))
 
-# expect error: 1 >= 1.0 has operands of two types: num and f64
+# expect error: 1:14: 1 >= 1.0 has operands of two types: num and f64
 
 # ---
 # The same through the body of an operator the body calls: the call written outside names
@@ -188,21 +188,21 @@ o = (index 0 (list.one 1))
 (def @inline (<+> a b) a > 1)
 (print ("s" <+> 2))
 
-# expect error: <+> needs a num; "s" gives text
+# expect error: 5:9: <+> needs a num; "s" gives text
 
 # ---
 (infix left 6 <+>)
 (def @inline (<+> a b) (a && 1) + b)
 (print (1 <+> "s"))
 
-# expect error: <+> needs a num; "s" gives text
+# expect error: 3:15: <+> needs a num; "s" gives text
 
 # ---
 (infix left 6 <+>)
 (def @inline (<+> a b) b > a)
 (print ("s" <+> 2))
 
-# expect error: "s" <+> 2 has operands of two types: text and num
+# expect error: 3:17: "s" <+> 2 has operands of two types: text and num
 
 # ---
 # An operand passed on to the function parameter of an operator in the body is the same step:
@@ -211,14 +211,14 @@ o = (index 0 (list.one 1))
 (def @inline (<+> a b) 1 || a)
 (print ("s" <+> 2))
 
-# expect error: <+> needs a num; "s" gives text
+# expect error: 5:9: <+> needs a num; "s" gives text
 
 # ---
 (infix left 6 <+>)
 (def @inline (<+> a b) 0 || (a && b))
 (print ("s" <+> 2))
 
-# expect error: <+> needs a num; "s" gives text
+# expect error: 3:9: <+> needs a num; "s" gives text
 
 # ---
 (import imports.flow)
@@ -243,35 +243,35 @@ xs = (list.concat (list.one 1) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (list.map h xs)
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: map takes f:a->b: (map f:a->b l:[a]) [b]; write the steps it stands for, or define h without @inline
+# expect error: 5:11: h is @inline, a macro put in place where it is written, which is no function value: map takes f:a->b: (map f:a->b l:[a]) [b]; write the steps it stands for, or define h without @inline
 
 # ---
 (import imports.flow)
 (def @inline (h x) x + 1)
 f:num->num = h
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: f holds num->num; write the steps it stands for, or define h without @inline
+# expect error: 3:14: h is @inline, a macro put in place where it is written, which is no function value: f holds num->num; write the steps it stands for, or define h without @inline
 
 # ---
 (import imports.flow)
 (def @inline (h x) x + 1)
 (print h)
 
-# expect error: h is @inline, a macro put in place where it is written, which is no function value: print takes x:a...: (print x:a...) where a: show; write the steps it stands for, or define h without @inline
+# expect error: 3:8: h is @inline, a macro put in place where it is written, which is no function value: print takes x:a...: (print x:a...) where a: show; write the steps it stands for, or define h without @inline
 
 # ---
 # A macro cannot call itself, directly or through another @inline.
 (import imports.flow)
 (def @inline (h x) (h x))
 
-# expect error: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
+# expect error: 3:1: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
 
 # ---
 (import imports.flow)
 (def @inline (h x) (h2 x))
 (def @inline (h2 x) (h x))
 
-# expect error: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:1: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # A call, or a pipeline containing it, in a function-type position is expanded there; one with
@@ -317,7 +317,7 @@ r = (list.one 9)
 g
 "a"
 
-# expect error: g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline
+# expect error: 4:1: g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline
 
 # ---
 (import imports.flow)
@@ -325,7 +325,7 @@ g
 (def (f) (g) |> 1)
 (f)
 
-# expect error: def (f): g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline
+# expect error: 3:11: def (f): g is @inline, a macro put in place where it is written, which is no function value: it is written alone with no previous step's output; write the steps it stands for, or define g without @inline
 
 # ---
 # A wrong body is an error at the definition, also where nothing calls it.
@@ -333,7 +333,7 @@ g
 (def @inline (never x) x + "a" + 1)
 1
 
-# expect error: def @inline (never x): x + "a" + 1 has operands of two types: text and num
+# expect error: 3:34: def @inline (never x): x + "a" + 1 has operands of two types: text and num
 
 # ---
 # A call reads its arguments by the signature, as that of a def: the body chooses no junction again.
@@ -343,7 +343,7 @@ g
 (print ((list.one 1) |> m))
 (m (list.one 1))
 
-# expect error: m takes x:num; (one 1) gives [num], not a num
+# expect error: 6:4: m takes x:num; (one 1) gives [num], not a num
 
 # ---
 (import imports.flow)
@@ -376,7 +376,7 @@ g
 (def @inline (app f k) (print (f (kk inc)) k))
 (app tk 5)
 
-# expect error: def @inline (app f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
+# expect error: 6:1: def @inline (app f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -386,7 +386,7 @@ g
 (def (app2 f k) (print (f (kk inc)) k))
 (app2 tk 5)
 
-# expect error: def (app2 f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
+# expect error: 5:1: def (app2 f k): f takes a function, and nothing tells whether (kk inc) is that function or what it gives: write f:TYPE
 
 # ---
 # A body that starts with a function parameter calls it on the value at the call; a def has none there.
@@ -449,7 +449,7 @@ f:num->num = (1 <+> 2)
 (def @inline (wrong t) (even t) + "a")
 (even 4)
 
-# expect error: def @inline (wrong t): (even t) + "a" has operands of two types: num and text
+# expect error: 6:35: def @inline (wrong t): (even t) + "a" has operands of two types: num and text
 
 # ---
 (import imports.flow)

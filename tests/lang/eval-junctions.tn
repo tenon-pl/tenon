@@ -40,14 +40,14 @@ sub = (sym "(x | y) - (x & y)")
 (import toy)
 (def (a3 g) (size g) + (on_main 0 size (rewrite g)))
 
-# expect error: def (a3 g): g goes where size takes s:sym and where rewrite takes g:[sym]: write g:TYPE
+# expect error: 4:40: def (a3 g): g goes where size takes s:sym and where rewrite takes g:[sym]: write g:TYPE
 
 # ---
 # The same uses in the other order: the same error.
 (import toy)
 (def (a4 g) (on_main 0 size (rewrite g)) + (size g))
 
-# expect error: def (a4 g): g goes where rewrite takes g:[sym] and where size takes s:sym: write g:TYPE
+# expect error: 3:44: def (a4 g): g goes where rewrite takes g:[sym] and where size takes s:sym: write g:TYPE
 
 # ---
 # The type written decides: an element, which rewrite takes as the list of it.
@@ -66,14 +66,14 @@ sub = (sym "(x | y) - (x & y)")
 (import toy)
 (sym "x") |> (if (size > 3) rewrite id)
 
-# expect error: if takes p:sym->a here, for p:a->b; rewrite is [sym]->[sym]
+# expect error: 3:29: if takes p:sym->a here, for p:a->b; rewrite is [sym]->[sym]
 
 # ---
 # An if on an X? gives its branches the X? as it is, which rewrite does not take.
 (import toy)
 (sym "x") |> empty |> main |> (if (size > 3) rewrite (union id))
 
-# expect error: if takes c:[sym]->num here, for c:a->num; size > 3 gives [num], not a num
+# expect error: 3:35: if takes c:[sym]->num here, for c:a->num; size > 3 gives [num], not a num
 
 # ---
 # The core's functions on a list of lists, given it as their written last parameter. The list
@@ -106,7 +106,7 @@ ll = (sub |> (union id) |> (ap (union id rewrite)))
 ll = ((sym "x") |> (union id) |> (map (ap (union id))))
 ll |> (union id id)
 
-# expect error: union gets [[sym]] by @junction apply and @junction each alike: write (union id id X), X the whole [[sym]]
+# expect error: 6:7: union gets [[sym]] by @junction apply and @junction each alike: write (union id id X), X the whole [[sym]]
 
 # ---
 # By each the list is one of syms.
@@ -124,7 +124,7 @@ ll |> (union id id)
 (def (pairs l:[[sym]]) l)
 (sym "x") |> (union id) |> pairs
 
-# expect error: pairs takes l:[[sym]]; here it gets [sym]: (pairs l:[[sym]]) [[sym]]
+# expect error: 5:28: pairs takes l:[[sym]]; here it gets [sym]: (pairs l:[[sym]]) [[sym]]
 
 # ---
 (import toy)
@@ -166,7 +166,7 @@ s:sym->num = size
 # Function types have no conversion.
 whole:[sym]->[num] = size
 
-# expect error: whole holds [sym]->[num]; size is sym->num
+# expect error: 2:22: whole holds [sym]->[num]; size is sym->num
 
 # ---
 # A call without a result is a junction site for its own last parameter: map calls it on each
@@ -192,13 +192,13 @@ l |> say |> say_all |> (assert 1 "one") |> (list.map (case (some v) (print "some
 3 |> say
 5
 
-# expect error: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:6: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (say n:num) (print n))
 3 |> say
 
-# expect error: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 2:6: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # An expression is handed the value as a junction hands it, with no @convert; each call in it
@@ -230,7 +230,7 @@ r = ((sym "x") |> (union id (sym "y + z") (sym "u")))
 (def (say n:num) (print n))
 (list.map say (list.one 4))
 
-# expect error: say is a function without a result, which is no value, where map takes f:a->b
+# expect error: 5:11: say is a function without a result, which is no value, where map takes f:a->b
 
 # ---
 # The arguments of a function value applied in a step read the value the junction hands it,
@@ -253,7 +253,7 @@ k:num->[num]->num = kk
 (def (inc n:num) n + 1)
 (3, 4) |> (g4 inc)
 
-# expect error: inc takes n:num; here it gets (num, num): (inc n:num) num
+# expect error: 8:15: inc takes n:num; here it gets (num, num): (inc n:num) num
 
 # ---
 # A call where a function is taken reads the value the function is given, in its arguments too.
@@ -283,7 +283,7 @@ k:num->[num]->num = kk
 (def (sz t:(sym->num?, num)) (f:sym->num?, n) = t |> (sym "x + 0") |> f |> (else n))
 (sz (size, 1))
 
-# expect error: position 0 of the tuple takes sym->num?; size is sym->num
+# expect error: 5:6: position 0 of the tuple takes sym->num?; size is sym->num
 
 # ---
 # A step's result where a function is taken is converted.
@@ -299,7 +299,7 @@ k:num->[num]->num = kk
 (def (ap f:sym->num?) (sym "x + y") |> f |> (else 0))
 (ap size)
 
-# expect error: ap takes f:sym->num?; size is sym->num
+# expect error: 4:5: ap takes f:sym->num?; size is sym->num
 
 # ---
 # A constant written alone where a function is taken is a step: its value is converted.

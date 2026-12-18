@@ -248,7 +248,7 @@ m:num->num = (ap h 9)
 (def (mk n:num) (add n))
 h:num->num = (num.if 0 mk (mk 2) 5)
 
-# expect error: if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))
+# expect error: 4:27: if takes q:num->(num->num) here, for q:a->b; (mk 2) gives num->num: for a function that gives it, write (def (NAME x) (mk 2))
 
 # ---
 (import imports.flow)
@@ -256,7 +256,7 @@ h:num->num = (num.if 0 mk (mk 2) 5)
 (def (mk n:num) (add n))
 h:num->num = (num.if 1 (mk 2) mk 5)
 
-# expect error: if takes q:num->num here, for q:a->b; mk is num->(num->num)
+# expect error: 4:31: if takes q:num->num here, for q:a->b; mk is num->(num->num)
 
 # ---
 # Nor where the function taken is written, though its result could hold the one given.
@@ -266,7 +266,7 @@ h:num->num = (num.if 1 (mk 2) mk 5)
 (def (to_fn g:text->_ x:num) (g "a") |> h:num->num = id |> (h x))
 (to_fn (mk 2) 1)
 
-# expect error: to_fn takes g:text->a; (mk 2) gives num->num
+# expect error: 6:8: to_fn takes g:text->a; (mk 2) gives num->num
 
 # ---
 # Also where its type is told only by what comes later.
@@ -275,7 +275,7 @@ h:num->num = (num.if 1 (mk 2) mk 5)
 (def (kk g) g)
 (def (f x) (tk (kk x)) + (x "a"))
 
-# expect error: def (f x): x takes num; "a" gives text, not a num
+# expect error: 5:29: def (f x): x takes num; "a" gives text, not a num
 
 # ---
 (import imports.flow)
@@ -283,7 +283,7 @@ h:num->num = (num.if 1 (mk 2) mk 5)
 (def (mk n:num) (add n))
 j:text->num = (mk 2)
 
-# expect error: j holds text->num; (mk 2) gives num->num
+# expect error: 4:15: j holds text->num; (mk 2) gives num->num
 
 # ---
 # A type not known where the argument is read waits for the other uses, in either order; one left a
@@ -315,7 +315,7 @@ h:num->num = (f4 inc)
 (def (f1 x) (tk (kk x)) + (x 1))
 (print (f1 inc))
 
-# expect error: def (f1 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
+# expect error: 7:1: def (f1 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -325,7 +325,7 @@ h:num->num = (f4 inc)
 (def (f2 x) (x 1) + (tk (kk x)))
 (print (f2 inc))
 
-# expect error: def (f2 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
+# expect error: 5:1: def (f2 x): x is num->num by its other uses, and with that type written it would be called here on the value before it: write x:num->num for that, or give x where a function is taken, for the one it holds
 
 # ---
 # In a group: the parameter has a type written, or one its body gives.
@@ -418,7 +418,7 @@ h:num->num = (f4 inc)
 (def (to g:text->num) (g "a"))
 (to (mk 2))
 
-# expect error: to takes g:text->num; (mk 2) gives num->num
+# expect error: 6:5: to takes g:text->num; (mk 2) gives num->num
 
 # ---
 # Operators: one a def defines takes the function; an operand of an @inline one that lacks nothing too.
@@ -483,7 +483,7 @@ j:num->_ = (lmk 3)
 (def (tk g:num->num) (g 1))
 (print (tk ("a" |> inc)))
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: 5:20: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
 # A function that gives a function value, given where a->b is taken: called on one value it gives
@@ -538,7 +538,7 @@ e:num->num = (ap mk 2)
 (def (tk g:num->num) (g 1))
 (tk (mk id))
 
-# expect error: tk takes g:num->num; on the num it is given, (mk id) gives num->num, not a num
+# expect error: 6:5: tk takes g:num->num; on the num it is given, (mk id) gives num->num, not a num
 
 # ---
 (import imports.flow)
@@ -546,7 +546,7 @@ e:num->num = (ap mk 2)
 (def (mk n:num) (add n))
 h:num->num = (mk id)
 
-# expect error: h holds num->num; on the num it is given, (mk id) gives num->num, not a num
+# expect error: 4:14: h holds num->num; on the num it is given, (mk id) gives num->num, not a num
 
 # ---
 (import imports.flow)
@@ -555,7 +555,7 @@ h:num->num = (mk id)
 (def (tk g:num->num) (g 1))
 (tk mk)
 
-# expect error: tk takes g:num->num; mk is num->(num->num)
+# expect error: 5:5: tk takes g:num->num; mk is num->(num->num)
 
 # ---
 (import imports.flow)
@@ -564,7 +564,7 @@ h:num->num = (mk id)
 (def (fp t:(num->num, num)) 1)
 (fp ((id |> mk), 2))
 
-# expect error: position 0 of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
+# expect error: 5:6: position 0 of the tuple takes num->num; on the num it is given, (id |> mk) gives num->num, not a num
 
 # ---
 (import imports.flow)
@@ -573,7 +573,7 @@ h:num->num = (mk id)
 (def (mm g:num->[num]) (g 1))
 (mm (mk id))
 
-# expect error: mm takes g:num->[num]; on the num it is given, (mk id) gives num->num
+# expect error: 5:5: mm takes g:num->[num]; on the num it is given, (mk id) gives num->num
 
 # ---
 # A function of another type is none of the type taken.
@@ -583,7 +583,7 @@ h:num->num = (mk id)
 (def (tt g:text->num) (g "a"))
 (tt (mk 2))
 
-# expect error: tt takes g:text->num; (mk 2) gives num->num
+# expect error: 6:5: tt takes g:text->num; (mk 2) gives num->num
 
 # ---
 (import imports.flow)
@@ -591,7 +591,7 @@ h:num->num = (mk id)
 (def (mk n:num) (add n))
 h:text->num = (mk 2)
 
-# expect error: h holds text->num; (mk 2) gives num->num
+# expect error: 4:15: h holds text->num; (mk 2) gives num->num
 
 # ---
 (import imports.flow)
@@ -600,7 +600,7 @@ h:text->num = (mk 2)
 (type (bx a) <bx: text->num | no>)
 (bx (mk 2))
 
-# expect error: bx takes v:text->num; (mk 2) gives num->num
+# expect error: 5:5: bx takes v:text->num; (mk 2) gives num->num
 
 # ---
 (import imports.flow)
@@ -610,7 +610,7 @@ h:text->num = (mk 2)
 (def @inline (^^ g n) (g "a") + n)
 (mk 2) ^^ 1
 
-# expect error: ^^ needs the function text->num; (mk 2) gives num->num
+# expect error: 6:1: ^^ needs the function text->num; (mk 2) gives num->num
 
 # ---
 (import imports.flow)
@@ -619,7 +619,7 @@ h:text->num = (mk 2)
 (def (t2 f:num->num->num) (f 1 2) + (f 3 4))
 (t2 (mk 2))
 
-# expect error: t2 takes f:num->num->num; (mk 2) gives num->num
+# expect error: 5:5: t2 takes f:num->num->num; (mk 2) gives num->num
 
 # ---
 (import imports.flow)
@@ -628,7 +628,7 @@ h:text->num = (mk 2)
 (def (t2 f:num->num->num) (f 1 2) + (f 3 4))
 (t2 5)
 
-# expect error: t2 takes f:num->num->num; 5 gives num
+# expect error: 5:5: t2 takes f:num->num->num; 5 gives num
 
 # ---
 (import imports.flow)
@@ -636,7 +636,7 @@ h:text->num = (mk 2)
 (def (tw f:num->num->num) (f 1 2))
 (tw (add3 1 2 3))
 
-# expect error: tw takes f:num->num->num; (add3 1 2 3) gives num
+# expect error: 4:5: tw takes f:num->num->num; (add3 1 2 3) gives num
 
 # ---
 (import imports.flow)
@@ -644,7 +644,7 @@ h:text->num = (mk 2)
 (def (mk n:num) (add n))
 (num.if 1 (mk 2) "a" 5)
 
-# expect error: if takes q:num->num here, for q:a->b; "a" gives text, not a num: write a value of type num
+# expect error: 4:18: if takes q:num->num here, for q:a->b; "a" gives text, not a num: write a value of type num
 
 # ---
 # No @convert goes from one function type to another, as for a function name.
@@ -653,14 +653,14 @@ h:text->num = (mk 2)
 (def (mkp k:num) (plus k))
 (ask (mkp 1) (sym "abc"))
 
-# expect error: ask takes f:sym->num?; (mkp 1) gives sym->num
+# expect error: 5:6: ask takes f:sym->num?; (mkp 1) gives sym->num
 
 # ---
 (import imports.flow)
 (def (tk g:num->num) (g 1))
 (tk "a")
 
-# expect error: tk takes g:num->num; "a" gives text, not a num
+# expect error: 3:5: tk takes g:num->num; "a" gives text, not a num
 
 # ---
 (import imports.flow)
@@ -678,7 +678,7 @@ h:text->num = (mk 2)
 (def @inline (^^ g:num->num n:num) (tk2 g) + n)
 (add 1) ^^ 3
 
-# expect error: ^^ needs a value; (add 1) gives num->num (the program starts with no previous output)
+# expect error: 6:1: ^^ needs a value; (add 1) gives num->num (the program starts with no previous output)
 
 # ---
 # With no junction a step is handed no value.
@@ -688,7 +688,7 @@ h:text->num = (mk 2)
 (tk (3 |> inc)) |> (assert 1 "two")
 (tk (3 |> add))
 
-# expect error: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 5:11: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # A step operand of an @inline operator and the arguments of a call with parameters left read no value
@@ -702,7 +702,7 @@ h:text->num = (mk 2)
 (def (z q) 2)
 (z (inc ^^ 1))
 
-# expect error: ^^ needs a value; inc is num->num (the program starts with no previous output)
+# expect error: 10:5: ^^ needs a value; inc is num->num (the program starts with no previous output)
 
 # ---
 # A parameter without a type that starts a pipeline in an argument, with no previous step's output to
@@ -731,7 +731,7 @@ h:text->num = (mk 2)
 (def (inc n:num) n + 1)
 "a" |> h:num->num = inc |> (h inc)
 
-# expect error: inc takes n:num; here it gets a text: (inc n:num) num
+# expect error: 3:31: inc takes n:num; here it gets a text: (inc n:num) num
 
 # ---
 # A value parameter of an @inline def that holds a function, given for a function parameter.

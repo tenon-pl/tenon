@@ -1,0 +1,4 @@
+# A failed assert in a function the program calls.
+(def (check n:num) (assert (n < 3) "数 too big") |> n)
+(print (check 1))
+(print (check 5))

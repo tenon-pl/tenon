@@ -131,7 +131,7 @@ pub fn build(b: Build) -> Result<(), Error> {
     tenon_lang::install(b.libraries)?;
     let mut out = String::new();
     for (name, path) in b.programs {
-        let (c, _) = read_file_program(std::path::Path::new(path), read_file(path)?).map_err(|e| Error::new(format!("{path}: {e}")))?;
+        let (c, _) = read_file_program(std::path::Path::new(path), Text::from(read_file(path)?).named(*path))?;
         let module = compile(&c).map_err(|e| Error::new(format!("{path}: {e}")))?;
         out += &format!("#[allow({ALLOW})]\npub mod {name} {{\n{module}\n}}\n\n");
     }
@@ -141,7 +141,7 @@ pub fn build(b: Build) -> Result<(), Error> {
         std::fs::write(&file, text).map_err(|e| Error::new(format!("cannot write {}: {}", file.display(), e.kind())))
     };
     if let Some((modules, file)) = b.registration {
-        write(file, host_registration(modules).map_err(Error::new)?)?;
+        write(file, host_registration(modules)?)?;
     }
     write(b.out, out)
 }
