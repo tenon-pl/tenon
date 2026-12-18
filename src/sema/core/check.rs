@@ -23,8 +23,9 @@ pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
 
 fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
     let cx = &mut Check { c, roles: roles::applying(defs, c.module), owner: vec![None; c.vars.len()], inside: Vec::new(), fns: 0 };
+    let mut done = crate::types::Mapped::default();
     for v in &c.vars {
-        if known(&v.ty, c.tys) != v.ty {
+        if v.ty.has_vars() && v.ty.map_shared(&mut done, &mut |k| if k < c.tys { Ty::Var(k) } else { UNREACHED }) != v.ty {
             return Err(format!("the variable {} is {}, of no type variable of the signature", v.name, v.ty));
         }
     }
