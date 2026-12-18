@@ -222,9 +222,9 @@ toy.time_limit = 0
 # name is never ambiguous.
 (def (> x y) y < x)
 
-# expect error: 3:1: def (> x y): no (infix ...) of module program declares > before it; a function with an operator name needs one
+# expect error: 3:7: def (> x y): no (infix ...) of module program declares > before it; a function with an operator name needs one
 
 # ---
 (infix none 4 >)
 
-# expect error: 1:1: > is declared infix twice here: num (infix none 4) and program (infix none 4)
+# expect error: 1:15: > is declared infix twice here: num (infix none 4) and program (infix none 4)

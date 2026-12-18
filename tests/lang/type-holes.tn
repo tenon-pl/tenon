@@ -209,7 +209,7 @@ q:_ = 4
 (trait (runs a) (run f:num->num x:a) num)
 (impl (runs num) (def (run f:_ x) (f x)))
 
-# expect error: 2:35: parameter f:_ is a value, which takes no arguments: write f alone, or f:_->_ for a function
+# expect error: 2:36: parameter f:_ is a value, which takes no arguments: write f alone, or f:_->_ for a function
 
 # ---
 # After a step that gives a value it is not called on that.
@@ -226,7 +226,7 @@ q:_ = 4
 (import imports.flow)
 (def @junction (when step:_ o:_?) o)
 
-# expect error: 2:1: def @junction (when step o): its first parameter step is the step, a function; here a
+# expect error: 2:22: def @junction (when step o): its first parameter step is the step, a function; here a
 
 # ---
 # The step of a junction written `_` is no function.
@@ -286,7 +286,7 @@ q:_ = 4
 (def (t2 g:num->num->num) (g 1 2))
 (def (f x:_) (ap x 1) + (t2 x))
 
-# expect error: 4:14: def (f x): ap takes g:num->num; x is num->num->num
+# expect error: 4:18: def (f x): ap takes g:num->num; x is num->num->num
 
 # ---
 # A type only what follows tells is to be written.
@@ -295,7 +295,7 @@ q:_ = 4
 (def (t2 g:num->num->num) (g 1 2))
 (def (f x:_) (t2 (apv x 1)))
 
-# expect error: 5:18: def (f x): x is num->num->num, which only what follows tells: write x:TYPE
+# expect error: 5:23: def (f x): x is num->num->num, which only what follows tells: write x:TYPE
 
 # ---
 (import imports.flow)
@@ -319,7 +319,7 @@ q:_ = 4
 (def (tk g:num->num) (g 1))
 (def (f x:_) (tk x) + (x 2))
 
-# expect error: 3:23: parameter x:_ is a value, which takes no arguments: write x alone, or x:_->_ for a function
+# expect error: 3:24: parameter x:_ is a value, which takes no arguments: write x alone, or x:_->_ for a function
 
 # ---
 # In a group a tuple given for a type with `_` at a position is read by the type inferred there,
@@ -423,7 +423,7 @@ both
 (trait (sized a) (size_of x:a) num)
 (impl (sized [a]) (def (size_of x:_?) 2))
 
-# expect error: 2:1: def (size_of x) in (impl (sized [a])): parameter x:_? is [a] in (impl (sized [a]))
+# expect error: 2:33: def (size_of x) in (impl (sized [a])): parameter x:_? is [a] in (impl (sized [a]))
 
 # ---
 # A later definition: the type `_` is the one its definition before has.
@@ -443,7 +443,7 @@ both
 # --- later text
 (def (f g:_?) g)
 
-# expect error: 1:1: def (f g): the body gives a?, where its definition at <test>:2:1 gives [num]
+# expect error: 1:15: def (f g): the body gives a?, where its definition at <test>:2:1 gives [num]
 
 # ---
 (def (f x:[num] n:num) n)
@@ -507,13 +507,13 @@ f:_->_ = id
 (import imports.flow)
 (def (f l:[num]) g:_->num = 3 |> l |> g)
 
-# expect error: 2:18: def (f l): g gets [num] by @junction apply and @junction map alike: write the type it takes
+# expect error: 2:39: def (f l): g gets [num] by @junction apply and @junction map alike: write the type it takes
 
 # ---
 # `_` alone is a value, not called itself.
 (def (f x:_ y) (x y))
 
-# expect error: 2:16: parameter x:_ is a value, which takes no arguments: write x alone, or x:_->_ for a function
+# expect error: 2:17: parameter x:_ is a value, which takes no arguments: write x alone, or x:_->_ for a function
 
 # ---
 (import imports.flow)
@@ -543,17 +543,17 @@ f:_->_ = id
 # `_` in place of a name binds nothing, so no type is written for it.
 (a, _:_) = (1, 2)
 
-# expect error: 2:1: _:_ in (a, _:_) = ...: _ binds nothing, so no type is written for it
+# expect error: 2:7: _:_ in (a, _:_) = ...: _ binds nothing, so no type is written for it
 
 # ---
 (def (f o) (case (some _:_->_) 1 none 0 o))
 
-# expect error: 1:12: _:_->_ in (some _:_->_): _ binds nothing, so no type is written for it
+# expect error: 1:26: _:_->_ in (some _:_->_): _ binds nothing, so no type is written for it
 
 # ---
 (def (f _:_) 1)
 
-# expect error: 1:1: def (f _): parameter _ is a word of the language
+# expect error: 1:9: def (f _): parameter _ is a word of the language
 
 # ---
 # What it stands for is a type, not the name of one.
@@ -569,12 +569,12 @@ f:_->_ = id
 # ---
 (def (f x:foo->_) x)
 
-# expect error: 1:17: unknown type foo->_ of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:11: unknown type foo->_ of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 f:_->foo = 3
 
-# expect error: 1:4: f:_->foo = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:6: f:_->foo = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A definition others rely on writes the whole type.
@@ -590,33 +590,33 @@ f:_->foo = 3
 # ---
 (trait (sized a) (size_of x:_) num)
 
-# expect error: 1:1: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 1:29: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (trait (sized a) (size_of x:a) _)
 
-# expect error: 1:1: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 1:32: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (impl (show _) (def (show x) "a"))
 
-# expect error: 1:1: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 1:13: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (type (box a) <b: a>)
 (impl (show (box _)) (def (show x) "a"))
 
-# expect error: 2:1: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 2:13: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (impl (show [_]) (def (show x) "a"))
 
-# expect error: 1:1: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 1:13: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (literal integer _)
 
-# expect error: 1:1: (literal integer _): _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 1:18: (literal integer _): _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (type (t _) <x: num>)
@@ -629,7 +629,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (f p) q = (held p) |> (q 1))
 
-# expect error: 4:28: q is a value variable, which takes no arguments: write q alone; a variable holds a function where a function type is written for it (q:A->B)
+# expect error: 4:29: q is a value variable, which takes no arguments: write q alone; a variable holds a function where a function type is written for it (q:A->B)
 
 # ---
 (import imports.flow)
@@ -755,7 +755,7 @@ f:_->foo = 3
 # A name that starts with _ is a name, no `_`.
 (def (f x:_a) x)
 
-# expect error: 2:13: unknown type _a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type _a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f x:[_) x)
@@ -784,4 +784,4 @@ f:_->foo = 3
 (def (g x:text) h:_->_ = (f 2) |> j:text->num->num = h |> (j x 3))
 (print (g "any"))
 
-# expect error: 6:35: def (g x): j holds text->num->num; h is num->num
+# expect error: 6:54: def (g x): j holds text->num->num; h is num->num

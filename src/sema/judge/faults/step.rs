@@ -103,7 +103,7 @@ impl<'a> Faults<'_, 'a> {
         }
         let carried = args.iter().zip(&cases.branches).zip(&s.params).find_map(|((p, b), q)| {
             let Pipe::Seq(ps) = p else { return None };
-            let [Pipe::Bind(x, v, ..), Pipe::Var(y)] = &ps[..] else { return None };
+            let [Pipe::Bind(x, v, ..), Pipe::Var(y, _)] = &ps[..] else { return None };
             (b.binds && x == y && is_given(v)).then(|| q.ty.one_param().map(|(a, _)| a.clone()))?
         })?;
         let Ty::Var(_) = carried else { return None };

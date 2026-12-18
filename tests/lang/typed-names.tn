@@ -263,17 +263,17 @@ x:foo = 3
 # ---
 1 |> (a:foo, b) = (1, 2)
 
-# expect error: 1:1: a:foo in (a:foo, b) = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:9: a:foo in (a:foo, b) = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f o) (case (some v:foo) v none 0 o))
 
-# expect error: 1:1: v:foo in (some v:foo): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:26: v:foo in (some v:foo): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f o) (case (some (a, b:foo)) a none 0 o))
 
-# expect error: 1:1: b:foo in (some (a, b:foo)): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:30: b:foo in (some (a, b:foo)): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (type (box a) <boxed: a>)
@@ -362,7 +362,7 @@ x:num = "a"
 # ---
 (def (f g:num?) x:num = g |> x)
 
-# expect error: 1:17: def (f g): x holds num, so it cannot be bound to num?: g is num?: write (else D g)
+# expect error: 1:25: def (f g): x holds num, so it cannot be bound to num?: g is num?: write (else D g)
 
 # ---
 x:num? = 3
@@ -397,7 +397,7 @@ x:num? = 3
 # ---
 (def (f o:(num, text)?) (case (some (a:num, b:num)) a none 0 o))
 
-# expect error: 1:25: def (f o): case takes x:(num, num)? here, for x:(a, b)?; o is (num, text)?
+# expect error: 1:62: def (f o): case takes x:(num, num)? here, for x:(a, b)?; o is (num, text)?
 
 # ---
 # Each position of a tuple written out takes a @convert.
@@ -555,7 +555,7 @@ keep = (add 1)
 # ---
 (def (f n:num) x:num = n |> (x 1))
 
-# expect error: 1:29: x is a value variable, which takes no arguments: write x alone; a variable holds a function where a function type is written for it (x:A->B)
+# expect error: 1:30: x is a value variable, which takes no arguments: write x alone; a variable holds a function where a function type is written for it (x:A->B)
 
 # ---
 # An instance of a polymorphic def may make what `_` stands for a function type.
@@ -638,12 +638,12 @@ _:num = 3
 # ---
 (a:num, _:num) = (1, 2)
 
-# expect error: 1:1: _:num in (a:num, _:num) = ...: _ binds nothing, so no type is written for it
+# expect error: 1:11: _:num in (a:num, _:num) = ...: _ binds nothing, so no type is written for it
 
 # ---
 (def (f o) (case (some _:num) 1 none 0 o))
 
-# expect error: 1:12: _:num in (some _:num): _ binds nothing, so no type is written for it
+# expect error: 1:26: _:num in (some _:num): _ binds nothing, so no type is written for it
 
 # ---
 (a:num, a:num) = (1, 2)
@@ -664,7 +664,7 @@ nomod.x:num = 3
 # ---
 1 |> nomod.x:num = 3
 
-# expect error: 1:1: no module nomod
+# expect error: 1:6: no module nomod
 
 # ---
 list.foo:num = 3
@@ -675,7 +675,7 @@ list.foo:num = 3
 # Read before bound, by itself and in a branch.
 n:num = n + 1
 
-# expect error: 2:1: n:num = n + 1 reads n, the name it defines
+# expect error: 2:9: n:num = n + 1 reads n, the name it defines
 
 # ---
 (def (f) n:num = n + 1 |> n)
@@ -686,7 +686,7 @@ n:num = n + 1
 (import imports.flow)
 (def (f c:num) 1 |> (if c (n:num = 2 |> id) id) |> n)
 
-# expect error: 2:16: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 2:52: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 a:num = b + 1
@@ -698,7 +698,7 @@ b:num = 2
 # An assignment is no value, with a type as without.
 (print (1, x:num = 3))
 
-# expect error: 2:8: a position of a tuple is a value, not an assignment: x = ...
+# expect error: 2:12: a position of a tuple is a value, not an assignment: x = ...
 
 # ---
 keep:num = 1

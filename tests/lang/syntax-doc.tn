@@ -20,7 +20,7 @@ x = 3 # a comment
 # ---
 (print (1,-2))
 
-# expect error: 1:9: ,- is no infix operator here: no visible (infix ...) declares it
+# expect error: 1:10: ,- is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # . alone has no use.
@@ -69,7 +69,7 @@ x = 6
 # ---
 (print 1>=-1)
 
-# expect error: 1:8: >=- is no infix operator here: no visible (infix ...) declares it
+# expect error: 1:9: >=- is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # _ may set a suffix apart; the same suffix is written after decimal and hex digits.
@@ -99,7 +99,7 @@ x = 6
 # Outside type positions < > | are operator names, and : alone writes a type.
 (print 1 | 2)
 
-# expect error: 2:8: | is no infix operator here: no visible (infix ...) declares it
+# expect error: 2:10: | is no infix operator here: no visible (infix ...) declares it
 
 # ---
 (print 1 : 2)
@@ -149,12 +149,12 @@ x = 6
 (def (f x:num y:num) x + y)
 (print ((f 1) 2))
 
-# expect error: 3:8: expected ), found 2
+# expect error: 3:15: expected ), found 2
 
 # ---
 (print (1, 2 3))
 
-# expect error: 1:8: expected , or ) in a tuple, found 3
+# expect error: 1:14: expected , or ) in a tuple, found 3
 
 # ---
 x:num 3
@@ -173,7 +173,7 @@ x:num 3
 # A program writes no type variables in a def.
 (def (f x:a) x)
 
-# expect error: 2:12: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # The three levels: |> loosest, then items side by side, then operator expressions.
@@ -211,12 +211,12 @@ x = -1.5
 # Words of the language are no names a program gives.
 (def (case x) 1)
 
-# expect error: 2:1: def (case x): case is a word of the language
+# expect error: 2:7: def (case x): case is a word of the language
 
 # ---
 (def (f type) 1)
 
-# expect error: 1:1: def (f type): parameter type is a word of the language
+# expect error: 1:9: def (f type): parameter type is a word of the language
 
 # ---
 literal = 3
@@ -234,7 +234,7 @@ literal = 3
 (def (if x:num) x)
 (print (program.if 3) (if 3))
 
-# expect error: 4:1: if is ambiguous: program.if and num.if are both visible; write one of them
+# expect error: 4:24: if is ambiguous: program.if and num.if are both visible; write one of them
 
 # ---
 if = 3
@@ -260,20 +260,20 @@ if = 3
 (def (f x:num t:(num, num)) x)
 (f 1 (1, 2) 3)
 
-# expect error: 4:1: f takes 2 arguments: (f x:num t:(num, num)) num
+# expect error: 4:13: f takes 2 arguments: (f x:num t:(num, num)) num
 
 # ---
 (def (inc n:num) n + 1)
 (def (f x:num g:num->num) (g x))
 (f 1 inc 3)
 
-# expect error: 3:1: f takes 2 arguments: (f x:num g:num->num) num
+# expect error: 3:10: f takes 2 arguments: (f x:num g:num->num) num
 
 # ---
 (def (f x:num t:text) x)
 (f 1 "a" 3)
 
-# expect error: 2:1: f takes 2 arguments; |> gives the last: (f x:num t:text) num
+# expect error: 2:10: f takes 2 arguments; |> gives the last: (f x:num t:text) num
 
 # ---
 # The examples of operator declarations.
@@ -333,25 +333,25 @@ x = 1 |> (print 1) = 3
 # A def named like a builtin function or a variable of its own module.
 (def (list.empty) 1)
 
-# expect error: 2:1: def (list.empty): list.empty is a built-in function
+# expect error: 2:7: def (list.empty): list.empty is a built-in function
 
 # ---
 x = 1
 # --- later text
 (def @inline (x) 1)
 
-# expect error: 1:1: def @inline (x): the name of a variable
+# expect error: 1:15: def @inline (x): the name of a variable
 
 # ---
 # Every word that starts an item is a word of the language: import, foreign, rust and crate too.
 (def (import x:num) x)
 
-# expect error: 2:1: def (import x): import is a word of the language
+# expect error: 2:7: def (import x): import is a word of the language
 
 # ---
 (def (f foreign) 1)
 
-# expect error: 1:1: def (f foreign): parameter foreign is a word of the language
+# expect error: 1:9: def (f foreign): parameter foreign is a word of the language
 
 # ---
 rust = 3
@@ -366,12 +366,12 @@ rust = 3
 # ---
 (def (foreign x:num) x)
 
-# expect error: 1:1: def (foreign x): foreign is a word of the language
+# expect error: 1:7: def (foreign x): foreign is a word of the language
 
 # ---
 (def (f import) 1)
 
-# expect error: 1:1: def (f import): parameter import is a word of the language
+# expect error: 1:9: def (f import): parameter import is a word of the language
 
 # ---
 crate = 3
@@ -386,12 +386,12 @@ crate = 3
 # ---
 (def (rust x:num) x)
 
-# expect error: 1:1: def (rust x): rust is a word of the language
+# expect error: 1:7: def (rust x): rust is a word of the language
 
 # ---
 (def (f crate) 1)
 
-# expect error: 1:1: def (f crate): parameter crate is a word of the language
+# expect error: 1:9: def (f crate): parameter crate is a word of the language
 
 # ---
 import = 3
@@ -406,12 +406,12 @@ import = 3
 # ---
 (def (crate x:num) x)
 
-# expect error: 1:1: def (crate x): crate is a word of the language
+# expect error: 1:7: def (crate x): crate is a word of the language
 
 # ---
 (def (f rust) 1)
 
-# expect error: 1:1: def (f rust): parameter rust is a word of the language
+# expect error: 1:9: def (f rust): parameter rust is a word of the language
 
 # ---
 foreign = 3
@@ -427,7 +427,7 @@ foreign = 3
 # Written at the start of a top-level item, each is still read as its item.
 (import 3)
 
-# expect error: 2:1: import 3: a module's name is names joined by '.', and 3 starts with a digit
+# expect error: 2:9: import 3: a module's name is names joined by '.', and 3 starts with a digit
 
 # ---
 (foreign 3)

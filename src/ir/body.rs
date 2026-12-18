@@ -444,7 +444,7 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
                     let args = self.values(args)?;
                     // One written `(f x)` is a call of its own before the function value's.
                     let written = match t.from.map(|n| &self.code.nodes[n as usize]) {
-                        Some(Pipe::Apply(x, _)) => Some(self.written(&Pipe::Var(x.clone()))),
+                        Some(Pipe::Apply(x, _)) => Some(self.written(&Pipe::Var(x.clone(), Default::default()))),
                         _ => None,
                     };
                     self.apply(f, args, written, self.span(t))

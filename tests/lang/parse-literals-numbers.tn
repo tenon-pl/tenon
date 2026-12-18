@@ -156,7 +156,7 @@
 # (literal integer TYPE) takes a type carried by word.
 (literal integer text)
 
-# expect error: 2:1: (literal integer text): text is not carried by word, as integer literals without a suffix are
+# expect error: 2:18: (literal integer text): text is not carried by word, as integer literals without a suffix are
 
 # ---
 (literal decimal num)
@@ -168,21 +168,21 @@
 # parameter.
 (literal integer w of_literal)
 
-# expect error: 3:1: of_literal: the function that converts literals is written MODULE.FN
+# expect error: 3:20: of_literal: the function that converts literals is written MODULE.FN
 
 # ---
 (literal integer w io.print)
 
-# expect error: 1:1: (literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter
+# expect error: 1:20: (literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter
 
 # ---
 # A string type's function gives that type.
 (literal string num io.of_literal)
 
-# expect error: 2:1: (literal string num io.of_literal): io.of_literal gives text, not num
+# expect error: 2:21: (literal string num io.of_literal): io.of_literal gives text, not num
 
 # ---
 # A function that converts literals is not called by a program.
 (io.of_literal "a")
 
-# expect error: 2:1: of_literal converts literals; a program does not call it
+# expect error: 2:2: of_literal converts literals; a program does not call it

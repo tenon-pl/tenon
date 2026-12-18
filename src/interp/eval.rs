@@ -703,9 +703,9 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Na
     }
     match p {
         Pipe::Name(n) if *n == crate::sema::ast::given() => {}
-        Pipe::Name(n) | Pipe::Var(Slot::Local(n, _)) if seen.insert(*n) => names.push(*n),
-        Pipe::Var(Slot::Param(i, _, _)) => params[*i] = true,
-        Pipe::Name(_) | Pipe::Var(Slot::Local(..)) => {}
+        Pipe::Name(n) | Pipe::Var(Slot::Local(n, _), _) if seen.insert(*n) => names.push(*n),
+        Pipe::Var(Slot::Param(i, _, _), _) => params[*i] = true,
+        Pipe::Name(_) | Pipe::Var(Slot::Local(..), _) => {}
         Pipe::App(_, ps) => {
             ps.iter().for_each(|q| reads_in(q, names, seen, params));
         }
@@ -725,10 +725,10 @@ fn reads_in(p: &Pipe, names: &mut Vec<Name>, seen: &mut rustc_hash::FxHashSet<Na
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => reads_in(q, names, seen, params),
         Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.iter().for_each(|q| reads_in(q, names, seen, params)),
         Pipe::Apply(x, args) => {
-            reads_in(&Pipe::Var(x.clone()), names, seen, params);
+            reads_in(&Pipe::Var(x.clone(), Default::default()), names, seen, params);
             args.iter().for_each(|q| reads_in(q, names, seen, params));
         }
-        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Blank | Slot::Names(..) | Slot::Carried(..)) => {}
+        Pipe::Lit(_) | Pipe::Var(Slot::Global(_) | Slot::Blank | Slot::Names(..) | Slot::Carried(..), _) => {}
     }
 }
 

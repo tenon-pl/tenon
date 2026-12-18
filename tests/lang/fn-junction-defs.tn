@@ -47,7 +47,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 # --- later text
 (def @convert (j x) (opt.some x))
 
-# expect error: 1:1: def @convert (j x): j is already defined as a function @junction; a later definition replaces it only with the same attributes
+# expect error: 1:16: def @convert (j x): j is already defined as a function @junction; a later definition replaces it only with the same attributes
 
 # ---
 (def @junction (j step x) (step x))
@@ -78,7 +78,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 1
 
 # expect signature apply: (none)
-# expect error: 2:31: def @junction (apply step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+# expect error: 2:36: def @junction (apply step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 # The body can call an ordinary def, not itself.

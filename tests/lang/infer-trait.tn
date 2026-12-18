@@ -3,14 +3,14 @@
 (import imports.sized)
 (imports.sized.doubled 1 2)
 
-# expect error: 4:1: imports.sized.doubled takes 1 argument; |> gives the last: (doubled x:a) num where a: sized
+# expect error: 4:26: imports.sized.doubled takes 1 argument; |> gives the last: (doubled x:a) num where a: sized
 
 # ---
 # Two variables, and one variable with two traits.
 (import imports.traitdefs)
 (both 1 2 3)
 
-# expect error: 3:1: both takes 2 arguments; |> gives the last: (both x:a y:b) (text, num, num) where a: imports.sized.sized + pretty, b: imports.sized.sized
+# expect error: 3:11: both takes 2 arguments; |> gives the last: (both x:a y:b) (text, num, num) where a: imports.sized.sized + pretty, b: imports.sized.sized
 
 # ---
 # An implementation for a type with letters reduces to the constraints of its context, which
@@ -18,7 +18,7 @@
 (import imports.traitdefs)
 (wrapped 1 2)
 
-# expect error: 4:1: wrapped takes 1 argument; |> gives the last: (wrapped x:a) text where a: pretty
+# expect error: 4:12: wrapped takes 1 argument; |> gives the last: (wrapped x:a) text where a: pretty
 
 # ---
 # An implementation whose context needs nothing: none of its letters' implementations.
@@ -37,7 +37,7 @@
 (print (even 3 (cons (4, nil))))
 (odd 1 2 3)
 
-# expect error: 4:1: odd takes 2 arguments; |> gives the last: (odd n:num x:a) num where a: imports.sized.sized
+# expect error: 4:10: odd takes 2 arguments; |> gives the last: (odd n:num x:a) num where a: imports.sized.sized
 
 # ---
 # An impl's method may call a def defined later in the source that uses the impl itself.
@@ -45,7 +45,7 @@
 (print (imports.sized.size_of (cons (5, (cons (6, nil))))))
 (sum_of 1 2 3)
 
-# expect error: 4:1: sum_of takes 2 arguments; |> gives the last: (sum_of h:a t:b) num where a: imports.sized.sized, b: imports.sized.sized
+# expect error: 4:13: sum_of takes 2 arguments; |> gives the last: (sum_of h:a t:b) num where a: imports.sized.sized, b: imports.sized.sized
 
 # ---
 # An @inline def is a macro: what its methods need is needed where it is put in place.
@@ -53,7 +53,7 @@
 (print (twice 4) (plus_twice 5))
 (plus_twice 1 2)
 
-# expect error: 4:1: plus_twice takes 1 argument; |> gives the last: (plus_twice x:a) num where a: imports.sized.sized
+# expect error: 4:15: plus_twice takes 1 argument; |> gives the last: (plus_twice x:a) num where a: imports.sized.sized
 
 # ---
 # No implementation where the type is known.
@@ -136,7 +136,7 @@ pretty
 (trait (sized a) @pure (size_of x:a) num)
 (impl (sized num) (def (size_of x) x |> (print "x") |> 1))
 
-# expect error: 3:1: (impl (sized num)): size_of is @pure in sized, and its body is not pure
+# expect error: 3:19: (impl (sized num)): size_of is @pure in sized, and its body is not pure
 
 # ---
 # A definition again needs no more than the one before.

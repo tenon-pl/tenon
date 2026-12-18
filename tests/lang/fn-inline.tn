@@ -160,21 +160,21 @@ o = (index 0 (list.one 1))
 x = 1.0
 (print (1 && x))
 
-# expect error: 2:8: && needs a num; x is f64
+# expect error: 2:14: && needs a num; x is f64
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print (o || 1))
 
-# expect error: 3:8: || needs a num; o is num?: write (else D o)
+# expect error: 3:9: || needs a num; o is num?: write (else D o)
 
 # ---
 (import imports.flow)
 o = (index 0 (list.one 1))
 (print (1 && o))
 
-# expect error: 3:8: && needs a num; o is num?: write (else D o)
+# expect error: 3:14: && needs a num; o is num?: write (else D o)
 
 # ---
 (print (1 >= 1.0))
@@ -264,14 +264,14 @@ f:num->num = h
 (import imports.flow)
 (def @inline (h x) (h x))
 
-# expect error: 3:1: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
+# expect error: 3:21: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
 
 # ---
 (import imports.flow)
 (def @inline (h x) (h2 x))
 (def @inline (h2 x) (h x))
 
-# expect error: 2:1: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:21: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # A call, or a pipeline containing it, in a function-type position is expanded there; one with

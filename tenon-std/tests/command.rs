@@ -46,7 +46,7 @@ fn a_program_is_read_from_stdin() {
 fn imports_are_counted_from_the_file_or_the_current_directory() {
     let dir = files("imports");
     assert_eq!(tenon(&["sub/main.tn"], &dir, b""), gives(0, "8\n", ""));
-    let none = "1:1: import lib: no source is registered as lib, and there is no file lib.tn\n";
+    let none = "1:9: import lib: no source is registered as lib, and there is no file lib.tn\n";
     for (args, input, name) in [(["-e", IMPORTS_LIB].as_slice(), "", "<-e>"), (["-"].as_slice(), IMPORTS_LIB, "<stdin>")] {
         assert_eq!(tenon(args, &dir, input.as_bytes()), gives(1, "", &format!("{name}:{none}")));
         assert_eq!(tenon(args, &dir.join("sub"), input.as_bytes()), gives(0, "8\n", ""));

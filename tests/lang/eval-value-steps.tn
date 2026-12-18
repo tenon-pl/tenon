@@ -86,14 +86,14 @@ f |> double
 (import toy)
 (print (tag "t" id))
 
-# expect error: 3:1: print writes (tag "t" id): [sym]->[sym] has no show: function values have no impls
+# expect error: 3:8: print writes (tag "t" id): [sym]->[sym] has no show: function values have no impls
 
 # ---
 (import toy)
 (def (h t) t |> size + 1)
 (print (h))
 
-# expect error: 3:1: print writes h: sym->num has no show: function values have no impls
+# expect error: 3:9: print writes h: sym->num has no show: function values have no impls
 
 # ---
 (import toy)

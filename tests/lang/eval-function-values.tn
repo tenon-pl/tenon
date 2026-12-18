@@ -68,7 +68,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (def (keep_if pred g:[sym]) g |> (filter pred))
 (def (toy.steps g) g |> f:sym->sym = (on_chars rewrite) |> (keep_if f))
 
-# expect error: 3:60: def (toy.steps g): keep_if takes pred:sym->num; f is sym->sym
+# expect error: 3:69: def (toy.steps g): keep_if takes pred:sym->num; f is sym->sym
 
 # ---
 (import toy)
@@ -80,7 +80,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (toy.steps g) g |> f:sym->num = size |> (best 1 f))
 
-# expect error: 2:46: def (toy.steps g): best takes p:[sym]->[sym]...; f is sym->num
+# expect error: 2:54: def (toy.steps g): best takes p:[sym]->[sym]...; f is sym->num
 
 # ---
 (import toy)
@@ -128,7 +128,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (f p g) g |> (filter p) |> (best 1 p))
 
-# expect error: 2:33: def (f p g): p goes where filter takes c:a->num and where best takes p:[sym]->[sym]...
+# expect error: 2:41: def (f p g): p goes where filter takes c:a->num and where best takes p:[sym]->[sym]...
 
 # ---
 # A function variable bound to a pipeline that ends in a function value: its steps are fed

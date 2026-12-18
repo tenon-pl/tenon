@@ -183,7 +183,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (sq xs)
 
-# expect error: 4:1: sq takes n:num; xs is [num], not a num
+# expect error: 4:5: sq takes n:num; xs is [num], not a num
 
 # ---
 # (index 0 xs) gives X?, which no junction of the set takes apart.
@@ -201,14 +201,14 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (f x:num g:num) x + g)
 (f 1 u) |> u = 3
 
-# expect error: 5:1: the program reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
+# expect error: 5:6: the program reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
 (def (f n:num) (if (n > 0) (u = n |> u) (u = 0 |> u)) |> u)
 (print (f 3))
 
-# expect error: 2:16: f reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
+# expect error: 2:58: f reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
 
 # ---
 # An extra name after a function with no parameters is reported by count.
@@ -216,14 +216,14 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (two) 2)
 (two x)
 
-# expect error: 4:1: two takes 0 arguments: (two) num
+# expect error: 4:6: two takes 0 arguments: (two) num
 
 # ---
 (import imports.flow)
 x = 1
 (empty x)
 
-# expect error: 3:1: empty takes 0 arguments: (empty) [a]
+# expect error: 3:8: empty takes 0 arguments: (empty) [a]
 
 # ---
 # A list written for a text parameter.
@@ -231,7 +231,7 @@ x = 1
 xs = (list.concat (list.one 3) (list.one 5))
 (assert 1 xs)
 
-# expect error: 4:1: assert takes msg:text; xs is [num], not a text
+# expect error: 4:11: assert takes msg:text; xs is [num], not a text
 
 # ---
 # The read/write check of a function parameter is at the call site: passing the step that

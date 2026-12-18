@@ -61,7 +61,7 @@
 (import text)
 (length "abc")
 
-# expect error: 3:1: length is ambiguous: list.length and text.length are both visible; write one of them
+# expect error: 3:2: length is ambiguous: list.length and text.length are both visible; write one of them
 
 # ---
 (print (split "," "a,b"))

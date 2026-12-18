@@ -222,7 +222,7 @@ impl<'a> Judge<'a> {
 
     /// What `p` gives where a value is taken, the one before it where it gives none.
     pub(super) fn value(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, v: Option<Before>) -> Term {
-        if let Pipe::Var(x) = p
+        if let Pipe::Var(x, _) = p
             && !(v.is_some() && typed_fn(self.def(), x))
         {
             return self.alone_read(s, x, i);
@@ -260,7 +260,7 @@ impl<'a> Judge<'a> {
                 v = Before::of(x, t);
                 // A variable whose value the next step drops is not read, as it may not be bound yet.
                 if matches!(out.last(), Some(Stmt::Let(_, Term { kind: Kind::Var(_), .. })))
-                    && !matches!(&ps[n + 1], Pipe::Var(_))
+                    && !matches!(&ps[n + 1], Pipe::Var(_, _))
                     && self.mark(next).gives
                     && !self.mark(next).reads.any()
                 {
@@ -289,7 +289,7 @@ impl<'a> Judge<'a> {
             }
             Pipe::Lit(l) => Some(Term::new(Kind::Lit(Box::new(l.clone())), ty(read_ty(s, l.ty()))).from(i)),
             Pipe::Name(_) => None,
-            Pipe::Var(x) => {
+            Pipe::Var(x, _) => {
                 let typed = typed_fn(self.def(), x);
                 match v {
                     Some(v) if typed || !v.at_call && written_for(self.def(), x) == Some(None) => {
@@ -307,7 +307,7 @@ impl<'a> Judge<'a> {
                 for q in ps.iter() {
                     // A function's name is that function there.
                     ts.push(match q {
-                        Pipe::Var(x) => self.slot(s, x).from(k),
+                        Pipe::Var(x, _) => self.slot(s, x).from(k),
                         _ => self.value(s, q, k, v),
                     });
                     k = self.mark(k).end;
@@ -514,7 +514,7 @@ impl<'a> Judge<'a> {
                     (Taker::Inner(y), t)
                 }
                 (_, Some((x, had)), _) => (Taker::Had(x), self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) })),
-                (_, None, Pipe::Var(y)) => (Taker::Place(x), self.slot(s, y).from(k)),
+                (_, None, Pipe::Var(y, _)) => (Taker::Place(x), self.slot(s, y).from(k)),
                 _ => (Taker::Place(x), self.value(s, p, k, v)),
             };
             vars.push((var, type_of(&t), p, k));
@@ -899,7 +899,7 @@ impl<'a> Judge<'a> {
                 out.extend(t.map(Stmt::Do));
                 close(out, None)
             }
-            false if matches!(p, Pipe::Var(_)) => {
+            false if matches!(p, Pipe::Var(_, _)) => {
                 let mut out = Vec::new();
                 let t = self.step(s, p, i, v, &mut out).expect("a value");
                 s.equal(self.after(i), type_of(&t), inst.result);

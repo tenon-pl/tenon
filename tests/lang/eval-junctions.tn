@@ -40,14 +40,14 @@ sub = (sym "(x | y) - (x & y)")
 (import toy)
 (def (a3 g) (size g) + (on_main 0 size (rewrite g)))
 
-# expect error: 4:40: def (a3 g): g goes where size takes s:sym and where rewrite takes g:[sym]: write g:TYPE
+# expect error: 4:49: def (a3 g): g goes where size takes s:sym and where rewrite takes g:[sym]: write g:TYPE
 
 # ---
 # The same uses in the other order: the same error.
 (import toy)
 (def (a4 g) (on_main 0 size (rewrite g)) + (size g))
 
-# expect error: 3:44: def (a4 g): g goes where rewrite takes g:[sym] and where size takes s:sym: write g:TYPE
+# expect error: 3:50: def (a4 g): g goes where rewrite takes g:[sym] and where size takes s:sym: write g:TYPE
 
 # ---
 # The type written decides: an element, which rewrite takes as the list of it.

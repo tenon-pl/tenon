@@ -25,7 +25,7 @@ pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Res
         let read = || -> Result<Declared, String> {
             let toks = crate::parse::lexer::lex(item).map_err(crate::error::CheckError::into_message)?;
             let t = crate::parse::reader::type_item(&toks, item).map_err(crate::error::CheckError::into_message)?;
-            crate::types::head_params(&t.name, &t.params).map_err(crate::error::CheckError::into_message)?;
+            crate::types::head_params(&t.name, &t.params, &[]).map_err(crate::error::CheckError::into_message)?;
             if crate::host::registry::installed_now().is_some() && crate::types::read_foreign_types().is_ok() && crate::types::Elem::of(module, t.name).is_some() {
                 return Err(format!("type {} is a foreign type of module {module}", t.name));
             }

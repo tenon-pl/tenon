@@ -45,7 +45,7 @@
 (import toy)
 (def (f p g) g |> (best 1 p) |> (filter p))
 
-# expect error: 2:33: def (f p g): p goes where best takes p:[sym]->[sym]... and where filter takes c:sym->num here, for c:a->num
+# expect error: 2:41: def (f p g): p goes where best takes p:[sym]->[sym]... and where filter takes c:sym->num here, for c:a->num
 
 # ---
 (import toy)
@@ -57,13 +57,13 @@
 (import toy)
 (def (f r) r |> (tag r id))
 
-# expect error: 2:17: def (f r): r goes where tag takes g:[sym] and where tag takes n:text
+# expect error: 2:22: def (f r): r goes where tag takes g:[sym] and where tag takes n:text
 
 # ---
 (import toy)
 (def (f p q) q |> (best 1 p) |> p |> (clip cap) |> (filter p))
 
-# expect error: 2:52: def (f p q): filter takes c:a->num; p is [sym]->[sym]
+# expect error: 2:60: def (f p q): filter takes c:a->num; p is [sym]->[sym]
 
 # ---
 # A function given where a function of a function is taken is checked against that type.

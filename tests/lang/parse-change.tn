@@ -130,56 +130,56 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, name = "x"))
 
-# expect error: 2:17: write a field with its dot: .name = ...
+# expect error: 2:32: write a field with its dot: .name = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, name:text = "x"))
 
-# expect error: 2:17: write a field with its dot: .name = ...
+# expect error: 2:32: write a field with its dot: .name = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, "x"))
 
-# expect error: 2:17: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 2:32: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, x = 2))
 
-# expect error: 2:17: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 2:32: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (3, .balance = 1))
 
-# expect error: 2:17: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 2:18: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 # A value is one item.
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1 |> id))
 
-# expect error: 3:17: what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))
+# expect error: 3:29: what a field is given is one value or step: write a pipeline in parentheses, as in (.balance = (1 |> ...))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1, .name = "a" |> id))
 
-# expect error: 2:17: what a field is given is one value or step: write a pipeline in parentheses, as in (.name = ("a" |> ...))
+# expect error: 2:40: what a field is given is one value or step: write a pipeline in parentheses, as in (.name = ("a" |> ...))
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = .balance a))
 
-# expect error: 2:17: expected , or ) after what a field is given, found a
+# expect error: 2:38: expected , or ) after what a field is given, found a
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = n = 1))
 
-# expect error: 2:17: what a field is given is a value, not an assignment: n = ...
+# expect error: 2:29: what a field is given is a value, not an assignment: n = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -207,13 +207,13 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (.balance = 1 a))
 
-# expect error: 3:12: expected , or ) after what a field is given, found a
+# expect error: 3:26: expected , or ) after what a field is given, found a
 
 # ---
 (type account <acc: (name: text, balance: num)>)
 (def (f a) ((.balance = 1) a))
 
-# expect error: 2:12: expected ), found a
+# expect error: 2:28: expected ), found a
 
 # ---
 # A name alone is bound, also one that a field has.
@@ -245,7 +245,7 @@
 (type act <act: account->account>)
 (act (.balance = 1, 2))
 
-# expect error: 3:6: every part of a change writes its field: (.FIELD = VALUE, ...)
+# expect error: 3:21: every part of a change writes its field: (.FIELD = VALUE, ...)
 
 # ---
 (import imports.flow)

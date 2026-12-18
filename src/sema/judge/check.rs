@@ -257,7 +257,7 @@ impl<'a> Items<'a> {
         for (_, n, t) in bound {
             let t = w.ty(t);
             if t.has_vars() && !n.is_fresh() && open.is_none() {
-                open = Some(format!("{n} holds {t}: a variable later items can read holds a value of one type, which the item that binds it decides: write {n}:TYPE"));
+                open = Some((n, format!("{n} holds {t}: a variable later items can read holds a value of one type, which the item that binds it decides: write {n}:TYPE")));
             }
             let top = &mut self.top;
             match top.places.get(&n) {
@@ -270,8 +270,8 @@ impl<'a> Items<'a> {
             }
         }
         r?;
-        if let Some(e) = open {
-            return Err(e.into());
+        if let Some((n, e)) = open {
+            return Err(CheckError::about(ps.iter().find_map(|p| bound_at(p, n)), e));
         }
         j.note_fields();
         let defined = j.steps.items.iter().flat_map(|(ss, _)| ss).find_map(|s| match s {
@@ -337,7 +337,7 @@ impl<'a> Judge<'a> {
             let full = t.full_name();
             self.need(None, None, Need::Trait(t, v.ty, full));
         }
-        if let Last::Function(p @ Pipe::Var(Slot::Local(n, _))) = last
+        if let Last::Function(p @ Pipe::Var(Slot::Local(n, _), _)) = last
             && let Some((_, t)) = self.scopes[0].vars.get(n)
         {
             let (i, _) = *self.texts.last().expect("a statement");
@@ -360,4 +360,15 @@ impl<'a> Judge<'a> {
         let after = self.scopes[0].vars.iter().map(|(n, (v, _))| (*n, *v)).collect();
         TopDraft { types, vars, needs, value: steps.value, before: steps.before, items, after, drops }
     }
+}
+
+/// Where the step that binds the local variable `n` in `p` is written.
+fn bound_at(p: &Pipe, n: Name) -> Option<&crate::parse::source::Written> {
+    crate::interp::eval::deep(|| match p {
+        Pipe::Bind(Slot::Local(m, _), q, ..) if *m == n => q.at.get(),
+        Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => bound_at(q, n),
+        Pipe::App(_, ps) | Pipe::Apply(_, ps) => ps.iter().find_map(|q| bound_at(q, n)),
+        Pipe::Seq(ps) | Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.iter().find_map(|q| bound_at(q, n)),
+        Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(..) => None,
+    })
 }

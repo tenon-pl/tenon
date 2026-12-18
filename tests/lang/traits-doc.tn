@@ -46,52 +46,52 @@
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a y:a) a)
 
-# expect error: 2:1: @prefix ~: a prefix operator takes one operand
+# expect error: 2:25: @prefix ~: a prefix operator takes one operand
 
 # ---
 # A method with an operator name needs its module's declaration, made before the trait.
 (trait (neg a) @prefix (~ x:a) a)
 
-# expect error: 2:1: @prefix ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one
+# expect error: 2:25: @prefix ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one
 
 # ---
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a) a @prefix (~ x:a) a)
 
-# expect error: 2:1: neg has two methods named @prefix ~
+# expect error: 2:43: neg has two methods named @prefix ~
 
 # ---
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a))
 
-# expect error: 2:1: @prefix ~: a method gives a value: write its type after @prefix (~ ...)
+# expect error: 2:25: @prefix ~: a method gives a value: write its type after @prefix (~ ...)
 
 # ---
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a...) a)
 
-# expect error: 2:1: @prefix ~: a method's parameter is written once, not x:a...
+# expect error: 2:29: @prefix ~: a method's parameter is written once, not x:a...
 
 # ---
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a) a)
 (trait (other a) @prefix (~ x:a) a)
 
-# expect error: 3:1: @prefix ~ is defined in module program as a method of other and as a method of neg
+# expect error: 3:27: @prefix ~ is defined in module program as a method of other and as a method of neg
 
 # ---
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a) a)
 (def @prefix (~ x) x)
 
-# expect error: 3:1: def @prefix (~ x): @prefix ~ is a method of neg; impls give it, not a definition
+# expect error: 3:15: def @prefix (~ x): @prefix ~ is a method of neg; impls give it, not a definition
 
 # ---
 (prefix 7 ~)
 (trait (neg a) @prefix (~ x:a) a)
 (impl (neg num) (def @prefix (~ x y) x))
 
-# expect error: 3:1: def @prefix (~ x y) in (impl (neg num)): @prefix ~ takes 1 argument: @prefix (~ x:num) num
+# expect error: 3:31: def @prefix (~ x y) in (impl (neg num)): @prefix ~ takes 1 argument: @prefix (~ x:num) num
 
 # ---
 # The depth error names the method as a def's.
@@ -106,13 +106,13 @@
 (prefix 7 ~)
 (trait (neg a) (~ x:a) a)
 
-# expect error: 2:1: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one; it is declared prefix: write @prefix
+# expect error: 2:17: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one; it is declared prefix: write @prefix
 
 # ---
 (prefix 7 ~)
 (trait (neg a) (~ x:a y:a) a)
 
-# expect error: 2:1: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one
+# expect error: 2:17: ~: no (infix ...) of module program declares ~ before it; a function with an operator name needs one
 
 # ---
 # An impl's def of an operator method needs no declaration of its own: num, the module of eq,
@@ -147,7 +147,7 @@ k:num->num->num = (mk 1)
 (impl (pretty num) (def (pretty x) "n"))
 (trait (pretty a) (pretty x:a) text)
 
-# expect error: 1:1: unknown trait pretty
+# expect error: 1:8: unknown trait pretty
 
 # ---
 # traits.md section 1.1: a trait name of two opened modules is ambiguous; the full name picks one.
@@ -155,7 +155,7 @@ k:num->num->num = (mk 1)
 (import imports.td_pretty2)
 (impl (pretty num) (def (pretty x) "n"))
 
-# expect error: 4:1: pretty is ambiguous: imports.td_pretty1.pretty and imports.td_pretty2.pretty are both visible; write one of them
+# expect error: 4:8: pretty is ambiguous: imports.td_pretty1.pretty and imports.td_pretty2.pretty are both visible; write one of them
 
 # ---
 (import imports.td_pretty1)
@@ -171,7 +171,7 @@ k:num->num->num = (mk 1)
 (import imports.td_pretty1)
 (def (imports.td_pretty1.pretty x:num) "a")
 
-# expect error: 3:1: def (imports.td_pretty1.pretty x): pretty is a method of pretty; impls give it, not a definition
+# expect error: 3:7: def (imports.td_pretty1.pretty x): pretty is a method of pretty; impls give it, not a definition
 
 # ---
 # traits.md section 2: the types an impl is written for.
@@ -192,7 +192,7 @@ k:num->num->num = (mk 1)
 (type (pair a b) <p: (a, b)>)
 (impl (eg (pair a a)) (def (m x) 1))
 
-# expect error: 3:1: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (pair a a)
+# expect error: 3:11: the type of an impl is a type with distinct names as its parameters, as in (opt a); found (pair a a)
 
 # ---
 # traits.md section 2: (opt a) and a? are one head; the later impl replaces the body of m.
@@ -224,7 +224,7 @@ k:num->num->num = (mk 1)
 (trait (neg a) @prefix (~ x:a) a)
 (impl (neg num) (def (~ x) 0 - x))
 
-# expect error: 3:1: ~ is no method of neg; its methods: @prefix ~
+# expect error: 3:23: ~ is no method of neg; its methods: @prefix ~
 
 # ---
 # traits.md section 2: names in an impl's body are those of its source.
@@ -240,25 +240,25 @@ k:num->num->num = (mk 1)
 (import imports.td_pretty1)
 (impl (pretty num) (def (pretty x) "n"))
 
-# expect error: 3:1: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of num (num)
+# expect error: 3:15: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of num (num)
 
 # ---
 (import imports.td_pretty1)
 (impl (pretty [a]) (def (pretty x) "n"))
 
-# expect error: 2:1: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of [a] (list)
+# expect error: 2:15: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of [a] (list)
 
 # ---
 (import imports.td_pretty1)
 (impl (pretty a?) (def (pretty x) "n"))
 
-# expect error: 2:1: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of a? (opt)
+# expect error: 2:15: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of a? (opt)
 
 # ---
 (import imports.td_pretty1)
 (impl (pretty sym) (def (pretty x) "n"))
 
-# expect error: 2:1: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of sym (sym)
+# expect error: 2:15: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of sym (sym)
 
 # ---
 # traits.md section 2: a type definition with the tags of X? is another type, with impls of its
@@ -300,7 +300,7 @@ k:num->num->num = (mk 1)
 (def (f x y) (z y) + (z x) + (b x))
 (f 1 2 3)
 
-# expect error: 6:1: f takes 2 arguments; |> gives the last: (f x:a y:b) num where a: abc + zed, b: zed
+# expect error: 6:8: f takes 2 arguments; |> gives the last: (f x:a y:b) num where a: abc + zed, b: zed
 
 # ---
 # traits.md section 3: a signature an error quotes has the constraints a later impl gives.
@@ -310,7 +310,7 @@ k:num->num->num = (mk 1)
 (wrap 1 2)
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 
-# expect error: 5:1: wrap takes 1 argument; |> gives the last: (wrap x:a) text where a: pretty
+# expect error: 5:9: wrap takes 1 argument; |> gives the last: (wrap x:a) text where a: pretty
 
 # ---
 # traits.md section 4: the type of none nothing tells, in a def.
@@ -339,7 +339,7 @@ k:num->num->num = (mk 1)
 (def (helper x:num) x |> (print "p") |> "h")
 (impl (sh num) (def (sh x) (helper x)))
 
-# expect error: 4:1: (impl (sh num)): sh is @pure in sh, and its body is not pure
+# expect error: 4:16: (impl (sh num)): sh is @pure in sh, and its body is not pure
 
 # ---
 (trait (t1 a) (m1 x:a) num)
@@ -347,7 +347,7 @@ k:num->num->num = (mk 1)
 (impl (t1 num) (def (m1 x) 1))
 (impl (t2 num) (def (m2 x) (m1 x)))
 
-# expect error: 4:1: (impl (t2 num)): m2 is @pure in t2, and its body is not pure
+# expect error: 4:16: (impl (t2 num)): m2 is @pure in t2, and its body is not pure
 
 # ---
 # traits.md section 7: the methods of the language's traits are not called by name.
@@ -411,13 +411,13 @@ inc |> print
 (def (inc n:num) n + 1)
 (print (list.one inc))
 
-# expect error: 3:1: print writes (one inc): num->num has no show: function values have no impls
+# expect error: 3:8: print writes (one inc): num->num has no show: function values have no impls
 
 # ---
 (def (inc n:num) n + 1)
 (print (some inc))
 
-# expect error: 2:1: print writes (some inc): num->num has no show: function values have no impls
+# expect error: 2:8: print writes (some inc): num->num has no show: function values have no impls
 
 # ---
 # traits.md section 7: a def that writes the parameter's type fixes it.

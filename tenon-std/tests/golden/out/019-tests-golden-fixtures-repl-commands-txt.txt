@@ -119,7 +119,7 @@ x = 3 is an item, not an expression
 (x = 3) gives no value
 (def (f) 1) is an item, not an expression
 (print 1) gives no value
-<repl>:1:4: unexpected 2 after the pipeline
+<repl>:1:6: unexpected 2 after the pipeline
 <repl>:1:5: unexpected character ';' in pipeline
 expected one expression: # nothing
 unknown command or missing argument: :i; :help lists the commands

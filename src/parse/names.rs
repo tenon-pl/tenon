@@ -316,16 +316,16 @@ impl Space {
 
     /// Records the declaration item read, `fixity` for `syms`; an error where the item read sees
     /// another declaration of one of them, but for its module's own alike, which it keeps.
-    pub(crate) fn declare(&mut self, fixity: Fixity, syms: &[Sym]) -> Result<(), String> {
+    pub(crate) fn declare(&mut self, fixity: Fixity, syms: &[Sym]) -> Result<(), (usize, String)> {
         let prefix = fixity.assoc == Assoc::Prefix;
         let item = self.next_item();
-        for &sym in syms {
+        for (k, &sym) in syms.iter().enumerate() {
             let new = Declared { module: self.own, sym, fixity, at: self.at, item };
             if let Some(d) = self.seen_decls(sym, prefix, self.at).next() {
                 if d.module == self.own && d.fixity == fixity {
                     continue;
                 }
-                return Err(twice(&sym, d, &new));
+                return Err((k, twice(&sym, d, &new)));
             }
             std::sync::Arc::make_mut(&mut self.declared).push(new);
         }
@@ -930,6 +930,16 @@ pub fn resolve(w: Sym) -> Option<Full> {
             None
         }
     }
+}
+
+/// Whether a lookup of a name met an error that `checked` has not taken yet.
+pub(crate) fn lookup_failed() -> bool {
+    FAILED.with(|f| f.borrow().is_some())
+}
+
+/// The error a lookup of a name met, taken: an elaborated step that met it gives it as its own.
+pub(crate) fn take_lookup_failure() -> Option<String> {
+    FAILED.with(|f| f.borrow_mut().take())
 }
 
 /// `f`, then the error a lookup of a name met, which takes the place of what `f` gave.

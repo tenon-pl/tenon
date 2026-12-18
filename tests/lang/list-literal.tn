@@ -90,7 +90,7 @@ x:[[num?]] = [1]
 xs = [1]
 (g xs)
 
-# expect error: 5:1: g takes l:[num?]; xs is [num]
+# expect error: 5:4: g takes l:[num?]; xs is [num]
 
 # ---
 # Where a function type is taken an element is read as a function is at such a place.
@@ -165,17 +165,17 @@ x:num = []
 # ---
 [x = 1]
 
-# expect error: 1:1: an element of [...] is a value, not an assignment: x = ...
+# expect error: 1:2: an element of [...] is a value, not an assignment: x = ...
 
 # ---
 [1 |> (id + 1)]
 
-# expect error: 1:1: an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]
+# expect error: 1:2: an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]
 
 # ---
 [1 2]
 
-# expect error: 1:1: expected , or ] in [...], found 2
+# expect error: 1:4: expected , or ] in [...], found 2
 
 # ---
 [1, 2

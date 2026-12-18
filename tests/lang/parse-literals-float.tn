@@ -91,12 +91,12 @@
 # by word.
 (literal float num)
 
-# expect error: 3:1: (literal float num): num is not carried by float, as float literals without a suffix are
+# expect error: 3:16: (literal float num): num is not carried by float, as float literals without a suffix are
 
 # ---
 (literal integer f64)
 
-# expect error: 1:1: (literal integer f64): f64 is not carried by word, as integer literals without a suffix are
+# expect error: 1:18: (literal integer f64): f64 is not carried by word, as integer literals without a suffix are
 
 # ---
 # A second (literal float TYPE) seen makes the floats without a suffix ambiguous where one is

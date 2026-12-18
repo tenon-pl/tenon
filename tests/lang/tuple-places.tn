@@ -27,7 +27,7 @@
 t = (2, 1)
 (g t)
 
-# expect error: 5:1: g takes t:(num?, num); t is (num, num)
+# expect error: 5:4: g takes t:(num?, num); t is (num, num)
 
 # ---
 (import imports.flow)
@@ -171,7 +171,7 @@ t
 (def (w x) (h (x, 1) x) + (h (2, x) 1))
 (w 1)
 
-# expect error: 3:12: def (w x): x goes where position 0 of the tuple takes num? and where h takes x:num and where position 1 of the tuple takes num: write x:TYPE
+# expect error: 3:22: def (w x): x goes where position 0 of the tuple takes num? and where h takes x:num and where position 1 of the tuple takes num: write x:TYPE
 
 # ---
 (def (g t:(num, u8)) t)

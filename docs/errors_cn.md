@@ -36,7 +36,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 读错误、检查错误和运行时失败（第 2 节）都有位置：在程序自己的文本里、在它导入的文件里，或在它导入的库登记的源里；编译成 Rust 的程序只给声明为 `@at` 的函数（如 `assert`）的失败位置（第 2 节）。`install` 在登记的源里发现的错误则在消息里写出行号（`the source of w: line 2: ...`）。
 - `LINE` 和 `COL` 从 1 数起。`COL` 数字符，不数字节：`数` 占一列。
-- 位置是消息所说的东西开始的地方：读停下的那个记号，检查拒绝的表达式、步骤或项，失败的那个调用。
+- 位置是消息所说的东西开始的地方：读拒绝的那个记号；检查拒绝的名字、参数、属性、实参、模式、类型、变量的读取、表达式或步骤（`prog.tn:1:9: def (f _): parameter _ is a word of the language`，在那个 `_`）；只有消息说的是整个项时才是项本身，如一个名字定义了两次、几个项互相使用；失败的那个调用。消息先写出部分所在的项或步骤时（`def (f _): ...`、`x = (1 + _): ...`），位置仍是那个部分。
 - `PATH` 是文件给出或找到时的路径：程序的文件按命令行上写的，导入的文件按程序的目录和模块的路径（`lib/util.tn`），库登记的源是 `MODULE.tn`（`list.tn`），库从文件登记的是那个文件。不是文件的文本按它从哪里来命名：`tenon -e SOURCE` 是 `<-e>`，`tenon -` 是 `<stdin>`，`tenon repl` 读的每一项是 `<repl>`，行从这一项的第一行数起（一个 `:{` ... `:}` 块是一项），宿主不给名字的文本是 `<source>`（《[宿主怎样登记](host_cn.md#running)》 第 6 节）。
 - 消息里提到第二个位置时写全：`k is already defined at prog.tn:1:1: a source text defines a name once`、`f is defined at prog.tn:2:1 as (f x:num) num; a later definition replaces it only with the same signature, not ...`。
 - 消息里引用的源照原样：`prog.tn:4:5: k = "five": k holds num, so it cannot be bound to text: "five" gives text`。

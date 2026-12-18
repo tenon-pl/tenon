@@ -82,10 +82,10 @@ impl<'a> Faults<'_, 'a> {
     /// on the value before it, `at_call` that at the call; and the place of its function in the group.
     pub(in crate::sema::judge) fn called(&mut self, i: u32, at_call: bool) -> (usize, String) {
         let n = self.text.node(i);
-        let Pipe::Var(x @ (Slot::Local(m, _) | Slot::Param(_, m, _))) = n.p else { unreachable!("a parameter alone") };
+        let Pipe::Var(x @ (Slot::Local(m, _) | Slot::Param(_, m, _)), _) = n.p else { unreachable!("a parameter alone") };
         let k = self.text.root(i);
         let t = self.ty(self.j.scopes[k].vars[m].1);
-        let called = self.text.applied(x) || self.j.called.iter().any(|(i, _)| matches!(self.text.node(*i).p, Pipe::Var(y) if text::same(x, y)));
+        let called = self.text.applied(x) || self.j.called.iter().any(|(i, _)| matches!(self.text.node(*i).p, Pipe::Var(y, _) if text::same(x, y)));
         let x = text::slot(x);
         let value = if at_call { "at the call" } else { "before it" };
         let or = if called { format!("give {x} where a function is taken, for the one it holds") } else { format!("{x}:_ for the function it holds") };
@@ -95,6 +95,11 @@ impl<'a> Faults<'_, 'a> {
     /// The node `i` as its stage writes it.
     pub(in crate::sema::judge) fn stage(&self, i: u32) -> String {
         stage(self.text.node(i).p)
+    }
+
+    /// Where the node `i` is written, or the innermost node around it that is.
+    pub(in crate::sema::judge) fn place(&self, i: u32) -> Option<&'a crate::parse::source::Written> {
+        super::needs::place_of(&self.text.node(i))
     }
 }
 

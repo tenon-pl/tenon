@@ -333,25 +333,26 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         Some(t) => std::borrow::Cow::Borrowed(t),
         None => std::borrow::Cow::Owned(crate::parse::lexer::lex(item)?),
     };
-    let crate::parse::reader::TypeItem { name, params, body, derives, written: notation, default, rust } = crate::parse::reader::type_item(&toks, item)?;
+    let crate::parse::reader::TypeItem { name, params, body, derives, written: notation, default, rust, at: places } = crate::parse::reader::type_item(&toks, item)?;
     if rust.is_some() && !registered {
-        return Err(crate::parse::lexer::NO_RUST.into());
+        return Err(CheckError::about(places.rust.as_ref(), crate::parse::lexer::NO_RUST));
     }
     let own = crate::parse::names::own();
+    let name_at = places.names.first();
     if !crate::parse::names::is_part(&name) {
-        return Err(format!("a type is defined in its own module: write (type {} ...)", crate::parse::names::split(&name).1).into());
+        return Err(CheckError::about(name_at, format!("a type is defined in its own module: write (type {} ...)", crate::parse::names::split(&name).1)));
     }
     let written = match params.is_empty() {
         true => name.to_string(),
         false => format!("({name} {})", params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" ")),
     };
-    crate::types::head_params(&name, &params)?;
+    crate::types::head_params(&name, &params, places.names.get(1..).unwrap_or_default())?;
     let letters = params.clone();
     if crate::types::Elem::of(own, name).is_some() {
-        return Err(format!("type {name} is a foreign type of module {own}").into());
+        return Err(CheckError::about(name_at, format!("type {name} is a foreign type of module {own}")));
     }
     if let Some(f) = default.as_ref().filter(|_| params.len() != 1) {
-        return Err(format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)").into());
+        return Err(CheckError::about(places.default.as_ref(), format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)")));
     }
     let default = default.map(|f| match crate::parse::names::qualified(&f) {
         Some((m, n)) => Full::new(Sym::of(m), Sym::of(n)),
@@ -368,10 +369,10 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     let sum = match &ty {
         Ty::Sum(s) if s.def == full => s.clone(),
         _ if recursive => return Err(format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item)).into()),
-        _ => return Err(format!("(type {written} ...) defines a sum <...>; found {}", body.text()).into()),
+        _ => return Err(CheckError::about(Some(&crate::parse::source::written(body.text())), format!("(type {written} ...) defines a sum <...>; found {}", body.text()))),
     };
     if notation.is_some() && !registered {
-        return Err(format!("{name}: @written is declared by a registered source").into());
+        return Err(CheckError::about(places.written.as_ref(), format!("{name}: @written is declared by a registered source")));
     }
     let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
     if recursive && !inhabited(&Ty::Sum(sum.clone()), 0) {
@@ -399,7 +400,12 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
                 _ if crate::interp::vars::position(tag_full).is_some() => "a variable".to_string(),
                 _ => "a function".to_string(),
             };
-            return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}").into());
+            // The tag as its body writes it.
+            let at = body.toks.iter().filter(|k| (k.start as usize) >= body.start).find_map(|k| match k.tok {
+                crate::parse::lexer::Tok::Name(w) if w == t.as_str() => Some(crate::parse::source::written(w)),
+                _ => None,
+            });
+            return Err(CheckError::about(at.as_ref(), format!("{t} is defined in module {own} as a tag of {name} and as {kind}")));
         }
         let carries = ty.carried(t);
         let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, at: false, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
@@ -421,9 +427,10 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     let mut made = Vec::new();
     for (i, w) in derives.iter().enumerate() {
         if derives[..i].contains(w) {
-            return Err(format!("{written} derives {w} twice").into());
+            return Err(CheckError::about(places.derives.get(i), format!("{written} derives {w} twice")));
         }
-        made.push(super::traits::derive(*w, &written, &ty, &letters, &derived, &at)?);
+        let from = places.derives.get(i).unwrap_or(&at);
+        made.push(super::traits::derive(*w, &written, &ty, &letters, &derived, from).map_err(|e| e.at(Some(from)))?);
     }
     Ok(made)
 }
@@ -833,18 +840,19 @@ pub(crate) fn apart(n: Name) -> Name {
 }
 
 impl TagDef {
-    /// The places of the fields `fs` written with the tag `tag`, none of them twice.
-    fn places(&self, tag: Sym, fs: impl Iterator<Item = Sym>) -> Result<Vec<usize>, String> {
+    /// The places of the fields `fs` written with the tag `tag`, none of them twice; an error
+    /// with the one of `fs` it is about.
+    fn places(&self, tag: Sym, fs: impl Iterator<Item = Sym>) -> Result<Vec<usize>, (usize, String)> {
         if self.fields.is_empty() {
-            return Err(self.no_names(tag));
+            return Err((0, self.no_names(tag)));
         }
         let (mut at, mut seen) = (Vec::with_capacity(self.fields.len()), vec![false; self.fields.len()]);
-        for f in fs {
+        for (i, f) in fs.enumerate() {
             let Some(k) = self.position(f) else {
-                return Err(no_field(tag.as_str(), f, &self.fields));
+                return Err((i, no_field(tag.as_str(), f, &self.fields)));
             };
             if std::mem::replace(&mut seen[k], true) {
-                return Err(crate::parse::reader::has_twice(&tag, f));
+                return Err((i, crate::parse::reader::has_twice(&tag, f)));
             }
             at.push(k);
         }
@@ -1119,15 +1127,16 @@ impl<'a> crate::sema::elab::Elab<'a> {
             let wrong = names.iter().flatten().any(|(n, dot)| *dot && unseen(*n)) && !def.may_take_change();
             return if wrong { Err(def.no_names(tag).into()) } else { Ok(None) };
         }
-        if (dotted || ps.len() > 1) && let Some((n, _)) = names.iter().flatten().find(|(n, dot)| !dot && def.fields.contains(n)) {
-            return Err(format!("write a field with its dot: .{n} = ...").into());
+        let part = |i: usize| &ps[i].stages[0].items[0];
+        if (dotted || ps.len() > 1) && let Some((i, (n, _))) = names.iter().enumerate().find_map(|(i, n)| n.filter(|(n, dot)| !dot && def.fields.contains(n)).map(|n| (i, n))) {
+            return Err(self.about(part(i), format!("write a field with its dot: .{n} = ...")));
         }
         if !dotted {
             return Ok(None);
         }
         let fs: Option<Vec<Sym>> = names.iter().map(|n| n.filter(|(_, dot)| *dot).map(|(n, _)| n)).collect();
         let Some(fs) = fs else { return Err(format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))").into()) };
-        let at = def.places(tag, fs.iter().copied())?;
+        let at = def.places(tag, fs.iter().copied()).map_err(|(i, e)| self.about(part(i), e))?;
         let mut given = vec![false; def.fields.len()];
         at.iter().for_each(|k| given[*k] = true);
         let missing: Vec<String> = (0..def.fields.len()).filter(|k| !given[*k]).map(|k| def.fields[k].to_string()).collect();
@@ -1163,13 +1172,14 @@ impl<'a> crate::sema::elab::Elab<'a> {
 
     /// The pattern `x` of a branch of a `case`.
     fn pattern<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, CheckError> {
-        match &x.node {
+        let r = match &x.node {
             Node::Name(t) if *t == "_" => Ok(Pat::Blank),
             Node::Name(t) => self.tagged(*t, None, None),
             Node::Tuple(ps) => self.positions(ps),
             Node::Paren(_) => self.with_tag(x, true),
             _ => Err(self.no_pattern(x, true).into()),
-        }
+        };
+        r.map_err(|e| self.about(x, e))
     }
 
     /// The error of `x`, no pattern of a branch (`whole`) or in one.
@@ -1188,6 +1198,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             Node::Paren(_) => self.with_tag(x, false),
             _ => Err(CheckError::from(self.no_pattern(x, false))),
         })
+        .map_err(|e| self.about(x, e))
     }
 
     fn named<'s>(&self, n: Sym, t: Option<&'s TypeToks<'s>>) -> Result<Pat<'s>, CheckError> {
@@ -1198,14 +1209,14 @@ impl<'a> crate::sema::elab::Elab<'a> {
     fn positions<'s>(&self, ps: &'s [Pipeline<'s>]) -> Result<Pat<'s>, CheckError> {
         let one = |p: &'s Pipeline<'s>| match p.single() {
             Some(x) => self.inner(x),
-            None => Err(format!("expected one pattern at each position of (PATTERN, ...), found {}", self.item_text(p.stages[0].items[0].at))).map_err(CheckError::from),
+            None => Err(self.about(&p.stages[0].items[0], format!("expected one pattern at each position of (PATTERN, ...), found {}", self.item_text(p.stages[0].items[0].at)))),
         };
         Ok(Pat::Tuple(ps.iter().map(one).collect::<Result<_, _>>()?))
     }
 
     /// The pattern `(TAG PATTERN)`.
     fn with_tag<'s>(&self, x: &'s Syn<'s>, whole: bool) -> Result<Pat<'s>, CheckError> {
-        let Some([Syn { node: Node::Name(t), .. }, v]) = x.head_stage().map(|s| &s.items[..]) else { return Err(self.no_pattern(x, whole).into()) };
+        let Some([head @ Syn { node: Node::Name(t), .. }, v]) = x.head_stage().map(|s| &s.items[..]) else { return Err(self.no_pattern(x, whole).into()) };
         let by_field = |p: &Pipeline| matches!(p.single(), Some(Syn { node: Node::Assign(..), .. }));
         let taken = match &v.node {
             Node::Paren(p) if by_field(p) => std::slice::from_ref(p),
@@ -1213,11 +1224,11 @@ impl<'a> crate::sema::elab::Elab<'a> {
             Node::Assign(..) => return Err(self.no_pattern(x, whole).into()),
             _ => {
                 let p = self.inner(v)?;
-                return self.tagged(*t, Some(p), None);
+                return self.tagged(*t, Some(p), None).map_err(|e| self.about(head, e));
             }
         };
-        let taken = taken.iter().map(|p| self.taken_field(*t, p)).collect::<Result<Vec<_>, _>>()?;
-        self.tagged(*t, None, Some(taken))
+        let taken = taken.iter().map(|p| self.taken_field(*t, p).map_err(|e| self.about(&p.stages[0].items[0], e))).collect::<Result<Vec<_>, _>>()?;
+        self.tagged(*t, None, Some(taken)).map_err(|e| self.about(head, e))
     }
 
     /// `PATTERN = .FIELD` in a pattern of the tag `tag`.
@@ -1260,7 +1271,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
                 return Err(format!("{tag} carries no value: write {tag}, not ({tag} ({}))", all.join(", ")).into());
             }
             Some(taken) => {
-                let places = def.places(tag, taken.iter().map(|(_, f)| *f))?;
+                let places = def.places(tag, taken.iter().map(|(_, f)| *f)).map_err(|(_, e)| e)?;
                 let mut ps: Vec<Pat> = def.fields.iter().map(|_| Pat::Blank).collect();
                 for ((p, _), k) in taken.into_iter().zip(&places) {
                     ps[*k] = p;
@@ -1282,7 +1293,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         deep(|| -> Result<_, CheckError> {
             Ok(match p {
                 Pat::Blank => (Slot::Blank, None),
-                Pat::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(blank_typed(t, pat).into()),
+                Pat::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(blank_typed(t, pat)),
                 Pat::Name(n, t) => {
                     let t = self.branch_type(*n, *t, pat)?;
                     (self.branch_slot(*n, t.as_ref())?, t)
@@ -1444,6 +1455,6 @@ fn case_on(of: Ty, vars: u32, branches: Vec<(Branch, Option<Ty>, Pipe)>, nothing
 }
 
 /// The error of `_:T` in the pattern `pat`.
-pub(crate) fn blank_typed(t: &TypeToks, pat: &str) -> String {
-    format!("_:{} in {pat}: _ binds nothing, so no type is written for it", t.text())
+pub(crate) fn blank_typed(t: &TypeToks, pat: &str) -> CheckError {
+    CheckError::about(Some(&crate::parse::source::written(t.text())), format!("_:{} in {pat}: _ binds nothing, so no type is written for it", t.text()))
 }

@@ -70,7 +70,7 @@ r = ((sym "x") |> (union id))
 (print (sq 3) (mk 2) c d)
 (sym "a + b") |> (print (sz (index 0))) |> (index 0) |> sz
 
-# expect error: 2:45: def @inline (f t g): size takes s:sym; t is sym?, not a sym: write (else D t)
+# expect error: 2:51: def @inline (f t g): size takes s:sym; t is sym?, not a sym: write (else D t)
 
 # ---
 # == and != compare values of any one type that holds no function.

@@ -4,4 +4,4 @@ tenon tests/golden/fixtures/modules/badname.tn
 1
 ==== stdout
 ==== stderr
-tests/golden/fixtures/modules/badname.tn:2:1: import my-lib: a module's name is names joined by '.', and my-lib has '-'
+tests/golden/fixtures/modules/badname.tn:2:9: import my-lib: a module's name is names joined by '.', and my-lib has '-'

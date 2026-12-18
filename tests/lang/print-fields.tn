@@ -49,7 +49,7 @@
 (type @derive show bill <bill: (total: cent, paid: [cent])>)
 (print (cent 5) (bill (.total = (cent 7), .paid = (list.one (cent 1)))))
 
-# expect error: 4:1: (impl (show cent)): show is @pure in show, and its body is not pure
+# expect error: 4:19: (impl (show cent)): show is @pure in show, and its body is not pure
 
 # ---
 # The text that `show` gives is the same, in a message too.
@@ -86,11 +86,11 @@ t = (show a)
 (type @derive show rule <rule: (name: text, run: num->num)>)
 1
 
-# expect error: 2:1: cannot derive show for rule: num->num has no show: function values have no impls
+# expect error: 2:15: cannot derive show for rule: num->num has no show: function values have no impls
 
 # ---
 # Nor has a value whose type derives none.
 (type account <acc: (name: text, balance: num)>)
 (print (acc ("ann", 5)))
 
-# expect error: 3:1: print writes (acc ("ann", 5)): account has no show: write (impl (show account) ...)
+# expect error: 3:8: print writes (acc ("ann", 5)): account has no show: write (impl (show account) ...)

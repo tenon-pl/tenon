@@ -17,8 +17,8 @@ pub enum Pipe {
     Lit(Lit),
     /// The value variable a built-in binds or reads (`(label t)`).
     Name(Name),
-    /// A read of a variable or parameter.
-    Var(Slot),
+    /// A read of a variable or parameter, and where it is written.
+    Var(Slot, At),
     /// A function applied to its arguments in the order of its parameters; a last parameter
     /// written follows the others (`(minimal lim g)`, `(size (main g))`;
     /// `builtins::Builtin::last_at`). The arguments it lacks, the value it is given fills; where
@@ -53,8 +53,8 @@ pub enum Pipe {
 
 impl Drop for Pipe {
     fn drop(&mut self) {
-        if !matches!(self, Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_)) {
-            crate::interp::eval::drop_deep(self, || Pipe::Var(Slot::Global(0)));
+        if !matches!(self, Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_, _)) {
+            crate::interp::eval::drop_deep(self, || Pipe::Var(Slot::Global(0), At::default()));
         }
     }
 }
@@ -665,7 +665,7 @@ impl Pipe {
 
     /// The global variable at `i`, read.
     pub fn global(i: usize) -> Pipe {
-        Pipe::Var(Slot::Global(i))
+        Pipe::Var(Slot::Global(i), At::default())
     }
 
     /// `x = e` for the global variable at `i`.
@@ -682,7 +682,8 @@ impl Pipe {
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at.get(),
             Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.at.get(),
             Pipe::Lit(l) => Some(l.written_as()),
-            Pipe::Var(_) | Pipe::Name(_) => None,
+            Pipe::Var(_, at) => at.get(),
+            Pipe::Name(_) => None,
         }
     }
 
@@ -699,7 +700,8 @@ impl Pipe {
             Pipe::Apply(_, args) => args.at = at,
             Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => q.at = at,
             Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => ps.at = at,
-            Pipe::Lit(_) | Pipe::Var(_) | Pipe::Name(_) => {}
+            Pipe::Var(_, place) => *place = at,
+            Pipe::Lit(_) | Pipe::Name(_) => {}
         }
         self
     }
@@ -737,8 +739,8 @@ pub(crate) fn written_value(p: &Pipe) -> bool {
 /// The name of the value variable or the global variable `p` reads, as written.
 pub(crate) fn value_name(p: &Pipe) -> Option<String> {
     match p {
-        Pipe::Var(Slot::Local(n, Holds::Value) | Slot::Param(_, n, _)) => Some(n.written().to_string()),
-        Pipe::Var(Slot::Global(i)) => Some(var(*i).shown()),
+        Pipe::Var(Slot::Local(n, Holds::Value) | Slot::Param(_, n, _), _) => Some(n.written().to_string()),
+        Pipe::Var(Slot::Global(i), _) => Some(var(*i).shown()),
         _ => None,
     }
 }
@@ -913,14 +915,14 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
             }
             a => w_expr(o, a, 0),
         }),
-        (Pipe::Var(Slot::Global(i)), _) => o.s.push_str(&var(*i).shown()),
-        (Pipe::Var(Slot::Param(_, n, _)), _) => {
+        (Pipe::Var(Slot::Global(i), _), _) => o.s.push_str(&var(*i).shown()),
+        (Pipe::Var(Slot::Param(_, n, _), _), _) => {
             let _ = write!(o.s, "{n}");
         }
         (Pipe::Seq(ps), _) => match &ps[..] {
             [g, f] if let Some(r) = value_name(g)
                 && !is_change(f)
-                && (matches!(f, Pipe::App(Fun::Builtin(b), _) if b.sig.last.as_ref().is_some_and(|i| i.ty.is_value())) || matches!(f, Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..))))) =>
+                && (matches!(f, Pipe::App(Fun::Builtin(b), _) if b.sig.last.as_ref().is_some_and(|i| i.ty.is_value())) || matches!(f, Pipe::Var(Slot::Param(..) | Slot::Local(_, Holds::Fn(..)), _))) =>
             {
                 let at = o.s.len();
                 w_expr(o, f, ATOM);
@@ -1163,7 +1165,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
         Pipe::Seq(ps) => w_steps(o, ps),
         Pipe::Apply(x, args) => {
             o.s.push('(');
-            w_show(o, &Pipe::Var(x.clone()));
+            w_show(o, &Pipe::Var(x.clone(), At::default()));
             for q in args.iter() {
                 o.s.push(' ');
                 w_value_arg(o, q);
@@ -1222,8 +1224,8 @@ fn w_show(o: &mut Out, p: &Pipe) {
             }
             o.s.push(')');
         }
-        Pipe::Var(Slot::Param(_, n, _)) | Pipe::Name(n) => o.s.push_str(&n.written()),
-        Pipe::Var(Slot::Local(n, _)) => o.s.push_str(&n.written()),
+        Pipe::Var(Slot::Param(_, n, _), _) | Pipe::Name(n) => o.s.push_str(&n.written()),
+        Pipe::Var(Slot::Local(n, _), _) => o.s.push_str(&n.written()),
         Pipe::Bind(Slot::Local(n, Holds::Value), q, _, t) => {
             o.s.push_str(&typed_name(&n.written(), t.as_deref()));
             o.s.push_str(" = ");
@@ -1251,7 +1253,7 @@ fn w_show(o: &mut Out, p: &Pipe) {
 fn w_value_arg(o: &mut Out, q: &Pipe) {
     match q {
         q if written_value(q) => w_arg(o, q),
-        Pipe::Var(Slot::Local(n, _)) => o.s.push_str(&n.written()),
+        Pipe::Var(Slot::Local(n, _), _) => o.s.push_str(&n.written()),
         q => w_stage(o, q),
     }
 }
@@ -1396,7 +1398,7 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
         }
         Pipe::App(Fun::Def(c), args) if !args.is_empty() && args.len() <= c.def.params.len() => {
             let params = &c.def.params;
-            let names = args.iter().zip(params).take_while(|(a, p)| !p.ty.is_step() && (written_value(a) || matches!(a, Pipe::Var(Slot::Global(_))))).count();
+            let names = args.iter().zip(params).take_while(|(a, p)| !p.ty.is_step() && (written_value(a) || matches!(a, Pipe::Var(Slot::Global(_), _)))).count();
             let pipes: Vec<&Pipe> = args.iter().zip(params).skip(names).filter(|(_, p)| nests(&p.ty)).map(|(q, _)| q).collect();
             if names + pipes.len() < args.len() {
                 return one;

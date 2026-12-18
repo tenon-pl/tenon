@@ -79,7 +79,7 @@
 # ---
 (type @foo t <a>)
 
-# expect error: 1:8: unknown attribute @foo of a type; known: @derive @written @default @rust
+# expect error: 1:7: unknown attribute @foo of a type; known: @derive @written @default @rust
 
 # ---
 (type (t) <a>)
@@ -192,29 +192,29 @@
 # ---
 (infix left 5)
 
-# expect error: 1:1: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )
+# expect error: 1:14: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found )
 
 # ---
 (infix left 5 ~~ x)
 
-# expect error: 1:1: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found x
+# expect error: 1:18: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found x
 
 # ---
 (literal integer a.b io.of_literal)
 
-# expect error: 1:1: a.b: a suffix is a name without a module
+# expect error: 1:18: a.b: a suffix is a name without a module
 
 # ---
 (literal integer w zz.f)
 
-# expect error: 1:1: (literal integer w zz.f): no module zz
+# expect error: 1:20: (literal integer w zz.f): no module zz
 
 # ---
 (literal integer w io.zz)
 
-# expect error: 1:1: (literal integer w io.zz): unknown function io.zz
+# expect error: 1:20: (literal integer w io.zz): unknown function io.zz
 
 # ---
 (literal integer zz)
 
-# expect error: 1:1: (literal integer zz): unknown type zz; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:18: (literal integer zz): unknown type zz; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B

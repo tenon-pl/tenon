@@ -59,4 +59,4 @@
 (import toy)
 (sym_of "12")
 
-# expect error: 3:1: sym_of converts literals; a program does not call it
+# expect error: 3:2: sym_of converts literals; a program does not call it

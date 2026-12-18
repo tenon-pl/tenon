@@ -158,6 +158,15 @@ impl CheckError {
         self
     }
 
+    /// It about the part `at` in place of the one it had: for a message rewritten to be about
+    /// another part.
+    pub(crate) fn moved(mut self, at: Option<&crate::parse::source::Written>) -> CheckError {
+        if let Some(at) = at.filter(|w| w.in_source()) {
+            self.0.at = Some(at.clone());
+        }
+        self
+    }
+
     /// Its message rewritten by `f`, about the same part.
     pub(crate) fn map(mut self, f: impl FnOnce(String) -> String) -> CheckError {
         self.0.text = f(std::mem::take(&mut self.0.text));
@@ -201,5 +210,25 @@ impl std::fmt::Debug for CheckError {
             t.field(&format_args!("{at}"));
         }
         t.finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CheckError;
+    use crate::parse::source::{Text, Written};
+
+    #[test]
+    fn an_error_keeps_the_part_an_inner_reading_gave() {
+        let text = Text::from("(f x)\n(g y)\n").named("p.tn");
+        let (x, item, g) = (Written::part(&text, 3, 4), Written::part(&text, 0, 5), Written::part(&text, 7, 8));
+        let wrapped = CheckError::about(Some(&x), "x is wrong").map(|m| format!("(f x): {m}")).at(Some(&item));
+        assert_eq!(wrapped.error().report(), "p.tn:1:4: (f x): x is wrong", "a wrapper keeps the inner part");
+        let reworded = CheckError::new("no part").at(Some(&item)).map(|_| "reworded".into());
+        assert_eq!(reworded.error().report(), "p.tn:1:1: reworded", "a rewording keeps the part");
+        let moved = CheckError::about(Some(&x), "about g").moved(Some(&g));
+        assert_eq!(moved.error().report(), "p.tn:2:2: about g", "a message about another part moves to it");
+        let copy: Written = "x".into();
+        assert_eq!(CheckError::about(Some(&copy), "m").error().report(), "m", "a copy of a source's text is no part");
     }
 }

@@ -434,7 +434,7 @@ pub struct Definition {
 fn without_last(g: Option<Sym>, body: &Pipe) -> Option<Arc<Pipe>> {
     let (g, Pipe::Seq(ps)) = (g?, body) else { return None };
     let rest = match ps.split_first() {
-        Some((Pipe::Var(Slot::Param(_, n, _)), rest)) if *n == g && !rest.iter().any(|q| names(q, g.into(), true)) => rest,
+        Some((Pipe::Var(Slot::Param(_, n, _), _), rest)) if *n == g && !rest.iter().any(|q| names(q, g.into(), true)) => rest,
         _ => return None,
     };
     Some(Arc::new(match rest {
@@ -624,7 +624,7 @@ fn role_sig(
         && !matches!(p.ty, Ty::Fn(..))
     {
         let (n, t) = (&p.name, &p.ty);
-        return Err(format!("{what}: its first parameter {n} is the step, a function; here {t}").into());
+        return Err(CheckError::about(item.head.places.get(1), format!("{what}: its first parameter {n} is the step, a function; here {t}")));
     }
     if let (Role::Convert, Some(p)) = (role, &sig.last)
         && super::roles::same_constructor(&p.ty, &sig.result)
@@ -652,16 +652,16 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let head = crate::parse::lexer::shown_head(&h.name, &h.params);
         let what = format!("def {head} in {inside}");
         if h.kind != DefKind::Run {
-            return Err(format!("{what}: the def of a method has no attributes").into());
+            return Err(CheckError::about(h.attr.as_ref(), format!("{what}: the def of a method has no attributes")));
         }
         let want: Vec<Ty> = sig.params.iter().chain(&sig.last).map(|p| p.ty.clone()).collect();
         if h.params.len() != want.len() {
             let n = want.len();
-            return Err(format!("{what}: {} takes {n} argument{}: {sig}", sig.name, if n == 1 { "" } else { "s" }).into());
+            return Err(CheckError::about(h.places.first(), format!("{what}: {} takes {n} argument{}: {sig}", sig.name, if n == 1 { "" } else { "s" })));
         }
-        for ((n, t), w) in h.params.iter().zip(&h.types).zip(&want) {
+        for (i, ((n, t), w)) in h.params.iter().zip(&h.types).zip(&want).enumerate() {
             if let Some(t) = t.as_ref().filter(|t| !t.written_for(w)) {
-                return Err(format!("{what}: parameter {n}:{t} is {w} in {inside}").into());
+                return Err(CheckError::about(h.places.get(i + 1), format!("{what}: parameter {n}:{t} is {w} in {inside}")));
             }
         }
         for (t, w) in item.head.types.iter_mut().zip(&want).filter(|(t, _)| !t.as_ref().is_some_and(Ty::is_hole)) {
@@ -748,34 +748,35 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     let (kind, name) = (*kind, *name);
     let role = item.head.role;
     let what = shown_def(&item.head);
+    let named_at = item.head.places.first();
     let full = match method {
         Some(_) => Full::new(crate::parse::names::own(), name),
-        None => role_defined(name, role.is_some(), defs).map_err(|e| e.map(|e| format!("{what}: {e}")))?,
+        None => role_defined(name, role.is_some(), defs).map_err(|e| e.map(|e| format!("{what}: {e}")).at(named_at))?,
     };
     // A @junction or @convert def is under no name a program writes, so no other name is taken.
     let named = method.is_none() && role.is_none();
     let function = crate::host::builtins::get(full).filter(|_| named);
     if let Some(b) = crate::types::traits::method(full).filter(|_| named) {
         let tr = b.sig.wheres.first().map(|(_, t)| t.name).unwrap_or_default();
-        return Err(format!("{what}: {} is a method of {tr}; impls give it, not a definition", b.name).into());
+        return Err(CheckError::about(named_at, format!("{what}: {} is a method of {tr}; impls give it, not a definition", b.name)));
     }
     if let Some(b) = crate::types::sums::ctor_of(full).filter(|_| named) {
         let alias = crate::parse::names::with(|s| s.tags.get(&full).map(|(a, _)| a.name.as_str())).unwrap_or_default();
-        return Err(format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module).into());
+        return Err(CheckError::about(named_at, format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module)));
     }
     let op = match method {
         Some(m) => m.op,
         // A @junction def needs the declaration but is called by no name, so it is no operator.
-        None => operator(full, params.len()).map_err(|e| e.map(|e| format!("{what}: {e}")))?.filter(|_| role.is_none()),
+        None => operator(full, params.len()).map_err(|e| e.map(|e| format!("{what}: {e}")).at(named_at))?.filter(|_| role.is_none()),
     };
     if reserved(&name) {
-        return Err(format!("{what}: {name} is a word of the language").into());
+        return Err(CheckError::about(named_at, format!("{what}: {name} is a word of the language")));
     }
     if function.is_some() {
-        return Err(format!("{what}: {full} is a built-in function").into());
+        return Err(CheckError::about(named_at, format!("{what}: {full} is a built-in function")));
     }
     if crate::interp::vars::position(full).is_some_and(crate::interp::vars::is_defined) {
-        return Err(variable_name(&item.head).into());
+        return Err(CheckError::about(named_at, variable_name(&item.head)));
     }
     let had = match role {
         Some(_) => defs.get_role(full),
@@ -791,27 +792,31 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
                 (false, Some(r)) => r.role.attr(),
                 (false, None) => "@inline",
             };
-            return Err(format!(
-                "{what}: {name} is already defined as a function {had}; a later definition \
-                 replaces it only with the same attributes"
-            ).into());
+            return Err(CheckError::about(
+                named_at,
+                format!(
+                    "{what}: {name} is already defined as a function {had}; a later definition \
+                     replaces it only with the same attributes"
+                ),
+            ));
         }
         _ => {}
     }
     let places = crate::hash::Places::default();
     for (i, n) in params.iter().enumerate() {
+        let at = item.head.places.get(i + 1);
         if n.contains('.') {
-            return Err(format!("{what}: a local name has no '.': {n}").into());
+            return Err(CheckError::about(at, format!("{what}: a local name has no '.': {n}")));
         }
         let taken = var_index(*n).is_some() || get(*n).is_some() || resolve(*n).is_some() || defs.contains_key(*n) || *n == name;
         if reserved(n) {
-            return Err(format!("{what}: parameter {n} is a word of the language").into());
+            return Err(CheckError::about(at, format!("{what}: parameter {n} is a word of the language")));
         }
         if taken {
-            return Err(format!("{what}: parameter {n} is the name of a variable, function or definition").into());
+            return Err(CheckError::about(at, format!("{what}: parameter {n} is the name of a variable, function or definition")));
         }
         if *n == name || places.of(params, |p| *p, *n) != Some(i) {
-            return Err(format!("{what}: parameter {n} is written twice").into());
+            return Err(CheckError::about(at, format!("{what}: parameter {n} is written twice")));
         }
     }
     let mut p = Elab::new(toks, s, defs);
@@ -907,7 +912,7 @@ impl<'a> Read<'a> {
     let (last, pipe) = match before.as_ref().and_then(|d| d.last) {
         Some(g) if last.is_none() && step && params.is_empty() => {
             let at = pipe.place();
-            (Some(g), Pipe::Seq(super::ast::Placed::new(std::iter::once(Pipe::Var(Slot::Param(0, g.into(), super::ast::Cell::new()))).chain(pipe.into_steps()).collect(), at)))
+            (Some(g), Pipe::Seq(super::ast::Placed::new(std::iter::once(Pipe::Var(Slot::Param(0, g.into(), super::ast::Cell::new()), Default::default())).chain(pipe.into_steps()).collect(), at)))
         }
         _ => (last, pipe),
     };
@@ -1059,7 +1064,7 @@ impl Settled {
             Pipe::Unpack(slots, q, w) => return Ok(self.changed(q)?.map(|n| Pipe::Unpack(slots.clone(), q.with_value(n), w.clone()))),
             Pipe::Bind(x, q, c, w) => return Ok(self.changed(q)?.map(|n| Pipe::Bind(x.clone(), q.with_value(n), c.clone(), w.clone()))),
             Pipe::Apply(x, args) => return Ok(self.list(args)?.map(|v| Pipe::Apply(x.clone(), args.with_list(v)))),
-            Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => return Ok(None),
+            Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_, _) => return Ok(None),
         }))
     }
 }
@@ -1078,7 +1083,7 @@ fn names(p: &Pipe, n: Name, reads: bool) -> bool {
         Pipe::Bind(x, ..) => x.any(&mut |m| named(&m)),
         Pipe::Name(m) => n == *m,
         Pipe::Unpack(slots, _, _) => slots.iter().any(|x| x.any(&mut |m| named(&m))),
-        Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _)) | Pipe::Apply(Slot::Local(m, _) | Slot::Param(_, m, _), _) => reads && named(m),
+        Pipe::Var(Slot::Local(m, _) | Slot::Param(_, m, _), _) | Pipe::Apply(Slot::Local(m, _) | Slot::Param(_, m, _), _) => reads && named(m),
         _ => false,
     })
 }
@@ -1095,7 +1100,7 @@ fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
         Pipe::App(_, args) | Pipe::Apply(_, args) => any_of(args.iter(), f),
         Pipe::Seq(ps) | Pipe::Tuple(ps, ..) | Pipe::Bracket(ps, ..) => any_of(ps.iter(), f),
         Pipe::Bind(_, q, ..) | Pipe::Unpack(_, q, _) => any(q, f),
-        Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_) => false,
+        Pipe::Lit(_) | Pipe::Name(_) | Pipe::Var(_, _) => false,
     }
 }
 

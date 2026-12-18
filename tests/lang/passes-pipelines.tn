@@ -69,7 +69,7 @@ toy.keep = 1
 (import toy)
 (def @inline (toy.rewrite) id)
 
-# expect error: 2:1: def @inline (toy.rewrite): toy.rewrite is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 2:15: def @inline (toy.rewrite): toy.rewrite is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)

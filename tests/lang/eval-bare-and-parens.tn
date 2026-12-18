@@ -49,13 +49,13 @@ x |> (union (id) (rewrite))
 (import toy)
 (print size)
 
-# expect error: 2:1: print writes size: sym->num has no show: function values have no impls
+# expect error: 2:8: print writes size: sym->num has no show: function values have no impls
 
 # ---
 (import toy)
 (print (size))
 
-# expect error: 2:1: print writes size: sym->num has no show: function values have no impls
+# expect error: 2:9: print writes size: sym->num has no show: function values have no impls
 
 # ---
 (import toy)

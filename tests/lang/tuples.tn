@@ -21,7 +21,7 @@ b
 t = (1, 2)
 (print (tuple.index 0 t))
 
-# expect error: 3:1: no module tuple
+# expect error: 3:9: no module tuple
 
 # ---
 # Destructuring binds each name by the type of its position.
@@ -590,7 +590,7 @@ t = (3, dbl)
 t = (1, 2)
 (1 + t)
 
-# expect error: 2:1: 1 + t has operands of two types: num and (num, num); read its positions with (a, b) = t
+# expect error: 2:6: 1 + t has operands of two types: num and (num, num); read its positions with (a, b) = t
 
 # ---
 (def (f t:(num, num, num)) t |> (a, b) = t |> a + b)
@@ -604,7 +604,7 @@ t = (1, 2)
 (def (g t:(num, num)) (inc t))
 1
 
-# expect error: 2:23: def (g t): inc takes n:num; t is (num, num), not a num; read its positions with (a, b) = t
+# expect error: 2:28: def (g t): inc takes n:num; t is (num, num), not a num; read its positions with (a, b) = t
 
 # ---
 # A `some` of a tuple shown, compared and given to `same`.

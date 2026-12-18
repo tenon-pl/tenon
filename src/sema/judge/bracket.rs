@@ -72,7 +72,7 @@ impl<'a> Judge<'a> {
         for (n, q) in ps.iter().enumerate() {
             // A function's name is that function there.
             let t = match q {
-                Pipe::Var(x) => self.slot(s, x).from(k),
+                Pipe::Var(x, _) => self.slot(s, x).from(k),
                 _ => self.value(s, q, k, v),
             };
             if n == 0 {

@@ -270,7 +270,7 @@ bob = (acc ("bob", 5))
 (type cat <cat: (lives: num)>)
 (def (f a:cat) (.name a))
 
-# expect error: 7:16: def (f a): .name is a field of person and account; a is cat
+# expect error: 7:23: def (f a): .name is a field of person and account; a is cat
 
 # ---
 (import imports.flow)
@@ -324,7 +324,7 @@ bob = (acc ("bob", 5))
 (def (takes_people l:[person]) 1)
 (def (f a) ((.name a), (takes_people a)))
 
-# expect error: 8:13: def (f a): .name is a field of person and account; a is [person]: write a:TYPE
+# expect error: 8:20: def (f a): .name is a field of person and account; a is [person]: write a:TYPE
 
 # ---
 (import imports.flow)
@@ -346,7 +346,7 @@ ann = (per ("ann", 30))
 bob = (acc ("bob", 5))
 (def (f a) (.name a) + (a + 1))
 
-# expect error: 6:12: def (f a): .name is a field of person and account; a is num: write a:TYPE
+# expect error: 6:19: def (f a): .name is a field of person and account; a is num: write a:TYPE
 
 # ---
 (import imports.flow)
@@ -358,7 +358,7 @@ bob = (acc ("bob", 5))
 (type @derive show b2 <b2: (v: text)>)
 (def (f a) ((.name a), (.v a)))
 
-# expect error: 8:24: def (f a): a goes where .name is a field of person and account and where .v is a field of b1 and b2: write a:TYPE
+# expect error: 8:28: def (f a): a goes where .name is a field of person and account and where .v is a field of b1 and b2: write a:TYPE
 
 # ---
 # What the type told declares of a field says how it takes what it is given: a type variable takes it as it is.
@@ -435,7 +435,7 @@ bob = (acc ("bob", 5))
 few = (team ("t", ann, bob))
 (print (.name few))
 
-# expect error: 11:8: .name is a field of person and account, and @convert acc_of and lead_of each turn team into one: write .TYPE.name
+# expect error: 11:15: .name is a field of person and account, and @convert acc_of and lead_of each turn team into one: write .TYPE.name
 
 # ---
 (import imports.flow)
@@ -475,7 +475,7 @@ bob = (acc ("bob", 5))
 (type shape <circle: (r: num, name: text) | dot>)
 (def (f s:shape) (.name s))
 
-# expect error: 8:18: def (f s): .name: shape has the field name only in its tag circle: read it with case
+# expect error: 8:25: def (f s): .name: shape has the field name only in its tag circle: read it with case
 
 # ---
 (import imports.flow)

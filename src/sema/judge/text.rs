@@ -68,7 +68,7 @@ pub(super) fn names(p: &Pipe, out: &mut rustc_hash::FxHashSet<Name>) {
     while let Some(p) = left.pop() {
         let mut add = |x: &Slot| if let Slot::Local(n, _) = x { _ = out.insert(*n) };
         match p {
-            Pipe::Var(x) | Pipe::Bind(x, ..) | Pipe::Apply(x, _) => x.leaves(&mut add),
+            Pipe::Var(x, _) | Pipe::Bind(x, ..) | Pipe::Apply(x, _) => x.leaves(&mut add),
             Pipe::Unpack(xs, ..) => xs.iter().for_each(|x| x.leaves(&mut add)),
             _ => {}
         }
@@ -288,7 +288,7 @@ impl<'t, 'a> Text<'t, 'a> {
         let lacks = match (n.p, call(n.p)) {
             (_, Some((f, args))) => self.j.lacking(f, args.len()) > 0,
             (Pipe::Apply(x, args), _) => args.len() < fn_type(self.own(n.i).map(|o| o.def), x).map_or(1, |t| t.params_of().0.len()),
-            (Pipe::Var(x), _) => typed_fn(self.own(n.i).map(|o| o.def), x),
+            (Pipe::Var(x, _), _) => typed_fn(self.own(n.i).map(|o| o.def), x),
             _ => false,
         };
         if lacks { self.start(&n) } else { String::new() }
@@ -360,7 +360,7 @@ impl<'t, 'a> Text<'t, 'a> {
     /// With how many arguments `x` is called, but by `but`.
     pub(super) fn calls(&self, x: &Slot, but: Option<&Pipe>) -> Vec<usize> {
         let same = |y: &Slot| same(x, y);
-        let named = |p: &Pipe| matches!(p, Pipe::Var(y) if same(y));
+        let named = |p: &Pipe| matches!(p, Pipe::Var(y, _) if same(y));
         let mut out = Vec::new();
         self.search(&mut |p| {
             match p {
@@ -376,7 +376,7 @@ impl<'t, 'a> Text<'t, 'a> {
 
     /// Whether the variable `x` is read as a value: not as the step of a sequence.
     pub(super) fn read(&self, x: &Slot) -> bool {
-        let is = |p: &Pipe| matches!(p, Pipe::Var(y) if same(x, y));
+        let is = |p: &Pipe| matches!(p, Pipe::Var(y, _) if same(x, y));
         let within = |p: &'a Pipe| {
             let mut found = false;
             each_part(p, &mut |q| found |= is(q));

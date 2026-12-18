@@ -401,7 +401,7 @@ impl Items {
     pub(crate) fn declares(&self, sym: &str, prefix: bool, line: usize) -> bool {
         let read = self.fixities_read.get_or_init(|| {
             let read = |(n, _, code): &Item| {
-                let (f, syms) = crate::parse::lexer::lex(code).and_then(|t| crate::parse::reader::fixity_item(&t)).ok()?;
+                let (f, syms) = crate::parse::lexer::lex(code).and_then(|t| crate::parse::reader::fixity_item(&t, code)).ok()?;
                 Some((*n, f.assoc == crate::parse::names::Assoc::Prefix, syms))
             };
             self.fixities.iter().filter_map(read).collect()

@@ -341,7 +341,7 @@ ann = (acc ("ann", 5))
 (def (add_to p) (list.map (id + (.balance p))))
 (print ((list.one 1) |> (add_to ann)))
 
-# expect error: 17:1: print writes ((one 1) |> (add_to ann)): [num]->[num] has no show: function values have no impls
+# expect error: 17:8: print writes ((one 1) |> (add_to ann)): [num]->[num] has no show: function values have no impls
 
 # ---
 # A type with parameters, at several types; a field of the type itself; one value with a name.

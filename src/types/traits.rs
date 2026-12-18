@@ -1275,19 +1275,20 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
         Some(t) => std::borrow::Cow::Borrowed(t),
         None => std::borrow::Cow::Owned(crate::parse::lexer::lex(item)?),
     };
-    let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods } = crate::parse::reader::trait_item(&toks, item)?;
-    let rusts = rust.iter().chain(methods.iter().filter_map(|m| m.rust.as_ref())).map(|_| Sym::RUST);
-    if !registered && let Some(a) = attrs.into_iter().chain(rusts).next() {
-        return Err(format!("trait {name}: @{a} is written only in the sources the language and the host register").into());
+    let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods, name_at, attr_at } = crate::parse::reader::trait_item(&toks, item)?;
+    let rusts = rust.iter().map(|_| (Sym::RUST, attr_at.as_ref())).chain(methods.iter().filter(|m| m.rust.is_some()).map(|m| (Sym::RUST, Some(&m.name_at))));
+    if !registered && let Some((a, at)) = attrs.into_iter().map(|a| (a, attr_at.as_ref())).chain(rusts).next() {
+        return Err(CheckError::about(at, format!("trait {name}: @{a} is written only in the sources the language and the host register")));
     }
     let own = crate::parse::names::own();
+    let name_at = Some(&name_at);
     if !crate::parse::names::is_part(&name) {
-        return Err(format!("a trait is defined in its own module: write (trait ({} a) ...)", crate::parse::names::split(&name).1).into());
+        return Err(CheckError::about(name_at, format!("a trait is defined in its own module: write (trait ({} a) ...)", crate::parse::names::split(&name).1)));
     }
-    let param = param_of(&name, own, &params)?;
+    let param = param_of(&name, own, &params).map_err(|e| e.at(name_at))?;
     let full = Full::new(own, name);
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
-        return Err(format!("{name} is defined in module {own} as a type and as a trait").into());
+        return Err(CheckError::about(name_at, format!("{name} is defined in module {own} as a type and as a trait")));
     }
     let known = registered.then(|| registered_trait(full)).flatten();
     let sigs = match known {
@@ -1311,7 +1312,7 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
                 _ if crate::interp::vars::position(mf).is_some() => "a variable".to_string(),
                 _ => "a function".to_string(),
             };
-            return Err(format!("{} is defined in module {own} as a method of {name} and as {kind}", m.name).into());
+            return Err(CheckError::about(Some(&m.name_at), format!("{} is defined in module {own} as a method of {name} and as {kind}", m.name)));
         }
     }
     let tr = match known {
@@ -1368,32 +1369,36 @@ fn param_of(name: &str, module: Sym, params: &[Sym]) -> Result<Sym, CheckError> 
 fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::reader::MethodDecl], item: &str, declared: &dyn Fn(&str, bool) -> bool) -> Result<Vec<Sig>, CheckError> {
     let mut built = Vec::new();
     for (i, m) in methods.iter().enumerate() {
-        if methods[..i].iter().any(|n| n.name == m.name) {
-            return Err(format!("{name} has two methods named {}", m.name).into());
-        }
-        if let Some(a) = m.attrs.iter().find(|a| **a != "pure") {
-            return Err(format!("a method takes the attributes @prefix and @pure; found @{a}").into());
-        }
-        let written = crate::parse::lexer::written_name(&m.name);
-        let op = crate::host::builtins::operator(&m.name, m.params.len(), module, |prefix| declared(written, prefix)).map_err(|e| format!("{}: {e}", m.name))?;
-        let mut vars = vec![param];
-        let mut params = Vec::new();
-        for (n, t, many) in &m.params {
-            if *many {
-                return Err(format!("{}: a method's parameter is written once, not {n}:{t}...", m.name).into());
+        let sig = || -> Result<Sig, CheckError> {
+            if methods[..i].iter().any(|n| n.name == m.name) {
+                return Err(format!("{name} has two methods named {}", m.name).into());
             }
-            let ty = Ty::parse_sym(*t, Some(&mut vars)).map_err(|e| known_in(e, item))?;
-            params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
-        }
-        let result = match &m.result {
-            Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|e| known_in(e, item))?,
-            None => return Err(format!("{}: a method gives a value: write its type after {}", m.name, crate::parse::lexer::shown_head(&m.name, ["..."])).into()),
+            if let Some(a) = m.attrs.iter().find(|a| **a != "pure") {
+                return Err(format!("a method takes the attributes @prefix and @pure; found @{a}").into());
+            }
+            let written = crate::parse::lexer::written_name(&m.name);
+            let op = crate::host::builtins::operator(&m.name, m.params.len(), module, |prefix| declared(written, prefix)).map_err(|e| format!("{}: {e}", m.name))?;
+            let mut vars = vec![param];
+            let mut params = Vec::new();
+            for (k, (n, t, many)) in m.params.iter().enumerate() {
+                let at = m.types_at.get(k);
+                if *many {
+                    return Err(CheckError::about(at, format!("{}: a method's parameter is written once, not {n}:{t}...", m.name)));
+                }
+                let ty = Ty::parse_sym(*t, Some(&mut vars)).map_err(|e| CheckError::about(at, known_in(e, item)))?;
+                params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
+            }
+            let result = match &m.result {
+                Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|e| CheckError::about(m.result_at.as_ref(), known_in(e, item)))?,
+                None => return Err(format!("{}: a method gives a value: write its type after {}", m.name, crate::parse::lexer::shown_head(&m.name, ["..."])).into()),
+            };
+            if let Some(c) = vars.get(1) {
+                return Err(format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types()).into());
+            }
+            let last = if op.is_some() { None } else { params.pop() };
+            Ok(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), at: false, doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default(), op })
         };
-        if let Some(c) = vars.get(1) {
-            return Err(format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types()).into());
-        }
-        let last = if op.is_some() { None } else { params.pop() };
-        built.push(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), at: false, doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default(), op });
+        built.push(sig().map_err(|e| e.at(Some(&m.name_at)))?);
     }
     Ok(built)
 }
@@ -1427,7 +1432,7 @@ static REGISTERED: std::sync::LazyLock<Result<Vec<Arc<Trait>>, String>> = std::s
                     Some((toks, text)) => crate::parse::reader::trait_item_static(toks, text)?,
                     None => crate::parse::reader::trait_item_static(&crate::parse::lexer::lex(item)?, item)?,
                 };
-                let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods } = decl;
+                let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods, .. } = decl;
                 let param = param_of(&name, Sym::of_static(module), &params)?;
                 let sigs = method_sigs(&name, Sym::of_static(module), param, &methods, item, &|sym, prefix| s.items.declares(sym, prefix, *n))?;
                 let rust = match rust {
@@ -1661,15 +1666,22 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         }
     };
     let own = crate::parse::names::own();
-    let tr = match lookup(tname)? {
+    // Where the head writes the trait (0) and the type (1), found again for an error.
+    let place = |k: usize| {
+        let head = impl_head_part(item);
+        let toks = crate::parse::lexer::lex(head).ok()?;
+        let t = toks.get(crate::parse::reader::after_attrs(&toks, 2) + 1 + k)?;
+        Some(crate::parse::source::written(&head[t.start as usize..t.end as usize]))
+    };
+    let tr = match lookup(tname).map_err(|e| CheckError::about(place(0).as_ref(), e))? {
         Some(t) => t,
         None => {
             let known: Vec<String> = crate::parse::names::with(|s| s.traits.values().map(|t| t.name.to_string()).collect());
-            return Err(crate::sema::warn::unknown(format!("unknown trait {tname}"), &tname, known.iter().map(String::as_str)).into());
+            return Err(CheckError::about(place(0).as_ref(), crate::sema::warn::unknown(format!("unknown trait {tname}"), &tname, known.iter().map(String::as_str))));
         }
     };
     let mut letters = Vec::new();
-    let head = Ty::parse_sym(head_text, Some(&mut letters)).map_err(|e| known_in(e, item))?;
+    let head = Ty::parse_sym(head_text, Some(&mut letters)).map_err(|e| CheckError::about(place(1).as_ref(), known_in(e, item)))?;
     let shown_text = std::cell::OnceCell::new();
     let shown = || shown_text.get_or_init(|| format!("(impl ({} {head_text}))", tr.shown())).as_str();
     let marked = match &attrs[..] {
@@ -1686,10 +1698,10 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     let module = match &head {
         Ty::Foreign(e, ts) if distinct(ts) => e.ty().module,
         Ty::Sum(s) | Ty::Rec(s) if distinct(&s.args) => s.def.module,
-        _ => return Err(bad().into()),
+        _ => return Err(CheckError::about(place(1).as_ref(), bad())),
     };
     if own != tr.module && own != module {
-        return Err(format!("{} is written in module {own}; an impl is written in the module of {} ({}) or of {head_text} ({module})", shown(), tr.shown(), tr.module).into());
+        return Err(CheckError::about(place(1).as_ref(), format!("{} is written in module {own}; an impl is written in the module of {} ({}) or of {head_text} ({module})", shown(), tr.shown(), tr.module)));
     }
     let at = crate::parse::names::with(|s| s.at);
     let again = match crate::parse::names::with(|s| s.impls.of(&tr, &head).find(|i| overlaps(&i.head, &head)).cloned()) {
@@ -1766,10 +1778,10 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         let Some(k) = names.iter().position(|n| is(n)) else {
             let name = name();
             let names: Vec<_> = names.iter().map(|n| crate::parse::lexer::shown_name(n)).collect();
-            return Err(format!("{name} is no method of {}; its methods: {}", tr.shown(), names.join(" ")).into());
+            return Err(CheckError::about(Some(&crate::parse::source::written(method)), format!("{name} is no method of {}; its methods: {}", tr.shown(), names.join(" "))));
         };
         if written[k].is_some() {
-            return Err(format!("{} writes {} twice", shown(), name()).into());
+            return Err(CheckError::about(Some(&crate::parse::source::written(method)), format!("{} writes {} twice", shown(), name())));
         }
         let e = match is_extern(j, &stoks) {
             true => read.as_mut().and_then(Iterator::next),
@@ -1793,7 +1805,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         };
         if is_extern(j, &stoks) {
             if !registered {
-                return Err(crate::parse::lexer::NO_EXTERN.into());
+                return Err(CheckError::about(Some(&crate::parse::source::written(text(j))), crate::parse::lexer::NO_EXTERN));
             }
             let src = match &stoks {
                 std::borrow::Cow::Borrowed(_) => item,
@@ -1819,7 +1831,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         };
         let def = Arc::new(crate::sema::defs::Def { method: true, ..crate::sema::defs::Def::of(&d, Arc::new(body), Some(place)) });
         if sig.pure && !crate::sema::check::pure_body(&def.body, &[]) {
-            return Err(format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown()).into());
+            return Err(CheckError::about(def.at.as_ref(), format!("{}: {} is @pure in {}, and its body is not pure", shown(), b.name, tr.shown())));
         }
         let before = earlier.map(|(e, was)| (kept_wheres(&e, &was, &vars), crate::sema::defs::sig_of(&e), def.sig.clone(), e.at.clone()));
         out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before, at: def.at.clone() }));

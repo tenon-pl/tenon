@@ -163,7 +163,7 @@ impl<'a> Faults<'_, 'a> {
     /// The function variable or parameter called at `n`, of type `have`, is not the function `want`.
     pub(super) fn called_as(&mut self, n: &Node<'a>, have: T, want: T) -> Option<String> {
         let (x, args) = match n.p {
-            Pipe::Var(x) => (x, 1),
+            Pipe::Var(x, _) => (x, 1),
             Pipe::Apply(x, args) => (x, args.len().max(1)),
             _ => return None,
         };
@@ -184,7 +184,7 @@ impl<'a> Faults<'_, 'a> {
     /// The parameter without a type `e` is called with another number of arguments than the function
     /// `w` taken there has.
     pub(super) fn arity(&mut self, e: &Node<'a>, g: &Ty, w: &Ty) -> Option<String> {
-        let (Pipe::Var(x), Ty::Fn(ps, _), Ty::Fn(ws, _)) = (e.p, g, w) else { return None };
+        let (Pipe::Var(x, _), Ty::Fn(ps, _), Ty::Fn(ws, _)) = (e.p, g, w) else { return None };
         if self.untyped(e.i, e.p).is_none() || ps.len() == ws.len() || !self.text.calls(x, None).contains(&ps.len()) {
             return None;
         }

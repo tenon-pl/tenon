@@ -39,5 +39,5 @@ tenon repl < tests/golden/fixtures/repl/decls.txt
 ==== stderr
 3 12
 <repl>:1:8: 256u8: number too large; u8 literals are at most 255
-<repl>:1:1: def @inline @prefix (~~~ a): no (prefix ...) of module program declares ~~~ before it; a function with an operator name needs one
+<repl>:1:23: def @inline @prefix (~~~ a): no (prefix ...) of module program declares ~~~ before it; a function with an operator name needs one
 unknown name @prefix ~~~~

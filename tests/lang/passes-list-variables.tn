@@ -14,7 +14,7 @@
 (import toy)
 (def (toy.steps g) g |> (filter (same (main t))) |> t = all_of)
 
-# expect error: 2:39: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:45: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
@@ -38,13 +38,13 @@
 (import toy)
 (def (toy.pipeline g) g |> (if ((on_main 0 size) < (on_main 0 size t)) id (t = all_of)))
 
-# expect error: 2:52: pipeline reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:68: pipeline reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
 (def (toy.steps g) g |> all_of |> t = (filter (same (main t))))
 
-# expect error: 2:53: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:59: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
@@ -56,7 +56,7 @@
 (import toy)
 (def (toy.steps g) g |> (filter (same (main t))) |> t = all_of)
 
-# expect error: 2:39: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:45: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
@@ -75,25 +75,25 @@
 (import toy)
 (def (toy.steps g) g |> (if (on_main 0 vowels) (t = all_of) id) |> t)
 
-# expect error: 2:20: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:68: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (repeat 3 ((union (filter (same (main t))) id) |> t = all_of)))
 
-# expect error: 2:57: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:63: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
 (def (toy.pipeline g) g |> (if ((on_main 0 size) < (on_main 0 size t)) (t = all_of) t))
 
-# expect error: 2:52: pipeline reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:68: pipeline reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
 (def (toy.steps g) g |> (best (on_main 0 size t) (t = all_of) id))
 
-# expect error: 2:31: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:47: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
@@ -110,7 +110,7 @@
 (def (f p:[sym]->[sym] g) g |> p |> empty)
 (def (toy.steps g) g |> (f t = rewrite) |> t)
 
-# expect error: 3:20: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 3:44: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)
@@ -158,7 +158,7 @@
 (import toy)
 (def (toy.steps g) g |> (repeat 3 ((t = all_of) |> rewrite)) |> t)
 
-# expect error: 2:20: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 2:65: steps reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import toy)

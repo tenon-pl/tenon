@@ -20,7 +20,7 @@
 # --- later text
 (def @inline (f) id)
 
-# expect error: 1:1: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 1:15: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
@@ -28,7 +28,7 @@
 # --- later text
 (def @inline (f) id)
 
-# expect error: 1:1: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 1:15: def @inline (f): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
@@ -36,31 +36,31 @@
 # --- later text
 (def (f) id)
 
-# expect error: 1:1: def (f): f is already defined as a function @inline; a later definition replaces it only with the same attributes
+# expect error: 1:7: def (f): f is already defined as a function @inline; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
 (def (toy.cap g) g |> id)
 
-# expect error: 2:1: def (toy.cap g): toy.cap is already defined as a function @inline; a later definition replaces it only with the same attributes
+# expect error: 2:7: def (toy.cap g): toy.cap is already defined as a function @inline; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
 (def (toy.upper g) g |> id)
 
-# expect error: 2:1: def (toy.upper g): toy.upper is a built-in function
+# expect error: 2:7: def (toy.upper g): toy.upper is a built-in function
 
 # ---
 (import toy)
 (def (toy.limit g) g |> id)
 
-# expect error: 2:1: def (toy.limit g): the name of a variable
+# expect error: 2:7: def (toy.limit g): the name of a variable
 
 # ---
 (import toy)
 (def @inline (toy.steps) id)
 
-# expect error: 2:1: def @inline (toy.steps): toy.steps is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 2:15: def @inline (toy.steps): toy.steps is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import toy)
@@ -72,7 +72,7 @@
 (import toy)
 (def @inline (toy.best) id)
 
-# expect error: 2:1: def @inline (toy.best): toy.best is a built-in function
+# expect error: 2:15: def @inline (toy.best): toy.best is a built-in function
 
 # ---
 (import toy)

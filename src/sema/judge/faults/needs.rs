@@ -13,16 +13,17 @@ impl<'a> Faults<'_, 'a> {
                     continue;
                 }
                 if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].0, &ob.args[..], self.text.value()) {
-                    return Some(self.unshown(&v, t).into());
+                    return Some(CheckError::about(place_of(&v), self.unshown(&v, t)));
                 }
                 if let ((None, Need::Trait(_, t, _), _), true) = (&self.j.needs[n], ob.args[0].has_vars())
                     && let Some(v) = self.text.value()
                 {
-                    return Some(self.untold_value(&v, *t).into());
+                    return Some(CheckError::about(place_of(&v), self.untold_value(&v, *t)));
                 }
-                let (i, who) = self.who(n);
+                let (i, who, part) = self.who(n);
                 ob.who = crate::types::traits::Who::Text(who.into());
-                let e = missing(&ob).err()?;
+                // A message that names an argument is about it.
+                let e = missing(&ob).err()?.moved(part);
                 let e = match i.and_then(|i| self.part_has(i, &ob)) {
                     Some(hint) => e.map(|e| format!("{}{hint}", e.split(": write ").next().unwrap_or_default())),
                     None => e,
@@ -42,10 +43,13 @@ impl<'a> Faults<'_, 'a> {
     }
 
     /// The call whose need is at `n` in `Judge::needs`, and how messages name it.
-    pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String) {
+    /// A message that names one argument of the call, or the value of the program, is about it:
+    /// where that is written comes last.
+    pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String, Option<&'a crate::parse::source::Written>) {
         let (cell, need, _) = &self.j.needs[n];
         let Some(cell) = cell else {
-            return (None, self.text.value().map_or_else(String::new, |n| self.value_of(&n)));
+            let v = self.text.value();
+            return (None, v.as_ref().map_or_else(String::new, |n| self.value_of(n)), v.as_ref().and_then(place_of));
         };
         let full = |f: &Full| crate::parse::names::shown(f.module, f.name);
         let named = match need {
@@ -55,24 +59,24 @@ impl<'a> Faults<'_, 'a> {
             Need::Role(d, _) => d.shown(),
         };
         let its = |p: &Pipe| call(p).is_some_and(|(_, args)| std::ptr::eq(&args.cell, *cell));
-        let Some(i) = self.text.search(&mut |p| its(p)) else { return (None, named) };
+        let Some(i) = self.text.search(&mut |p| its(p)) else { return (None, named, None) };
         let p = self.text.node(i).p;
         let (f, args) = call(p).expect("a call");
         let each = match f {
-            f if operator(f) => return (Some(i), show_expr(p, 0)),
+            f if operator(f) => return (Some(i), show_expr(p, 0), None),
             Fun::Builtin(b) if let Some(each) = b.sig.each() => b.sig.wheres.iter().filter(|(k, _)| *k == each).count(),
-            _ => return (Some(i), named),
+            _ => return (Some(i), named, None),
         };
         // Those for the arguments that each have a type of their own come last, in their order.
         let s = sig(f);
         let before = self.j.needs[..n].iter().filter(|(c, ..)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
-        let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named) };
-        let of = match args.get(k / each + s.params.len() - 1) {
-            Some(a) => stage(a),
-            None if matches!(self.text.previous(&self.text.node(i)), Err(false)) => return (Some(i), named),
-            None => "the previous step's output".into(),
+        let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named, None) };
+        let (of, at) = match args.get(k / each + s.params.len() - 1) {
+            Some(a) => (stage(a), a.at()),
+            None if matches!(self.text.previous(&self.text.node(i)), Err(false)) => return (Some(i), named, None),
+            None => ("the previous step's output".into(), None),
         };
-        (Some(i), format!("{named} writes {of}"))
+        (Some(i), format!("{named} writes {of}"), at)
     }
 
     /// Where the operands of the operator at `i` are of a type that has not what it needs, `ob`, and the
@@ -97,4 +101,9 @@ impl<'a> Faults<'_, 'a> {
         let hint = self.hint(&self.text.part(&n, 0)?, t, x).unwrap_or_default();
         Some(format!(", though {x} has{hint}"))
     }
+}
+
+/// Where the node `n` is written, or the innermost node around it that is.
+pub(super) fn place_of<'a>(n: &Node<'a>) -> Option<&'a crate::parse::source::Written> {
+    n.p.at().or_else(|| n.up.iter().rev().find_map(|(_, p, _)| p.at()))
 }

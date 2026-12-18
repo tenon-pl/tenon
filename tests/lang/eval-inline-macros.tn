@@ -53,7 +53,7 @@ f:[sym]->[sym] = h
 (def @inline (h g) g |> h)
 (sym "x") |> h
 
-# expect error: 2:1: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
+# expect error: 2:25: h is @inline, a macro put in place where it is written, so it cannot call itself: define it without @inline
 
 # ---
 # Nor another @inline function defined after it.
@@ -61,7 +61,7 @@ f:[sym]->[sym] = h
 (def @inline (h2 g) g |> h1)
 (sym "x") |> h1
 
-# expect error: 2:1: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:26: h2 is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # A function that runs on its own uses one only after its definition.
@@ -69,7 +69,7 @@ f:[sym]->[sym] = h
 (def @inline (h g) g |> id)
 (sym "x") |> f
 
-# expect error: 2:1: h is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:17: h is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # Its body is checked where it is put in place, with the types of that call: the parameter
@@ -104,7 +104,7 @@ f:[sym]->[sym] = h
 (def @inline (inc n) n + 1)
 (def (f s:text) (inc s))
 
-# expect error: 3:17: def (f s): inc takes n:num; s is text, not a num
+# expect error: 3:22: def (f s): inc takes n:num; s is text, not a num
 
 # ---
 # Its definition is read for names when defined, before any call.
@@ -120,7 +120,7 @@ f:[sym]->[sym] = h
 (def @inline (twice p) p |> p)
 (twice inc)
 
-# expect error: 5:24: def @inline (twice p): p takes a; p is a->b, and no type holds itself: write p:TYPE
+# expect error: 5:29: def @inline (twice p): p takes a; p is a->b, and no type holds itself: write p:TYPE
 
 # ---
 # A function parameter's argument is read as a step, a value parameter's as it is written.

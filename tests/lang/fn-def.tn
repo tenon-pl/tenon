@@ -134,7 +134,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (use n:num) (one_more n))
 (def @inline (one_more n) n + 1)
 
-# expect error: 2:1: one_more is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:19: one_more is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
 
 # ---
 # An @inline def may be @prefix; the signature of a @prefix def carries @prefix.

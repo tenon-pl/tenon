@@ -218,7 +218,7 @@ f:num->num = sq
 xs = (list.concat (list.one 3) (list.one 5))
 xs |> (union f)
 
-# expect error: 5:7: union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num
+# expect error: 5:14: union takes p:[num]->[a]... here, for p:[a]->[b]...; f is num->num
 
 # ---
 (import imports.flow)
@@ -235,7 +235,7 @@ xs |> f:num->num = (union grow)
 f:num->num = sq
 (print f)
 
-# expect error: 5:1: print writes f: num->num has no show: function values have no impls
+# expect error: 5:8: print writes f: num->num has no show: function values have no impls
 
 # ---
 # Function types of any parameters and results.
@@ -243,7 +243,7 @@ f:num->num = sq
 (def (f a:num->([num]->[num])->[num] b:text->num c:(num, num)->num d:num->num? e:(text->[num])->[num] g:[num]->(([num]->[num])->[num])) 0)
 (print (f))
 
-# expect error: 4:1: print writes f: (num->([num]->[num])->[num])->(text->num)->((num, num)->num)->(num->num?)->((text->[num])->[num])->([num]->(([num]->[num])->[num]))->num has no show: function values have no impls
+# expect error: 4:9: print writes f: (num->([num]->[num])->[num])->(text->num)->((num, num)->num)->(num->num?)->((text->[num])->[num])->([num]->(([num]->[num])->[num]))->num has no show: function values have no impls
 
 # ---
 # A partial application whose missing parameters the previous step's output does not fill is

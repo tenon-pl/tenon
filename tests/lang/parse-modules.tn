@@ -10,7 +10,7 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # Everything before the last '.' is the module: a.b.c is c of a module a.b.
 (sym "x") |> a.b.c
 
-# expect error: 2:1: no module a.b
+# expect error: 2:14: no module a.b
 
 # ---
 # A part of a name starts with a letter or _.
@@ -29,19 +29,19 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 (def (index n:num g:[sym]) g)
 (sym "x") |> (index 0)
 
-# expect error: 3:1: index is ambiguous: program.index and list.index are both visible; write one of them
+# expect error: 3:15: index is ambiguous: program.index and list.index are both visible; write one of them
 
 # ---
 # A module not read.
 (sym "x") |> (lst.index 0)
 
-# expect error: 2:1: no module lst; did you mean list?
+# expect error: 2:15: no module lst; did you mean list?
 
 # ---
 # A name the module does not have.
 (sym "x") |> (list.indx 0)
 
-# expect error: 2:1: list has no indx; did you mean list.index?
+# expect error: 2:15: list has no indx; did you mean list.index?
 
 # ---
 # A function of a module the program does not import.
@@ -66,7 +66,7 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # An unknown attribute of import.
 (import @open toy)
 
-# expect error: 2:1: unknown attribute @open of import; known: @qualified
+# expect error: 2:9: unknown attribute @open of import; known: @qualified
 
 # ---
 # A def without a module defines a name of the program's own module, which may share it with
@@ -75,7 +75,7 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 (def (rewrite t) t |> upper)
 (sym "x") |> rewrite
 
-# expect error: 5:1: rewrite is ambiguous: program.rewrite and toy.rewrite are both visible; write one of them
+# expect error: 5:14: rewrite is ambiguous: program.rewrite and toy.rewrite are both visible; write one of them
 
 # ---
 # Written in full, each is the one named.
@@ -90,7 +90,7 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # A program defines new names only in its own module.
 (def (list.foo) id)
 
-# expect error: 2:1: def (list.foo): list has no foo: a program defines new names only in its own module
+# expect error: 2:7: def (list.foo): list has no foo: a program defines new names only in its own module
 
 # ---
 (import toy)
@@ -111,16 +111,16 @@ keep = 3
 keep = 3
 (print keep)
 
-# expect error: 3:1: keep is ambiguous: program.keep and toy.keep are both visible; write one of them
+# expect error: 3:8: keep is ambiguous: program.keep and toy.keep are both visible; write one of them
 
 # ---
 # A local name has no '.'.
 (def (f a.b) id)
 
-# expect error: 2:1: def (f a.b): a local name has no '.': a.b
+# expect error: 2:9: def (f a.b): a local name has no '.': a.b
 
 # ---
 # A form cannot be defined again.
 (def (case) id)
 
-# expect error: 2:1: def (case): case is a word of the language
+# expect error: 2:7: def (case): case is a word of the language

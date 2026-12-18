@@ -21,7 +21,7 @@
 (import toy)
 (def (f) id id)
 
-# expect error: 2:1: expected ), found id
+# expect error: 2:13: expected ), found id
 
 # ---
 (import toy)
@@ -52,13 +52,13 @@
 (import toy)
 (def (f c:sym->num) (best 1 c))
 
-# expect error: 2:21: def (f c): best takes p:[sym]->[sym]...; c is sym->num
+# expect error: 2:29: def (f c): best takes p:[sym]->[sym]...; c is sym->num
 
 # ---
 (import toy)
 (def (f c:sym->sym) (filter c))
 
-# expect error: 2:21: def (f c): filter takes c:a->num; c is sym->sym
+# expect error: 2:29: def (f c): filter takes c:a->num; c is sym->sym
 
 # ---
 (import toy)
@@ -70,7 +70,7 @@
 (import toy)
 (def (f x:int->num) x)
 
-# expect error: 2:19: unknown type int->num of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type int->num of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (import toy)

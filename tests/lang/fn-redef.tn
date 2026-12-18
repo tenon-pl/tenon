@@ -46,7 +46,7 @@
 # --- later text
 (def @inline (f n:num) n)
 
-# expect error: 1:1: def @inline (f n): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
+# expect error: 1:15: def @inline (f n): f is already defined as a function that runs on its own; a later definition replaces it only with the same attributes
 
 # ---
 (import imports.flow)
@@ -54,7 +54,7 @@
 # --- later text
 (def (f n:num) n)
 
-# expect error: 1:1: def (f n): f is already defined as a function @inline; a later definition replaces it only with the same attributes
+# expect error: 1:7: def (f n): f is already defined as a function @inline; a later definition replaces it only with the same attributes
 
 # ---
 # def @inline redefines an @inline function: later items use the new definition.
@@ -81,7 +81,7 @@ v = 1
 (def (filter) 2)
 (print filter)
 
-# expect error: 3:1: filter is ambiguous: program.filter and list.filter are both visible; write one of them
+# expect error: 3:8: filter is ambiguous: program.filter and list.filter are both visible; write one of them
 
 # ---
 # The order of definitions does not affect types: defs call each other, a body calls a def
@@ -199,7 +199,7 @@ cyc = (f 1)
 (def (down p:num->num n:num) (n |> p) + (down p n))
 (down (id + 1) 1)
 
-# expect error: 3:41: recursion deeper than 2000 calls in (id + 1), the run's limit
+# expect error: 3:36: recursion deeper than 2000 calls in (id + 1), the run's limit
 
 # ---
 # Tail positions: case branches, the branches of if, an @inline call's body in tail position;
@@ -269,7 +269,7 @@ cap = 0
 (import @qualified imports.deep)
 (imports.deep.down (id + imports.deep.one) 1)
 
-# expect error: imports/deep.tn:6:41: recursion deeper than 2000 calls in (id + imports.deep.one), the run's limit
+# expect error: imports/deep.tn:6:36: recursion deeper than 2000 calls in (id + imports.deep.one), the run's limit
 
 # ---
 # An @inline name defined several times: each use runs the definition before it, whose types it has.
@@ -473,4 +473,4 @@ cap = 0
 (def @inline (m x:num) x)
 (def (b n:num) (m n) + (a 0))
 
-# expect error: 2:1: m is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+# expect error: 2:30: m is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline

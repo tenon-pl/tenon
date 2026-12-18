@@ -46,7 +46,7 @@
 (def (both a b) (case (some x, some y) x + y (some x, none) x (none, some y) y (none, none) 0 (a, b)))
 (print (both (some 1) (some 2)))
 
-# expect error: 3:17: expected one pattern at each position of (PATTERN, ...), found some
+# expect error: 3:24: expected one pattern at each position of (PATTERN, ...), found some
 
 # ---
 # A tuple of patterns: two values at once.
@@ -351,44 +351,44 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 (type op <run: (num->num)? | idle>)
 (def (f o) (case (run (some g)) (g 1) _ 0 o))
 
-# expect error: 2:33: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+# expect error: 2:34: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (type op <run: (num, (num->num, num))>)
 (def (f o) (case (run (a, (g, b))) (g 1) o))
 
-# expect error: 2:36: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+# expect error: 2:37: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (def (f x) (case (some (some _:num)) 1 _ 0 x))
 
-# expect error: 1:12: _:num in (some (some _:num)): _ binds nothing, so no type is written for it
+# expect error: 1:32: _:num in (some (some _:num)): _ binds nothing, so no type is written for it
 
 # ---
 # No pattern.
 (def (f x) (case (some (some 3)) 1 _ 0 x))
 
-# expect error: 2:12: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3
+# expect error: 2:30: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3
 
 # ---
 (def (f x) (case (some (a |> b, c)) 1 _ 0 x))
 
-# expect error: 1:12: expected one pattern at each position of (PATTERN, ...), found a
+# expect error: 1:25: expected one pattern at each position of (PATTERN, ...), found a
 
 # ---
 (def (f x) (case (some (somee v)) 1 _ 0 x))
 
-# expect error: 1:12: unknown name somee; did you mean some?
+# expect error: 1:25: unknown name somee; did you mean some?
 
 # ---
 (def (f x) (case (some (none v)) 1 _ 0 x))
 
-# expect error: 1:12: none carries no value: write none, not (none v)
+# expect error: 1:25: none carries no value: write none, not (none v)
 
 # ---
 (def (f x) (case (some (a b c)) 1 _ 0 x))
 
-# expect error: 1:12: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found (a b c)
+# expect error: 1:24: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found (a b c)
 
 # ---
 # A function's name is bound by no pattern; a tag's, written wrong, is a name that nothing reads.
@@ -410,7 +410,7 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 (type (maybe a) <nothing | just: a>)
 (def (f x) (case (some (just v)) v _ 0 x))
 
-# expect error: 4:12: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
+# expect error: 4:25: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
 
 # ---
 (import imports.opt2)
@@ -491,7 +491,7 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 # ---
 ((a, (some b)), c) = ((1, (some 2)), 3)
 
-# expect error: 1:20: expected a name in (a, b, ...) = ..., found (
+# expect error: 1:6: expected a name in (a, b, ...) = ..., found (
 
 # ---
 ((a, b), a) = ((1, 2), 3)
@@ -501,7 +501,7 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 # ---
 ((a, _:num), b) = ((1, 2), 3)
 
-# expect error: 1:1: _:num in ((a, _:num), b) = ...: _ binds nothing, so no type is written for it
+# expect error: 1:8: _:num in ((a, _:num), b) = ...: _ binds nothing, so no type is written for it
 
 # ---
 # The type written for a name in a tuple in a pattern.
@@ -572,7 +572,7 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 # ---
 (case (some v) v none 0 (a, 1) = (1, 2))
 
-# expect error: 1:25: expected a name in (a, b, ...) = ..., found 1
+# expect error: 1:29: expected a name in (a, b, ...) = ..., found 1
 
 # ---
 (case (some v) v none 0 (some a) = (some 1))

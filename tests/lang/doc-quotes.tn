@@ -13,7 +13,7 @@ b = 2
 (import imports.flow)
 (print (1 < 2 < 3))
 
-# expect error: 3:9: 1 < 2 < 3: < does not chain; write parentheses
+# expect error: 3:15: 1 < 2 < 3: < does not chain; write parentheses
 
 # ---
 # errors.md: the last argument's type does not fit.
@@ -120,27 +120,27 @@ x = 1
 (def (inc n:num) n + 1)
 (print ((list.index 0 (list.one 1)) |> (case inc 1 none 0)))
 
-# expect error: 4:40: inc is no tag: expected TAG or (TAG PATTERN)
+# expect error: 4:46: inc is no tag: expected TAG or (TAG PATTERN)
 
 # ---
 # sums.md: @default on a type of two parameters.
 (import imports.flow)
 (type @default else (two a b) <q: a | r: b>)
 
-# expect error: 3:1: two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)
+# expect error: 3:16: two: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (two a) ...)
 
 # ---
 # syntax.md: an unknown type, with std's types and no host's.
 (def (f x:bogus) x)
 
-# expect error: 2:16: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # syntax.md: an operator with no infix declaration.
 (import imports.flow)
 (def (~~ a b) a - b)
 
-# expect error: 3:1: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
+# expect error: 3:7: def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one
 
 # ---
 # syntax.md: a declaration but no function.
@@ -157,7 +157,7 @@ x = 1
 # --- later text
 (trait (pretty a) (pretty x:a) text)
 
-# expect error: 1:1: pretty is defined in module program as a type and as a trait
+# expect error: 1:9: pretty is defined in module program as a type and as a trait
 
 # ---
 (import imports.flow)
@@ -172,28 +172,28 @@ x = 1
 (trait (eg a) (m x:a) text)
 (trait (other a) (m x:a) text)
 
-# expect error: 3:1: m is defined in module program as a method of other and as a method of eg
+# expect error: 3:19: m is defined in module program as a method of other and as a method of eg
 
 # ---
 (import imports.flow)
 (trait (eg a) (m x:a) text)
 (type maybe <m | n>)
 
-# expect error: 3:1: m is defined in module program as a tag of maybe and as a method of eg
+# expect error: 3:14: m is defined in module program as a tag of maybe and as a method of eg
 
 # ---
 (import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (def (pretty x:num) "n")
 
-# expect error: 3:1: def (pretty x): pretty is a method of pretty; impls give it, not a definition
+# expect error: 3:7: def (pretty x): pretty is a method of pretty; impls give it, not a definition
 
 # ---
 (import imports.flow)
 (trait (pretty a) (pretty x:a) text)
 (impl (pretty num) (def (pretty x) "n") (def (k x) "k"))
 
-# expect error: 3:1: k is no method of pretty; its methods: pretty
+# expect error: 3:47: k is no method of pretty; its methods: pretty
 
 # ---
 # traits.md: a redefinition that needs more constraints.
@@ -228,7 +228,7 @@ x = 1
 (type plain <p>)
 (type @derive eq budget <b: plain>)
 
-# expect error: 4:1: cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)
+# expect error: 4:15: cannot derive eq for budget: plain has no eq: write (impl (eq plain) ...)
 
 # ---
 # traits.md: show on a list through junctions apply and map alike.
@@ -242,13 +242,13 @@ x = 1
 (import imports.flow)
 (trait @rust host::Eg (eg a) (m x:a) num)
 
-# expect error: 3:1: trait eg: @rust is written only in the sources the language and the host register
+# expect error: 3:8: trait eg: @rust is written only in the sources the language and the host register
 
 # ---
 (import imports.flow)
 (trait @hash (eg a) (m x:a) num)
 
-# expect error: 2:1: trait eg: @hash is written only in the sources the language and the host register
+# expect error: 2:8: trait eg: @hash is written only in the sources the language and the host register
 
 # ---
 # errors.md 1.4: a name alone as an argument.
@@ -257,7 +257,7 @@ x = 1
 l = (list.one 1)
 (inc l)
 
-# expect error: 5:1: inc takes n:num; l is [num], not a num
+# expect error: 5:6: inc takes n:num; l is [num], not a num
 
 # ---
 # errors.md 1.4: a list where a number is needed.
@@ -298,7 +298,7 @@ l = (list.one 1)
 (def (lbl n:text k:num) k)
 (def (f r) (lbl r (inc r)))
 
-# expect error: 5:19: def (f r): r goes where lbl takes n:text and where inc takes n:num
+# expect error: 5:24: def (f r): r goes where lbl takes n:text and where inc takes n:num
 
 # ---
 # errors.md 1.4: no @junction in view.
@@ -392,7 +392,7 @@ o > 3
 (def (k t:text n:num) n)
 (case (some v) (k v 1) none 0 (opt.some 1))
 
-# expect error: 4:16: k takes t:text; v is num, not a text
+# expect error: 4:19: k takes t:text; v is num, not a text
 
 # ---
 (import imports.flow)

@@ -162,7 +162,7 @@ pub(crate) fn tops(c: &Compiled, from: usize, before: &[Left], inlines: &Inlines
         }
         let (x, names) = &mut seqs[t.seq];
         if t.gives == Gives::Fn {
-            let Pipe::Var(Slot::Local(n, _)) = &*t.pipe else { return Err(format!("{} is no function variable", crate::sema::ast::stage(&t.pipe))) };
+            let Pipe::Var(Slot::Local(n, _), _) = &*t.pipe else { return Err(format!("{} is no function variable", crate::sema::ast::stage(&t.pipe))) };
             let v = names.get(n).ok_or_else(|| format!("{n} is read before it is bound"))?;
             *x = Some(f.tr.hold(f.tr.read(*v), &mut out));
             continue;

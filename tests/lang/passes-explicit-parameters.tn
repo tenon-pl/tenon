@@ -64,13 +64,13 @@
 (import toy)
 (def (f x:bogus) id)
 
-# expect error: 2:16: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (import toy)
 (def (f p:[sym]->[sym]) (repeat p id))
 
-# expect error: 2:25: def (f p): repeat takes n:num; p is [sym]->[sym] (the body starts with no previous output)
+# expect error: 2:33: def (f p): repeat takes n:num; p is [sym]->[sym] (the body starts with no previous output)
 
 # ---
 (import toy)

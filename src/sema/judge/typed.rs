@@ -19,7 +19,7 @@ enum Change {
     /// value at the call or not.
     Called(u32, bool),
     /// This is wrong in the function.
-    Wrong(String),
+    Wrong(CheckError),
     /// This node, in the function, is read in another way.
     Read(usize, u32),
     /// The `@inline` function reads the value at the call, by this node.
@@ -59,7 +59,7 @@ impl<'j, 'a> Typed<'j, 'a> {
             return Ok(());
         }
         if let Some(c) = self.change(&all) {
-            return Err(self.said(all, c).into());
+            return Err(self.said(all, c));
         }
         // A printed program writes only those without type variables (`defs::def_head`).
         let printed: Vec<Param> = all.iter().copied().filter(|p| self.printed(*p)).collect();
@@ -68,7 +68,7 @@ impl<'j, 'a> Typed<'j, 'a> {
         }
         match self.change(&printed) {
             None => Ok(()),
-            Some(c) => Err(self.said(printed, c).into()),
+            Some(c) => Err(self.said(printed, c)),
         }
     }
 
@@ -102,7 +102,7 @@ impl<'j, 'a> Typed<'j, 'a> {
         let at_call = self.read.iter().zip(&typed).position(|(a, b)| !reads(a) && reads(b));
         let changed = match (at_call, r) {
             (Some(k), _) => Change::AtCall(k, reader(&j, &s, k)),
-            (None, Err(e)) => Change::Wrong(e.into_message()),
+            (None, Err(e)) => Change::Wrong(e),
             (None, Ok(())) => {
                 let again = j.found(&s, self.scope);
                 let mut all = self.found.iter().zip(&again).enumerate();
@@ -139,22 +139,26 @@ impl<'j, 'a> Typed<'j, 'a> {
         (of, c)
     }
 
-    /// The message of the change `c` that the types of `of` make.
-    fn said(&self, of: Vec<Param>, c: Change) -> String {
+    /// The error of the change `c` that the types of `of` make, about the node it names.
+    fn said(&self, of: Vec<Param>, c: Change) -> CheckError {
         let (of, c) = self.fewest(of, c);
         let mut faults = Faults::new(self.j, self.s, self.scope);
         let them = if of.len() == 1 { "it" } else { "them" };
-        let (k, e) = match c {
+        let (k, e, at) = match c {
             Change::Called(i, at_call) => {
                 let (k, e) = faults.called(i, at_call);
-                return format!("{}: {e}", self.read[k].what);
+                return CheckError::about(faults.place(i), format!("{}: {e}", self.read[k].what));
             }
-            Change::Wrong(e) => match self.read.iter().position(|d| e.strip_prefix(d.what).is_some_and(|e| e.starts_with(": "))) {
-                Some(k) => (k, e[self.read[k].what.len() + 2..].to_string()),
-                None => (of[0].0, e),
-            },
-            Change::Read(k, i) => (k, format!("{} is read in another way: write {them}", faults.stage(i))),
-            Change::AtCall(k, i) => (k, format!("{} reads the value at the call: write {them}", faults.stage(i))),
+            Change::Wrong(e) => {
+                let at = e.place().cloned();
+                let e = e.into_message();
+                match self.read.iter().position(|d| e.strip_prefix(d.what).is_some_and(|e| e.starts_with(": "))) {
+                    Some(k) => (k, e[self.read[k].what.len() + 2..].to_string(), at),
+                    None => (of[0].0, e, at),
+                }
+            }
+            Change::Read(k, i) => (k, format!("{} is read in another way: write {them}", faults.stage(i)), faults.place(i).cloned()),
+            Change::AtCall(k, i) => (k, format!("{} reads the value at the call: write {them}", faults.stage(i)), faults.place(i).cloned()),
         };
         let names = of.iter().map(|(j, n)| {
             let t = format!("{}:{}", self.read[*j].names[*n], self.types[*j][*n].as_ref().expect("a type found").writable());
@@ -164,7 +168,7 @@ impl<'j, 'a> Typed<'j, 'a> {
         let found = if of.len() == 1 { "the type found for it" } else { "the types found for them" };
         // It asks for the type of another one, which tells nothing alone.
         let too = if e.ends_with(":TYPE") { format!(" and {names}") } else { String::new() };
-        format!("{}: with {names} written, {found}, {e}{too}", self.read[k].what)
+        CheckError::about(at.as_ref(), format!("{}: with {names} written, {found}, {e}{too}", self.read[k].what))
     }
 }
 
@@ -181,7 +185,7 @@ fn reader(j: &Judge, s: &Solver, k: usize) -> u32 {
             let m = j.mark(i);
             match p {
                 Pipe::Seq(_) => m.reads.any(),
-                Pipe::Tuple(_, _, None) | Pipe::Bracket(..) if matches!(q, Pipe::Var(_)) => false,
+                Pipe::Tuple(_, _, None) | Pipe::Bracket(..) if matches!(q, Pipe::Var(_, _)) => false,
                 _ => (m.reads.any() || !m.gives) && !takes_function(j, s, k, p, n) && !j.whole.contains(&i) && !j.places.iter().any(|(at, _)| *at == i),
             }
         };

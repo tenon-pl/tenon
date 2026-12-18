@@ -151,28 +151,28 @@ g:num->num = (f 1)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f) (f 1) + (t2 f))
 
-# expect error: 6:20: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+# expect error: 6:24: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f) (t2 f) + (f 1))
 
-# expect error: 3:12: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+# expect error: 3:16: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f) (t2 f) + (3 |> f))
 
-# expect error: 3:12: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+# expect error: 3:16: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f) (3 |> f) + (t2 f))
 
-# expect error: 3:23: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+# expect error: 3:27: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -192,14 +192,14 @@ g:num->num = (f 1)
 (def (tp t:(num->num->num, num)) (g:num->num->num, n) = t |> (g n 1))
 (def (u f) (f 1) + (tp (f, 2)))
 
-# expect error: 4:24: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
+# expect error: 4:25: def (u f): f is called with 1 argument and goes where num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
 (def (gives g:num->(num->num)) h:num->num = (g 2) |> (h 3))
 (def (u f) (f 1 2 3) + (gives f))
 
-# expect error: 3:24: def (u f): f is called with 3 arguments and goes where num->(num->num) is taken: write f:TYPE
+# expect error: 3:31: def (u f): f is called with 3 arguments and goes where num->(num->num) is taken: write f:TYPE
 
 # ---
 # Each call lacks nothing, so a tuple before it is dropped, also where the function comes out as one
@@ -213,7 +213,7 @@ g:num->num = (f 1)
 (def (inc n:num) n + 1)
 (def (w f) ((2, 3) |> (f 1)) + (t3 f))
 
-# expect error: 10:32: def (w f): f is called with 1 argument and goes where num->num->num->num is taken: write f:TYPE
+# expect error: 10:36: def (w f): f is called with 1 argument and goes where num->num->num->num is taken: write f:TYPE
 
 # ---
 (import imports.flow)
@@ -248,7 +248,7 @@ g:num->num = (f 1)
 (def (t2 g:num->num->num) (g 5 6))
 (def (u f:_->_) (t2 f))
 
-# expect error: 4:17: def (u f): t2 takes g:num->num->num; f is a->b
+# expect error: 4:21: def (u f): t2 takes g:num->num->num; f is a->b
 
 # ---
 # Writing the type the check gives reads the body alike.

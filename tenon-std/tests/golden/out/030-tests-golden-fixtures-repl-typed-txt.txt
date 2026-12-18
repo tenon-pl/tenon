@@ -117,7 +117,7 @@ x:num = 3 is an item, not an expression
 <repl>:1:1: l:[num] = empty: l is a local variable of the statements before; NAME = VALUE defines a global variable
 [4]
 <repl>:1:6: l holds [num], so it cannot be bound to text
-<repl>:1:1: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
+<repl>:1:6: t holds [a]: a variable later items can read holds a value of one type, which the item that binds it decides: write t:TYPE
 1
 warning: variable w is bound again before its value is read
 5

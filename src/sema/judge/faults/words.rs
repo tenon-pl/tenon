@@ -171,7 +171,7 @@ impl<'a> Faults<'_, 'a> {
     /// Whether `p` is a parameter without a type, in the function the node `i` is in.
     pub(super) fn untyped(&self, i: u32, p: &'a Pipe) -> Option<&'a Slot> {
         match p {
-            Pipe::Var(x) => (written_for(self.text.own(i).map(|o| o.def), x) == Some(None)).then_some(x),
+            Pipe::Var(x, _) => (written_for(self.text.own(i).map(|o| o.def), x) == Some(None)).then_some(x),
             _ => None,
         }
     }
@@ -254,7 +254,7 @@ impl<'a> Faults<'_, 'a> {
         {
             return Some(format!("; write {l}"));
         }
-        if let (Pipe::Var(x), Some(ts), None) = (n.p, g.positions(), w.positions())
+        if let (Pipe::Var(x, _), Some(ts), None) = (n.p, g.positions(), w.positions())
             && !matches!(w, Ty::Var(_) | Ty::Fn(..))
         {
             let names: Vec<String> = (0..ts.len()).map(|k| char::from(b'a' + (k % 26) as u8).to_string()).collect();

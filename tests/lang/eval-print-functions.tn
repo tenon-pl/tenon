@@ -69,7 +69,7 @@ h * 2
 (def (h t) t |> size + 1)
 u = (sym "x") |> (print size h)
 
-# expect error: 4:18: print writes size: sym->num has no show: function values have no impls
+# expect error: 4:25: print writes size: sym->num has no show: function values have no impls
 
 # ---
 (import toy)
@@ -106,7 +106,7 @@ u = (sym "x") |> (print size h)
 # A value that holds a function is not printed either: a tuple with a function position.
 (print (size, 1))
 
-# expect error: 2:1: print writes (size, 1): sym->num has no show: function values have no impls
+# expect error: 2:8: print writes (size, 1): sym->num has no show: function values have no impls
 
 # ---
 # A function variable is a function value.
@@ -114,7 +114,7 @@ u = (sym "x") |> (print size h)
 f:sym->num = size
 (print f)
 
-# expect error: 4:1: print writes f: sym->num has no show: function values have no impls
+# expect error: 4:8: print writes f: sym->num has no show: function values have no impls
 
 # ---
 # print is given the function value of a step its own value does not fit.

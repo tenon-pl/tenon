@@ -142,14 +142,14 @@ list = 3
 (import imports.md_shared2)
 (print shared)
 
-# expect error: 3:1: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
+# expect error: 3:8: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
 
 # ---
 # modules.md section 4: a local name is not the name of a visible global name.
 (import imports.quoted.m)
 (def (f keep) keep)
 
-# expect error: 3:1: def (f keep): parameter keep is the name of a variable, function or definition
+# expect error: 3:9: def (f keep): parameter keep is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
@@ -186,7 +186,7 @@ imports.quoted.m.keep = "a"
 # modules.md section 5: builtin functions cannot be redefined.
 (def (list.index i:num l:[num]) (list.index i l))
 
-# expect error: 2:1: def (list.index i l): list.index is a built-in function
+# expect error: 2:7: def (list.index i l): list.index is a built-in function
 
 # ---
 # modules.md section 6: an operator prints with its module only where its name is ambiguous.
@@ -214,7 +214,7 @@ imports.quoted.m.keep = "a"
 (import @qualified imports.ops)
 (print (1 <+> 2))
 
-# expect error: 2:9: <+> is no infix operator here: no visible (infix ...) declares it
+# expect error: 2:11: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 # modules.md section 7: an operator's function has no last parameter: a call writes all operands.
@@ -235,4 +235,4 @@ one = 3
 # ---
 (def (f index) index)
 
-# expect error: 1:1: def (f index): parameter index is the name of a variable, function or definition
+# expect error: 1:9: def (f index): parameter index is the name of a variable, function or definition

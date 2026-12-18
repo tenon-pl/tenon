@@ -34,7 +34,7 @@
 (type (maybe a) <none | some: a>)
 (print (program.some 3))
 
-# expect error: 2:1: print writes (program.some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
+# expect error: 2:8: print writes (program.some 3): (maybe num) has no show: write (impl (show (maybe a)) ...)
 
 # ---
 # A sum is written as the right side of a type definition; its tags carry other types by name,
@@ -322,7 +322,7 @@ l = (list.one 5)
 o = (index 0 (list.one 1))
 (inc o)
 
-# expect error: 6:1: inc takes n:num; o is num?, not a num: write (else D o)
+# expect error: 6:6: inc takes n:num; o is num?, not a num: write (else D o)
 
 # ---
 (import imports.flow)
@@ -351,14 +351,14 @@ n = 0
 (type @default pick (two a b) <one | two: a>)
 (def (pick d x) (case (two v) v one d x))
 
-# expect error: 2:1: two: @default pick is on a type of one parameter, whose value the function gives with a default, as in (type @default pick (two a) ...)
+# expect error: 2:16: two: @default pick is on a type of one parameter, whose value the function gives with a default, as in (type @default pick (two a) ...)
 
 # ---
 (import imports.flow)
 (type @default pick @default pick (two a) <one | two: a>)
 (def (pick d x) (case (two v) v one d x))
 
-# expect error: 2:22: a type has @default once
+# expect error: 2:21: a type has @default once
 
 # ---
 # else on a function value: a function name alone as its default is its function value where
@@ -370,7 +370,7 @@ o = (some inc)
 (print ((else inc o) |> (ap 5)))
 1 |> (else inc o)
 
-# expect error: 8:6: else takes x:num? here, for x:a?; o is (num->num)?
+# expect error: 8:16: else takes x:num? here, for x:a?; o is (num->num)?
 
 # ---
 # Section 3: a lazy list of any type, the function of its rest bound with `_` in its type.

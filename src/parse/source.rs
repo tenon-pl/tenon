@@ -203,7 +203,7 @@ impl Compiled {
         let (mut items_read, mut roles) = (Vec::with_capacity(group.len()), Vec::new());
         for &k in group {
             let item = super::reader::definition(toks(k)?, items[k].1).map_err(|e| (k, e))?;
-            let name = defs::role_defined(item.head.name, item.head.role.is_some(), defs).map_err(|e| (k, e))?;
+            let name = defs::role_defined(item.head.name, item.head.role.is_some(), defs).map_err(|e| (k, e.at(item.head.places.first())))?;
             match item.head.role {
                 Some(_) => roles.push((k, name)),
                 None => items_read.push((k, item, name)),
@@ -413,8 +413,11 @@ impl Compiled {
                         &lexed
                     }
                 };
-                let (fixity, syms) = super::reader::fixity_item(toks)?;
-                return super::names::with_mut(|s| s.declare(fixity, &syms)).map_err(CheckError::from);
+                let (fixity, syms) = super::reader::fixity_item(toks, item)?;
+                return super::names::with_mut(|s| s.declare(fixity, &syms)).map_err(|(k, e)| {
+                    let sym = toks.iter().filter(|t| matches!(t.tok, Tok::Sym(..))).nth(k);
+                    CheckError::about(sym.map(|t| written(&item[t.start as usize..t.end as usize])).as_ref(), e)
+                });
             }
             Some(ItemWord::Literal) => {
                 let lexed;
@@ -493,7 +496,8 @@ impl Compiled {
     /// `(import MODULE)`, `@qualified` after `import`.
     fn import_item(&mut self, item: &str, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let (module, qualified) = import_of(item)?;
-        self.import(module, qualified, defs, lets)
+        let at = item.rfind(module.as_str()).map(|k| written(&item[k..k + module.as_str().len()]));
+        self.import(module, qualified, defs, lets).map_err(|e| e.at(at.as_ref()))
     }
 
     /// The module `module`, which the text importing it opens unless `qualified`: the source the
@@ -873,15 +877,15 @@ pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), CheckError> {
     let (qualified, written) = match body.strip_prefix('@') {
         Some(r) => match r.split_once(char::is_whitespace) {
             Some(("qualified", w)) => (true, w.trim()),
-            _ => return Err(format!("unknown attribute @{} of import; known: @qualified", r.split(char::is_whitespace).next().unwrap_or(r)).into()),
+            _ => return Err(CheckError::about(Some(&self::written(body)), format!("unknown attribute @{} of import; known: @qualified", r.split(char::is_whitespace).next().unwrap_or(r)))),
         },
         None => (false, body),
     };
     if written.is_empty() || written.contains(|c: char| c.is_whitespace() || matches!(c, '"' | '(' | ')' | '#')) {
-        return Err(expected().into());
+        return Err(CheckError::about(Some(&self::written(body)), expected()));
     }
     match module_problem(written) {
-        Some(why) => Err(format!("import {written}: {why}").into()),
+        Some(why) => Err(CheckError::about(Some(&self::written(written)), format!("import {written}: {why}"))),
         None => Ok((Sym::of(written), qualified)),
     }
 }
@@ -1160,6 +1164,12 @@ impl Written {
     pub(crate) fn in_source(&self) -> bool {
         !self.text.0.copy
     }
+
+    /// The part `at..end` of `text`.
+    #[cfg(test)]
+    pub(crate) fn part(text: &Text, at: usize, end: usize) -> Written {
+        Written::of(text.clone(), at, end)
+    }
 }
 
 impl PartialEq for Written {
@@ -1404,7 +1414,7 @@ impl Once {
             Some(ItemWord::Type) => reader::type_item(toks, item).ok().map(|t| Once::Type(names::written_full(t.name))),
             Some(ItemWord::Trait) => reader::trait_item(toks, item).ok().map(|t| Once::Type(names::written_full(t.name))),
             Some(ItemWord::Infix | ItemWord::Prefix) => {
-                let Ok((f, syms)) = reader::fixity_item(toks) else { return Vec::new() };
+                let Ok((f, syms)) = reader::fixity_item(toks, item) else { return Vec::new() };
                 return syms.into_iter().map(|s| Once::Operator(s, f.assoc == names::Assoc::Prefix)).collect();
             }
             Some(ItemWord::Literal) => reader::literal_item(toks, item).ok().map(|l| Once::Literal(l.binds.kind())),
@@ -1654,7 +1664,12 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                         }
                     };
                     let e = format!("{} is @inline, a macro put in place where it is written", m.name);
-                    return Err((k, format!("{e}, so {what}").into()));
+                    let toks = lexed[k].as_deref().unwrap_or(&[]);
+                    let used = toks[starts[k].min(toks.len())..].iter().find_map(|t| match t.tok {
+                        Tok::Name(w) | Tok::Sym(w, _) if defined(w) == Some(*m) => Some(written(w)),
+                        _ => None,
+                    });
+                    return Err((k, CheckError::about(used.as_ref(), format!("{e}, so {what}"))));
                 }
                 _ => {}
             }
@@ -1884,23 +1899,25 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
     use super::names::Binds;
     use super::reader::Literals;
     let w = || shown(item.written.as_str());
-    let ty = |t: Sym| crate::types::Ty::parse_sym(t, None).map_err(|e| format!("{}: {e}", w()));
-    let found = |f: Full| {
+    // The part `k` after `literal` (`LiteralItem::parts`).
+    let about = |k: usize, e: String| CheckError::about(item.parts.get(k), e);
+    let ty = |t: Sym| crate::types::Ty::parse_sym(t, None).map_err(|e| about(1, format!("{}: {e}", w())));
+    let found = |f: Full, k: usize| {
         let m = f.module;
         if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
-            return Err(format!("{}: no module {m}", w()));
+            return Err(about(k, format!("{}: no module {m}", w())));
         }
-        crate::host::builtins::builtin(f).ok_or_else(|| format!("{}: unknown function {f}: the functions of a bracket literal are externs", w()))
+        crate::host::builtins::builtin(f).ok_or_else(|| about(k, format!("{}: unknown function {f}: the functions of a bracket literal are externs", w())))
     };
-    let conv = |f: Full| {
+    let conv = |f: Full, k: usize| {
         let m = f.module;
         if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
-            return Err(format!("{}: no module {m}", w()));
+            return Err(about(k, format!("{}: no module {m}", w())));
         }
-        let b = crate::host::builtins::builtin(f).ok_or_else(|| format!("{}: unknown function {f}", w()))?;
+        let b = crate::host::builtins::builtin(f).ok_or_else(|| about(k, format!("{}: unknown function {f}", w())))?;
         match b.sig.converts_literals() {
             true => Ok(b.sig.result.clone()),
-            false => Err(format!("{}: {f} converts no literals: a function that does is a @pure extern with one @literal parameter", w())),
+            false => Err(about(k, format!("{}: {f} converts no literals: a function that does is a @pure extern with one @literal parameter", w()))),
         }
     };
     Ok(match &item.binds {
@@ -1911,30 +1928,30 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
                 NumForm::Float => crate::host::rep::Carrier::Float,
             };
             if t.carrier() != Some(c) {
-                return Err(format!("{}: {t} is not carried by {}, as {} literals without a suffix are", w(), c.name(), n.word()).into());
+                return Err(about(1, format!("{}: {t} is not carried by {}, as {} literals without a suffix are", w(), c.name(), n.word())));
             }
             Binds::Numbers(*n, t)
         }
-        Literals::Suffix(n, s, f) => Binds::Suffix(*n, *s, *f, conv(*f)?),
+        Literals::Suffix(n, s, f) => Binds::Suffix(*n, *s, *f, conv(*f, 2)?),
         Literals::Strings(t, f) => {
-            let (t, r) = (ty(*t)?, conv(*f)?);
+            let (t, r) = (ty(*t)?, conv(*f, 2)?);
             if r != t {
-                return Err(format!("{}: {f} gives {r}, not {t}", w()).into());
+                return Err(about(2, format!("{}: {f} gives {r}, not {t}", w())));
             }
             Binds::Strings(t, *f)
         }
         Literals::Brackets(o, e, p) => {
-            let (eb, pb) = (found(*e)?, found(*p)?);
+            let (eb, pb) = (found(*e, 1)?, found(*p, 2)?);
             let (es, ps) = (&eb.sig, &pb.sig);
             if !es.params.is_empty() || es.last.is_some() || es.gives_nothing() {
-                return Err(format!("{}: {e} is {es}: it takes no parameters and gives the empty value", w()).into());
+                return Err(about(1, format!("{}: {e} is {es}: it takes no parameters and gives the empty value", w())));
             }
             let all: Vec<&crate::types::Param> = ps.params.iter().chain(&ps.last).collect();
             if !matches!(&all[..], [x, l] if x.rep == crate::types::Rep::One && l.rep == crate::types::Rep::One && l.ty == ps.result && x.ty.variable().is_some_and(|k| crate::sema::ast::holding(&ps.result, &ps.result, k).is_some())) {
-                return Err(format!("{}: {p} is {ps}: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]", w()).into());
+                return Err(about(2, format!("{}: {p} is {ps}: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]", w())));
             }
             if es.result != ps.result {
-                return Err(format!("{}: {e} gives {}, where {p} takes and gives {}", w(), es.result, ps.result).into());
+                return Err(about(1, format!("{}: {e} gives {}, where {p} takes and gives {}", w(), es.result, ps.result)));
             }
             Binds::Brackets(*o, *e, *p)
         }

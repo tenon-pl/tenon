@@ -213,7 +213,7 @@ fn tenon_with_the_library_runs_the_programs_in_process() {
     assert_eq!(failing(&named, &["tests/plain/shared.tn"]), placed(SHARED, "shared.tn:6:8"));
     let by_name = output(Command::new(&exe).args(["-e", "(import plain)\n(add 2 3)"]).current_dir(root().join("tests/plain")));
     assert_eq!(String::from_utf8_lossy(&by_name.stdout).trim_end(), "5", "{}", String::from_utf8_lossy(&by_name.stderr));
-    let other = "<-e>:1:1: import tests.plain.plain: the file tests/plain/plain.tn is the source registered as plain\n";
+    let other = "<-e>:1:9: import tests.plain.plain: the file tests/plain/plain.tn is the source registered as plain\n";
     assert_eq!(failing(&exe, &["-e", "(import tests.plain.plain)"]), other);
 }
 

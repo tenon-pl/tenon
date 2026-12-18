@@ -31,7 +31,7 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f n:num) (acc (.name = n, .balance = n)))
 
-# expect error: 2:21: def (f n): the field name takes text; n is num, not a text
+# expect error: 2:30: def (f n): the field name takes text; n is num, not a text
 
 # ---
 (type shape <circle: (r: num) | dot>)
@@ -91,7 +91,7 @@
 (type rule <rule: (name: text, run: num->num)>)
 (def (f r) (case (rule (g = .run)) (g 1) r))
 
-# expect error: 3:36: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+# expect error: 3:37: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (type rule <rule: (name: text, run: num->num)>)
@@ -128,7 +128,7 @@
 (type (pair a b) <pair: (left: a, right: b)>)
 (def (f p:(pair num text)) (case (pair (x:num = .right)) x p))
 
-# expect error: 2:28: def (f p): case takes x:(pair a num) here, for x:(pair a b); p is (pair num text)
+# expect error: 2:60: def (f p): case takes x:(pair a num) here, for x:(pair a b); p is (pair num text)
 
 # ---
 # A name bound by a field and not read.
@@ -164,7 +164,7 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc (b = .balance)) b (other (b = .x)) 0 a))
 
-# expect error: 2:12: unknown name other
+# expect error: 2:42: unknown name other
 
 # ---
 (type rule <rule: (name: text, run: num->num) | plain: (f: num->num)>)
@@ -228,7 +228,7 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f p:num) (.balance p))
 
-# expect error: 2:16: def (f p): .balance takes x:account; p is num
+# expect error: 2:26: def (f p): .balance takes x:account; p is num
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -253,7 +253,7 @@
 (type account <acc: (name: text, balance: num)>)
 (print .balance)
 
-# expect error: 2:1: print writes .balance: account->num has no show: function values have no impls
+# expect error: 2:8: print writes .balance: account->num has no show: function values have no impls
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -272,13 +272,13 @@ f = .balance
 (type person <per: (age: num)>)
 (def (f p) (.balance p) + (.age p))
 
-# expect error: 3:27: def (f p): p goes where .balance takes x:account and where .age takes x:person
+# expect error: 3:33: def (f p): p goes where .balance takes x:account and where .age takes x:person
 
 # ---
 (type (box a) <box: (v: a, n: num)>)
 (def (f b:(box text)) (.v b) + 1)
 
-# expect error: 2:23: def (f b): .v takes x:(box num) here, for x:(box a); b is (box text)
+# expect error: 2:27: def (f b): .v takes x:(box num) here, for x:(box a); b is (box text)
 
 # ---
 (type rule <rule: (run: num->num)>)

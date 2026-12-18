@@ -119,7 +119,7 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 l = (list.concat (list.one 1) (list.one 2))
 l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 
-# expect error: 3:1: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 3:56: the program reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 # The type of a value variable is the type of its right side at check time: binding another
@@ -175,7 +175,7 @@ l |> t = empty |> inc |> t = (union id) |> t
 (import imports.flow)
 (opt.some 3) |> (case (some v) (v 3) none 0)
 
-# expect error: 3:32: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
+# expect error: 3:33: v is a value variable, which takes no arguments: write v alone; a variable holds a function where a function type is written for it (v:A->B)
 
 # ---
 # A function parameter reads and writes the local variables of the run that wrote it.
@@ -193,21 +193,21 @@ l |> t = empty |> inc |> t = (union id) |> t
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union (d = (union id)) d)
 
-# expect error: 5:6: the program reads variable d where it may be unbound: bind it (d = ...) before the read, not in an argument of a call
+# expect error: 5:30: the program reads variable d where it may be unbound: bind it (d = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = (filter (same (index 0 t)))
 
-# expect error: 3:24: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 3:33: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> t = t
 
-# expect error: 3:6: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
+# expect error: 3:10: the program reads variable t where it may be unbound: bind it (t = ...) before the read, not in an argument of a call
 
 # ---
 # The errors of section 5.
@@ -237,13 +237,13 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 (import imports.flow)
 3 |> w = id |> (w 3)
 
-# expect error: 2:16: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 2:17: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 keep = 2
 (keep 3)
 
-# expect error: 2:1: keep is a global variable, which holds a value and takes no arguments: write keep alone
+# expect error: 2:2: keep is a global variable, which holds a value and takes no arguments: write keep alone
 
 # ---
 # variables.md section 6: the right side of a global variable is one item, read up to |>; that
@@ -309,7 +309,7 @@ l = (list.concat (list.one 1) (list.one 2))
 keep = 2
 l |> o = (index 0) |> keep = o
 
-# expect error: 4:23: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
+# expect error: 4:30: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
 
 # ---
 s = "y"
@@ -414,7 +414,7 @@ n = 2
 # --- later text
 n = n * 2
 
-# expect error: 1:1: n = n * 2 reads n, the name it defines
+# expect error: 1:5: n = n * 2 reads n, the name it defines
 
 # ---
 a = 1
@@ -422,7 +422,7 @@ b = 2
 # --- later text
 a = b * 2
 
-# expect error: 1:1: a = b * 2 reads b before it is defined
+# expect error: 1:5: a = b * 2 reads b before it is defined
 
 # ---
 # The types the check gives definitions.

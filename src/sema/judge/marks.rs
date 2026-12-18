@@ -83,7 +83,7 @@ pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) 
             }
             None => !sig(f).gives_nothing(),
         },
-        Pipe::Tuple(..) | Pipe::Bracket(..) | Pipe::Var(_) | Pipe::Lit(_) => true,
+        Pipe::Tuple(..) | Pipe::Bracket(..) | Pipe::Var(_, _) | Pipe::Lit(_) => true,
     })
 }
 
@@ -120,7 +120,7 @@ pub(super) fn changes(f: &Fun) -> Option<&crate::types::sums::Changes> {
 
 /// Whether the operand `p` in the body of an operator is one of its own, given on as it is.
 pub(super) fn handed_on(def: Option<&DefCheck>, p: &Pipe) -> bool {
-    def.is_some_and(|d| d.infix) && matches!(p, Pipe::Var(x) if written_for(def, x).is_some())
+    def.is_some_and(|d| d.infix) && matches!(p, Pipe::Var(x, _) if written_for(def, x).is_some())
 }
 
 /// What is taken where something is written.
@@ -287,7 +287,7 @@ impl<'o> Marks<'o> {
                 for (n, q) in ps.iter().enumerate() {
                     let m = self.mark(q, if n + 1 == ps.len() { to } else { To::Value });
                     // A parameter without a type written as a step is a function called on the value.
-                    let called = self.before == Before::Value && matches!(q, Pipe::Var(x) if written_for(self.def, x) == Some(None));
+                    let called = self.before == Before::Value && matches!(q, Pipe::Var(x, _) if written_for(self.def, x) == Some(None));
                     if !gives {
                         reads = reads.max(if called { Depends::Yes } else { m.reads });
                         inner = inner.max(m.reads);
@@ -309,7 +309,7 @@ impl<'o> Marks<'o> {
                 let mut reads = Depends::No;
                 for (n, q) in ps.iter().enumerate() {
                     let r = self.placed(q, to.position(ps.len(), position(fields, n)));
-                    if !matches!(q, Pipe::Var(_)) {
+                    if !matches!(q, Pipe::Var(_, _)) {
                         reads = reads.max(r);
                     }
                 }
@@ -319,7 +319,7 @@ impl<'o> Marks<'o> {
                 let mut reads = Depends::No;
                 for q in ps.iter() {
                     let r = self.placed(q, to.element(b));
-                    if !matches!(q, Pipe::Var(_)) {
+                    if !matches!(q, Pipe::Var(_, _)) {
                         reads = reads.max(r);
                     }
                 }
@@ -355,7 +355,7 @@ impl<'o> Marks<'o> {
                 (if args.len() < ps.len().max(1) { Depends::Yes } else { reads }, reads, r != Some(&Ty::Nothing))
             }
             Pipe::Name(_) => (Depends::Yes, Depends::Yes, false),
-            Pipe::Var(x) => (if super::typed_fn(self.def, x) { Depends::Yes } else { Depends::No }, Depends::No, true),
+            Pipe::Var(x, _) => (if super::typed_fn(self.def, x) { Depends::Yes } else { Depends::No }, Depends::No, true),
             Pipe::Lit(_) => (Depends::No, Depends::No, true),
         }
     }

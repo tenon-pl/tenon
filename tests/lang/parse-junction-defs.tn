@@ -1,13 +1,13 @@
 # A @junction def takes the step and then the value that flows to it.
 (def @junction (j step) step)
 
-# expect error: 2:1: def @junction (j step): a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)
+# expect error: 2:17: def @junction (j step): a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)
 
 # ---
 # A @convert def takes the value it converts.
 (def @convert (c x y) x)
 
-# expect error: 2:1: def @convert (c x y): a @convert def takes one parameter, the value it converts: (NAME x)
+# expect error: 2:16: def @convert (c x y): a @convert def takes one parameter, the value it converts: (NAME x)
 
 # ---
 (def @junction (j step x))
@@ -33,13 +33,13 @@
 # ---
 (def @junction (j n x) n + x)
 
-# expect error: 1:1: def @junction (j n x): its first parameter n is the step, a function; here a
+# expect error: 1:19: def @junction (j n x): its first parameter n is the step, a function; here a
 
 # ---
 # No step of a @junction or @convert body is handed the value before it.
 (def @junction (j step x) x |> step)
 
-# expect error: 2:27: def @junction (j step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
+# expect error: 2:32: def @junction (j step x): step takes a, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument
 
 # ---
 (def @junction (j step l) l |> (list.map step))

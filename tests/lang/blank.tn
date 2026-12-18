@@ -49,12 +49,12 @@ _ = 7
 # ---
 (def (f _) 1)
 
-# expect error: 1:1: def (f _): parameter _ is a word of the language
+# expect error: 1:9: def (f _): parameter _ is a word of the language
 
 # ---
 (def (_ x) x)
 
-# expect error: 1:1: def (_ x): _ is a word of the language
+# expect error: 1:7: def (_ x): _ is a word of the language
 
 # ---
 (print _)
@@ -80,22 +80,22 @@ x = (1 + _)
 # ---
 (print (case (some _:num) 1 none 0 (some 3)))
 
-# expect error: 1:8: _:num in (some _:num): _ binds nothing, so no type is written for it
+# expect error: 1:22: _:num in (some _:num): _ binds nothing, so no type is written for it
 
 # ---
 (print (case (some (a, _:num)) a none 0 (some (3, 4))))
 
-# expect error: 1:8: _:num in (some (a, _:num)): _ binds nothing, so no type is written for it
+# expect error: 1:26: _:num in (some (a, _:num)): _ binds nothing, so no type is written for it
 
 # ---
 (a, _:num) = (1, 2)
 
-# expect error: 1:1: _:num in (a, _:num) = ...: _ binds nothing, so no type is written for it
+# expect error: 1:7: _:num in (a, _:num) = ...: _ binds nothing, so no type is written for it
 
 # ---
 (print (case (none _) 1 _ 0 none))
 
-# expect error: 1:8: none carries no value: write none, not (none _)
+# expect error: 1:15: none carries no value: write none, not (none _)
 
 # ---
 (type _ <a | b>)

@@ -185,7 +185,7 @@ h:num->num = (held_in dbl (boxed (dbl)))
 (type (op a) <run: num->a | idle>)
 (def (run_at n d o) o |> (case (run f) (f n) idle d))
 
-# expect error: 4:40: f is a value variable, which takes no arguments: write f alone; a variable holds a function where a function type is written for it (f:A->B)
+# expect error: 4:41: f is a value variable, which takes no arguments: write f alone; a variable holds a function where a function type is written for it (f:A->B)
 
 # ---
 # sums.md section 3: a list of rules each carrying its function, and a lazy stream.
@@ -380,7 +380,7 @@ v = (mk 4)
 (type sw <on: (num->num, num) | off>)
 (def (f s:sw) (case (on (g, n)) (g n) off 0 s))
 
-# expect error: 3:33: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
+# expect error: 3:34: g is a value variable, which takes no arguments: write g alone; a variable holds a function where a function type is written for it (g:A->B)
 
 # ---
 (import imports.flow)
@@ -422,7 +422,7 @@ v = (mk 4)
 (type sw <on: num->num | off>)
 (on id id)
 
-# expect error: 2:1: on takes 1 argument: (on v:num->num) sw
+# expect error: 2:8: on takes 1 argument: (on v:num->num) sw
 
 # ---
 (type sw <on: num->num->num | off>)
@@ -450,27 +450,27 @@ v = (mk 4)
 # A sum that carries a function derives no impl, however deep the function is.
 (type @derive show sw <on: num->num | off>)
 
-# expect error: 2:1: cannot derive show for sw: num->num has no show: function values have no impls
+# expect error: 2:15: cannot derive show for sw: num->num has no show: function values have no impls
 
 # ---
 (type @derive eq sw <on: (num, (num->num)?) | off>)
 
-# expect error: 1:1: cannot derive eq for sw: num->num has no eq: function values have no impls
+# expect error: 1:15: cannot derive eq for sw: num->num has no eq: function values have no impls
 
 # ---
 (type @derive ord sw <off | on: num->num>)
 
-# expect error: 1:1: cannot derive ord for sw: num->num has no ord: function values have no impls
+# expect error: 1:15: cannot derive ord for sw: num->num has no ord: function values have no impls
 
 # ---
 (type @derive eq t <off | on: num->t>)
 
-# expect error: 1:1: cannot derive eq for t: num->t has no eq: function values have no impls
+# expect error: 1:15: cannot derive eq for t: num->t has no eq: function values have no impls
 
 # ---
 (type @derive show (op a) <run: num->a | idle>)
 
-# expect error: 1:1: cannot derive show for (op a): num->a has no show: function values have no impls
+# expect error: 1:15: cannot derive show for (op a): num->a has no show: function values have no impls
 
 # ---
 # Without an impl such a value is not written or compared, whatever its tag.
@@ -499,7 +499,7 @@ off
 (def (inc n:num) n + 1)
 (print (b inc))
 
-# expect error: 6:1: print writes (b inc): num->num has no show: function values have no impls
+# expect error: 6:8: print writes (b inc): num->num has no show: function values have no impls
 
 # ---
 (import imports.flow)
@@ -615,4 +615,4 @@ off
 (type (p a) <pair: (a->a, a) | gone>)
 (def (f g:text->num) (pair (g, 1)))
 
-# expect error: 2:28: def (f g): position 0 of the tuple takes num->num; g is text->num
+# expect error: 2:29: def (f g): position 0 of the tuple takes num->num; g is text->num

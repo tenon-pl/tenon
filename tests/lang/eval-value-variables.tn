@@ -13,7 +13,7 @@
 (def (f g) g |> x = main |> s = (x |> show) |> p = ((else 0 (size x)), s) |> (print (size x) s p) |> (sym s))
 (sym "x + y") |> (union id (sym "x")) |> f
 
-# expect error: 3:61: def (f g): size takes s:sym; x is a?, not a sym: write (else D x)
+# expect error: 3:67: def (f g): size takes s:sym; x is a?, not a sym: write (else D x)
 
 # ---
 # A number variable reads in an expression and as a step alike.

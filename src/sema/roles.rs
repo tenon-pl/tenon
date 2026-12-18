@@ -67,7 +67,7 @@ pub(crate) fn same_constructor(a: &Ty, b: &Ty) -> bool {
 pub(crate) fn applies(d: &Def) -> bool {
     use super::ast::{Pipe, Slot};
     let Some(x) = d.params.get(1) else { return false };
-    let named = |p: &Pipe, n: &str| matches!(p, Pipe::Var(Slot::Param(_, m, _) | Slot::Local(m, _)) if m == n);
+    let named = |p: &Pipe, n: &str| matches!(p, Pipe::Var(Slot::Param(_, m, _) | Slot::Local(m, _), _) if m == n);
     let body = match &*d.body {
         Pipe::Seq(ps) if ps.len() == 1 => &ps[0],
         body => body,

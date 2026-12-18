@@ -102,8 +102,9 @@ pub(super) struct Undecided {
 pub(super) struct ByText {
     /// What the error starts with: the function it is in, or nothing.
     start: String,
-    /// The argument as written.
+    /// The argument as written, and where.
     argument: String,
+    pub(super) at: Option<crate::parse::source::Written>,
     /// The function of the group it is in.
     body: usize,
     /// Each with its function.
@@ -182,8 +183,9 @@ impl<'t, 'a> Faults<'t, 'a> {
             found.extend(hung.map(|(n, (_, t))| (k, n, itself(t))));
         }
         let named = found.iter().enumerate().min_by_key(|(at, f)| (f.0 != l.body, !f.2, *at)).map(|(_, f)| (f.0, f.1))?;
-        let argument = stage(self.text.place(&self.text.node(l.i)).1.p);
-        Some(ByText { start, argument, body: l.body, named, found: found.into_iter().map(|(k, n, _)| (k, n)).collect() })
+        let arg = self.text.place(&self.text.node(l.i)).1;
+        let (argument, at) = (stage(arg.p), needs::place_of(&arg).cloned());
+        Some(ByText { start, argument, at, body: l.body, named, found: found.into_iter().map(|(k, n, _)| (k, n)).collect() })
     }
 
     fn wrong(&mut self, i: u32, w: Wrong<'a>) -> String {
@@ -251,7 +253,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 return Some(Ty::function(&left, s.result.clone()));
             }
             (Pipe::Apply(x, args), _) => (x, args.len()),
-            (Pipe::Var(x), _) => (x, 0),
+            (Pipe::Var(x, _), _) => (x, 0),
             _ => return None,
         };
         let (Slot::Local(x, _) | Slot::Param(_, x, _)) = f else { return None };
@@ -290,7 +292,7 @@ impl<'t, 'a> Faults<'t, 'a> {
     /// The variable that the step `n` calls.
     fn variable(&self, n: &Node<'a>) -> Option<&'a Slot> {
         match n.p {
-            Pipe::Var(x) => Some(x),
+            Pipe::Var(x, _) => Some(x),
             Pipe::Apply(x, _) => Some(x),
             _ => None,
         }

@@ -240,54 +240,54 @@
 # A value variable is read alone; written with arguments it is an error.
 (def (f g) w = 2 |> (w g))
 
-# expect error: 2:21: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 2:22: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # A name a branch of case binds without a type is a value variable too.
 (import toy)
 (case (some w) (w 3) none 0 (some 1))
 
-# expect error: 3:16: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
+# expect error: 3:17: w is a value variable, which takes no arguments: write w alone; a variable holds a function where a function type is written for it (w:A->B)
 
 # ---
 # A global variable holds a value and takes no arguments.
 (import toy)
 (limit 3)
 
-# expect error: 3:1: limit is a global variable, which holds a value and takes no arguments: write limit alone
+# expect error: 3:2: limit is a global variable, which holds a value and takes no arguments: write limit alone
 
 # ---
 # More arguments than a function takes are reported by their count, for built-ins and defs alike.
 (id 1 2)
 
-# expect error: 2:1: id takes 1 argument; |> gives the last: (id x:a) a
+# expect error: 2:7: id takes 1 argument; |> gives the last: (id x:a) a
 
 # ---
 l = (list.concat (list.one 1) (list.one 2))
 (list.distinct l l)
 
-# expect error: 2:1: distinct takes 1 argument; |> gives the last: (distinct l:[a]) [a] where a: eq
+# expect error: 2:18: distinct takes 1 argument; |> gives the last: (distinct l:[a]) [a] where a: eq
 
 # ---
 l = (list.concat (list.one 1) (list.one 2))
 (list.index 0 l 3)
 
-# expect error: 2:1: index takes 2 arguments; |> gives the last: (index i:num l:[a]) a?
+# expect error: 2:17: index takes 2 arguments; |> gives the last: (index i:num l:[a]) a?
 
 # ---
 (def (f n:num) n)
 (f 1 2)
 
-# expect error: 2:1: f takes 1 argument; |> gives the last: (f n:num) num
+# expect error: 2:6: f takes 1 argument; |> gives the last: (f n:num) num
 
 # ---
 (def (g n:num) (list.one n))
 (g 1 2)
 
-# expect error: 2:1: g takes 1 argument; |> gives the last: (g n:num) [num]
+# expect error: 2:6: g takes 1 argument; |> gives the last: (g n:num) [num]
 
 # ---
 (def (two) 2)
 (two 1)
 
-# expect error: 2:1: two takes 0 arguments: (two) num
+# expect error: 2:6: two takes 0 arguments: (two) num

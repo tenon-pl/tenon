@@ -58,7 +58,7 @@
 # ---
 (def (f) (f 1))
 
-# expect error: 1:10: f takes 0 arguments: (f) a
+# expect error: 1:13: f takes 0 arguments: (f) a
 
 # ---
 (import toy)
@@ -73,7 +73,7 @@
 (def (f t) t |> f |> id)
 (sym "x") |> f
 
-# expect error: 4:1: the program writes its value f, and nothing tells its type: write it, as in x:TYPE = f
+# expect error: 4:14: the program writes its value f, and nothing tells its type: write it, as in x:TYPE = f
 
 # ---
 (import toy)
@@ -81,7 +81,7 @@
 (def (f g) g |> (app f))
 (sym "x") |> f
 
-# expect error: 3:17: recursion deeper than 2000 calls in f, the run's limit
+# expect error: 2:34: recursion deeper than 2000 calls in f, the run's limit
 
 # ---
 (import toy)
@@ -109,7 +109,7 @@
 (def (f n:num t) t |> (f (n + 1)) |> id)
 (sym "x") |> (f 0)
 
-# expect error: 3:1: the program writes its value (f 0), and nothing tells its type: write it, as in x:TYPE = (f 0)
+# expect error: 3:14: the program writes its value (f 0), and nothing tells its type: write it, as in x:TYPE = (f 0)
 
 # ---
 # A call's value arguments are evaluated before it counts a level: pred, called for the last deep, is as deep as that deep, at the limit.

@@ -18,7 +18,7 @@ test("a run writes warnings, output and the value or error as tenon does", async
   assert.equal(t.run('(print "hi" 1)\n6 * 7'), "hi 1\n42\n");
   assert.equal(t.run("x = 3"), "warning: x is defined and never read\n");
   assert.equal(t.run("1 +"), "<source>:1:4: expected an expression, found the end\n");
-  assert.equal(t.run("(import geometry)"), "<source>:1:1: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
+  assert.equal(t.run("(import geometry)"), "<source>:1:9: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
   assert.equal(t.run('(print "é√")\n"日本"'), "é√\n日本\n");
 });
 
@@ -28,7 +28,7 @@ test("numbers are written with their sign, in their type's range", async () => {
   assert.equal(t.run("(18446744073709551615u64, -1u64, 0xffffffffffffffff)"), "(18446744073709551615, 18446744073709551615, -1)\n");
   assert.equal(t.run("(index 4294967296 [1])"), "none\n");
   assert.equal(t.run("9223372036854775808"), "<source>:1:1: 9223372036854775808: number too large; num literals are at most 9223372036854775807\n");
-  assert.equal(t.run("7 / 0"), "<source>:1:1: 7 / 0: / takes no literal 0 as its divisor\n");
+  assert.equal(t.run("7 / 0"), "<source>:1:5: 7 / 0: / takes no literal 0 as its divisor\n");
 });
 
 test("load takes a path, a URL, bytes or a module", async () => {

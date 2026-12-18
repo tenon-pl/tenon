@@ -32,14 +32,14 @@ l = (list.concat (list.one 1) (list.one 2))
 (import imports.flow)
 (first)
 
-# expect error: 2:1: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
+# expect error: 2:2: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> (union)
 
-# expect error: 3:1: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
+# expect error: 3:7: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
 
 # ---
 # 1. first gives a result only where it differs from the list and is not empty.
@@ -57,7 +57,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (print 1 "a")
 (print 1 p)
 
-# expect error: 5:1: print writes p: plain has no show: write (impl (show plain) ...)
+# expect error: 5:10: print writes p: plain has no show: write (impl (show plain) ...)
 
 # ---
 # 1. assert's msg takes the previous step's output where it is a text.
@@ -171,7 +171,7 @@ e = (l |> (filter 0))
 (import imports.flow)
 (print empty)
 
-# expect error: 3:1: print writes empty needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 3:8: print writes empty needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # 3. concat leaves the list it takes as it was where the program still holds it.
@@ -246,12 +246,12 @@ l |> (id != 1) |> print
 # 5. Conversion functions of literals are not called by a program.
 (num.f32_literal "1.5")
 
-# expect error: 2:1: f32_literal converts literals; a program does not call it
+# expect error: 2:2: f32_literal converts literals; a program does not call it
 
 # ---
 (io.of_literal "a")
 
-# expect error: 1:1: of_literal converts literals; a program does not call it
+# expect error: 1:2: of_literal converts literals; a program does not call it
 
 # ---
 # 6. io: print, show and assert.
@@ -284,7 +284,7 @@ l |> (print inc)
 (def (inc n:num) n + 1)
 (print inc)
 
-# expect error: 3:1: print writes inc: num->num has no show: function values have no impls
+# expect error: 3:8: print writes inc: num->num has no show: function values have no impls
 
 # ---
 (print zzz)
@@ -325,7 +325,7 @@ l |> (print inc)
 (print (program.round 3) (f64.round 2.5))
 (round 2.5)
 
-# expect error: 5:1: round is ambiguous: program.round and f64.round are both visible; write one of them
+# expect error: 5:2: round is ambiguous: program.round and f64.round are both visible; write one of them
 
 # ---
 # 7. A program that does not open f64 has the name round for itself.

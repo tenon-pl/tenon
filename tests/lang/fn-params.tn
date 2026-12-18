@@ -36,7 +36,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 xs = (list.concat (list.one 3) (list.one 5))
 (sq xs)
 
-# expect error: 4:1: sq takes n:num; xs is [num], not a num
+# expect error: 4:5: sq takes n:num; xs is [num], not a num
 
 # ---
 # A value parameter in the body is a value, the same as the argument; a later step leaves it as
@@ -264,7 +264,7 @@ cap = 0
 (import imports.flow)
 (def (f x:a) x)
 
-# expect error: 3:12: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 3:11: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # All written forms of parameter types.
@@ -297,44 +297,44 @@ cap = 0
 v = 1
 (def (f v) v)
 
-# expect error: 5:1: def (f v): parameter v is the name of a variable, function or definition
+# expect error: 5:9: def (f v): parameter v is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (f inf) inf)
 
-# expect error: 2:1: def (f inf): parameter inf is the name of a variable, function or definition
+# expect error: 2:9: def (f inf): parameter inf is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (g) 1)
 (def (f g) g)
 
-# expect error: 3:1: def (f g): parameter g is the name of a variable, function or definition
+# expect error: 3:9: def (f g): parameter g is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (f def) 1)
 
-# expect error: 2:1: def (f def): parameter def is a word of the language
+# expect error: 2:9: def (f def): parameter def is a word of the language
 
 # ---
 (import imports.flow)
 (def (f extern) 1)
 
-# expect error: 2:1: def (f extern): parameter extern is a word of the language
+# expect error: 2:9: def (f extern): parameter extern is a word of the language
 
 # ---
 (import imports.flow)
 (def (f f) 1)
 
-# expect error: 2:1: def (f f): parameter f is the name of a variable, function or definition
+# expect error: 2:9: def (f f): parameter f is the name of a variable, function or definition
 
 # ---
 (import imports.flow)
 (def (f a a) a)
 
-# expect error: 2:1: def (f a a): parameter a is written twice
+# expect error: 2:11: def (f a a): parameter a is written twice
 
 # ---
 # Argument counts, by count with the signature attached.
@@ -342,13 +342,13 @@ v = 1
 (def (add k:num n:num) n + k)
 (add 1 2 3)
 
-# expect error: 4:1: add takes 2 arguments; |> gives the last: (add k:num n:num) num
+# expect error: 4:10: add takes 2 arguments; |> gives the last: (add k:num n:num) num
 
 # ---
 (import imports.flow)
 (empty 1)
 
-# expect error: 2:1: empty takes 0 arguments: (empty) [a]
+# expect error: 2:8: empty takes 0 arguments: (empty) [a]
 
 # ---
 # When an argument is wrong, only that argument's error is reported.
@@ -382,7 +382,7 @@ v = 1
 (import imports.flow)
 (def (f p g) g |> p |> (print p))
 
-# expect error: 3:1: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or give p where a function is taken, for the one it holds
+# expect error: 3:31: def (f p g): p is a->b by its other uses, and with that type written it would be called here on the value before it: write p:_->_ for that, or give p where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -394,7 +394,7 @@ v = 1
 (import imports.flow)
 (def (f c:num->text g:[num]) g |> (filter c))
 
-# expect error: 2:35: def (f c g): filter takes c:num->num here, for c:a->num; c is num->text
+# expect error: 2:43: def (f c g): filter takes c:num->num here, for c:a->num; c is num->text
 
 # ---
 (import imports.flow)
@@ -403,7 +403,7 @@ v = 1
 (def (head l:[num]) (else 0 (index 0 l)))
 (def (a3 g) (sq g) + (head (grow g)))
 
-# expect error: 5:28: def (a3 g): g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE
+# expect error: 5:34: def (a3 g): g goes where sq takes n:num and where grow takes g:[num]: write g:TYPE
 
 # ---
 (import imports.flow)

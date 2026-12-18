@@ -10,7 +10,7 @@
 (import imports.flow)
 "a" |> f64.round
 
-# expect error: 3:1: no module f64
+# expect error: 3:8: no module f64
 
 # ---
 # A def, a def without a result and an @inline one.
@@ -80,7 +80,7 @@
 g:num->num = inc
 "a" |> g
 
-# expect error: 5:1: g takes num; here it gets a text
+# expect error: 5:8: g takes num; here it gets a text
 
 # ---
 (import imports.flow)
@@ -96,7 +96,7 @@ g:num->num->num = add
 (def (ap f:num->num x:text) (print (x |> f)))
 (ap id "a")
 
-# expect error: 3:36: def (ap f x): f takes num; here it gets a text
+# expect error: 3:42: def (ap f x): f takes num; here it gets a text
 
 # ---
 # Several parameters are left: what they take together.
@@ -402,7 +402,7 @@ f:num->num->num = ("a" |> add)
 o = (opt.some inc)
 (print (tk (case (some f:num->num) f none inc o)))
 
-# expect error: 5:12: f takes num; here it gets the function num->num
+# expect error: 5:36: f takes num; here it gets the function num->num
 
 # ---
 # A branch gives the function its tag carries by a function that takes it.
@@ -539,7 +539,7 @@ x:num = ("a" |> inc)
 (import imports.flow)
 (print (case (some f:num->num) ("a" |> f) none 0 (opt.some id)))
 
-# expect error: 3:32: f takes num; here it gets a text
+# expect error: 3:40: f takes num; here it gets a text
 
 # ---
 # A name an @inline body binds is written as the body writes it.
@@ -556,4 +556,4 @@ x:num = ("a" |> inc)
 (def (inc n:num) n + 1)
 (case (some v:num->num) (else 1 v) none (inc, 5))
 
-# expect error: 4:25: v takes num; here it gets the function num->num
+# expect error: 4:33: v takes num; here it gets the function num->num

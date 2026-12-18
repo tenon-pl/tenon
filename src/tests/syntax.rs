@@ -107,7 +107,7 @@ fn every_variable_binds_with_one_node() {
     let slots: Vec<&Slot> = steps[..4].iter().map(|s| if let Pipe::Bind(x, ..) = s { x } else { panic!("{s:?}") }).collect();
     let f = Slot::Local(crate::sym::Sym::of("f").into(), Holds::Fn(c.in_names(|| Ty::parse("(table num num)->num")).unwrap(), Default::default()));
     assert_eq!(slots, [&Slot::Global(global(&c, "keep")), &Slot::Local(crate::sym::Sym::of("n").into(), Holds::Value), &Slot::Local(crate::sym::Sym::of("t").into(), Holds::Value), &f]);
-    assert_eq!(args(&steps[4])[0], Pipe::Var(f), "a read has the slot its binding has");
+    assert_eq!(args(&steps[4])[0], Pipe::Var(f, Default::default()), "a read has the slot its binding has");
     assert_eq!(c.in_names(|| show(&p)), "keep = 2 |> n = count * 2 |> t = (put 1 2) |> f:(table num num)->num = count <= n |> (if f id id) |> t");
 }
 
@@ -115,7 +115,7 @@ fn every_variable_binds_with_one_node() {
 fn print_and_assert_name_what_they_read() {
     let (_, p) = probe("(def (size t:(table num num)) t |> count)", "(table num num)", "n = size + 1 |> (print n size)").unwrap();
     let print = args(&steps(&p)[1]);
-    assert!(matches!(&print[0], Pipe::Var(Slot::Local(n, Holds::Value)) if n == "n"));
+    assert!(matches!(&print[0], Pipe::Var(Slot::Local(n, Holds::Value), _) if n == "n"));
     assert!(matches!(&print[1], Pipe::App(Fun::Def(c), a) if c.def.name == "size" && a.is_empty()));
 }
 
@@ -131,7 +131,7 @@ fn number_pipelines_and_written_last_parameters() {
         a.insert(0, word(0));
         app("index", a)
     };
-    let g = Pipe::Var(Slot::Local(crate::sym::Sym::of("g").into(), Holds::Value));
+    let g = Pipe::Var(Slot::Local(crate::sym::Sym::of("g").into(), Holds::Value), Default::default());
     let same = app("same", vec![index(vec![]), index(vec![g])]);
     let p = read("[num]", "g = distinct |> (if (same (index 0) (index 0 g)) distinct distinct)");
     assert_eq!(p, Pipe::Seq([bind("g", distinct()), app("if", vec![same, distinct(), distinct()])].into()), "the written last parameter follows the other arguments");
@@ -149,7 +149,7 @@ fn operators_nest_by_precedence() {
     let ors = args(&steps(&p)[1])[0].clone();
     let Some((o, cs)) = op_written(&ors) else { panic!("{p:?}") };
     assert_eq!(o, "||");
-    let n = Pipe::Var(Slot::Local(crate::sym::Sym::of("n").into(), Holds::Value));
+    let n = Pipe::Var(Slot::Local(crate::sym::Sym::of("n").into(), Holds::Value), Default::default());
     let three_quarters = op("/", vec![op("*", vec![n, word(3)]), word(4)]);
     assert_eq!(op_written(&cs[0]), Some((">".to_string(), vec![app("id", vec![]), three_quarters])));
     assert_eq!(cs[1], app("id", vec![]));
@@ -243,7 +243,7 @@ fn list_assignments() {
     assert_eq!(list("t = ((filter id) |> distinct)"), bound("t", "(filter id) |> distinct"));
     assert_eq!(list("t = (filter id) |> distinct"), Pipe::Seq([bound("t", "(filter id)"), list("distinct")].into()));
     let p = list("u = distinct |> t = u |> distinct");
-    assert_eq!(steps(&p)[1], bind("t", crate::sema::ast::Pipe::Var(crate::sema::ast::Slot::Local(crate::sym::Sym::of("u").into(), crate::sema::ast::Holds::Value))), "t = u binds u's list");
+    assert_eq!(steps(&p)[1], bind("t", crate::sema::ast::Pipe::Var(crate::sema::ast::Slot::Local(crate::sym::Sym::of("u").into(), crate::sema::ast::Holds::Value), Default::default())), "t = u binds u's list");
     assert_eq!(list("t = distinct"), bound("t", "distinct"), "distinct after a list variable is the function");
     assert_eq!(list("t = (distinct |> (filter id))"), bound("t", "distinct |> (filter id)"));
     assert_eq!(list("t = (union id distinct)"), bound("t", "(union id distinct)"));

@@ -170,7 +170,7 @@ g = (x = 3)
 # --- later text
 (def (g n:num) n)
 
-# expect error: 1:1: def (g n): the body gives num, where its definition at <test>:2:1 gives no value
+# expect error: 1:16: def (g n): the body gives num, where its definition at <test>:2:1 gives no value
 
 # ---
 (def (g n) (print n))

@@ -42,27 +42,27 @@ x = (f 1)
 (import @qualified imports.ops)
 (print (1 <+> 2))
 
-# expect error: 3:9: <+> is no infix operator here: no visible (infix ...) declares it
+# expect error: 3:11: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
 (infix left 5 ~)
 (def (~ a:num b:num) a)
 (print 1 + ~1)
 
-# expect error: 3:8: ~ is no prefix operator here: no visible (prefix ...) declares it
+# expect error: 3:12: ~ is no prefix operator here: no visible (prefix ...) declares it
 
 # ---
 # The same symbol twice in one declaration; a symbol with a module.
 (import imports.flow)
 (infix left 5 +% +%)
 
-# expect error: 3:1: +% is written twice in one declaration
+# expect error: 3:18: +% is written twice in one declaration
 
 # ---
 (import imports.flow)
 (infix left 5 num.+%)
 
-# expect error: 2:1: num.+%: a declaration names the operators of its own module, without one
+# expect error: 2:15: num.+%: a declaration names the operators of its own module, without one
 
 # ---
 # A function without a result is written so in a type.
@@ -84,7 +84,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (inc n:num) n + 1)
 3 |> (inc 1 2)
 
-# expect error: 3:6: inc takes 1 argument; |> gives the last: (inc n:num) num
+# expect error: 3:13: inc takes 1 argument; |> gives the last: (inc n:num) num
 
 # ---
 # An argument that is not the last is described by what it gives.
@@ -140,7 +140,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (def (lbl n:text x:num) x)
 (def (f r) (lbl r (inc r)))
 
-# expect error: 4:19: def (f r): r goes where lbl takes n:text and where inc takes n:num
+# expect error: 4:24: def (f r): r goes where lbl takes n:text and where inc takes n:num
 
 # ---
 # A step a function variable runs must give the function's result.
@@ -186,7 +186,7 @@ o = (list.index 5 l)
 # --- later text
 keep = o
 
-# expect error: 1:1: keep = o: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
+# expect error: 1:8: keep = o: keep holds num, so it cannot be bound to num?: o is num?: write (else D o)
 
 # ---
 (import imports.flow)
@@ -280,7 +280,7 @@ ns = l
 # --- later text
 keep = ns
 
-# expect error: 1:1: keep = ns: keep holds num, so it cannot be bound to [num]: ns is [num]
+# expect error: 1:8: keep = ns: keep holds num, so it cannot be bound to [num]: ns is [num]
 
 # ---
 (import imports.flow)
@@ -336,40 +336,40 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (def (inc n:num) n + 1)
 (print inc)
 
-# expect error: 3:1: print writes inc: num->num has no show: function values have no impls
+# expect error: 3:8: print writes inc: num->num has no show: function values have no impls
 
 # ---
 # The type cannot be settled.
 (import imports.flow)
 empty |> distinct
 
-# expect error: 3:1: the program writes its value distinct, and nothing tells its type [a] in full: write it, as in x:TYPE = distinct
+# expect error: 3:10: the program writes its value distinct, and nothing tells its type [a] in full: write it, as in x:TYPE = distinct
 
 # ---
 (import imports.flow)
 (print none)
 
-# expect error: 2:1: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 2:8: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 # Definitions: a trait or type is defined in its own module, without a module in its name.
 (import imports.flow)
 (trait (program.shw a) (shw x:a) text)
 
-# expect error: 3:1: a trait is defined in its own module: write (trait (shw a) ...)
+# expect error: 3:9: a trait is defined in its own module: write (trait (shw a) ...)
 
 # ---
 (import imports.flow)
 (type program.x <q: num>)
 
-# expect error: 2:1: a type is defined in its own module: write (type x ...)
+# expect error: 2:7: a type is defined in its own module: write (type x ...)
 
 # ---
 # A method's parameter is one value.
 (import imports.flow)
 (trait (shw a) (shw x:a...) text)
 
-# expect error: 3:1: shw: a method's parameter is written once, not x:a...
+# expect error: 3:23: shw: a method's parameter is written once, not x:a...
 
 # ---
 # A tag's binding of a tuple names each position.
@@ -377,21 +377,21 @@ empty |> distinct
 (type pr <q: (num, num)>)
 (print ((q (1, 2)) |> (case (q (b, 1)) b)))
 
-# expect error: 4:23: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 1
+# expect error: 4:36: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 1
 
 # ---
 # @default is on a type of one parameter.
 (import imports.flow)
 (type @default else (t a b) <q: a | r: b>)
 
-# expect error: 3:1: t: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (t a) ...)
+# expect error: 3:16: t: @default else is on a type of one parameter, whose value the function gives with a default, as in (type @default else (t a) ...)
 
 # ---
 # The first parameter of a @junction is a function.
 (import imports.flow)
 (def @junction (j step x) (x step))
 
-# expect error: 3:1: def @junction (j step x): its first parameter step is the step, a function; here a
+# expect error: 3:19: def @junction (j step x): its first parameter step is the step, a function; here a
 
 # ---
 # Warnings: an unread global variable near one that is read.
@@ -452,7 +452,7 @@ p:num->num = (3 |> g)
 p:num->num = g
 3 |> p
 
-# expect error: 3:1: p takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:6: p takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (def (g n:num) n)
@@ -481,7 +481,7 @@ q |> (case q 1 r 2)
 # ---
 (def (ap f x) (x |> f))
 
-# expect error: 1:15: def (ap f x): f takes a; the value before it, a, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 1:21: def (ap f x): f takes a; the value before it, a, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # So says a value of a type the step does not take.

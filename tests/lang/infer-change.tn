@@ -92,7 +92,7 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f a b:text) a |> (.balance = b))
 
-# expect error: 3:24: def (f a b): the field balance takes num; b is text, not a num
+# expect error: 3:36: def (f a b): the field balance takes num; b is text, not a num
 
 # ---
 (import imports.flow)
@@ -216,7 +216,7 @@ g:account->account = (.balance = add)
 (type account <acc: (name: text, balance: num)>)
 (print (.balance = 1))
 
-# expect error: 3:1: print writes (.balance = 1): account->account has no show: function values have no impls
+# expect error: 3:8: print writes (.balance = 1): account->account has no show: function values have no impls
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -235,7 +235,7 @@ f = (.balance = 1)
 (def (f a) (.balance = 1))
 (print (f 1))
 
-# expect error: 3:1: print writes (f 1): account->account has no show: function values have no impls
+# expect error: 3:8: print writes (f 1): account->account has no show: function values have no impls
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -259,7 +259,7 @@ f = (.balance = 1)
 (type p <p: (x: num)>)
 (def (f a) (b = (a |> (.x = 1)) |> (.balance a)))
 
-# expect error: 5:36: def (f a): a goes where (.x = ...) takes x:p and where .balance takes x:account
+# expect error: 5:46: def (f a): a goes where (.x = ...) takes x:p and where .balance takes x:account
 
 # ---
 (import imports.flow)
@@ -291,7 +291,7 @@ f = (.balance = 1)
 (def (f x a) a |> (.balance = x))
 (def (g x a) (x a) |> (.balance = x))
 
-# expect error: 4:23: def (g x a): the field balance takes num; x is a->b: x alone as a step is a function where no type is written for it; write x:TYPE
+# expect error: 4:35: def (g x a): the field balance takes num; x is a->b: x alone as a step is a function where no type is written for it; write x:TYPE
 
 # ---
 # A variable bound in a value is not read after the change.
@@ -299,7 +299,7 @@ f = (.balance = 1)
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = (m = 3 |> m)) |> .balance + m)
 
-# expect error: 4:46: f reads variable m where it may be unbound: bind it (m = ...) before the read, not in an argument of a call
+# expect error: 4:57: f reads variable m where it may be unbound: bind it (m = ...) before the read, not in an argument of a call
 
 # ---
 # A change that does not read the value before, and one nobody reads.

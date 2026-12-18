@@ -177,7 +177,7 @@ a = (acc ("ann", 3))
 # --- later text
 (impl (sized num) (def (bulk x) x) (def (big x) x))
 
-# expect error: 1:1: big is no method of sized; its methods: bulk
+# expect error: 1:42: big is no method of sized; its methods: bulk
 
 # ---
 (import imports.flow)
@@ -194,7 +194,7 @@ a = (acc ("ann", 3))
 # --- later text
 (infix left 6 ~~)
 
-# expect error: 1:1: ~~ is declared infix twice here: program (infix left 5) and program (infix left 6)
+# expect error: 1:15: ~~ is declared infix twice here: program (infix left 5) and program (infix left 6)
 
 # ---
 (import imports.flow)

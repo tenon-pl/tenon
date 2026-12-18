@@ -2,25 +2,25 @@
 (import toy)
 (sym "x") |> main |> (if (size = 3) id id)
 
-# expect error: 3:22: an assignment is a step; compare with ==
+# expect error: 3:26: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (filter (vowels = 2 || size > 1))
 
-# expect error: 2:22: an assignment is a step; compare with ==
+# expect error: 2:30: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (if size = 3 id id)
 
-# expect error: 2:22: an assignment is a step; compare with ==
+# expect error: 2:26: an assignment is a step; compare with ==
 
 # ---
 (import toy)
 (sym "x") |> main |> (repeat n = 3 id)
 
-# expect error: 2:22: an assignment is a step; compare with ==
+# expect error: 2:30: an assignment is a step; compare with ==
 
 # ---
 (import toy)

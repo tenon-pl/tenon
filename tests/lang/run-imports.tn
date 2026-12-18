@@ -9,13 +9,13 @@ imported_a
 # ---
 (import nowhere)
 
-# expect error: 1:1: import nowhere: no source is registered as nowhere, and there is no file nowhere.tn
+# expect error: 1:9: import nowhere: no source is registered as nowhere, and there is no file nowhere.tn
 
 # ---
 (import toy)
 (def (f) (import toy))
 
-# expect error: 2:10: (import ...) is a top-level item of a program, not a step
+# expect error: 2:11: (import ...) is a top-level item of a program, not a step
 
 # ---
 # A module's statements run where it is read in, as a sequence of their own that starts with no

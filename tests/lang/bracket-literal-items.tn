@@ -39,42 +39,42 @@ x:[num?] = {1, none}
 # ---
 (literal "[_ ^ _]" list.empty list.push)
 
-# expect error: 1:1: (literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"
+# expect error: 1:10: (literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"
 
 # ---
 (literal "(_)" list.empty list.push)
 
-# expect error: 1:1: (literal "(_)" ...): a bracket literal is written "[_]" or "{_}"
+# expect error: 1:10: (literal "(_)" ...): a bracket literal is written "[_]" or "{_}"
 
 # ---
 (literal "{_}" list.one list.push)
 
-# expect error: 1:1: (literal "{_}" list.one list.push): list.one is (one x:a) [a]: it takes no parameters and gives the empty value
+# expect error: 1:16: (literal "{_}" list.one list.push): list.one is (one x:a) [a]: it takes no parameters and gives the empty value
 
 # ---
 (literal "{_}" list.empty list.concat)
 
-# expect error: 1:1: (literal "{_}" list.empty list.concat): list.concat is (concat x:[a] y:[a]) [a]: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
+# expect error: 1:27: (literal "{_}" list.empty list.concat): list.concat is (concat x:[a] y:[a]) [a]: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
 
 # ---
 (literal "{_}" list.empty list.index)
 
-# expect error: 1:1: (literal "{_}" list.empty list.index): list.index is (index i:num l:[a]) a?: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
+# expect error: 1:27: (literal "{_}" list.empty list.index): list.index is (index i:num l:[a]) a?: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]
 
 # ---
 (literal "{_}" list.empty push)
 
-# expect error: 1:1: push: the functions that build a bracket literal are written MODULE.FN
+# expect error: 1:27: push: the functions that build a bracket literal are written MODULE.FN
 
 # ---
 (literal "{_}" list.empty list.nothing)
 
-# expect error: 1:1: (literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs
+# expect error: 1:27: (literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs
 
 # ---
 (literal "{_}" opt.none list.push)
 
-# expect error: 1:1: (literal "{_}" opt.none list.push): opt.none gives a?, where list.push takes and gives [a]
+# expect error: 1:16: (literal "{_}" opt.none list.push): opt.none gives a?, where list.push takes and gives [a]
 
 # ---
 (literal "[_]" list.empty list.push)

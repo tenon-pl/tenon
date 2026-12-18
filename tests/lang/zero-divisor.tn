@@ -3,120 +3,120 @@
 x = 5
 (print (x / 0))
 
-# expect error: 4:9: x / 0: / takes no literal 0 as its divisor
+# expect error: 4:13: x / 0: / takes no literal 0 as its divisor
 
 # ---
 x = 5
 (print (x % 0))
 
-# expect error: 2:9: x % 0: % takes no literal 0 as its divisor
+# expect error: 2:13: x % 0: % takes no literal 0 as its divisor
 
 # ---
 (def (f x:num) x / 0)
 1
 
-# expect error: 1:16: x / 0: / takes no literal 0 as its divisor
+# expect error: 1:20: x / 0: / takes no literal 0 as its divisor
 
 # ---
 (def (f x) x % 0x0)
 1
 
-# expect error: 1:12: x % 0x0: % takes no literal 0 as its divisor
+# expect error: 1:16: x % 0x0: % takes no literal 0 as its divisor
 
 # ---
 (print (7 / 00))
 
-# expect error: 1:9: 7 / 00: / takes no literal 0 as its divisor
+# expect error: 1:13: 7 / 00: / takes no literal 0 as its divisor
 
 # ---
 (print (7 / (0)))
 
-# expect error: 1:9: 7 / 0: / takes no literal 0 as its divisor
+# expect error: 1:14: 7 / 0: / takes no literal 0 as its divisor
 
 # ---
 (print (7 / -0))
 
-# expect error: 1:9: 7 / -0: / takes no literal 0 as its divisor
+# expect error: 1:13: 7 / -0: / takes no literal 0 as its divisor
 
 # ---
 (print (1 + 6 / 0 * 2))
 
-# expect error: 1:13: 6 / 0: / takes no literal 0 as its divisor
+# expect error: 1:17: 6 / 0: / takes no literal 0 as its divisor
 
 # ---
 (print ([1, 2] |> (list.map (id / 0))))
 
-# expect error: 1:30: id / 0: / takes no literal 0 as its divisor
+# expect error: 1:35: id / 0: / takes no literal 0 as its divisor
 
 # ---
 (print (7u8 / 0u8))
 
-# expect error: 1:9: 7u8 / 0u8: / takes no literal 0 as its divisor
+# expect error: 1:15: 7u8 / 0u8: / takes no literal 0 as its divisor
 
 # ---
 (print (7u8 % 0x0_u8))
 
-# expect error: 1:9: 7u8 % 0x0_u8: % takes no literal 0 as its divisor
+# expect error: 1:15: 7u8 % 0x0_u8: % takes no literal 0 as its divisor
 
 # ---
 (print (7u16 / 0u16) )
 
-# expect error: 1:9: 7u16 / 0u16: / takes no literal 0 as its divisor
+# expect error: 1:16: 7u16 / 0u16: / takes no literal 0 as its divisor
 
 # ---
 (print (7u16 % 0u16))
 
-# expect error: 1:9: 7u16 % 0u16: % takes no literal 0 as its divisor
+# expect error: 1:16: 7u16 % 0u16: % takes no literal 0 as its divisor
 
 # ---
 (print (7u32 / 0u32))
 
-# expect error: 1:9: 7u32 / 0u32: / takes no literal 0 as its divisor
+# expect error: 1:16: 7u32 / 0u32: / takes no literal 0 as its divisor
 
 # ---
 (print (7u32 % 0u32))
 
-# expect error: 1:9: 7u32 % 0u32: % takes no literal 0 as its divisor
+# expect error: 1:16: 7u32 % 0u32: % takes no literal 0 as its divisor
 
 # ---
 (print (7u64 / 0u64))
 
-# expect error: 1:9: 7u64 / 0u64: / takes no literal 0 as its divisor
+# expect error: 1:16: 7u64 / 0u64: / takes no literal 0 as its divisor
 
 # ---
 (print (7u64 % 0u64))
 
-# expect error: 1:9: 7u64 % 0u64: % takes no literal 0 as its divisor
+# expect error: 1:16: 7u64 % 0u64: % takes no literal 0 as its divisor
 
 # ---
 (print (7i8 / 0i8))
 
-# expect error: 1:9: 7i8 / 0i8: / takes no literal 0 as its divisor
+# expect error: 1:15: 7i8 / 0i8: / takes no literal 0 as its divisor
 
 # ---
 (print (7i8 % -0i8))
 
-# expect error: 1:9: 7i8 % -0i8: % takes no literal 0 as its divisor
+# expect error: 1:15: 7i8 % -0i8: % takes no literal 0 as its divisor
 
 # ---
 (print (7i16 / 0i16))
 
-# expect error: 1:9: 7i16 / 0i16: / takes no literal 0 as its divisor
+# expect error: 1:16: 7i16 / 0i16: / takes no literal 0 as its divisor
 
 # ---
 (print (7i16 % 0i16))
 
-# expect error: 1:9: 7i16 % 0i16: % takes no literal 0 as its divisor
+# expect error: 1:16: 7i16 % 0i16: % takes no literal 0 as its divisor
 
 # ---
 (print (7i32 / 0i32))
 
-# expect error: 1:9: 7i32 / 0i32: / takes no literal 0 as its divisor
+# expect error: 1:16: 7i32 / 0i32: / takes no literal 0 as its divisor
 
 # ---
 (print (7i32 % 0x00_i32))
 
-# expect error: 1:9: 7i32 % 0x00_i32: % takes no literal 0 as its divisor
+# expect error: 1:16: 7i32 % 0x00_i32: % takes no literal 0 as its divisor
 
 # ---
 # A 0 that is no literal there divides: a variable, an argument of an @inline def, what a step

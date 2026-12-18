@@ -82,7 +82,7 @@ f3:text->result = err
 (def (f y:(tagged num)) 1)
 (def (g y:(tagged text)) (f y))
 
-# expect error: 4:26: def (g y): f takes y:(tagged num); y is (tagged text)
+# expect error: 4:29: def (g y): f takes y:(tagged num); y is (tagged text)
 
 # ---
 # A constructor given the wrong type.
@@ -147,7 +147,7 @@ f3:text->result = err
 # expect signature f: (none)
 # expect signature g: (none)
 # expect signature k: (none)
-# expect error: 5:24: def (f x): case takes x:num? here, for x:a?; x is (maybe num)
+# expect error: 5:56: def (f x): case takes x:num? here, for x:a?; x is (maybe num)
 
 # ---
 # none and some of the module opt are seen in every program, and the program's own are a
@@ -155,7 +155,7 @@ f3:text->result = err
 (type (maybe a) <none | some: a>)
 (some 3)
 
-# expect error: 4:1: some is ambiguous: program.some and opt.some are both visible; write one of them
+# expect error: 4:2: some is ambiguous: program.some and opt.some are both visible; write one of them
 
 # ---
 # A name a branch of case binds is written as the program writes it in errors, in a def and in
@@ -165,7 +165,7 @@ f3:text->result = err
 (def (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: 5:37: def (p x): k takes n:text; v is num, not a text
+# expect error: 5:40: def (p x): k takes n:text; v is num, not a text
 
 # ---
 (import imports.flow)
@@ -173,7 +173,7 @@ f3:text->result = err
 (def @inline (p x:num?) x |> (case (some v) (k v 1) none 0))
 (p (some 1))
 
-# expect error: 3:45: def @inline (p x): k takes n:text; v is num, not a text
+# expect error: 3:48: def @inline (p x): k takes n:text; v is num, not a text
 
 # ---
 # A type of a type definition of a module the program does not open prints by its full name.

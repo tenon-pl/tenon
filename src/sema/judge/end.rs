@@ -172,7 +172,7 @@ impl Judge<'_> {
             for (i, p) in ps {
                 let m = marks[(i - first) as usize];
                 let reads = match p {
-                    Pipe::Var(x) => m.reads.any() || written_for(def, x) == Some(None),
+                    Pipe::Var(x, _) => m.reads.any() || written_for(def, x) == Some(None),
                     _ => m.reads.any(),
                 };
                 if m.gives && *unread && !reads {
@@ -223,7 +223,7 @@ pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes,
         let fixed = with.solved(&mut t, scope).is_ok() || with.failed != j.failed;
         drop(with);
         scope.done(t);
-        if fixed { b.said(&j.own, b.named).into() } else { e }
+        if fixed { CheckError::about(b.at.as_ref(), b.said(&j.own, b.named)) } else { e }
     });
     let r = r.and_then(|()| {
         let may = j.may_change(&mut s);

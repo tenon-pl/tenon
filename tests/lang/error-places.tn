@@ -1,0 +1,129 @@
+# An error is at the part it is about (errors.md section 0): a parameter of a def's head.
+(def (f _) 1)
+
+# expect error: 2:9: def (f _): parameter _ is a word of the language
+
+# ---
+# The parameter written twice: the second one.
+(def (f a a) a)
+
+# expect error: 2:11: def (f a a): parameter a is written twice
+
+# ---
+# The name of a def.
+(def (case x) x)
+
+# expect error: 2:7: def (case x): case is a word of the language
+
+# ---
+# The first parameter of a @junction def, which is no function.
+(def @junction (j n x) n + x)
+
+# expect error: 2:19: def @junction (j n x): its first parameter n is the step, a function; here a
+
+# ---
+# A local variable read where it may be unbound: the read.
+(def (f n:num) (if (n > 0) (u = n |> u) (u = 0 |> u)) |> u)
+(print (f 1))
+
+# expect error: 2:58: f reads variable u where it may be unbound: bind it (u = ...) before the read, not in an argument of a call
+
+# ---
+# A parameter read as an argument of the wrong type: the argument.
+(def (inc n:num) n + 1)
+(def (g l:[num]) (inc l))
+(print (g [1]))
+
+# expect error: 3:23: def (g l): inc takes n:num; l is [num], not a num
+
+# ---
+# A global variable read before its definition: the read.
+a = 1
+b = a + 1
+# --- later text
+a = 2 * b
+
+# expect error: 1:9: a = 2 * b reads b before it is defined
+
+# ---
+# The reader stops at the token it rejects.
+(def (f) id id)
+
+# expect error: 2:13: expected ), found id
+
+# ---
+[1 2]
+
+# expect error: 1:4: expected , or ] in [...], found 2
+
+# ---
+(def (f x:num->) x)
+
+# expect error: 1:16: expected a type after ->, found )
+
+# ---
+# A type expression: the type name it does not know.
+(def (f x:(opt bogus)) x)
+
+# expect error: 2:16: type (opt bogus) of parameter x: unknown type bogus; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+(type t <x: num | y: bogus>)
+
+# expect error: 1:22: unknown type bogus in (type t <x: num | y: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# _ in a type that a definition writes in full.
+(trait (sized a) (size_of x:_) num)
+
+# expect error: 2:29: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+# An attribute: the second @derive of one trait.
+(type @derive eq @derive eq (maybe a) <nothing | just: a>)
+
+# expect error: 2:26: (maybe a) derives eq twice
+
+# ---
+# An attribute only registered sources write.
+(trait @hash (eg a) (m x:a) num)
+
+# expect error: 2:8: trait eg: @hash is written only in the sources the language and the host register
+
+# ---
+(import @quietly list)
+
+# expect error: 1:9: unknown attribute @quietly of import; known: @qualified
+
+# ---
+# The def of a method takes no attribute.
+(trait (eg a) (m x:a) num)
+(impl (eg num) (def @inline (m x) 1))
+
+# expect error: 3:21: def (m x) in (impl (eg num)): the def of a method has no attributes
+
+# ---
+# A message that names a second place: the error is at the second definition, the place it names
+# at the first.
+k = 1
+k = 2
+
+# expect error: 4:1: k is already defined at <test>:3:1: a source text defines a name once
+
+# ---
+(def (h x:num) x)
+# --- later text
+(def (h x:text) x)
+
+# expect error: 1:17: def (h x): the body gives text, where its definition at <test>:1:1 gives num
+
+# ---
+# A message wrapped in the item it is in keeps the place of the part it is about.
+x = (1 + _)
+
+# expect error: 2:10: x = (1 + _): _ is a word of the language, which a pattern writes to bind nothing, and no value
+
+# ---
+(print (3 -1))
+
+# expect error: 1:11: 3 -1: write 3 - 1 or 3 (-1)

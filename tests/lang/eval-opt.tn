@@ -91,7 +91,7 @@ none
 o = (list.index 0 (list.one 3))
 (f o)
 
-# expect error: 4:1: f takes n:num; o is num?, not a num: write (else D o)
+# expect error: 4:4: f takes n:num; o is num?, not a num: write (else D o)
 
 # ---
 # The type a step needs takes the article its name starts with.
@@ -99,7 +99,7 @@ o = (list.index 0 (list.one 3))
 o = (list.index 0 (list.one 3i32))
 (f o)
 
-# expect error: 4:1: f takes n:i32; o is i32?, not an i32: write (else D o)
+# expect error: 4:4: f takes n:i32; o is i32?, not an i32: write (else D o)
 
 # ---
 # The hint names the @default of the type definition of the value's type.
@@ -108,7 +108,7 @@ o = (list.index 0 (list.one 3i32))
 (def (f n:num) n + 1)
 (def (g o:(maybe num)) (f o))
 
-# expect error: 5:24: def (g o): f takes n:num; o is (maybe num), not a num: write (pick D o)
+# expect error: 5:27: def (g o): f takes n:num; o is (maybe num), not a num: write (pick D o)
 
 # ---
 # A type definition without @default gives no hint, though opt, of the same tags, has one.
@@ -116,7 +116,7 @@ o = (list.index 0 (list.one 3i32))
 (def (f n:num) n + 1)
 (def (g o:(maybe num)) (f o))
 
-# expect error: 4:24: def (g o): f takes n:num; o is (maybe num), not a num
+# expect error: 4:27: def (g o): f takes n:num; o is (maybe num), not a num
 
 # ---
 # An X? holding a function: built, taken apart by case with the type written for the name,
@@ -152,4 +152,4 @@ p = (some (inc, 2))
 o = (some inc)
 1 |> (else inc o)
 
-# expect error: 7:6: else takes x:num? here, for x:a?; o is (num->num)?
+# expect error: 7:16: else takes x:num? here, for x:a?; o is (num->num)?

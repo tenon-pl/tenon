@@ -163,7 +163,7 @@ keep = 2
 
 **报错**
 
-- `/p/b.tn:1:1: import cycle: /p/a.tn -> /p/b.tn -> /p/a.tn`：`/p` 里的程序导入 `a`，`a` 导入 `b`，`b` 又导入 `a`（报在闭合环的那个导入上，列出环上的文件，路径写全；安装库时是 `library NAME: import cycle: one -> two -> one`）
+- `/p/b.tn:1:9: import cycle: /p/a.tn -> /p/b.tn -> /p/a.tn`：`/p` 里的程序导入 `a`，`a` 导入 `b`，`b` 又导入 `a`（报在闭合环的那个导入的模块名上，列出环上的文件，路径写全；安装库时是 `library NAME: import cycle: one -> two -> one`）
 - `import regexp: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有登记就导入一个库的源
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'`（还有 `3d starts with a digit`、`case is a word of the language`、`it has an empty part`）

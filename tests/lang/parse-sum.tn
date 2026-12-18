@@ -30,7 +30,7 @@ c:<ok: num>->num = (case (ok v) v)
 # ---
 c:nope->num = (case (ok v) v)
 
-# expect error: 1:1: c:nope->num = ...: unknown type nope; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:3: c:nope->num = ...: unknown type nope; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Nor inside the sum of a type definition, nor with a notation after it.
@@ -41,7 +41,7 @@ c:nope->num = (case (ok v) v)
 # ---
 (type t <a | b>?)
 
-# expect error: 1:1: (type t ...) defines a sum <...>; found <a | b>?
+# expect error: 1:9: (type t ...) defines a sum <...>; found <a | b>?
 
 # ---
 # The right side of a type definition is a sum <...>, not another type, a type definition's
@@ -49,12 +49,12 @@ c:nope->num = (case (ok v) v)
 (type r <a>)
 (type s r)
 
-# expect error: 4:1: (type s ...) defines a sum <...>; found r
+# expect error: 4:9: (type s ...) defines a sum <...>; found r
 
 # ---
 (type (s a) a?)
 
-# expect error: 1:1: (type (s a) ...) defines a sum <...>; found a?
+# expect error: 1:13: (type (s a) ...) defines a sum <...>; found a?
 
 # ---
 # A sum has one tag or more.
@@ -72,7 +72,7 @@ c:nope->num = (case (ok v) v)
 # A type definition defines a sum.
 (type pair (num, num))
 
-# expect error: 2:1: (type pair ...) defines a sum <...>; found (num, num)
+# expect error: 2:12: (type pair ...) defines a sum <...>; found (num, num)
 
 # ---
 # The parameters of a type definition are distinct names, of any spelling.
@@ -86,24 +86,24 @@ c:nope->num = (case (ok v) v)
 # ---
 (type (t toy.x) <x: num>)
 
-# expect error: 1:1: t: a parameter of a type is a name without a module, as in (t a); found toy.x
+# expect error: 1:10: t: a parameter of a type is a name without a module, as in (t a); found toy.x
 
 # ---
 (type (t a a) <x: a>)
 
-# expect error: 1:1: t: the parameters of a type are distinct; found a twice
+# expect error: 1:12: t: the parameters of a type are distinct; found a twice
 
 # ---
 # Only the parameters are type variables in the body.
 (type (t a) <x: b>)
 
-# expect error: 2:1: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:17: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A type of no name.
 (type t <x: bogus>)
 
-# expect error: 2:1: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:13: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Type definition parameters by count.
@@ -114,7 +114,7 @@ c:nope->num = (case (ok v) v)
 # ---
 (def (f x:opt) 1)
 
-# expect error: 1:1: type opt of parameter x: opt has 1 type parameter, as in (opt a); found opt
+# expect error: 1:11: type opt of parameter x: opt has 1 type parameter, as in (opt a); found opt
 
 # ---
 (type result <ok | err>)
@@ -150,7 +150,7 @@ c:nope->num = (case (ok v) v)
 (type t <x: u>)
 (type u <y>)
 
-# expect error: 2:1: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:13: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A type definition is defined once in a module; it is not a foreign type or a word of the language.
@@ -166,7 +166,7 @@ c:nope->num = (case (ok v) v)
 (type sym <z>)
 (def (f x:sym) x)
 
-# expect error: 4:1: type sym of parameter x: sym is ambiguous: sym.sym and program.sym are both visible; write one of them
+# expect error: 4:11: type sym of parameter x: sym is ambiguous: sym.sym and program.sym are both visible; write one of them
 
 # ---
 (type num <z>)
@@ -197,19 +197,19 @@ c:nope->num = (case (ok v) v)
 (type (maybe a) <nothing | just: a>)
 (type other <just: num>)
 
-# expect error: 3:1: just is defined in module program as a tag of other and as a tag of maybe
+# expect error: 3:14: just is defined in module program as a tag of other and as a tag of maybe
 
 # ---
 (def (just x) x)
 (type (maybe a) <nothing | just: a>)
 
-# expect error: 2:1: just is defined in module program as a tag of maybe and as a def
+# expect error: 2:28: just is defined in module program as a tag of maybe and as a def
 
 # ---
 (type (maybe a) <nothing | just: a>)
 (def (just x) x)
 
-# expect error: 2:1: def (just x): just is defined in module program as a tag of maybe and as a def
+# expect error: 2:7: def (just x): just is defined in module program as a tag of maybe and as a def
 
 # ---
 # -> binds tighter than |, and a function type ends at the > of the sum.
@@ -232,18 +232,18 @@ c:nope->num = (case (ok v) v)
 (type (maybe a) <nothing | just: a>)
 (just 3)
 
-# expect error: 4:1: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
+# expect error: 4:2: just is ambiguous: program.just and imports.opt2.just are both visible; write one of them
 
 # ---
 # case: the patterns.
 (some 3) |> (case (some v w) 1 none 0)
 
-# expect error: 2:13: expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)
+# expect error: 2:19: expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)
 
 # ---
 (some 3) |> (case size 1 none 0)
 
-# expect error: 1:13: size is no tag: expected TAG or (TAG PATTERN)
+# expect error: 1:19: size is no tag: expected TAG or (TAG PATTERN)
 
 # ---
 (1, 2) |> (case (some a) a none 0)
@@ -253,12 +253,12 @@ c:nope->num = (case (ok v) v)
 # ---
 (some 3) |> (case somee 1 none 0)
 
-# expect error: 1:13: unknown name somee; did you mean some?
+# expect error: 1:19: unknown name somee; did you mean some?
 
 # ---
 (some 3) |> (case (none v) 1 (some v) v)
 
-# expect error: 1:13: none carries no value: write none, not (none v)
+# expect error: 1:20: none carries no value: write none, not (none v)
 
 # ---
 (type result <ok: num | err: text>)
@@ -352,7 +352,7 @@ c:nope->num = (case (ok v) v)
 # case and type are words of the language; _ names no tag.
 (def (case x) x)
 
-# expect error: 2:1: def (case x): case is a word of the language
+# expect error: 2:7: def (case x): case is a word of the language
 
 # ---
 type = 3
@@ -368,24 +368,24 @@ type = 3
 # A notation is declared by a registered source: X? writes opt of the module opt.
 (type @written "_%" (maybe a) <nothing | just: a>)
 
-# expect error: 2:1: maybe: @written is declared by a registered source
+# expect error: 2:7: maybe: @written is declared by a registered source
 
 # ---
 (type @written "_%" @written "_%" (maybe a) <nothing | just: a>)
 
-# expect error: 1:22: a type has @written once
+# expect error: 1:21: a type has @written once
 
 # ---
 # Which type definition Rust's Option holds is declared by a registered source.
 (type @rust Option (maybe a) <nothing | just: a>)
 
-# expect error: 2:1: Rust paths are only declared by the sources the language and the host register
+# expect error: 2:7: Rust paths are only declared by the sources the language and the host register
 
 # ---
 # @postfix is no attribute; a notation is declared by @written.
 (type @postfix (maybe a) <nothing | just: a>)
 
-# expect error: 2:8: unknown attribute @postfix of a type; known: @derive @written @default @rust
+# expect error: 2:7: unknown attribute @postfix of a type; known: @derive @written @default @rust
 
 # ---
 # A pattern names a tag: a @convert some of the program does not hide the tag some.

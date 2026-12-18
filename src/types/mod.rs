@@ -223,14 +223,14 @@ impl ForeignType {
 }
 
 /// An error where the head of the type `name` writes the parameters `params` other than as
-/// distinct names without a module.
-pub(crate) fn head_params(name: &str, params: &[Sym]) -> Result<(), CheckError> {
+/// distinct names without a module; `places` are where they are written, where known.
+pub(crate) fn head_params(name: &str, params: &[Sym], places: &[crate::parse::source::Written]) -> Result<(), CheckError> {
     for (i, p) in params.iter().enumerate() {
         if !crate::parse::names::is_part(p) {
-            return Err(format!("{name}: a parameter of a type is a name without a module, as in ({name} a); found {p}").into());
+            return Err(CheckError::about(places.get(i), format!("{name}: a parameter of a type is a name without a module, as in ({name} a); found {p}")));
         }
         if params[..i].contains(p) {
-            return Err(format!("{name}: the parameters of a type are distinct; found {p} twice").into());
+            return Err(CheckError::about(places.get(i), format!("{name}: the parameters of a type are distinct; found {p} twice")));
         }
     }
     Ok(())
@@ -331,7 +331,7 @@ pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before:
     if before.iter().any(|t| name == t.name && module == t.module) {
         return Err(format!("type {name} is declared twice"));
     }
-    head_params(&name, &params).map_err(CheckError::into_message)?;
+    head_params(&name, &params, &[]).map_err(CheckError::into_message)?;
     let carrier = match Carrier::named(&carrier) {
         Some(c) => c,
         None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj")),
@@ -907,8 +907,12 @@ impl Ty {
         let mut cx = TypeCx { vars: Some(&mut vars), this: Some((def, params.len())), ..TypeCx::default() };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
         let (recursive, fields) = (cx.recursive, cx.fields);
-        if vars.len() > params.len() {
-            return Err(format!("unknown type {}; known: {}", vars[params.len()], known_types()).into());
+        if let Some(v) = vars.get(params.len()) {
+            let at = t.toks.iter().filter(|k| (k.start as usize) >= t.start).find_map(|k| match k.tok {
+                crate::parse::lexer::Tok::Name(w) if w == v.as_str() => Some(crate::parse::source::written(w)),
+                _ => None,
+            });
+            return Err(CheckError::about(at.as_ref(), format!("unknown type {v}; known: {}", known_types())));
         }
         Ok(AliasBody { ty, recursive, fields })
     }

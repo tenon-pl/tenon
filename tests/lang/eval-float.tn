@@ -72,14 +72,14 @@ top
 # inf is a name like any other: a parameter cannot have it, as it names a visible function.
 (def (f inf) inf + 1)
 
-# expect error: 2:1: def (f inf): parameter inf is the name of a variable, function or definition
+# expect error: 2:9: def (f inf): parameter inf is the name of a variable, function or definition
 
 # ---
 # A program may define its own inf in its module; reading inf is then ambiguous.
 (def (inf) 5)
 (print inf)
 
-# expect error: 3:1: inf is ambiguous: program.inf and num.inf are both visible; write one of them
+# expect error: 3:8: inf is ambiguous: program.inf and num.inf are both visible; write one of them
 
 # ---
 # Written in full, the program's own inf is read.

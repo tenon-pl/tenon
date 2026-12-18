@@ -102,7 +102,7 @@ An item continues on the next line while a parenthesis is open or the line ends 
 > :q
 ==== stderr
 <repl>:1:5: k = "five": k holds num, so it cannot be bound to text: "five" gives text
-<repl>:1:1: def (inc n): the body gives text, where its definition at <repl>:1:1 gives num
+<repl>:1:19: def (inc n): the body gives text, where its definition at <repl>:1:1 gives num
 <repl>:1:1: fails at run time
 unknown name nosuch
 <repl>:1:2: unknown name nosuch

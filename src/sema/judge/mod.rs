@@ -407,7 +407,7 @@ fn node_at(at: At) -> u32 {
 /// Whether `p` is a name written alone.
 fn alone(p: &Pipe) -> bool {
     match p {
-        Pipe::Var(_) => true,
+        Pipe::Var(_, _) => true,
         Pipe::App(_, args) | Pipe::Apply(_, args) => args.is_empty(),
         _ => false,
     }
@@ -417,7 +417,7 @@ fn alone(p: &Pipe) -> bool {
 fn feed_cell(p: &Pipe) -> Option<&Cell> {
     match p {
         Pipe::App(_, args) | Pipe::Apply(_, args) => Some(&args.cell),
-        Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c))) => Some(c),
+        Pipe::Var(Slot::Param(_, _, c) | Slot::Local(_, Holds::Fn(_, c)), _) => Some(c),
         _ => None,
     }
 }
@@ -458,7 +458,7 @@ impl<'a> Judge<'a> {
             None => matches!(x, Slot::Local(_, Holds::Value)),
             Some(t) => t.is_some_and(Ty::is_hole),
         };
-        alone(p) && !matches!(p, Pipe::Var(x) if value(x))
+        alone(p) && !matches!(p, Pipe::Var(x, _) if value(x))
     }
 
     fn opened(&mut self, k: u32) -> Open {
@@ -577,7 +577,7 @@ impl<'a> Judge<'a> {
         let reads = m.reads.any() || !m.gives;
         if !reads && !ends_written(p) {
             let t = match p {
-                Pipe::Var(x) => self.alone_read(s, x, i),
+                Pipe::Var(x, _) => self.alone_read(s, x, i),
                 _ => self.value_at(s, p, i, v, to.body),
             };
             return self.goes(s, i, t, to, self.alone(p), p);
@@ -667,7 +667,7 @@ impl<'a> Judge<'a> {
     #[allow(clippy::too_many_arguments)]
     fn place_function(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, to: Place<'a>, a: T, r: T, wait: bool) -> Term {
         // A function's name is that function.
-        let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_)));
+        let name = self.alone(p) && !matches!(p, Pipe::Var(Slot::Global(_), _));
         let takes = match to.decl.and_then(|t| t.one_param()) {
             Some((a, _)) => matches!(a, Ty::Fn(..)),
             None => matches!(s.types.head(a), Some(Con::Fn)),
@@ -770,7 +770,7 @@ impl<'a> Judge<'a> {
     /// `p` where the function it is is taken.
     pub(super) fn itself(&mut self, s: &mut Solver, p: &'a Pipe, i: u32) -> Term {
         match p {
-            Pipe::Var(x) => self.slot(s, x).from(i),
+            Pipe::Var(x, _) => self.slot(s, x).from(i),
             _ => self.value(s, p, i, None),
         }
     }

@@ -72,7 +72,7 @@ h:sym->sym = g
 (sym "x + 0") |> (k 2 f) |> main |> h |> show
 
 # expect signature g: (none)
-# expect error: 7:1: h takes sym; here it gets sym?
+# expect error: 7:37: h takes sym; here it gets sym?
 
 # ---
 # A list is written in brackets, an element alone without.

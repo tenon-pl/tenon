@@ -161,7 +161,7 @@ n = 3
 (def (u h) (k2 h) + (k3 h) + (k4 h) + (k (i h)))
 (print (u inc))
 
-# expect error: 10:1: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or h:_ for the function it holds
+# expect error: 10:45: def (u h): h is num->num by its other uses, and with that type written it would be called here on the value before it: write h:num->num for that, or h:_ for the function it holds
 
 # ---
 # A parameter of a value type.
@@ -222,7 +222,7 @@ n = 3
 (def (c g) (g 3) |> (add ((kk g) |> tk)))
 (print (c inc))
 
-# expect error: 7:1: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
+# expect error: 7:31: def (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -286,7 +286,7 @@ n = 3
 (def @inline (b g) (if 1 ((kk g) |> tk) (g 1) 0))
 (print (b inc))
 
-# expect error: 6:1: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
+# expect error: 6:31: def @inline (b g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 (import imports.flow)
@@ -295,7 +295,7 @@ n = 3
 (def @inline (c g) (f:num->num, n) = ((kk g), 1) |> (g n) + (f 2))
 (print (c inc))
 
-# expect error: 4:1: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
+# expect error: 4:43: def @inline (c g): g is num->num by its other uses, and with that type written it would be called here on the value before it: write g:num->num for that, or give g where a function is taken, for the one it holds
 
 # ---
 # A function parameter read as a value is a function value, with a copy of the variables it reads.
@@ -335,7 +335,7 @@ n = 3
 (def (f h) ((kk h) |> tk) |> (add h))
 (f inc)
 
-# expect error: 7:30: def (f h): h goes where tk takes g:num->num and where add takes k:num
+# expect error: 7:35: def (f h): h goes where tk takes g:num->num and where add takes k:num
 
 # ---
 # The last parameter of an inferred function type reads its argument as one of a written type.

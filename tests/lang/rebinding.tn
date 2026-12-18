@@ -97,7 +97,7 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def (f d) (list.concat d (list.one d)))
 (print (f 3))
 
-# expect error: 2:12: def (f d): concat takes x:[a]; d is a, and no type holds itself: write d:TYPE
+# expect error: 2:25: def (f d): concat takes x:[a]; d is a, and no type holds itself: write d:TYPE
 
 # ---
 # A conversion is found for the type given, the most specific.
@@ -149,7 +149,7 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 (def (f r) y = 1 |> y = r |> (print (opt_of r)) |> y)
 (print (f 1))
 
-# expect error: 4:37: def (f r): r goes where y holds num and where opt_of takes x:num?: write r:TYPE
+# expect error: 4:45: def (f r): r goes where y holds num and where opt_of takes x:num?: write r:TYPE
 
 # ---
 (import imports.flow)

@@ -32,7 +32,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 xs = (list.concat (list.one 1) (list.one 2))
 xs |> (union)
 
-# expect error: 4:1: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
+# expect error: 4:8: the program writes its value union, and nothing tells its type [a] in full: write it, as in x:TYPE = union
 
 # ---
 # (f1 3) lacks p and g, a ([num]->[num], [num]); no junction takes the list a to it.
@@ -117,13 +117,13 @@ xs |> (first)
 (import imports.flow)
 (first)
 
-# expect error: 3:1: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
+# expect error: 3:2: the program writes its value, and first is [a]->[a] (the program starts with no previous output): function values have no show
 
 # ---
 (import imports.flow)
 (union)
 
-# expect error: 2:1: the program writes its value, and union is [a]->[b] (the program starts with no previous output): function values have no show
+# expect error: 2:2: the program writes its value, and union is [a]->[b] (the program starts with no previous output): function values have no show
 
 # ---
 # A function value is held by a local variable with its type written.

@@ -108,7 +108,7 @@ x = (sym "x + 0")
 # ---
 (print none)
 
-# expect error: 1:1: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 1:8: print writes none needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 empty == empty
@@ -126,7 +126,7 @@ empty == empty
 (type t <a: num>)
 (print (a 1))
 
-# expect error: 2:1: print writes (a 1): t has no show: write (impl (show t) ...)
+# expect error: 2:8: print writes (a 1): t has no show: write (impl (show t) ...)
 
 # ---
 (import toy)
@@ -152,23 +152,23 @@ empty == empty
 (trait (pretty a) (pretty x:a) text)
 (type @derive pretty (maybe a) <nothing | just: a>)
 
-# expect error: 3:1: @derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)
+# expect error: 3:15: @derive takes eq, ord or show; found pretty: write (impl (pretty (maybe a)) ...)
 
 # ---
 (import toy)
 (type @derive eq budget <b: tally>)
 
-# expect error: 2:1: cannot derive eq for budget: tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:15: cannot derive eq for budget: tally has no eq: write (impl (eq tally) ...)
 
 # ---
 (type @derive eq @derive eq (maybe a) <nothing | just: a>)
 
-# expect error: 1:1: (maybe a) derives eq twice
+# expect error: 1:26: (maybe a) derives eq twice
 
 # ---
 (type @derived eq (maybe a) <nothing | just: a>)
 
-# expect error: 1:8: unknown attribute @derived of a type; known: @derive @written @default @rust
+# expect error: 1:7: unknown attribute @derived of a type; known: @derive @written @default @rust
 
 # ---
 # An impl that @derive makes is not written again.

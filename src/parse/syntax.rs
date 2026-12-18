@@ -151,6 +151,10 @@ pub(crate) struct Head {
     pub(crate) name: Sym,
     pub(crate) params: Vec<Sym>,
     pub(crate) types: Vec<Option<Ty>>,
+    /// Where the name is written, then each parameter.
+    pub(crate) places: Vec<super::source::Written>,
+    /// Where the first attribute is written, if any.
+    pub(crate) attr: Option<super::source::Written>,
 }
 
 /// A definition item `(def ... (NAME ...) body)`.

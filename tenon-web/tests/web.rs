@@ -63,7 +63,7 @@ fn a_run_writes_warnings_output_and_the_value_or_error_as_tenon_does() {
     assert_eq!(run("x = 3"), "warning: x is defined and never read\n");
     assert_eq!(run("1 +"), "<source>:1:4: expected an expression, found the end\n");
     assert_eq!(run("(print \"before\")\n(assert 0 \"stop\")"), "before\n<source>:2:1: stop\n");
-    assert_eq!(run("(import geometry)"), "<source>:1:1: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
+    assert_eq!(run("(import geometry)"), "<source>:1:9: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
 }
 
 #[test]

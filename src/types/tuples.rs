@@ -59,7 +59,7 @@ impl<'a> Elab<'a> {
             Part::Element(o) => format!("an element of {}...{}", char::from(o), char::from(crate::parse::lexer::closing(o))),
         };
         if let Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) = &x.node {
-            return Err(format!("{what} is a value, not an assignment: {n} = ...").into());
+            return Err(self.about(x, format!("{what} is a value, not an assignment: {n} = ...")));
         }
         let p = self.stage(x)?;
         if pl.stages.len() > 1 {
@@ -68,7 +68,7 @@ impl<'a> Elab<'a> {
                 (_, Part::Element(o)) => format!("{}({} |> ...), 1{}", char::from(o), stage(&p), char::from(crate::parse::lexer::closing(o))),
                 _ => format!("(({} |> ...), 1)", stage(&p)),
             };
-            return Err(format!("{what} is one value or step: write a pipeline in parentheses, as in {written}").into());
+            return Err(self.about(x, format!("{what} is one value or step: write a pipeline in parentheses, as in {written}")));
         }
         if let Some(y) = st.items.get(1) {
             let at = match part {
@@ -80,7 +80,7 @@ impl<'a> Elab<'a> {
                 Part::Element(o) => char::from(crate::parse::lexer::closing(o)),
                 _ => ')',
             };
-            return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or {close} {at}, found {}", self.tok(y.at))).into());
+            return Err(self.about(y, self.loose_prefix(y).unwrap_or_else(|| format!("expected , or {close} {at}, found {}", self.tok(y.at)))));
         }
         Ok(p)
     }
@@ -109,7 +109,7 @@ impl<'a> Elab<'a> {
             Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.stage(rhs)?,
             _ => {
                 let lhs = Bound::all(names);
-                return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at)).into());
+                return Err(self.about(rhs, format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at))));
             }
         };
         let (slots, written) = self.places(names, types, &e, "", names)?;
@@ -173,7 +173,7 @@ fn types_of(names: &[Bound], all: &[Bound]) -> Result<Vec<Types>, CheckError> {
         Ok(match b {
             Bound::Names(bs) => Types::Names(crate::interp::eval::deep(|| types_of(bs, all))?),
             Bound::Name(_, None) => Types::Name(None),
-            Bound::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", Bound::all(all))).into()),
+            Bound::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", Bound::all(all)))),
             Bound::Name(n, Some(t)) => Types::Name(Some(Ty::read(t).map_err(|e| e.map(|e| format!("{n}:{} in {} = ...: {e}", t.text(), Bound::all(all))))?)),
         })
     };

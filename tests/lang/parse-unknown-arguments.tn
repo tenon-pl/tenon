@@ -37,7 +37,7 @@
 (import toy)
 (def (f g:[sym]) g |> (list.map (trim n)) |> n = 2)
 
-# expect error: 3:33: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
+# expect error: 3:39: f reads variable n where it may be unbound: bind it (n = ...) before the read, not in an argument of a call
 
 # ---
 # A global variable, a parameter and a local variable there are read as they are.

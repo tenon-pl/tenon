@@ -342,6 +342,17 @@ impl<'a> Elab<'a> {
         show_tok(self.toks.get(i).map(|t| &t.tok))
     }
 
+    /// The error `e` about the item `x`.
+    pub(crate) fn about(&self, x: &Syn, e: impl Into<CheckError>) -> CheckError {
+        e.into().at(self.at(x).get())
+    }
+
+    /// The error `e` about the token `i`.
+    pub(crate) fn about_tok(&self, i: usize, e: impl Into<CheckError>) -> CheckError {
+        let w = self.toks.get(i).and_then(|t| self.src.get(t.start as usize..t.end as usize));
+        e.into().at(w.map(crate::parse::source::written).as_ref())
+    }
+
     /// The error for items left after a step: past the end of a top-level statement, or
     /// before the `)`.
     fn leftover(&self, x: &Syn) -> String {
@@ -353,7 +364,7 @@ impl<'a> Elab<'a> {
 
     fn one_item(&self, s: &[Syn]) -> Result<(), CheckError> {
         match s.get(1) {
-            Some(x) => Err(self.leftover(x).into()),
+            Some(x) => Err(self.about(x, self.leftover(x))),
             None => Ok(()),
         }
     }
@@ -380,7 +391,7 @@ impl<'a> Elab<'a> {
 
     /// The parameter `n` read.
     pub(crate) fn param_read(&self, n: Sym) -> Option<Pipe> {
-        self.param(n).map(|i| Pipe::Var(Slot::Param(i, n.into(), Cell::new())))
+        self.param(n).map(|i| Pipe::Var(Slot::Param(i, n.into(), Cell::new()), Default::default()))
     }
 
     /// Whether `n` is a value variable bound before in the text, or a global variable that
@@ -403,7 +414,7 @@ impl<'a> Elab<'a> {
     pub(crate) fn name_read(&self, n: Sym) -> Pipe {
         match var_index(n) {
             Some(i) => Pipe::global(i),
-            None => Pipe::Var(Slot::Local(self.local(n), Holds::Value)),
+            None => Pipe::Var(Slot::Local(self.local(n), Holds::Value), Default::default()),
         }
     }
 
@@ -415,7 +426,7 @@ impl<'a> Elab<'a> {
     /// The function variable `n` read.
     pub(crate) fn fn_read(&self, n: Sym) -> Pipe {
         let t = self.fn_var(n).expect("a function variable");
-        Pipe::Var(Slot::Local(self.local(n), Holds::Fn(t, Cell::new())))
+        Pipe::Var(Slot::Local(self.local(n), Holds::Fn(t, Cell::new())), Default::default())
     }
 
     /// The call of `f`, a parameter or a function variable, with the arguments `xs`; `ty`, the type
@@ -427,7 +438,7 @@ impl<'a> Elab<'a> {
             if let (Some(n), Some(t)) = (most, &ty)
                 && args.len() == n
             {
-                return Err(self.loose_prefix(y).unwrap_or_else(|| format!("{} takes {n} argument{}: it is {t}", super::ast::show(&Pipe::Var(x.clone())), if n == 1 { "" } else { "s" })).into());
+                return Err(self.about(y, self.loose_prefix(y).unwrap_or_else(|| format!("{} takes {n} argument{}: it is {t}", super::ast::show(&Pipe::Var(x.clone(), Default::default())), if n == 1 { "" } else { "s" }))));
             }
             args.push(self.stage(y)?);
         }
@@ -546,8 +557,14 @@ impl<'a> Elab<'a> {
         }
         let at = self.at(x);
         let outer = std::mem::replace(&mut self.here, at.get().cloned());
+        let failed = crate::parse::names::lookup_failed();
         let r = self.stage_in(x);
         self.here = outer;
+        // A lookup error met here is about this step, whatever the step made of the name.
+        let r = match (!failed).then(crate::parse::names::take_lookup_failure).flatten() {
+            Some(e) => Err(e.into()),
+            None => r,
+        };
         match r {
             Ok(p) => Ok(p.placed(at)),
             Err(e) => Err(e.at(at.get())),
@@ -565,7 +582,7 @@ impl<'a> Elab<'a> {
                     Ok(Bound::Names(bs)) => self.unpack(&bs, rhs),
                     Ok(Bound::Name(..)) => Err(NO_ASSIGN.into()),
                     Err(_) if !matches!(x.node, Node::Tuple(_)) => Err(NO_ASSIGN.into()),
-                    Err(at) => Err(crate::parse::reader::no_name(&self.tok(at)).into()),
+                    Err(at) => Err(self.about_tok(at, crate::parse::reader::no_name(&self.tok(at)))),
                 };
             }
             _ => {}
@@ -579,7 +596,7 @@ impl<'a> Elab<'a> {
             Node::Bracket(open, ps) => self.bracket_literal(x, *open, ps),
             Node::Name(n) => self.name_step(*n),
             Node::Paren(_) => self.inside(|e| e.paren_step(x)),
-            Node::Ops(parts) => self.stage(&*arranged(parts, self.toks, &|at| crate::parse::reader::item_text(self.toks, self.src, at))?),
+            Node::Ops(parts) => self.stage(&*arranged(parts, self.toks, self.src, &|at| crate::parse::reader::item_text(self.toks, self.src, at))?),
             Node::Applied { sym, prefix: false, operands } => self.infix(*sym, operands),
             Node::Applied { sym, prefix: true, operands } => {
                 let o = crate::parse::lexer::prefix_sym(*sym);
@@ -632,23 +649,29 @@ impl<'a> Elab<'a> {
             Node::Name(n) => *n,
             _ => return self.paren_pipe(x.paren().unwrap()),
         };
-        self.no_dotted(n)?;
+        self.no_dotted(n).map_err(|e| self.about(head, e))?;
+        if !crate::parse::names::lookup_failed()
+            && resolve(n).is_none()
+            && let Some(e) = crate::parse::names::take_lookup_failure()
+        {
+            return Err(self.about(head, e));
+        }
         let p = match () {
             _ if let Some(t) = self.param(n).and_then(|i| self.params[i].1.as_ref()).filter(|t| !t.is_function() && (t.is_hole() || args.is_empty())) => match args.is_empty() {
                 true => return self.paren_pipe(x.paren().expect("no tuple")),
-                false => return Err(format!("parameter {n}:{t} is a value, which takes no arguments: write {n} alone, or {n}:_->_ for a function").into()),
+                false => return Err(self.about(head, format!("parameter {n}:{t} is a value, which takes no arguments: write {n} alone, or {n}:_->_ for a function"))),
             },
             _ if let Some(i) = self.param(n) => {
                 self.value_call(Slot::Param(i, n.into(), Cell::new()), self.params[i].1.clone(), args)?
             }
             _ if let Some(t) = self.fn_var(n) => self.value_call(Slot::Local(self.local(n), Holds::Fn(t.clone(), Cell::new())), Some(t), args)?,
             _ if self.defs.contains_key(n) => self.def_call(n, args)?,
-            _ if n == "import" => return Err(NO_IMPORT.into()),
+            _ if n == "import" => return Err(self.about(head, NO_IMPORT)),
             _ if self.value_var(n) && !args.is_empty() => {
-                return Err(match var_index(n) {
-                    Some(_) => format!("{n} is a global variable, which holds a value and takes no arguments: write {n} alone").into(),
-                    None => format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where a function type is written for it ({n}:A->B)").into(),
-                });
+                return Err(self.about(head, match var_index(n) {
+                    Some(_) => format!("{n} is a global variable, which holds a value and takes no arguments: write {n} alone"),
+                    None => format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where a function type is written for it ({n}:A->B)"),
+                }));
             }
             _ => match get(n) {
                 Some(s) => self.call(&s, args)?,
@@ -724,7 +747,7 @@ impl<'a> Elab<'a> {
         let mut args = Vec::new();
         for x in xs {
             let Some(p) = s.param(args.len()) else {
-                return Err(self.loose_prefix(x).unwrap_or_else(arity).into());
+                return Err(self.about(x, self.loose_prefix(x).unwrap_or_else(arity)));
             };
             if let Some(p) = self.by_fields(n, s, x)? {
                 args.push(p);
@@ -734,7 +757,7 @@ impl<'a> Elab<'a> {
             let step = matches!(p.ty, Ty::Fn(..)) || open && matches!(p.ty, Ty::Var(_));
             let function = |y: &Syn| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if get(*n).is_some() || self.defs.contains_key(*n));
             if matches!(&x.node, Node::Assign(lhs, _) if !matches!(lhs, Lhs::Field(_))) && !step || function(x) || x.paren().and_then(|p| p.single()).is_some_and(function) {
-                return Err(NO_ASSIGN.into());
+                return Err(self.about(x, NO_ASSIGN));
             }
             args.push(self.stage(x)?);
         }
@@ -761,10 +784,11 @@ impl<'a> Elab<'a> {
     pub(crate) fn change(&mut self, ps: &[Pipeline]) -> Result<Pipe, CheckError> {
         let mut fs = Vec::with_capacity(ps.len());
         for p in ps {
-            fs.push(match &p.stages[0].items[0].node {
+            let x = &p.stages[0].items[0];
+            fs.push(match &x.node {
                 Node::Assign(Lhs::Field(n), _) => *n,
-                Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::with(|s| !s.with_field(*n).is_empty()) => return Err(format!("write a field with its dot: .{n} = ...").into()),
-                _ => return Err("every part of a change writes its field: (.FIELD = VALUE, ...)".into()),
+                Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::with(|s| !s.with_field(*n).is_empty()) => return Err(self.about(x, format!("write a field with its dot: .{n} = ..."))),
+                _ => return Err(self.about(x, "every part of a change writes its field: (.FIELD = VALUE, ...)")),
             });
         }
         let b = crate::types::sums::change(&fs)?;
@@ -861,7 +885,7 @@ fn no_zero(p: &Pipe) -> Result<(), CheckError> {
             && l.is_zero()
             && let Some(q) = of_literal(b, i, l.ty()).filter(|q| q.literal == Some(OfLiteral::Nonzero))
         {
-            return Err(format!("{}: {} takes no literal 0 as its {}", super::ast::show(p), crate::parse::lexer::written_name(&b.name), q.name).into());
+            return Err(CheckError::about(a.at(), format!("{}: {} takes no literal 0 as its {}", super::ast::show(p), crate::parse::lexer::written_name(&b.name), q.name)));
         }
     }
     Ok(())
@@ -1021,9 +1045,9 @@ pub(crate) fn macro_value(n: &str, place: &str) -> String {
 /// `right` group a row of one level from that side, `none` takes no row, and a prefix operator
 /// takes the infix ones above its level into its operand (`!a < b` is `!(a < b)` for `!` at 3
 /// and `<` at 4).
-fn arranged<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, CheckError> {
+fn arranged<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], src: &str, before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, CheckError> {
     let mut at = 0;
-    let e = arrange(parts, toks, &mut at, 0, before)?;
+    let e = arrange(parts, (toks, src), &mut at, 0, before)?;
     Ok(e)
 }
 
@@ -1034,9 +1058,11 @@ fn fixity_of(sym: Sym, prefix: bool) -> Result<crate::parse::names::Fixity, Chec
     crate::parse::names::with(|s| s.fixity_here(sym, prefix))?.ok_or_else(|| format!("{sym} is no {kind} operator here: no visible ({kind} ...) declares it")).map_err(CheckError::from)
 }
 
-fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], at: &mut usize, min: u8, before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, CheckError> {
+fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], (toks, src): (&[Token<'_>], &str), at: &mut usize, min: u8, before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, CheckError> {
     use crate::parse::names::Assoc;
     use crate::parse::syntax::OpPart;
+    // Where the operator at the token `t` is written.
+    let place = |t: usize| toks.get(t).and_then(|k| src.get(k.start as usize..k.end as usize)).map(crate::parse::source::written);
     let mut lhs = match &parts[*at] {
         OpPart::Operand(x) => {
             *at += 1;
@@ -1044,18 +1070,18 @@ fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], a
         }
         OpPart::Prefix { sym, at: t, .. } => {
             if let Some(e) = crate::parse::reader::loose_prefix(&parts[*at..], before) {
-                return Err(e.into());
+                return Err(CheckError::about(place(*t).as_ref(), e));
             }
-            let f = fixity_of(*sym, true)?;
+            let f = fixity_of(*sym, true).map_err(|e| e.at(place(*t).as_ref()))?;
             *at += 1;
-            let x = crate::interp::eval::deep(|| arrange(parts, toks, at, f.level + 1, before))?;
+            let x = crate::interp::eval::deep(|| arrange(parts, (toks, src), at, f.level + 1, before))?;
             let (start, end) = (toks[*t].start, x.end);
             Rc::new(Syn { node: Node::Applied { sym: *sym, prefix: true, operands: vec![x] }, at: *t, start, end })
         }
         OpPart::Infix { .. } => unreachable!("an infix operator after an operand"),
     };
     while let Some(OpPart::Infix { sym, at: t }) = parts.get(*at) {
-        let f = fixity_of(*sym, false)?;
+        let f = fixity_of(*sym, false).map_err(|e| e.at(place(*t).as_ref()))?;
         if f.level < min {
             break;
         }
@@ -1064,16 +1090,16 @@ fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], a
             Assoc::Right => f.level,
             _ => f.level + 1,
         };
-        let rhs = crate::interp::eval::deep(|| arrange(parts, toks, at, next, before))?;
+        let rhs = crate::interp::eval::deep(|| arrange(parts, (toks, src), at, next, before))?;
         if f.assoc == Assoc::None
-            && let Some(OpPart::Infix { sym: o, .. }) = parts.get(*at)
-            && fixity_of(*o, false)?.level == f.level
+            && let Some(OpPart::Infix { sym: o, at: t2 }) = parts.get(*at)
+            && fixity_of(*o, false).map_err(|e| e.at(place(*t2).as_ref()))?.level == f.level
         {
             let third = match parts.get(*at + 1) {
                 Some(OpPart::Operand(x)) => x.text(),
                 _ => "...".into(),
             };
-            return Err(format!("{} {sym} {} {o} {third}: {sym} does not chain; write parentheses", lhs.text(), rhs.text()).into());
+            return Err(CheckError::about(place(*t2).as_ref(), format!("{} {sym} {} {o} {third}: {sym} does not chain; write parentheses", lhs.text(), rhs.text())));
         }
         let (start, end) = (lhs.start, rhs.end);
         lhs = Rc::new(Syn { node: Node::Applied { sym: *sym, prefix: false, operands: vec![lhs, rhs] }, at: *t, start, end });
