@@ -508,7 +508,7 @@ x:num = inc
 (def (inc n:num) n + 1)
 x:_ = inc
 
-# expect error: 2:1: x:_ = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...
+# expect error: 2:7: x:_ = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in x:num->num = ...
 
 # ---
 (def (inc n:num) n + 1)
@@ -571,7 +571,7 @@ g:num->num->num = (hold add)
 # A part nothing decides.
 xs:[_] = empty
 
-# expect error: 2:1: xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...
+# expect error: 2:10: xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...
 
 # ---
 (def (f) xs:[_] = empty |> (print xs))

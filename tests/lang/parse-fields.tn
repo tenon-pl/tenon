@@ -86,13 +86,13 @@ t:(a: num, b: num) = (1, 2)
 (type account <acc: (name: text, balance: num)>)
 (acc (.name = "a"))
 
-# expect error: 3:1: acc needs the field balance
+# expect error: 3:2: acc needs the field balance
 
 # ---
 (type t <t3: (a: num, b: num, c: num)>)
 (t3 (.b = 1))
 
-# expect error: 2:1: t3 needs the fields a and c
+# expect error: 2:2: t3 needs the fields a and c
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -209,7 +209,7 @@ t:(a: num, b: num) = (1, 2)
 (type account <acc: (name: text, balance: num)>)
 x = (.name = "a", .balance = 1)
 
-# expect error: 3:1: x = (.name = "a", .balance = 1): (.name = "a", .balance = 1) gives account->account, a function value: a variable holds one where a function type is written for it, as in x:account->account = ...
+# expect error: 3:5: x = (.name = "a", .balance = 1): (.name = "a", .balance = 1) gives account->account, a function value: a variable holds one where a function type is written for it, as in x:account->account = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)
@@ -279,7 +279,7 @@ make:(text, num)->account = acc
 (type pair <two: (num, num) | dot>)
 (two (.a = 1, .b = 2))
 
-# expect error: 2:1: two has no fields with names: write what it carries by position
+# expect error: 2:2: two has no fields with names: write what it carries by position
 
 # ---
 (some (.a = 1))

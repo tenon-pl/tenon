@@ -279,7 +279,7 @@ xs |> fi = (index 0) |> tg = grow |> (print (else 0 fi) tg)
 (def (sq n:num) n * n)
 f = sq
 
-# expect error: 3:1: f = sq: sq gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
+# expect error: 3:5: f = sq: sq gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
 
 # ---
 (import imports.flow)

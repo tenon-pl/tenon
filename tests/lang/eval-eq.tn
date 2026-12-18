@@ -96,7 +96,7 @@ x = (sym "x + 0")
 (import toy)
 (f size)
 
-# expect error: 5:1: f: sym->num has no show: function values have no impls
+# expect error: 5:2: f: sym->num has no show: function values have no impls
 
 # ---
 # A type nothing tells is an error, where print, the program's value or a comparison needs

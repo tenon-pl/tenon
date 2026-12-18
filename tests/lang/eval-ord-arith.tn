@@ -85,20 +85,20 @@
 x = (sym "x")
 (print (x < x))
 
-# expect error: 4:8: x < x: sym has no ord: write (impl (ord sym) ...)
+# expect error: 4:9: x < x: sym has no ord: write (impl (ord sym) ...)
 
 # ---
 (import toy)
 x = (sym "x")
 (print (x > x))
 
-# expect error: 3:8: x > x: sym has no ord: write (impl (ord sym) ...)
+# expect error: 3:9: x > x: sym has no ord: write (impl (ord sym) ...)
 
 # ---
 # Texts have no arithmetic.
 ("a" - "b")
 
-# expect error: 2:1: "a" - "b": text has no arith: write (impl (arith text) ...)
+# expect error: 2:2: "a" - "b": text has no arith: write (impl (arith text) ...)
 
 # ---
 # Texts and lists have plus: + joins them, x first.
@@ -116,7 +116,7 @@ x = (sym "x")
 (print (twice "ab") (part (twice 4) 2))
 (part (twice "a") "b")
 
-# expect error: 5:1: part: text has no arith: write (impl (arith text) ...)
+# expect error: 5:2: part: text has no arith: write (impl (arith text) ...)
 
 # ---
 # x % y is what x / y leaves: x equals (x / y) * y + x % y, also for a 0 divisor, where x / 0

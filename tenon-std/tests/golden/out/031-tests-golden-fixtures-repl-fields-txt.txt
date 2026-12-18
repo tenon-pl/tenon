@@ -109,7 +109,7 @@ person->person
 > (.age = 1)
 > p |> (.age = "a")
 ==== stderr
-<repl>:1:1: acc needs the field balance
+<repl>:1:2: acc needs the field balance
 <repl>:1:10: closed has no field wy; it has .why
 <repl>:1:1: .balance: account has the field balance only in its tag acc: read it with case
 <repl>:1:1: .balance: account has the field balance only in its tag acc: read it with case

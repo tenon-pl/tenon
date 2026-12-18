@@ -68,7 +68,7 @@
 (trait (pretty a) (pretty x:a) text)
 (pretty (some 3))
 
-# expect error: 2:1: pretty: num? has no pretty: write (impl (pretty a?) ...)
+# expect error: 2:2: pretty: num? has no pretty: write (impl (pretty a?) ...)
 
 # ---
 (trait (pretty a) (pretty x:a) text)
@@ -80,7 +80,7 @@
 (trait (pretty a) (pretty x:a) text)
 (pretty (1, 2))
 
-# expect error: 2:1: pretty: (num, num) has no pretty: a tuple has no impls
+# expect error: 2:2: pretty: (num, num) has no pretty: a tuple has no impls
 
 # ---
 # A list is a value of one type: the method's parameter is a type variable, so a list is given
@@ -100,7 +100,7 @@
 (impl (pretty (opt a)) (def (pretty x) x |> (case (some v) (pretty v) none "none")))
 (pretty none)
 
-# expect error: 6:1: pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+# expect error: 6:2: pretty needs pretty for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 
 # ---
 (import imports.flow)

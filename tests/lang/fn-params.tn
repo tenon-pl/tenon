@@ -196,7 +196,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (def (sub2 m n) m - n)
 (sub2 "a" "b")
 
-# expect error: 3:1: sub2: text has no arith: write (impl (arith text) ...)
+# expect error: 3:2: sub2: text has no arith: write (impl (arith text) ...)
 
 # ---
 # Value parameter uses: alone on the right side of an assignment, an operator's operand, a tuple

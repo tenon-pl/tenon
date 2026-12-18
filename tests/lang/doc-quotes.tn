@@ -46,7 +46,7 @@ o = (list.index 5 l)
 (type t <a: num>)
 (print ((a 1) < (a 1)))
 
-# expect error: 4:8: (a 1) < (a 1): t has no ord: write (impl (ord t) ...)
+# expect error: 4:9: (a 1) < (a 1): t has no ord: write (impl (ord t) ...)
 
 # ---
 # errors.md, modules.md: a module's statements drop a value.
@@ -212,7 +212,7 @@ x = 1
 (trait (pretty a) (pretty x:a) text)
 (print (pretty (list.one 1)))
 
-# expect error: 4:8: pretty: [num] has no pretty: write (impl (pretty [a]) ...)
+# expect error: 4:9: pretty: [num] has no pretty: write (impl (pretty [a]) ...)
 
 # ---
 (import imports.flow)
@@ -220,7 +220,7 @@ x = 1
 (def (inc n:num) n + 1)
 (print (pretty inc))
 
-# expect error: 4:8: pretty: num->num has no pretty: function values have no impls
+# expect error: 4:9: pretty: num->num has no pretty: function values have no impls
 
 # ---
 # traits.md: @derive over a type without the trait.

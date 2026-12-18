@@ -384,14 +384,14 @@ s = 3
 (import imports.flow)
 e = empty
 
-# expect error: 2:1: e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...
+# expect error: 2:5: e = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write e:TYPE = ...
 
 # ---
 (import imports.flow)
 (def (inc n:num) n + 1)
 f = inc
 
-# expect error: 3:1: f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
+# expect error: 3:5: f = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
 
 # ---
 # NAME = A |> B is a statement when NAME is not yet defined, an error when it is.

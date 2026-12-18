@@ -265,7 +265,7 @@ f:num->num = .balance
 (type account <acc: (name: text, balance: num)>)
 f = .balance
 
-# expect error: 2:1: f = .balance: .balance gives account->num, a function value: a variable holds one where a function type is written for it, as in f:account->num = ...
+# expect error: 2:5: f = .balance: .balance gives account->num, a function value: a variable holds one where a function type is written for it, as in f:account->num = ...
 
 # ---
 (type account <acc: (name: text, balance: num)>)

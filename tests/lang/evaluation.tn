@@ -969,7 +969,7 @@ t = (list.concat (list.one 1) (list.one 2))
 (def (inc n:num) n + 1)
 t = inc
 
-# expect error: 4:1: t = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
+# expect error: 4:5: t = inc: inc gives num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
 
 # ---
 (import imports.flow)
@@ -1066,7 +1066,7 @@ xs |> (if (inc > 1) empty id)
 (def (two) (box 2))
 (print ((two) < (two)))
 
-# expect error: 3:8: two < two: (box num) has no ord, though num has
+# expect error: 3:10: two < two: (box num) has no ord, though num has
 
 # ---
 # 5. && does not evaluate the operands after its result is known.

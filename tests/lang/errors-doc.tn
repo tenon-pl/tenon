@@ -329,7 +329,7 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (type t <a: num>)
 (print ((a 1) > (a 1)))
 
-# expect error: 3:8: (a 1) > (a 1): t has no ord: write (impl (ord t) ...)
+# expect error: 3:9: (a 1) > (a 1): t has no ord: write (impl (ord t) ...)
 
 # ---
 (import imports.flow)

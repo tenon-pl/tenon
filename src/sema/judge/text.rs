@@ -131,7 +131,7 @@ pub(super) fn pattern_part(at: Option<&crate::parse::source::Written>, xs: &[Slo
             _ => None,
         })?),
     };
-    let w = at?.pattern_part(path)?;
+    let w = at?.group_part(path)?;
     let fits = match x {
         Some(Slot::Local(n, _)) => w.as_str() == n.written(),
         Some(Slot::Blank) => w.as_str() == "_",

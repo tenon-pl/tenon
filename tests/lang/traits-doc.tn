@@ -290,7 +290,7 @@ k:num->num->num = (mk 1)
 (def (show_it x) (pretty x))
 (show_it "a")
 
-# expect error: 5:1: show_it: text has no pretty: write (impl (pretty text) ...)
+# expect error: 5:2: show_it: text has no pretty: write (impl (pretty text) ...)
 
 # ---
 # traits.md section 3: variables in the order of the signature, traits by name.
@@ -370,12 +370,12 @@ l = (list.concat (list.one 1) (list.one 2))
 # traits.md section 7: lists and X? have no ord; the hint writes X.
 (print ((list.one 1) < (list.one 2)))
 
-# expect error: 2:8: (one 1) < (one 2): [num] has no ord, though num has
+# expect error: 2:9: (one 1) < (one 2): [num] has no ord, though num has
 
 # ---
 (print ((some 1) < (some 2)))
 
-# expect error: 1:8: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
+# expect error: 1:9: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
 
 # ---
 # traits.md section 7: ord needs no eq.
@@ -390,7 +390,7 @@ l = (list.concat (list.one 1) (list.one 2))
 (impl (ord money) (def (< x y) 1) (def (<= x y) 1))
 (print ((cents 1) == (cents 2)))
 
-# expect error: 3:8: (cents 1) == (cents 2): money has no eq: write (impl (eq money) ...)
+# expect error: 3:9: (cents 1) == (cents 2): money has no eq: write (impl (eq money) ...)
 
 # ---
 # traits.md section 7: print without an argument writes the previous step's output by its show.
@@ -466,7 +466,7 @@ inc |> print
 (def (inc n:num) n + 1)
 (print ((just inc) == (just inc)))
 
-# expect error: 3:8: (just inc) == (just inc): num->num has no eq: function values have no impls
+# expect error: 3:9: (just inc) == (just inc): num->num has no eq: function values have no impls
 
 # ---
 # traits.md section 8: a type definition with the tags of X? derives show and ord of its own.
@@ -479,4 +479,4 @@ inc |> print
 # X? has no ord.
 (print ((opt.some 1) < (opt.some 2)))
 
-# expect error: 2:8: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
+# expect error: 2:9: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))

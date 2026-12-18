@@ -18,7 +18,7 @@ tenon repl < tests/golden/fixtures/repl/positions.txt
 ==== stderr
 <repl>:1:13: unknown name nosuch
 <repl>:3:1: k is already defined at <repl>:1:1: a source text defines a name once
-<repl>:1:4: show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
+<repl>:1:5: show needs show for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
 <repl>:1:6: unknown name nosuch
 <repl>:1:23: recursion deeper than 2000 calls in down, the run's limit
 a

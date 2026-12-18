@@ -259,3 +259,73 @@ q = 1
 (trait (tr a) (m x:a y:(num, _)) num)
 
 # expect error: 1:30: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+
+# ---
+# A top-level variable whose value is a function or has an open type: the value.
+(def (sq n:num) n * n)
+f = sq
+
+# expect error: 3:5: f = sq: sq gives num->num, a function value: a variable holds one where a function type is written for it, as in f:num->num = ...
+
+# ---
+t = empty
+
+# expect error: 1:5: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
+
+# ---
+xs:[_] = empty
+
+# expect error: 1:10: xs:[_] = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write xs:TYPE = ...
+
+# ---
+# The name a top-level assignment defines: the name.
+type = 3
+
+# expect error: 2:1: type = 3: type is a word of the language, not a variable
+
+# ---
+# A call that needs an impl: the name of the function where the call is written in parentheses,
+# an operator expression where its first operand starts.
+(num "3")
+
+# expect error: 3:2: num: text has no number: write (impl (number text) ...)
+
+# ---
+(def (sub2 x y) x - y)
+(sub2 "a" "b")
+
+# expect error: 2:2: sub2: text has no arith: write (impl (arith text) ...)
+
+# ---
+("a" - "b")
+
+# expect error: 1:2: "a" - "b": text has no arith: write (impl (arith text) ...)
+
+# ---
+# A tag given too few fields, or fields it has not: the tag.
+(type pt <pt: (x: num, y: num)>)
+(pt (.x = 1))
+
+# expect error: 3:2: pt needs the field y
+
+# ---
+(type two <two: (num, num)>)
+(two (.a = 1, .b = 2))
+
+# expect error: 2:2: two has no fields with names: write what it carries by position
+
+# ---
+# The function @default names, and a type that refers to itself.
+(type @default nope (maybe a) <nothing | just: a>)
+
+# expect error: 2:16: maybe: @default nope names no function; @default names a function (nope D X) of a default and a value of maybe, giving what X holds, else D
+
+# ---
+(type t t)
+
+# expect error: 1:9: t refers to itself outside a sum: (type t t)
+
+# ---
+(type s <a: s>)
+
+# expect error: 1:7: s has no finite value: some tag must carry no s

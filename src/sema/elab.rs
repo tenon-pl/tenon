@@ -353,6 +353,14 @@ impl<'a> Elab<'a> {
         names.nth(k).and_then(|t| self.src.get(t.start as usize..t.end as usize)).map(crate::parse::source::written)
     }
 
+    /// The text of the token `i`, where it is a name.
+    pub(crate) fn tok_text(&self, i: usize) -> Option<&str> {
+        match self.toks.get(i)?.tok {
+            crate::parse::lexer::Tok::Name(w) => Some(w),
+            _ => None,
+        }
+    }
+
     /// The error `e` about the token `i`.
     pub(crate) fn about_tok(&self, i: usize, e: impl Into<CheckError>) -> CheckError {
         let w = self.toks.get(i).and_then(|t| self.src.get(t.start as usize..t.end as usize));

@@ -126,7 +126,7 @@ c:nope->num = (case (ok v) v)
 # Recursion through no sum.
 (type t t)
 
-# expect error: 2:1: t refers to itself outside a sum: (type t t)
+# expect error: 2:9: t refers to itself outside a sum: (type t t)
 
 # ---
 # Recursion with other parameters than the type definition's own.
@@ -138,12 +138,12 @@ c:nope->num = (case (ok v) v)
 # A recursive type with no finite value.
 (type s <a: s>)
 
-# expect error: 2:1: s has no finite value: some tag must carry no s
+# expect error: 2:7: s has no finite value: some tag must carry no s
 
 # ---
 (type (s a) <x: (a, (s a)) | y: ((s a), num)>)
 
-# expect error: 1:1: s has no finite value: some tag must carry no s
+# expect error: 1:8: s has no finite value: some tag must carry no s
 
 # ---
 # A type definition refers only to type definitions read before it.
@@ -399,19 +399,19 @@ type = 3
 # @default names a function of a default and a value of the type.
 (type @default nope (maybe a) <nothing | just: a>)
 
-# expect error: 2:1: maybe: @default nope names no function; @default names a function (nope D X) of a default and a value of maybe, giving what X holds, else D
+# expect error: 2:16: maybe: @default nope names no function; @default names a function (nope D X) of a default and a value of maybe, giving what X holds, else D
 
 # ---
 (def (pick d:num x:num) d)
 (type @default pick (maybe a) <nothing | just: a>)
 
-# expect error: 2:1: maybe: @default pick is (pick d:num x:num) num; @default names a function (pick D X) of a default and a value of maybe, giving what X holds, else D
+# expect error: 2:16: maybe: @default pick is (pick d:num x:num) num; @default names a function (pick D X) of a default and a value of maybe, giving what X holds, else D
 
 # ---
 (def @inline (pick d) d)
 (type @default pick (maybe a) <nothing | just: a>)
 
-# expect error: 2:1: maybe: @default pick is (pick d:a) a; @default names a function (pick D X) of a default and a value of maybe, giving what X holds, else D
+# expect error: 2:16: maybe: @default pick is (pick d:a) a; @default names a function (pick D X) of a default and a value of maybe, giving what X holds, else D
 
 # ---
 (type @default pick (maybe a) <nothing | just: a>)

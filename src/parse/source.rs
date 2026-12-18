@@ -699,11 +699,12 @@ impl Compiled {
         if let Some(t) = crate::sema::roles::scope(defs.roles(), check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let gives = format!("{} gives {t}", crate::sema::ast::stage(e));
-                return Err(match t {
-                    Ty::Fn(..) if !t.no_result() => format!("{gives}, a function value: a variable holds one where a function type is written for it, as in {}:{} = ...", a.name, t.writable()).into(),
-                    t if t.has_vars() => format!("{gives}: a variable holds a value of one type, which its definition decides: write {}:TYPE = ...", a.name).into(),
-                    _ => format!("{gives}: a variable holds a value of one type, which its definition decides").into(),
-                });
+                let e = match t {
+                    Ty::Fn(..) if !t.no_result() => format!("{gives}, a function value: a variable holds one where a function type is written for it, as in {}:{} = ...", a.name, t.writable()),
+                    t if t.has_vars() => format!("{gives}: a variable holds a value of one type, which its definition decides: write {}:TYPE = ...", a.name),
+                    _ => format!("{gives}: a variable holds a value of one type, which its definition decides"),
+                };
+                return Err(CheckError::about(Some(&written(a.value)), e));
             }
             let (module, short) = (name.module, name.name);
             if let Some(f) = top.fn_type(short).filter(|_| module == super::names::own()) {
@@ -1184,9 +1185,10 @@ impl Written {
         Some(Written::of(self.text.clone(), self.at as usize + t.0 as usize, self.at as usize + t.1 as usize))
     }
 
-    /// Where the position `path` of the pattern `(a, (b, c))` this part starts with is written:
-    /// its first token, a name or the `(` of a pattern in it; the pattern itself for no path.
-    pub(crate) fn pattern_part(&self, path: &[usize]) -> Option<Written> {
+    /// Where the position `path` of the parentheses this part starts with is written, as in the
+    /// pattern `(a, (b, c))` or the call `(f x)`: its first token, a name or the `(` of the
+    /// parentheses in it; the `(` itself for no path.
+    pub(crate) fn group_part(&self, path: &[usize]) -> Option<Written> {
         if !self.in_source() {
             return None;
         }

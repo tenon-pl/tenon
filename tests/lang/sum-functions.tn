@@ -270,13 +270,13 @@ rules = (list.concat (list.one (rule ("double", (id * 2)))) (list.one (rule ("ad
 # A tuple needs a value for every position, beside a function too.
 (type s <a: (s, s->num)>)
 
-# expect error: 2:1: s has no finite value: some tag must carry no s
+# expect error: 2:7: s has no finite value: some tag must carry no s
 
 # ---
 (type (wrap a) <x: (a, num->a)>)
 (type s <a: (wrap s)>)
 
-# expect error: 2:1: s has no finite value: some tag must carry no s
+# expect error: 2:7: s has no finite value: some tag must carry no s
 
 # ---
 # Signatures write such types by their name.
@@ -483,13 +483,13 @@ off
 (type sw <on: num->num | off>)
 (print ((on id) == off))
 
-# expect error: 2:8: (on id) == off: sw has no eq: write (impl (eq sw) ...)
+# expect error: 2:9: (on id) == off: sw has no eq: write (impl (eq sw) ...)
 
 # ---
 (type sw <on: num->num | off>)
 (list.distinct (list.one (on id)))
 
-# expect error: 2:1: distinct: sw has no eq: write (impl (eq sw) ...)
+# expect error: 2:2: distinct: sw has no eq: write (impl (eq sw) ...)
 
 # ---
 # A sum with a type variable has its impls where its argument does.
@@ -507,7 +507,7 @@ off
 (def (inc n:num) n + 1)
 (print ((b inc) == off))
 
-# expect error: 4:8: (b inc) == off: num->num has no eq: function values have no impls
+# expect error: 4:9: (b inc) == off: num->num has no eq: function values have no impls
 
 # ---
 # A program writes the impls itself.

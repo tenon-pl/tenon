@@ -65,4 +65,4 @@
 # A text is no number.
 (num "3")
 
-# expect error: 2:1: num: text has no number: write (impl (number text) ...)
+# expect error: 2:2: num: text has no number: write (impl (number text) ...)

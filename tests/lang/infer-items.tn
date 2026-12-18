@@ -4,7 +4,7 @@
 t = empty
 (len t)
 
-# expect error: 4:1: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
+# expect error: 4:5: t = empty: empty gives [a]: a variable holds a value of one type, which its definition decides: write t:TYPE = ...
 
 # ---
 (import imports.flow)

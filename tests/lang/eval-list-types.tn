@@ -49,7 +49,7 @@ two |> size
 (def (pk g:sym->num t:sym) (1, g))
 (sym "x") |> (union id id) |> (pk size) |> (first id)
 
-# expect error: 3:44: first: sym->num has no eq: function values have no impls
+# expect error: 3:45: first: sym->num has no eq: function values have no impls
 
 # ---
 # An element where a list is taken is the list of it alone; none is the empty list.

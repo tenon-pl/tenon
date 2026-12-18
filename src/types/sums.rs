@@ -29,6 +29,8 @@ pub struct Alias {
     /// The full name of the function its `@default` names, which the hint for a value of it
     /// where what it holds is needed writes: `(else D X)`.
     pub default: Option<Full>,
+    /// Where the item writes that function's name.
+    pub(crate) default_at: Option<crate::parse::source::Written>,
     pub(crate) attrs: TypeAttrs,
 }
 
@@ -191,7 +193,7 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
             Some((false, is)) => format!("{}: @default {shown} is {is}; {wanted}", a.name),
             None => format!("{}: @default {shown} names no function; {wanted}", a.name),
         };
-        return Err(CheckError::from(e).at(Some(&a.item)));
+        return Err(CheckError::about(a.default_at.as_ref(), e).at(Some(&a.item)));
     }
     Ok(())
 }
@@ -368,7 +370,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     })?;
     let sum = match &ty {
         Ty::Sum(s) if s.def == full => s.clone(),
-        _ if recursive => return Err(format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item)).into()),
+        _ if recursive => return Err(CheckError::about(Some(&crate::parse::source::written(body.text())), format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item)))),
         _ => return Err(CheckError::about(Some(&crate::parse::source::written(body.text())), format!("(type {written} ...) defines a sum <...>; found {}", body.text()))),
     };
     if notation.is_some() && !registered {
@@ -376,7 +378,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     }
     let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
     if recursive && !inhabited(&Ty::Sum(sum.clone()), 0) {
-        return Err(format!("{name} has no finite value: some tag must carry no {name}").into());
+        return Err(CheckError::about(name_at, format!("{name} has no finite value: some tag must carry no {name}")));
     }
     let mut sorted = derives.clone();
     sorted.sort_by(|a, b| a.as_str().cmp(b.as_str()));
@@ -422,7 +424,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let at = crate::parse::source::written(item);
-    let alias = Arc::new(Alias { name: full.name, module: own, params: letters.clone(), ty: ty.clone(), tags, getters: Default::default(), item: at.clone(), seq, default, attrs });
+    let alias = Arc::new(Alias { name: full.name, module: own, params: letters.clone(), ty: ty.clone(), tags, getters: Default::default(), item: at.clone(), seq, default, default_at: places.default.clone(), attrs });
     crate::parse::names::parsed_mut(|p| p.space.add_alias(own, alias));
     let mut made = Vec::new();
     for (i, w) in derives.iter().enumerate() {
@@ -1122,10 +1124,15 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let names: Vec<Option<(Sym, bool)>> = ps.iter().map(lhs).collect();
         let def = &alias.tags[i];
         let dotted = names.iter().flatten().any(|(_, dot)| *dot);
+        // An error about the tag is at its name, written before what it is given.
+        let about_tag = |e: String| match x.at.checked_sub(1).map(|k| self.tok_text(k)) {
+            Some(Some(w)) if w.rsplit('.').next() == Some(tag.as_str()) => self.about_tok(x.at - 1, e),
+            _ => e.into(),
+        };
         if def.fields.is_empty() {
             let unseen = |n: Sym| crate::parse::names::with(|s| crate::parse::names::split_sym(n).is_none() && s.with_field(n).is_empty());
             let wrong = names.iter().flatten().any(|(n, dot)| *dot && unseen(*n)) && !def.may_take_change();
-            return if wrong { Err(def.no_names(tag).into()) } else { Ok(None) };
+            return if wrong { Err(about_tag(def.no_names(tag))) } else { Ok(None) };
         }
         let part = |i: usize| &ps[i].stages[0].items[0];
         if (dotted || ps.len() > 1) && let Some((i, (n, _))) = names.iter().enumerate().find_map(|(i, n)| n.filter(|(n, dot)| !dot && def.fields.contains(n)).map(|n| (i, n))) {
@@ -1144,7 +1151,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         at.iter().for_each(|k| given[*k] = true);
         let missing: Vec<String> = (0..def.fields.len()).filter(|k| !given[*k]).map(|k| def.fields[k].to_string()).collect();
         if !missing.is_empty() {
-            return Err(format!("{tag} needs the field{} {}", if missing.len() == 1 { "" } else { "s" }, listed(missing.into_iter())).into());
+            return Err(about_tag(format!("{tag} needs the field{} {}", if missing.len() == 1 { "" } else { "s" }, listed(missing.into_iter()))));
         }
         let values = ps.iter().map(|p| self.inside(|e| e.position(p, true))).collect::<Result<Vec<_>, _>>()?;
         let p = Pipe::Tuple(values.into(), Default::default(), Some(fs.into_iter().zip(at).collect()));

@@ -5,7 +5,7 @@
 (type t <a: num>)
 (print ((a 1) == (a 1)))
 
-# expect error: 6:8: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
+# expect error: 6:9: (a 1) == (a 1): t has no eq: write (impl (eq t) ...)
 
 # ---
 (import imports.flow)
@@ -48,7 +48,7 @@
 (def (f x:t y:imports.td_t.t) y)
 (print ((f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2)))
 
-# expect error: 5:8: (f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2): imports.td_t.t has no eq: write (impl (eq imports.td_t.t) ...)
+# expect error: 5:9: (f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2): imports.td_t.t has no eq: write (impl (eq imports.td_t.t) ...)
 
 # ---
 # A module's t that the source does not open is no type there: t stays a type variable.

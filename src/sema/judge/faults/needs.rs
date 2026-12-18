@@ -23,7 +23,7 @@ impl<'a> Faults<'_, 'a> {
                 let (i, who, part) = self.who(n);
                 ob.who = crate::types::traits::Who::Text(who.into());
                 // A message that names an argument is about it.
-                let e = missing(&ob).err()?.moved(part);
+                let e = missing(&ob).err()?.moved(part.as_ref());
                 let e = match i.and_then(|i| self.part_has(i, &ob)) {
                     Some(hint) => e.map(|e| format!("{}{hint}", e.split(": write ").next().unwrap_or_default())),
                     None => e,
@@ -45,11 +45,11 @@ impl<'a> Faults<'_, 'a> {
     /// The call whose need is at `n` in `Judge::needs`, and how messages name it.
     /// A message that names one argument of the call, or the value of the program, is about it:
     /// where that is written comes last.
-    pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String, Option<&'a crate::parse::source::Written>) {
+    pub(in crate::sema::judge) fn who(&self, n: usize) -> (Option<u32>, String, Option<crate::parse::source::Written>) {
         let (cell, need, _) = &self.j.needs[n];
         let Some(cell) = cell else {
             let v = self.text.value();
-            return (None, v.as_ref().map_or_else(String::new, |n| self.value_of(n)), v.as_ref().and_then(place_of));
+            return (None, v.as_ref().map_or_else(String::new, |n| self.value_of(n)), v.as_ref().and_then(place_of).cloned());
         };
         let full = |f: &Full| crate::parse::names::shown(f.module, f.name);
         let named = match need {
@@ -62,18 +62,21 @@ impl<'a> Faults<'_, 'a> {
         let Some(i) = self.text.search(&mut |p| its(p)) else { return (None, named, None) };
         let p = self.text.node(i).p;
         let (f, args) = call(p).expect("a call");
+        // The name of the function where the call is written in parentheses.
+        let head = || p.at().and_then(|w| w.group_part(&[0])).filter(|w| w.as_str().rsplit('.').next() == Some(sig(f).name.as_str()));
         let each = match f {
-            f if operator(f) => return (Some(i), show_expr(p, 0), None),
+            // An infix expression starts where its first operand is written.
+            f if operator(f) => return (Some(i), show_expr(p, 0), args.get(1).and(args.first()).and_then(Pipe::at).cloned()),
             Fun::Builtin(b) if let Some(each) = b.sig.each() => b.sig.wheres.iter().filter(|(k, _)| *k == each).count(),
-            _ => return (Some(i), named, None),
+            _ => return (Some(i), named, head()),
         };
         // Those for the arguments that each have a type of their own come last, in their order.
         let s = sig(f);
         let before = self.j.needs[..n].iter().filter(|(c, ..)| c.is_some_and(|c| std::ptr::eq(c, *cell))).count();
-        let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named, None) };
+        let Some(k) = before.checked_sub(s.wheres.len() - each) else { return (Some(i), named, head()) };
         let (of, at) = match args.get(k / each + s.params.len() - 1) {
-            Some(a) => (stage(a), a.at()),
-            None if matches!(self.text.previous(&self.text.node(i)), Err(false)) => return (Some(i), named, None),
+            Some(a) => (stage(a), a.at().cloned()),
+            None if matches!(self.text.previous(&self.text.node(i)), Err(false)) => return (Some(i), named, head()),
             None => ("the previous step's output".into(), None),
         };
         (Some(i), format!("{named} writes {of}"), at)
