@@ -63,3 +63,39 @@
 (print (contains 1 "a"))
 
 # expect error: 2:9: contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num
+
+# ---
+# reverse, take, drop, starts_with and ends_with of lists and of texts: the types choose.
+(import imports.flow)
+(import text)
+(print (reverse "ab") (reverse [1, 2]) (take 1 "ab") (take 1 [1, 2]) (drop 1 "ab") (drop 1 [1, 2]))
+(print (starts_with "a" "ab") (starts_with [1] [1, 2]) (ends_with "b" "ab") (ends_with [2] [1, 2]) (starts_with ["a"] ["a", "b"]))
+(print ("abc" |> (take 2)) ([1, 2, 3] |> (take 2)) ("abc" |> reverse) ([1, 2] |> reverse))
+(print (list.reverse [1, 2]) (text.reverse "ab") (list.take 1 [1]) (text.drop 1 "ab") (list.starts_with [1] [1]) (text.ends_with "b" "ab"))
+
+# expect stderr: ba [2, 1] a [1] b [2]
+# expect stderr: 1 1 1 1 1
+# expect stderr: ab [1, 2] cba [2, 1]
+# expect stderr: [2, 1] ba [1] b 1 1
+
+# ---
+# Without (import text) they are list's, and a text fits none.
+(print (take 1 "ab"))
+
+# expect error: 2:16: take takes l:[a]; "ab" gives text
+
+# ---
+(import text)
+(def (first2 s) (take 2 s))
+
+# expect error: 2:18: def (first2 s): take is list.take (n:num l:[a]) [a] or text.take (n:num s:text) text here, and the types do not tell which: write one of them, or s:TYPE
+
+# ---
+(import text)
+(def (first2 s:text) (take 2 s))
+(def (first2l s:[_]) (take 2 s))
+(print (first2 "abc") (first2l [1, 2, 3]))
+
+# expect stderr: ab [1, 2]
+# expect signature first2: (first2 s:text) text
+# expect signature first2l: (first2l s:[a]) [a]

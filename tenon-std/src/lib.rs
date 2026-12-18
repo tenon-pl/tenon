@@ -184,6 +184,9 @@ pub fn library() -> Library {
     l.typed("text.join", named!(text::join));
     l.typed("text.find", named!(text::find));
     l.typed("text.slice", named!(text::slice));
+    l.typed("text.reverse", named!(text::reverse));
+    l.typed("text.take", named!(text::take));
+    l.typed("text.drop", named!(text::drop));
     l.typed("text.upper", named!(text::upper));
     l.typed("text.lower", named!(text::lower));
     l.typed("text.trim", named!(text::trim));
@@ -231,6 +234,8 @@ pub fn library() -> Library {
     l.typed("list.zip", named!(list::zip::<Value, Value>));
     l.typed("list.last", named!(list::last::<Value>));
     l.typed("list.contains", named!(list::contains::<Value, RunDict>));
+    l.typed("list.starts_with", named!(list::starts_with::<Value, RunDict>));
+    l.typed("list.ends_with", named!(list::ends_with::<Value, RunDict>));
     l.typed("list.count", named!(list::count::<Value, RunCond<Value>>));
     l.typed("list.sum", named!(list::sum::<Value, RunDict, RunDict>));
     l.typed("list.min", named!(list::min::<Value, RunDict>));

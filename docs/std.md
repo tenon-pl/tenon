@@ -535,6 +535,7 @@ Values that may be absent: `X?` is how `(opt X)` is written, and it is printed t
 - `(else d x)`: when `x` has a value it gives it, and when none it gives `d`; see [Expressions](expressions.md#numeric-functions) section 3.
 - `(then f x)`: what `f` gives on the value of `x`, itself an `X?`; none where `x` is none, without calling `f`. So steps that may each give none follow one another: `(then f (then g x))`.
 - `(is_some x)`: 1 when `x` has a value, else 0.
+- `opt` has no `map`; `then` with an `f` that gives `(opt.some ...)` maps a value (details below).
 
 ```tenon
 (else 0 (list.index 5 l))      # 0
@@ -586,6 +587,8 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.zip x:[a] y:[b]) [(a, b)])
 (extern @pure (list.last l:[a]) a?)
 (extern @pure (list.contains x:a l:[a]) num where a: eq)
+(extern @pure (list.starts_with part:[a] l:[a]) num where a: eq)
+(extern @pure (list.ends_with part:[a] l:[a]) num where a: eq)
 (extern @pure (list.count c:a->num l:[a]) num)
 (extern @pure (list.sum l:[a]) a where a: plus + zero)
 (extern @pure (list.min l:[a]) a? where a: ord)
@@ -615,6 +618,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `(zip X)` | The pairs of the elements of `x` and `y` at each position, as many as the shorter list has | Empty where either is |
 | `last` | The last element, giving `a?` | none for an empty list |
 | `(contains X)` | 1 when some element equals `x` by `==` (`eq`); so `(contains nan [nan])` is 0 | 0 for an empty list |
+| `(starts_with PART)`, `(ends_with PART)` | 1 when the first, or the last, elements of the list are those of `part`, each equal by `==` in order | An empty `PART` stands at both ends of every list; one longer than the list at neither |
 | `(count C)` | The number of elements `C` holds for, each taken alone | 0 for an empty list |
 | `sum` | The elements added in order to the zero of their type (`zero`, section 5): `zero + x + y + ...`; numbers wrap, texts and lists are joined | The zero: `0`, `0.0`, `""`, `[]` |
 | `min`, `max` | The first of the least elements, and of the greatest, by `<`, giving `a?`: an element takes the place of the one kept only where it comes before it, or after it for `max` | none for an empty list |
@@ -627,7 +631,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
 - `concat` takes `x` and appends `y` to it, copying `x` only where something else still holds it; so a list grown by `concat` at the last use of the list before it, as in a loop, costs the length of what is appended, not of the whole list.
 - `sort` and `sort_by` are a merge sort: an element of the later half goes before one of the earlier half only where `before` (or `<`) holds for the two in that order. So whatever `before` says, even what no order says (`a < b` and `b < a` both, or neither for any two), the result is the elements of the list, each once, and the run goes on; a NaN among floats, before or after nothing, stays where the merges leave it. Each takes time in `n log n`.
-- `min` and `max` of two values, and `contains` of texts, are other functions of the same names: the types choose ([Evaluation](evaluation.md#by-types) section 3.7, below).
+- `min` and `max` of two values (`num`), and `reverse`, `take`, `drop`, `contains`, `starts_with` and `ends_with` of texts (`text`), are other functions of the same names: the types choose ([Evaluation](evaluation.md#by-types) section 3.7, below).
 - A `range` longer than memory holds runs out of memory, which ends the process ([Evaluation](evaluation.md#model)), as any value too large for memory does; nothing else in these functions fails.
 
 ```tenon
@@ -1092,6 +1096,9 @@ Taking texts apart and joining them.
 (extern @pure (text.join sep:text l:[text]) text)
 (extern @pure (text.find part:text s:text) num?)
 (extern @pure (text.slice from:num to:num s:text) text)
+(extern @pure (text.reverse s:text) text)
+(extern @pure (text.take n:num s:text) text)
+(extern @pure (text.drop n:num s:text) text)
 (extern @pure (text.upper s:text) text)
 (extern @pure (text.lower s:text) text)
 (extern @pure (text.trim s:text) text)
@@ -1111,6 +1118,8 @@ Taking texts apart and joining them.
 | `(join SEP)` | The texts of a list in order, `SEP` between each two; `""` for an empty list. `(join SEP (split SEP S))` is `S` |
 | `(find PART)` | The position where `PART` first stands, giving `num?`: none where it does not; 0 for `""` |
 | `(slice FROM TO)` | The characters from position `FROM` up to `TO`, that one left out. A negative position counts from the end, as in Python: `-1` is the last character, so `(slice (-2) (text.length s))` is the last two. Positions past either end stop at that end, and where `TO` is not after `FROM` the result is `""` |
+| `reverse` | The characters, the last first |
+| `(take N)`, `(drop N)` | The first `N` characters, and those after them; a negative `N` counts as 0, one past the length as the length |
 | `upper`, `lower` | Each letter upper or lower case, as Unicode maps it; one may become several (`"straße"` gives `"STRASSE"`) |
 | `trim` | Without the white space at its start and its end, as Unicode tells white space (spaces, tabs, line ends, `"　"`); that inside stays |
 | `(starts_with PART)`, `(ends_with PART)` | 1 when the text starts, or ends, with `PART`; `""` stands at both ends of every text |
@@ -1132,7 +1141,7 @@ s = "name: 中文"
 ```
 
 - `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
-- `contains`, `starts_with` and `ends_with` of texts stand beside `list.contains`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`. A `def` with a parameter of no written type that `contains` alone takes asks for its type.
+- `reverse`, `take`, `drop`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import text)`.
 - A string literal has no line ends (no escape writes one), so `lines` takes them apart in texts a host gives.
 - A `repeat` longer than memory holds runs out of memory, which ends the process, as for `list.range` (section 3).
 

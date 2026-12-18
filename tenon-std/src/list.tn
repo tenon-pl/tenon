@@ -80,6 +80,12 @@
 # 1 when some element of l equals x.
 (extern @pure (contains x:a l:[a]) num where a: eq)
 
+# 1 when the first elements of l are those of part, equal in order; 1 for an empty part.
+(extern @pure (starts_with part:[a] l:[a]) num where a: eq)
+
+# 1 when the last elements of l are those of part, equal in order; 1 for an empty part.
+(extern @pure (ends_with part:[a] l:[a]) num where a: eq)
+
 # The number of elements c holds for, each taken alone.
 (extern @pure (count c:a->num l:[a]) num)
 

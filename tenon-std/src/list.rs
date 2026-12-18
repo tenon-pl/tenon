@@ -526,6 +526,32 @@ pub fn contains<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &A, l: &List<A>) -> Result<i64,
 }
 
 #[inline]
+pub fn starts_with<A, E: Eq<A>>(cx: &Cx, eq: &E, part: &List<A>, l: &List<A>) -> Result<i64, Error> {
+    match l.get(..part.len()) {
+        Some(head) => all_equal(cx, eq, part, head),
+        None => Ok(0),
+    }
+}
+
+#[inline]
+pub fn ends_with<A, E: Eq<A>>(cx: &Cx, eq: &E, part: &List<A>, l: &List<A>) -> Result<i64, Error> {
+    match l.len().checked_sub(part.len()) {
+        Some(from) => all_equal(cx, eq, part, &l[from..]),
+        None => Ok(0),
+    }
+}
+
+/// 1 where each of `x` equals the one of `y` at its position; as long as each other.
+fn all_equal<A, E: Eq<A>>(cx: &Cx, eq: &E, x: &[A], y: &[A]) -> Result<i64, Error> {
+    for (a, b) in x.iter().zip(y) {
+        if eq.eq(cx, a, b)? == 0 {
+            return Ok(0);
+        }
+    }
+    Ok(1)
+}
+
+#[inline]
 pub fn count<A, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<i64, Error> {
     let mut n = 0;
     for x in l {

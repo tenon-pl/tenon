@@ -2,14 +2,18 @@
 
 ## Unreleased
 
+- Among functions of one name of several opened modules, a written argument that reads no value, a variable or a
+  call with all its arguments, is tried by what it gives, also where one of them takes a function there: inside a
+  `def` as at the top level, `(filter (wrap n))` is `list.filter` where `wrap` gives a `num`.
 - std gains: in `list`, `fold`, `reverse`, `take`, `drop`, `range` (end left out), `zip`, `last`, `contains`,
   `count`, `sum`, `min`, `max`, `sort` and `sort_by` (a stable merge sort that never fails, whatever its
   function says); in `num`, the traits `zero` (one method without parameters, which `sum` starts from; every
   type with `+` has it) and `power` (`abs`, `pow x n`, integers wrapping; all ten number types) and `min` and
   `max` of two values; in `f64`, `sqrt`, `exp`, `ln`, `sin`, `cos` and `pi`, by the package `libm` so that both
   ways of running give the same bits; in `text`, `upper`, `lower`, `trim`, `starts_with`, `ends_with`,
-  `contains`, `replace`, `lines`, `repeat` and `parse` (giving `num?`); in `opt`, `then` and `is_some`. Names
-  shared between modules (`min`, `max`, `contains`) are chosen by the types; a program or library that defines
+  `contains`, `replace`, `lines`, `repeat`, `parse` (giving `num?`), `reverse`, `take` and `drop`; in `list` also
+  `starts_with` and `ends_with`; in `opt`, `then` and `is_some` (no `map`, which `list.map` would make ambiguous). Names
+  shared between modules (`min`, `max`, `reverse`, `take`, `drop`, `contains`, `starts_with`, `ends_with`) are chosen by the types; a program or library that defines
   one of the new names keeps its own, and where an opened library has one too, the types choose or the full
   name is written. A `range` or `repeat` longer than memory holds runs out of memory, which ends the process.
 - A typed host function may take a function of several parameters as a `Step` or `Cond` on the tuple of them

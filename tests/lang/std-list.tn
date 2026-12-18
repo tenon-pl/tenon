@@ -48,6 +48,22 @@
 # expect stderr: 0 1 1 1
 
 # ---
+# starts_with and ends_with compare the first or last elements with part by ==; the empty part
+# stands at both ends of every list, and a part longer than the list at neither.
+(print (starts_with [1, 2] [1, 2, 3]) (starts_with [2] [1, 2]) (starts_with (list.take 0 [1]) [1]) (starts_with [1, 2] [1]) (starts_with (list.take 0 [1]) (list.take 0 [1])))
+(print (ends_with [2, 3] [1, 2, 3]) (ends_with [1] [1, 2]) (ends_with (list.take 0 [1]) [1]) (ends_with [0, 1] [1]) (ends_with [1, 2] [1, 2]))
+(print (starts_with ["a"] ["a", "b"]) (starts_with [nan] [nan]) (ends_with [-0.0] [0.0]) (starts_with [[1]] [[1], [2]]))
+
+# expect stderr: 1 0 1 0 1
+# expect stderr: 1 0 1 0 1
+# expect stderr: 1 0 1 1
+
+# ---
+(print (starts_with 1 [1]))
+
+# expect error: 1:21: starts_with takes part:[num] here, for part:[a]; 1 gives num
+
+# ---
 # count counts the elements the condition holds for.
 (import imports.flow)
 (print (count (id > 1) [1, 2, 3]) (count (id > 5) [1, 2]) (count 1 (list.take 0 [1])) (count (id == "a") ["a", "b", "a"]))

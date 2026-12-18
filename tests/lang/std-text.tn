@@ -153,3 +153,19 @@
 (print (parse 5))
 
 # expect error: 2:15: parse takes s:text; 5 gives num, not a text
+
+# ---
+# reverse, take and drop count characters; a negative n counts as 0, one past the length as the
+# length.
+(import text)
+(print (reverse "abc") (reverse "中文a") ((reverse "") == "") (take 2 "abc") (take 2 "中文a") ((take 0 "abc") == "") ((take (-1) "ab") == "") (take 9 "ab"))
+(print (drop 2 "abc") (drop 1 "中文a") (drop 0 "ab") (drop (-1) "ab") ((drop 9 "ab") == "") ((drop 9223372036854775807 "ab") == "") (take 9223372036854775807 "ab"))
+
+# expect stderr: cba a文中 1 ab 中文 1 1 ab
+# expect stderr: c 文a ab ab 1 1 ab
+
+# ---
+(import text)
+(print (take "a" "abc"))
+
+# expect error: 2:9: take fits none of its functions here: list.take (n:num l:[a]) [a] takes n:num, and it gets text; text.take (n:num s:text) text takes n:num, and it gets text

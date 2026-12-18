@@ -32,6 +32,24 @@ pub fn slice(from: i64, to: i64, s: &str) -> Arc<str> {
     s[byte(from)..byte(to)].into()
 }
 
+pub fn reverse(s: &str) -> Arc<str> {
+    s.chars().rev().collect::<String>().into()
+}
+
+/// The byte where character `n` starts, the end where `s` has no more; a negative `n` counts as 0.
+fn at_char(n: i64, s: &str) -> usize {
+    let n = usize::try_from(n.max(0)).unwrap_or(usize::MAX);
+    s.char_indices().nth(n).map_or(s.len(), |(at, _)| at)
+}
+
+pub fn take(n: i64, s: &str) -> Arc<str> {
+    s[..at_char(n, s)].into()
+}
+
+pub fn drop(n: i64, s: &str) -> Arc<str> {
+    s[at_char(n, s)..].into()
+}
+
 pub fn upper(s: &str) -> Arc<str> {
     s.to_uppercase().into()
 }

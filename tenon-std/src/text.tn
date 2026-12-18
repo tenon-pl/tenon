@@ -24,6 +24,15 @@
 # position counts from the end (-1 is the last character), and there are none past either end.
 (extern @pure (slice from:num to:num s:text) text)
 
+# The characters of s, the last first.
+(extern @pure (reverse s:text) text)
+
+# The first n characters of s, all where it has fewer; none for a negative n.
+(extern @pure (take n:num s:text) text)
+
+# The characters of s after the first n, none where it has fewer; all for a negative n.
+(extern @pure (drop n:num s:text) text)
+
 # s with each letter upper case, as Unicode maps it; one may become several ("ß" is "SS").
 (extern @pure (upper s:text) text)
 

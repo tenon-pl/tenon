@@ -535,6 +535,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 - `(else d x)`：`x` 有值时给出它，none 时给出 `d`；见《[表达式](expressions_cn.md#numeric-functions)》 第 3 节。
 - `(then f x)`：`f` 在 `x` 的值上给出的，本身是 `X?`；`x` 是 none 时是 none，不调用 `f`。所以每步都可能给出 none 的几步能一步接一步：`(then f (then g x))`。
 - `(is_some x)`：`x` 有值时为 1，否则为 0。
+- `opt` 没有 `map`；用给出 `(opt.some ...)` 的 `f` 写 `then` 就映射一个值（细节见下）。
 
 ```tenon
 (else 0 (list.index 5 l))      # 0
@@ -586,6 +587,8 @@ l |> (index 1) |> (else 0)       # 2
 (extern @pure (list.zip x:[a] y:[b]) [(a, b)])
 (extern @pure (list.last l:[a]) a?)
 (extern @pure (list.contains x:a l:[a]) num where a: eq)
+(extern @pure (list.starts_with part:[a] l:[a]) num where a: eq)
+(extern @pure (list.ends_with part:[a] l:[a]) num where a: eq)
 (extern @pure (list.count c:a->num l:[a]) num)
 (extern @pure (list.sum l:[a]) a where a: plus + zero)
 (extern @pure (list.min l:[a]) a? where a: ord)
@@ -615,6 +618,7 @@ l |> (index 1) |> (else 0)       # 2
 | `(zip X)` | `x`、`y` 在每个位置上的元素配成的对，个数同较短的列表 | 任一个为空时为空 |
 | `last` | 最后一个元素，给出 `a?` | 空列表是 none |
 | `(contains X)` | 有元素照 `==`（`eq`）等于 `x` 时为 1；所以 `(contains nan [nan])` 是 0 | 空列表是 0 |
+| `(starts_with PART)`、`(ends_with PART)` | 列表开头、末尾的元素就是 `part` 的元素，按顺序每个照 `==` 相等时为 1 | 空的 `PART` 在每个列表的两端；比列表长的哪一端都不在 |
 | `(count C)` | 单独看每个元素时 `C` 成立的元素个数 | 空列表是 0 |
 | `sum` | 各个元素按顺序加到它们的类型的零（`zero`，第 5 节）上：`zero + x + y + ...`；数回绕，文本和列表接起来 | 零：`0`、`0.0`、`""`、`[]` |
 | `min`、`max` | 照 `<` 最小的、最大的元素里的第一个，给出 `a?`：一个元素只在它在留下的那个之前（`max` 是之后）时才取代它 | 空列表是 none |
@@ -627,7 +631,7 @@ l |> (index 1) |> (else 0)       # 2
 - `map`、`flat_map`、`filter_map` 是普通的函数；例子那组接点里的 `map`、`each`、`keep_some` 就是用它们写的。
 - `concat` 拿走 `x`，把 `y` 接在它后面，只在别处还持有 `x` 时才复制它；所以在前一个列表的最后一次使用处用 `concat` 加长列表（比如在循环里）时，花费是接上的那部分的长度，而不是整个列表的长度。
 - `sort`、`sort_by` 是归并排序：后一半的元素只在 `before`（或 `<`）照这个顺序对两者成立时才放到前一半的元素前面。所以不管 `before` 说什么，哪怕是任何顺序都不会说的（`a < b`、`b < a` 都成立，或任何两个都不成立），结果都是列表的各个元素、每个一次，运行照常往下走；浮点数里的 NaN 不在谁之前也不在谁之后，归并把它留在哪里就在哪里。花费随 `n log n` 增长。
-- 两个值的 `min`、`max` 和文本的 `contains` 是同名的别的函数：由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节，见下）。
+- 两个值的 `min`、`max`（`num`）和文本的 `reverse`、`take`、`drop`、`contains`、`starts_with`、`ends_with`（`text`）是同名的别的函数：由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节，见下）。
 - 比内存能装的还长的 `range` 会用尽内存，这结束进程（《[求值](evaluation_cn.md#model)》），和任何太大的值一样；这些函数没有别的失败。
 
 ```tenon
@@ -1092,6 +1096,9 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 (extern @pure (text.join sep:text l:[text]) text)
 (extern @pure (text.find part:text s:text) num?)
 (extern @pure (text.slice from:num to:num s:text) text)
+(extern @pure (text.reverse s:text) text)
+(extern @pure (text.take n:num s:text) text)
+(extern @pure (text.drop n:num s:text) text)
 (extern @pure (text.upper s:text) text)
 (extern @pure (text.lower s:text) text)
 (extern @pure (text.trim s:text) text)
@@ -1111,6 +1118,8 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(join SEP)` | 列表里的文本按顺序接起来，每两个之间放 `SEP`；空列表给出 `""`。`(join SEP (split SEP S))` 就是 `S` |
 | `(find PART)` | `PART` 第一次出现的位置，给出 `num?`：没有时是 none；`""` 是 0 |
 | `(slice FROM TO)` | 从位置 `FROM` 到 `TO` 的字符，不含 `TO`。负的位置从末尾倒数，同 Python：`-1` 是最后一个字符，所以 `(slice (-2) (text.length s))` 是最后两个。超出两端的位置算到那一端为止；`TO` 不在 `FROM` 之后时结果是 `""` |
+| `reverse` | 各个字符，最后一个在前 |
+| `(take N)`、`(drop N)` | 前 `N` 个字符，和它们之后的；负的 `N` 算 0，超过长度的算长度 |
 | `upper`、`lower` | 每个字母照 Unicode 的对应变成大写、小写；一个可能变成几个（`"straße"` 给出 `"STRASSE"`） |
 | `trim` | 去掉开头和末尾的空白，照 Unicode 说的空白（空格、制表符、换行、`"　"`）；中间的留着 |
 | `(starts_with PART)`、`(ends_with PART)` | 文本以 `PART` 开头、结尾时为 1；`""` 在每个文本的两端 |
@@ -1132,7 +1141,7 @@ s = "name: 中文"
 ```
 
 - `length`、`find`、`slice` 都从头走过文本，花费随文本的长度增长。
-- 文本的 `contains`、`starts_with`、`ends_with` 和 `list.contains` 并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`。只由 `contains` 收的参数没写类型的 `def` 要写出它的类型。
+- 文本的 `reverse`、`take`、`drop`、`contains`、`starts_with`、`ends_with` 和 `list` 的并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`，`(take 2 "abc")` 是 `text.take`。没写 `(import text)` 时只有 `list` 的。没写类型的参数只由这样的函数收时，`def` 要写出它的类型：写了 `(import text)` 后 `(def (first2 s) (take 2 s))` 报错。
 - 字符串字面量里没有换行（没有转义写得出），所以 `lines` 拆开的是宿主给的文本。
 - 比内存能装的还长的 `repeat` 会用尽内存，这结束进程，同 `list.range`（第 3 节）。
 

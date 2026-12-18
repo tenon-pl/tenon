@@ -57,6 +57,10 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (list.last l:[a]) a?)
 # 1 when some element of l equals x.
 (extern @pure (list.contains x:a l:[a]) num where a: eq)
+# 1 when the first elements of l are those of part, equal in order; 1 for an empty part.
+(extern @pure (list.starts_with part:[a] l:[a]) num where a: eq)
+# 1 when the last elements of l are those of part, equal in order; 1 for an empty part.
+(extern @pure (list.ends_with part:[a] l:[a]) num where a: eq)
 # The number of elements c holds for, each taken alone.
 (extern @pure (list.count c:a->num l:[a]) num)
 # The elements added in order to the zero of a: zero + x + y + ...
