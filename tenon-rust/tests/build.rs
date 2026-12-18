@@ -502,7 +502,7 @@ fn sums_that_carry_functions_go_to_generic_rust_functions() {
         (def (evens n:num) (more (n, (id + 2 |> evens))))\n\
         (def (second s:stream) (case (more (_, next:num->stream)) ((next 4) |> (case (more (n, _)) n done 0)) done 1 s))\n\
         ss = (list.concat (list.one off) (list.one (on inc)))\n\
-        (print (count ss) ((last ss) |> (case (some s) (case (on f:num->num) (f 6) off 0 s) none 9)) (list.map second (twice (evens 0))))\n";
+        (print (count ss) ((sums.last ss) |> (case (some s) (case (on f:num->num) (f 6) off 0 s) none 9)) (list.map second (twice (evens 0))))\n";
     std::fs::write(base.join("use_sums.tn"), prog).unwrap();
     let (_, exe) = tenonc("build", &base.join("use_sums.tn").to_string_lossy(), &[], "fn-sums/use_sums", "use_sums");
     assert_eq!(ran(&exe, &[]), "2 7 [6, 6]\n");
