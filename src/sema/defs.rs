@@ -1,6 +1,7 @@
 //! Definitions: `(def ...)`, the functions they define, the types of their
 //! parameters inferred from the body, and their calls.
 
+use crate::error::CheckError;
 use super::ast::{Fun, Pipe, Slot, WIDTH, pretty_at, show};
 use super::elab::{Elab, Stages, seq_of};
 use crate::parse::names::{get, step as resolve};
@@ -183,7 +184,7 @@ impl Def {
     }
 
     /// The same function with its body as `settled` puts it.
-    pub(crate) fn settled(&self, settled: &Settled) -> Result<Def, String> {
+    pub(crate) fn settled(&self, settled: &Settled) -> Result<Def, CheckError> {
         let body = Arc::new(settled.pipe(&self.body)?);
         let pipeline = without_last(self.last, &body).unwrap_or_else(|| body.clone());
         Ok(Def {
@@ -378,10 +379,10 @@ impl std::ops::Index<Sym> for Defs {
 
 /// The full name a definition of `w` defines (`names::defined`); for a `@junction` or `@convert`
 /// one, which is no name of its module, also one of another module defined so before.
-pub(crate) fn role_defined(w: Sym, role: bool, defs: &Defs) -> Result<Full, String> {
+pub(crate) fn role_defined(w: Sym, role: bool, defs: &Defs) -> Result<Full, CheckError> {
     match crate::parse::names::split_sym(w).filter(|_| role) {
         Some((m, n)) if defs.get_role(Full::new(m, n)).is_some() => Ok(Full::new(m, n)),
-        _ => crate::parse::names::defined(w),
+        _ => crate::parse::names::defined(w).map_err(CheckError::from),
     }
 }
 
@@ -518,7 +519,7 @@ fn starts_from(item: &DefItem, op: bool) -> Option<Sym> {
 /// gives a type; what it gives a type variable too, none where it has no body. Its last
 /// parameter is what the body starts from where the body starts with it alone; the definition
 /// read takes it so too. `implicit`: an `@inline` one whose body reads the value at the call.
-pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<Def, String> {
+pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<Def, CheckError> {
     let h = &item.head;
     let mut next = 0;
     let mut unknown = || {
@@ -534,7 +535,7 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
     };
     let mut params: Vec<Param> = h.params.iter().zip(&h.types).map(|(n, t)| Param { name: *n, ty: open(t), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }).collect();
     let (module, name) = crate::parse::names::split_sym(h.name).unwrap_or((crate::parse::names::own(), h.name));
-    let op = operator(Full::new(module, name), h.params.len()).map_err(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params)))?;
+    let op = operator(Full::new(module, name), h.params.len()).map_err(|e| e.map(|e| format!("def {}: {e}", crate::parse::lexer::shown_head(&h.name, &h.params))))?;
     let last = params.pop_if(|_| op.is_none() && starts_from(item, false).is_some());
     let in_ty = match &last {
         Some(p) => p.ty.clone(),
@@ -555,10 +556,10 @@ pub(crate) fn declared(item: &DefItem, slot: usize, implicit: bool) -> Result<De
 
 /// How the function `full`, defined with `n` parameters, is written as an operator: as its
 /// module's declaration in effect here gives it (`builtins::operator`).
-fn operator(full: Full, n: usize) -> Result<Option<crate::types::Operator>, String> {
+fn operator(full: Full, n: usize) -> Result<Option<crate::types::Operator>, CheckError> {
     let sym = Sym::of(crate::parse::lexer::written_name(&full.name));
     let declared = |prefix| crate::parse::names::with(|s| s.declares(full.module, sym, prefix));
-    crate::host::builtins::operator(&full.name, n, full.module, declared)
+    crate::host::builtins::operator(&full.name, n, full.module, declared).map_err(CheckError::from)
 }
 
 /// The error where `_` is read as a value.
@@ -574,7 +575,7 @@ pub(crate) fn reserved(n: &str) -> bool {
 /// are added to `used`. A `def` may define a function `defs` has again; the caller checks the
 /// signatures agree. `redefines`: a function of the name defined before is one whose types the
 /// body must give, not one its head declared for the calls read before it.
-pub(crate) fn definition(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, used: &mut Vec<Sym>, redefines: bool) -> Result<Definition, String> {
+pub(crate) fn definition(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, used: &mut Vec<Sym>, redefines: bool) -> Result<Definition, CheckError> {
     let go = || {
         let lexed;
         let toks = match toks {
@@ -592,7 +593,7 @@ pub(crate) fn definition(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, used:
 
 fn elaborate(
     item: &DefItem, s: &str, toks: &[Token<'_>], defs: &Defs, used: &mut Vec<Sym>, redefines: bool,
-) -> Result<Definition, String> {
+) -> Result<Definition, CheckError> {
     let r = read(item, toks, s, defs, redefines)?;
     let check = || super::judge::check_defs(&[r.check()]);
     let types = super::roles::scope(defs.roles(), check)?;
@@ -611,7 +612,7 @@ fn elaborate(
 /// flow between them, and generalized; and what the calls in it need of the implementations.
 fn role_sig(
     item: &DefItem, s: &str, toks: &[Token<'_>], defs: &Defs, role: Role, what: &str,
-) -> Result<(RoleSig, Vec<crate::types::traits::Ob>), String> {
+) -> Result<(RoleSig, Vec<crate::types::traits::Ob>), CheckError> {
     let mut plain = item.clone();
     plain.head.kind = DefKind::Run;
     let r = read(&plain, toks, s, defs, false)?;
@@ -623,12 +624,12 @@ fn role_sig(
         && !matches!(p.ty, Ty::Fn(..))
     {
         let (n, t) = (&p.name, &p.ty);
-        return Err(format!("{what}: its first parameter {n} is the step, a function; here {t}"));
+        return Err(format!("{what}: its first parameter {n} is the step, a function; here {t}").into());
     }
     if let (Role::Convert, Some(p)) = (role, &sig.last)
         && super::roles::same_constructor(&p.ty, &sig.result)
     {
-        return Err(format!("{what}: a value goes to a place of its own outermost type only as it is, so no @convert makes {} {}: write a def and call it", p.ty, sig.result));
+        return Err(format!("{what}: a value goes to a place of its own outermost type only as it is, so no @convert makes {} {}: write a def and call it", p.ty, sig.result).into());
     }
     let lines: Vec<&str> = s.lines().map(|l| crate::parse::lexer::code_part(l).trim()).filter(|l| !l.is_empty()).collect();
     let text = lines.join(" ").into();
@@ -643,30 +644,30 @@ fn role_sig(
 /// The `def` item `s` of the method `sig` (its types those of the implementation's type) of the
 /// implementation `inside`: the definition, and for each variable of its signature the one of
 /// `sig` it stands for; the names of the functions it uses are added to `used`.
-pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, used: &mut Vec<Sym>) -> Result<(Definition, Vec<u32>), String> {
-    let go = || {
+pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, used: &mut Vec<Sym>) -> Result<(Definition, Vec<u32>), CheckError> {
+    let go = || -> Result<_, CheckError> {
         let toks = lex(s)?;
         let mut item = crate::parse::reader::definition(&toks, s)?;
         let h = &item.head;
         let head = crate::parse::lexer::shown_head(&h.name, &h.params);
         let what = format!("def {head} in {inside}");
         if h.kind != DefKind::Run {
-            return Err(format!("{what}: the def of a method has no attributes"));
+            return Err(format!("{what}: the def of a method has no attributes").into());
         }
         let want: Vec<Ty> = sig.params.iter().chain(&sig.last).map(|p| p.ty.clone()).collect();
         if h.params.len() != want.len() {
             let n = want.len();
-            return Err(format!("{what}: {} takes {n} argument{}: {sig}", sig.name, if n == 1 { "" } else { "s" }));
+            return Err(format!("{what}: {} takes {n} argument{}: {sig}", sig.name, if n == 1 { "" } else { "s" }).into());
         }
         for ((n, t), w) in h.params.iter().zip(&h.types).zip(&want) {
             if let Some(t) = t.as_ref().filter(|t| !t.written_for(w)) {
-                return Err(format!("{what}: parameter {n}:{t} is {w} in {inside}"));
+                return Err(format!("{what}: parameter {n}:{t} is {w} in {inside}").into());
             }
         }
         for (t, w) in item.head.types.iter_mut().zip(&want).filter(|(t, _)| !t.as_ref().is_some_and(Ty::is_hole)) {
             *t = Some(w.clone());
         }
-        let mut r = read_as(&item, &toks, s, defs, false, Some(sig)).map_err(|e| e.replacen(&format!("def {head}"), &what, 1))?;
+        let mut r = read_as(&item, &toks, s, defs, false, Some(sig)).map_err(|e| e.map(|m| m.replacen(&format!("def {head}"), &what, 1)))?;
         r.what = what.clone();
         r.link = true;
         r.seeds = want.iter().cloned().map(Some).collect();
@@ -684,7 +685,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
         let mut back: Vec<Option<Ty>> = vec![None; pairs().map(|(_, w)| w.var_count()).max().unwrap_or(0) as usize];
         for (g, w) in pairs() {
             if !matches(g, w, &mut vars) || !matches(w, g, &mut back) {
-                return Err(format!("{what}: the body of {} takes {g}, where {} in {inside} takes {w}", sig.name, sig.name));
+                return Err(format!("{what}: the body of {} takes {g}, where {} in {inside} takes {w}", sig.name, sig.name).into());
             }
         }
         let vars = vars.into_iter().map(|v| if let Some(Ty::Var(k)) = v { k } else { 0 }).collect();
@@ -721,7 +722,7 @@ pub(crate) struct Read<'a> {
 }
 
 /// Reads the definition item `item` lexed as `toks` (`definition`), up to the check of its types.
-pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool) -> Result<Read<'a>, String> {
+pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool) -> Result<Read<'a>, CheckError> {
     read_as(item, toks, s, defs, redefines, None)
 }
 
@@ -742,39 +743,39 @@ pub(crate) fn variable_name(h: &Head) -> String {
 
 /// `read`; for the `def` of the method `method` of an implementation, which is no name of its
 /// module, without the checks of its name.
-fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: Option<&Sig>) -> Result<Read<'a>, String> {
+fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs, redefines: bool, method: Option<&Sig>) -> Result<Read<'a>, CheckError> {
     let Head { kind, name, params, types, .. } = &item.head;
     let (kind, name) = (*kind, *name);
     let role = item.head.role;
     let what = shown_def(&item.head);
     let full = match method {
         Some(_) => Full::new(crate::parse::names::own(), name),
-        None => role_defined(name, role.is_some(), defs).map_err(|e| format!("{what}: {e}"))?,
+        None => role_defined(name, role.is_some(), defs).map_err(|e| e.map(|e| format!("{what}: {e}")))?,
     };
     // A @junction or @convert def is under no name a program writes, so no other name is taken.
     let named = method.is_none() && role.is_none();
     let function = crate::host::builtins::get(full).filter(|_| named);
     if let Some(b) = crate::types::traits::method(full).filter(|_| named) {
         let tr = b.sig.wheres.first().map(|(_, t)| t.name).unwrap_or_default();
-        return Err(format!("{what}: {} is a method of {tr}; impls give it, not a definition", b.name));
+        return Err(format!("{what}: {} is a method of {tr}; impls give it, not a definition", b.name).into());
     }
     if let Some(b) = crate::types::sums::ctor_of(full).filter(|_| named) {
         let alias = crate::parse::names::with(|s| s.tags.get(&full).map(|(a, _)| a.name.as_str())).unwrap_or_default();
-        return Err(format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module));
+        return Err(format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module).into());
     }
     let op = match method {
         Some(m) => m.op,
         // A @junction def needs the declaration but is called by no name, so it is no operator.
-        None => operator(full, params.len()).map_err(|e| format!("{what}: {e}"))?.filter(|_| role.is_none()),
+        None => operator(full, params.len()).map_err(|e| e.map(|e| format!("{what}: {e}")))?.filter(|_| role.is_none()),
     };
     if reserved(&name) {
-        return Err(format!("{what}: {name} is a word of the language"));
+        return Err(format!("{what}: {name} is a word of the language").into());
     }
     if function.is_some() {
-        return Err(format!("{what}: {full} is a built-in function"));
+        return Err(format!("{what}: {full} is a built-in function").into());
     }
     if crate::interp::vars::position(full).is_some_and(crate::interp::vars::is_defined) {
-        return Err(variable_name(&item.head));
+        return Err(variable_name(&item.head).into());
     }
     let had = match role {
         Some(_) => defs.get_role(full),
@@ -793,24 +794,24 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
             return Err(format!(
                 "{what}: {name} is already defined as a function {had}; a later definition \
                  replaces it only with the same attributes"
-            ));
+            ).into());
         }
         _ => {}
     }
     let places = crate::hash::Places::default();
     for (i, n) in params.iter().enumerate() {
         if n.contains('.') {
-            return Err(format!("{what}: a local name has no '.': {n}"));
+            return Err(format!("{what}: a local name has no '.': {n}").into());
         }
         let taken = var_index(*n).is_some() || get(*n).is_some() || resolve(*n).is_some() || defs.contains_key(*n) || *n == name;
         if reserved(n) {
-            return Err(format!("{what}: parameter {n} is a word of the language"));
+            return Err(format!("{what}: parameter {n} is a word of the language").into());
         }
         if taken {
-            return Err(format!("{what}: parameter {n} is the name of a variable, function or definition"));
+            return Err(format!("{what}: parameter {n} is the name of a variable, function or definition").into());
         }
         if *n == name || places.of(params, |p| *p, *n) != Some(i) {
-            return Err(format!("{what}: parameter {n} is written twice"));
+            return Err(format!("{what}: parameter {n} is written twice").into());
         }
     }
     let mut p = Elab::new(toks, s, defs);
@@ -820,7 +821,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     p.params = params.iter().zip(types).map(|(n, t)| (*n, t.clone())).collect();
     p.places = places;
     let inline = kind == DefKind::Inline;
-    let read = (|| -> Result<_, String> {
+    let read = (|| -> Result<_, CheckError> {
         let Some(body) = &item.body else { return Ok((Pipe::Seq([].into()), None)) };
         let ss = Stages::of(body);
         let lead = starts_from(item, op.is_some());
@@ -883,7 +884,7 @@ impl<'a> Read<'a> {
 
     /// The definition, its types `types` by the check; the names of the functions it uses are
     /// added to `used`.
-    pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, String> {
+    pub(crate) fn finish(self, types: super::judge::DefTypes, used: &mut Vec<Sym>) -> Result<Definition, CheckError> {
     let Read { wheres, link: _, written, mut p, what: _, full, kind, pipe, last, step, notes, names: _, seeds: _, lead_at, before, in_seed: _, result: _, declared: _, op, at_call: _, printed: _, at } = self;
     let mut others = types.params.into_iter();
     for (i, (_, t)) in p.params.iter_mut().enumerate() {
@@ -920,14 +921,14 @@ impl<'a> Read<'a> {
 
 impl Definition {
     /// The same definition with its body as `settled` puts it.
-    pub(crate) fn settled(mut self, settled: &Settled) -> Result<Definition, String> {
+    pub(crate) fn settled(mut self, settled: &Settled) -> Result<Definition, CheckError> {
         self.pipe = settled.pipe(&self.pipe)?;
         Ok(self)
     }
 }
 
 /// An error for a tuple type with a position that holds no value a tuple holds.
-fn check_tuple(t: &Ty) -> Result<(), String> {
+fn check_tuple(t: &Ty) -> Result<(), CheckError> {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| check_tuple(t));
     }
@@ -1014,12 +1015,12 @@ impl Settled {
         }
     }
 
-    pub(crate) fn pipe(&self, p: &Pipe) -> Result<Pipe, String> {
+    pub(crate) fn pipe(&self, p: &Pipe) -> Result<Pipe, CheckError> {
         Ok(self.changed(p)?.unwrap_or_else(|| p.clone()))
     }
 
     /// `pipe` of each of `ps`; `None` where each is as it is.
-    fn list(&self, ps: &[Pipe]) -> Result<Option<Vec<Pipe>>, String> {
+    fn list(&self, ps: &[Pipe]) -> Result<Option<Vec<Pipe>>, CheckError> {
         let mut out: Option<Vec<Pipe>> = None;
         for (i, q) in ps.iter().enumerate() {
             match (self.changed(q)?, &mut out) {
@@ -1038,7 +1039,7 @@ impl Settled {
     }
 
     /// `pipe` of `p`; `None` where it is `p` as it is, which then keeps its nodes.
-    fn changed(&self, p: &Pipe) -> Result<Option<Pipe>, String> {
+    fn changed(&self, p: &Pipe) -> Result<Option<Pipe>, CheckError> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.changed(p));
         }
@@ -1049,7 +1050,7 @@ impl Settled {
                     Some(d) => Call::new(d),
                     None => Call { def: c.def.clone() },
                 };
-                let args = args.iter().map(|q| self.pipe(q)).collect::<Result<Vec<_>, String>>()?;
+                let args = args.iter().map(|q| self.pipe(q)).collect::<Result<Vec<_>, CheckError>>()?;
                 Pipe::App(Fun::Def(Arc::new(call)), super::ast::Args::with_cell(args, args_cell(p)).placed(p.place()))
             }
             Pipe::App(f, args) => return Ok(self.list(args)?.map(|v| Pipe::App(f.clone(), args.with_list(v)))),

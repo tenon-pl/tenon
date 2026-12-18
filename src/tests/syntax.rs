@@ -202,10 +202,10 @@ fn a_rust_path_takes_its_generic_arguments() {
 
 #[test]
 fn a_rust_path_marks_the_parameters_it_stands_for() {
-    let foreign = |s: &str| crate::parse::reader::foreign_item(&lex(s).unwrap(), s).map(|f| f.path.map(|p| p.to_string()));
+    let foreign = |s: &str| crate::parse::reader::foreign_item(&lex(s).unwrap(), s).map(|f| f.path.map(|p| p.to_string())).map_err(|e| e.into_message());
     assert_eq!(foreign("(foreign @rust m::Ref<'a, $a, str, $str> (cell a str) obj)"), Ok(Some("m::Ref<'a,$a,str,$str>".into())));
     assert_eq!(foreign("(foreign @rust m::Cell<$b> (cell a) obj)"), Err("cell: $b in its Rust path names no type parameter of cell".into()));
-    let ext = |s: &str| crate::parse::reader::extern_item(&lex(s).unwrap(), s).map(|_| ());
+    let ext = |s: &str| crate::parse::reader::extern_item(&lex(s).unwrap(), s).map(|_| ()).map_err(|e| e.into_message());
     assert_eq!(ext("(extern @rust m::f::<$a> (f x:a) a)"), Err("f: $a in its Rust path names no type parameter of f".into()));
     assert_eq!(ext("(extern (f @rust Vec<$a> x:[a]) a)"), Err("f: $a in its Rust path names no type parameter of f".into()));
 }

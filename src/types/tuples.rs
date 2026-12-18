@@ -1,6 +1,7 @@
 //! Tuples in elaboration (`docs/tuples.md`): `(a, b, ...)` and `(a, b) = t`; bracket literals
 //! `[a, b, ...]`, whose elements are read as positions are.
 
+use crate::error::CheckError;
 use crate::sema::ast::{Builds, Holds, Pipe, Slot, Written, show_tuple_taken, stage};
 use crate::sema::elab::Elab;
 use crate::sym::Sym;
@@ -19,7 +20,7 @@ enum Part {
 
 impl<'a> Elab<'a> {
     /// `(a, b, ...)`, or a change of several fields.
-    pub(crate) fn tuple_literal(&mut self, x: &Syn) -> Result<Pipe, String> {
+    pub(crate) fn tuple_literal(&mut self, x: &Syn) -> Result<Pipe, CheckError> {
         let positions = x.tuple().expect("a tuple");
         if positions.iter().any(crate::sema::elab::sets_field) {
             return self.change(positions);
@@ -29,23 +30,23 @@ impl<'a> Elab<'a> {
     }
 
     /// A position of a tuple, one item; the right side of `.NAME = VALUE` where it is a `field`.
-    pub(crate) fn position(&mut self, pl: &Pipeline, field: bool) -> Result<Pipe, String> {
+    pub(crate) fn position(&mut self, pl: &Pipeline, field: bool) -> Result<Pipe, CheckError> {
         self.part(pl, if field { Part::Field } else { Part::Position })
     }
 
     /// `[a, b, ...]` or `{a, b, ...}`, opened by `open`: built by the `(literal ...)` item of that pair seen here.
-    pub(crate) fn bracket_literal(&mut self, x: &Syn, open: u8, elements: &[Pipeline]) -> Result<Pipe, String> {
+    pub(crate) fn bracket_literal(&mut self, x: &Syn, open: u8, elements: &[Pipeline]) -> Result<Pipe, CheckError> {
         use crate::parse::names::{Binds, LitKind, bracket};
         let written = crate::parse::source::shown(&self.src[x.start as usize..x.end as usize]);
         let bound = crate::parse::names::with(|s| s.literal_binding(LitKind::Bracket(open), &written).map(|b| b.map(|b| b.binds.clone())))?;
-        let Some(Binds::Brackets(_, e, p)) = bound else { return Err(format!("no (literal {} ...) is visible: {written} has no type", bracket(open))) };
+        let Some(Binds::Brackets(_, e, p)) = bound else { return Err(format!("no (literal {} ...) is visible: {written} has no type", bracket(open)).into()) };
         let built = |f| crate::host::builtins::builtin(f).expect("a function a (literal ...) item names");
         let builds = std::sync::Arc::new(Builds { open, empty: built(e), push: built(p) });
         let ps = elements.iter().map(|pl| self.inside(|e| e.part(pl, Part::Element(open)))).collect::<Result<Vec<_>, _>>()?;
         Ok(Pipe::Bracket(ps.into(), Default::default(), builds))
     }
 
-    fn part(&mut self, pl: &Pipeline, part: Part) -> Result<Pipe, String> {
+    fn part(&mut self, pl: &Pipeline, part: Part) -> Result<Pipe, CheckError> {
         let field = part == Part::Field;
         let st = &pl.stages[0];
         let x = match &st.items[0].node {
@@ -58,7 +59,7 @@ impl<'a> Elab<'a> {
             Part::Element(o) => format!("an element of {}...{}", char::from(o), char::from(crate::parse::lexer::closing(o))),
         };
         if let Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) = &x.node {
-            return Err(format!("{what} is a value, not an assignment: {n} = ..."));
+            return Err(format!("{what} is a value, not an assignment: {n} = ...").into());
         }
         let p = self.stage(x)?;
         if pl.stages.len() > 1 {
@@ -67,7 +68,7 @@ impl<'a> Elab<'a> {
                 (_, Part::Element(o)) => format!("{}({} |> ...), 1{}", char::from(o), stage(&p), char::from(crate::parse::lexer::closing(o))),
                 _ => format!("(({} |> ...), 1)", stage(&p)),
             };
-            return Err(format!("{what} is one value or step: write a pipeline in parentheses, as in {written}"));
+            return Err(format!("{what} is one value or step: write a pipeline in parentheses, as in {written}").into());
         }
         if let Some(y) = st.items.get(1) {
             let at = match part {
@@ -79,14 +80,14 @@ impl<'a> Elab<'a> {
                 Part::Element(o) => char::from(crate::parse::lexer::closing(o)),
                 _ => ')',
             };
-            return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or {close} {at}, found {}", self.tok(y.at))));
+            return Err(self.loose_prefix(y).unwrap_or_else(|| format!("expected , or {close} {at}, found {}", self.tok(y.at))).into());
         }
         Ok(p)
     }
 
     /// `(a, b, ...) = t`: each name bound to its position of the tuple `t`, of the type written
     /// for it, a function variable where that is a function type.
-    pub(crate) fn unpack(&mut self, names: &[Bound], rhs: &Syn) -> Result<Pipe, String> {
+    pub(crate) fn unpack(&mut self, names: &[Bound], rhs: &Syn) -> Result<Pipe, CheckError> {
         let mut seen: crate::hash::ListSet<Sym> = Default::default();
         let mut twice = None;
         names.iter().for_each(|b| {
@@ -101,14 +102,14 @@ impl<'a> Elab<'a> {
             })
         });
         if let Some(n) = twice {
-            return Err(format!("{n} is written twice in {} = ...", Bound::all(names)));
+            return Err(format!("{n} is written twice in {} = ...", Bound::all(names)).into());
         }
         let types = types_of(names, names)?;
         let e = match &rhs.node {
             Node::Name(_) | Node::Tuple(_) | Node::Paren(_) => self.stage(rhs)?,
             _ => {
                 let lhs = Bound::all(names);
-                return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at)));
+                return Err(format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at)).into());
             }
         };
         let (slots, written) = self.places(names, types, &e, "", names)?;
@@ -116,7 +117,7 @@ impl<'a> Elab<'a> {
     }
 
     /// The places `names` of the tuple that is `at` of `e`, in `all`, with the types written for them.
-    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<(std::sync::Arc<[Slot]>, Written), String> {
+    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<(std::sync::Arc<[Slot]>, Written), CheckError> {
         let mut slots = Vec::with_capacity(names.len());
         let mut written = Vec::with_capacity(names.len());
         for (i, (b, t)) in names.iter().zip(types).enumerate() {
@@ -142,10 +143,10 @@ impl<'a> Elab<'a> {
             };
             let kind = if matches!(holds, Holds::Fn(..)) { "function" } else { "value" };
             if let Some(k) = self.local_kind(n).filter(|k| *k != kind) {
-                return Err(format!("{n} is a {k} variable, so it cannot hold position {i} of {at}{}", show_tuple_taken(e)));
+                return Err(format!("{n} is a {k} variable, so it cannot hold position {i} of {at}{}", show_tuple_taken(e)).into());
             }
             if var_index(n).is_some() {
-                return Err(format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)));
+                return Err(format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)).into());
             }
             self.local_name(n)?;
             match &holds {
@@ -167,13 +168,13 @@ enum Types {
 }
 
 /// Those for `names`, written in `all`.
-fn types_of(names: &[Bound], all: &[Bound]) -> Result<Vec<Types>, String> {
-    let one = |b: &Bound| {
+fn types_of(names: &[Bound], all: &[Bound]) -> Result<Vec<Types>, CheckError> {
+    let one = |b: &Bound| -> Result<Types, CheckError> {
         Ok(match b {
             Bound::Names(bs) => Types::Names(crate::interp::eval::deep(|| types_of(bs, all))?),
             Bound::Name(_, None) => Types::Name(None),
-            Bound::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", Bound::all(all)))),
-            Bound::Name(n, Some(t)) => Types::Name(Some(Ty::read(t).map_err(|e| format!("{n}:{} in {} = ...: {e}", t.text(), Bound::all(all)))?)),
+            Bound::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(crate::types::sums::blank_typed(t, &format!("{} = ...", Bound::all(all))).into()),
+            Bound::Name(n, Some(t)) => Types::Name(Some(Ty::read(t).map_err(|e| e.map(|e| format!("{n}:{} in {} = ...: {e}", t.text(), Bound::all(all))))?)),
         })
     };
     names.iter().map(one).collect()

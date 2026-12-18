@@ -16,7 +16,7 @@
 (def (h p) (p (p inc)))
 1
 
-# expect error: 4:1: def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE
+# expect error: 4:15: def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -25,7 +25,7 @@
 (def (h p) (p (kk inc)))
 1
 
-# expect error: 4:1: def (h p): p takes a function, and nothing tells whether (kk inc) is that function or what it gives: write p:TYPE
+# expect error: 4:15: def (h p): p takes a function, and nothing tells whether (kk inc) is that function or what it gives: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -85,7 +85,7 @@
 (def (b p) (a p))
 1
 
-# expect error: 4:1: def (a p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE
+# expect error: 4:15: def (a p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE
 
 # ---
 (import imports.flow)
@@ -690,7 +690,7 @@ f:num->num = (tell 1)
 (def (z p n:num->num) (p (kk n)) + (n 1))
 (z call inc)
 
-# expect error: 5:1: def (z p n): p takes a function, and nothing tells whether (kk n) is that function or what it gives: write p:TYPE
+# expect error: 5:26: def (z p n): p takes a function, and nothing tells whether (kk n) is that function or what it gives: write p:TYPE
 
 # ---
 (import imports.flow)

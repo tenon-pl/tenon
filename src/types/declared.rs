@@ -23,9 +23,9 @@ pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Res
     let mut out = Vec::with_capacity(items.types.len());
     for (n, _, item) in &items.types {
         let read = || -> Result<Declared, String> {
-            let toks = crate::parse::lexer::lex(item)?;
-            let t = crate::parse::reader::type_item(&toks, item)?;
-            crate::types::head_params(&t.name, &t.params)?;
+            let toks = crate::parse::lexer::lex(item).map_err(crate::error::CheckError::into_message)?;
+            let t = crate::parse::reader::type_item(&toks, item).map_err(crate::error::CheckError::into_message)?;
+            crate::types::head_params(&t.name, &t.params).map_err(crate::error::CheckError::into_message)?;
             if crate::host::registry::installed_now().is_some() && crate::types::read_foreign_types().is_ok() && crate::types::Elem::of(module, t.name).is_some() {
                 return Err(format!("type {} is a foreign type of module {module}", t.name));
             }
@@ -217,9 +217,9 @@ fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
 }
 
 fn read_body(d: &Declared) -> Result<Ty, String> {
-    let toks = crate::parse::lexer::lex(&d.item)?;
-    let t = crate::parse::reader::type_item(&toks, &d.item)?;
-    let super::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, d.full, &d.params)?;
+    let toks = crate::parse::lexer::lex(&d.item).map_err(crate::error::CheckError::into_message)?;
+    let t = crate::parse::reader::type_item(&toks, &d.item).map_err(crate::error::CheckError::into_message)?;
+    let super::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, d.full, &d.params).map_err(crate::error::CheckError::into_message)?;
     match &ty {
         Ty::Sum(s) if s.def == d.full => Ok(if recursive { Ty::Rec(s.clone()) } else { ty }),
         _ => Err(format!("(type {} ...) defines a sum <...>; found {}", d.full.name, t.body.text())),

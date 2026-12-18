@@ -87,7 +87,7 @@ o = (list.index 5 l)
 l = (list.concat (list.one 1) (list.one 2))
 (print (l < l))
 
-# expect error: 3:1: l < l: [num] has no ord, though num has
+# expect error: 3:8: l < l: [num] has no ord, though num has
 
 # ---
 (import imports.flow)

@@ -933,12 +933,12 @@ pub fn resolve(w: Sym) -> Option<Full> {
 }
 
 /// `f`, then the error a lookup of a name met, which takes the place of what `f` gave.
-pub fn checked<R>(f: impl FnOnce() -> Result<R, String>) -> Result<R, String> {
+pub(crate) fn checked<R>(f: impl FnOnce() -> Result<R, crate::error::CheckError>) -> Result<R, crate::error::CheckError> {
     let outer = FAILED.with(|f| f.borrow_mut().take());
     let r = f();
     let failed = FAILED.with(|f| std::mem::replace(&mut *f.borrow_mut(), outer));
     match failed {
-        Some(e) => Err(e),
+        Some(e) => Err(e.into()),
         None => r,
     }
 }

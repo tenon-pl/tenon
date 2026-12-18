@@ -1,6 +1,7 @@
 //! The check of a group of functions and of the items of a top level: what they are read as, solved, is
 //! written for those who called.
 
+use crate::error::CheckError;
 use super::end::{Scope, checked};
 use super::faults::Faults;
 use super::write::Fill;
@@ -123,7 +124,7 @@ pub(crate) enum Last<'a> {
 /// The types of the functions `read`, which call each other, checked together: a call inside the group
 /// with the types the callee has there; a type no body tells is a type variable of the signature. The
 /// body of each is left in its `DefCheck::wheres`.
-pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, String> {
+pub(crate) fn check_defs(read: &[DefCheck]) -> Result<Vec<DefTypes>, CheckError> {
     let scope = Scope::now();
     let all = checked(&scope, read)?;
     // Those of the group call each other: what they need grows until it stays.
@@ -193,7 +194,7 @@ impl<'a> Items<'a> {
 
     /// Checks those of `tops` that run, `last` what the value of the last one is for, and leaves the core
     /// of each in `to`.
-    pub(crate) fn tops(&mut self, tops: &mut dyn Iterator<Item = &'a Top>, last: Last<'a>, to: &Drafts) -> Result<(), String> {
+    pub(crate) fn tops(&mut self, tops: &mut dyn Iterator<Item = &'a Top>, last: Last<'a>, to: &Drafts) -> Result<(), CheckError> {
         let mut items: Vec<Vec<&'a Pipe>> = Vec::new();
         let mut at: Vec<Option<&'a crate::parse::source::Written>> = Vec::new();
         for t in tops.filter(|t| t.run && t.gives != Gives::Fn) {
@@ -208,7 +209,7 @@ impl<'a> Items<'a> {
         let n = items.len();
         let to = (last != Last::Typed).then_some(to);
         for (k, ps) in items.iter().enumerate() {
-            self.item(ps, if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped }, to, true).map_err(|e| crate::parse::source::noted(at[k], e))?;
+            self.item(ps, if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped }, to, true).map_err(|e| e.at(at[k]))?;
         }
         match last {
             Last::Function(_) => self.item(&[], last, None, true).map(|_| ()),
@@ -218,14 +219,14 @@ impl<'a> Items<'a> {
 
     /// Checks the item of the steps `ps`; the type it gives the global variable it defines, where none is
     /// recorded. Later items read what it leaves where `leaves`.
-    fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>, leaves: bool) -> Result<Option<Ty>, String> {
+    fn item(&mut self, ps: &[&'a Pipe], last: Last<'a>, to: Option<&Drafts>, leaves: bool) -> Result<Option<Ty>, CheckError> {
         let scope = Scope::now();
         Scope::forget();
         let reads = || ps.first().is_some_and(|p| marks::reads(p));
         if let Some(t) = self.top.previous.as_ref().filter(|t| t.has_vars() && **t != FAILED)
             && reads()
         {
-            return Err(format!("{} reads the value before it, whose type {t} the item that gives it does not decide: write its type there, as in x:TYPE = ...", crate::sema::ast::stage(ps[0])));
+            return Err(format!("{} reads the value before it, whose type {t} the item that gives it does not decide: write its type there, as in x:TYPE = ...", crate::sema::ast::stage(ps[0])).into());
         }
         let mut names = rustc_hash::FxHashSet::default();
         ps.iter().for_each(|p| text::names(p, &mut names));
@@ -270,7 +271,7 @@ impl<'a> Items<'a> {
         }
         r?;
         if let Some(e) = open {
-            return Err(e);
+            return Err(e.into());
         }
         j.note_fields();
         let defined = j.steps.items.iter().flat_map(|(ss, _)| ss).find_map(|s| match s {
@@ -297,12 +298,12 @@ impl<'a> Items<'a> {
     }
 }
 
-fn judged(j: &mut Judge, s: &mut Solver, scope: &Scope, last: Last) -> Result<(), String> {
+fn judged(j: &mut Judge, s: &mut Solver, scope: &Scope, last: Last) -> Result<(), CheckError> {
     j.solved(s, scope)?;
     let shown = last == Last::Shown && j.left.is_some();
     let mut faults = Faults::new(j, s, scope);
     let e = faults.unmet();
-    e.or_else(|| faults.unwritten().filter(|_| shown)).map_or(Ok(()), Err)
+    e.or_else(|| faults.unwritten().filter(|_| shown).map(CheckError::from)).map_or(Ok(()), Err)
 }
 
 /// Makes `top` what the items leave after the statement `tops`, the value `FAILED` after an error.
@@ -321,7 +322,7 @@ pub(crate) fn top_types(top: &mut TopTypes, tops: &[Top]) {
 
 /// The type the top-level definition `p` of a global variable gives it where none is recorded yet; else
 /// `p` is checked against the type recorded, and `None`.
-pub(crate) fn defined_type(top: &mut TopTypes, p: &Pipe, module: Option<Sym>) -> Result<Option<Ty>, String> {
+pub(crate) fn defined_type(top: &mut TopTypes, p: &Pipe, module: Option<Sym>) -> Result<Option<Ty>, CheckError> {
     let mut all = Items::new(Origin { module, session: false }, std::mem::take(top));
     let t = all.item(&[p], Last::Dropped, None, false);
     *top = all.top;

@@ -370,12 +370,12 @@ l = (list.concat (list.one 1) (list.one 2))
 # traits.md section 7: lists and X? have no ord; the hint writes X.
 (print ((list.one 1) < (list.one 2)))
 
-# expect error: 2:1: (one 1) < (one 2): [num] has no ord, though num has
+# expect error: 2:8: (one 1) < (one 2): [num] has no ord, though num has
 
 # ---
 (print ((some 1) < (some 2)))
 
-# expect error: 1:1: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
+# expect error: 1:8: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
 
 # ---
 # traits.md section 7: ord needs no eq.
@@ -479,4 +479,4 @@ inc |> print
 # X? has no ord.
 (print ((opt.some 1) < (opt.some 2)))
 
-# expect error: 2:1: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))
+# expect error: 2:8: (some 1) < (some 2): num? has no ord, though num has: write (else D (some 1))

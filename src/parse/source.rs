@@ -2,6 +2,7 @@
 //! `(def ...)`, `(import MODULE)`, `NAME = VALUE` and statements, each after the items it uses
 //! (`order`).
 
+use crate::error::CheckError;
 use crate::sema::ast::{Pipe, Slot};
 use crate::sema::defs::{Def, DefKind, Definition, Defs, Named, sig_of};
 use crate::hash::FastMap;
@@ -52,11 +53,10 @@ impl Program {
     /// directory. The text is kept as given: a `String` moved in, a `&'static str` borrowed.
     pub fn read(&mut self, text: impl Into<Text>) -> Result<(), Error> {
         let text = text.into();
-        clear_faults();
-        self.parsing(|p, defs, state| p.apply_source(&text, defs, state)).map_err(faulted)
+        self.parsing(|p, defs, state| p.apply_source(&text, defs, state)).map_err(CheckError::error)
     }
 
-    fn parsing(&mut self, f: impl FnOnce(&mut Compiled, &mut Defs, &mut Lets) -> Result<(), String>) -> Result<(), String> {
+    fn parsing(&mut self, f: impl FnOnce(&mut Compiled, &mut Defs, &mut Lets) -> Result<(), CheckError>) -> Result<(), CheckError> {
         let Program { passes, defs, state } = self;
         let mut globals = std::mem::take(&mut passes.globals);
         let r = parsing(&mut globals, || f(passes, defs, state));
@@ -107,12 +107,11 @@ impl Program {
         passes.shows = Default::default();
         passes.value_ty = Default::default();
         passes.ids.born = crate::host::fun::serial_now();
-        clear_faults();
         let uses = parsing(&mut passes.globals.clone(), || passes.uses());
-        parsing(&mut passes.globals.clone(), || passes.check_uses(&uses)).map_err(faulted)?;
+        parsing(&mut passes.globals.clone(), || passes.check_uses(&uses)).map_err(CheckError::error)?;
         let overlaps = || crate::sema::overlap::check(&passes.defs);
-        parsing(&mut passes.globals.clone(), overlaps).map_err(faulted)?;
-        parsing(&mut passes.globals.clone(), || crate::types::sums::check_defaults(&passes.defs)).map_err(faulted)?;
+        parsing(&mut passes.globals.clone(), overlaps).map_err(CheckError::error)?;
+        parsing(&mut passes.globals.clone(), || crate::types::sums::check_defaults(&passes.defs)).map_err(CheckError::error)?;
         #[cfg(debug_assertions)]
         {
             static PRELUDE_VERIFIED: std::sync::Once = std::sync::Once::new();
@@ -137,7 +136,7 @@ impl Program {
 
 impl Compiled {
     /// A form of a program: `(def ...)`.
-    pub(crate) fn form(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    pub(crate) fn form(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let d = crate::sema::defs::definition(item, toks, defs, &mut lets.used, true)?;
         self.define(d, false, defs, lets).map(|_| ())
     }
@@ -145,7 +144,7 @@ impl Compiled {
     /// Puts the function `d` defines in the program: a definition of a name defined before
     /// takes its place, with its signature, unless `declared`, where that is the declaration of
     /// a function of a group read together (`forms`).
-    fn define(&mut self, mut d: Definition, declared: bool, defs: &mut Defs, lets: &mut Lets) -> Result<std::sync::Arc<Def>, String> {
+    fn define(&mut self, mut d: Definition, declared: bool, defs: &mut Defs, lets: &mut Lets) -> Result<std::sync::Arc<Def>, CheckError> {
         lets.notes.extend(d.notes.iter().cloned());
         let obs = std::mem::take(&mut d.obs);
         let before = d.before.take();
@@ -176,7 +175,7 @@ impl Compiled {
         if let Some(e) = earlier.as_ref().filter(|_| !declared) {
             let (was, now) = (sig_of(e), sig_of(&def));
             if !was.same_shape(&now) {
-                return Err(format!("{} is defined {} as {was}; a later definition replaces it only with the same signature, not {now}", d.name, crate::sema::elab::defined_at(e.at.as_ref())));
+                return Err(format!("{} is defined {} as {was}; a later definition replaces it only with the same signature, not {now}", d.name, crate::sema::elab::defined_at(e.at.as_ref())).into());
             }
         }
         match slot {
@@ -198,7 +197,7 @@ impl Compiled {
     /// (`judge::check_defs`), which picks how what depends on the types left open is read; then
     /// they call the functions as defined (`defs::Settled`). An `@inline` one is seen from what
     /// stands after it. An error gives the item it is for.
-    fn forms(&mut self, group: &[usize], items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
+    fn forms(&mut self, group: &[usize], items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
         use crate::sema::defs::{self, Settled};
         let toks = |k: usize| lexed[k].as_deref().map_err(|e| (k, e.clone()));
         let (mut items_read, mut roles) = (Vec::with_capacity(group.len()), Vec::new());
@@ -289,11 +288,11 @@ impl Compiled {
     }
 
     /// The items of a program's text (`items_of`) applied in the order `order` gives: each
-    /// after the items it uses. An error is the first an item meets, noted at its place
-    /// (`fault`); the items after it that do not use a failed one are read all the same, their
+    /// after the items it uses. An error is the first an item meets, about the item where
+    /// it names no finer part; the items after it that do not use a failed one are read all the same, their
     /// errors aside, and the constraints settled as far as they hold, so that the signatures it
     /// writes have theirs (`types::settled_text`).
-    pub(crate) fn apply_source(&mut self, text: &Text, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    pub(crate) fn apply_source(&mut self, text: &Text, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         crate::types::deferring(|| {
             let outer = (std::mem::take(&mut lets.owners), std::mem::take(&mut lets.impls));
             let r = self.apply_items(text, defs, lets);
@@ -309,16 +308,11 @@ impl Compiled {
             for o in &owners {
                 o.wheres.set_pending(false);
             }
-            r.map_err(|e| {
-                let at = take_fault(&e);
-                let e = crate::types::settled_text(e);
-                put_fault(at, &e);
-                e
-            })
+            r.map_err(|e| e.map(crate::types::settled_text))
         })
     }
 
-    fn apply_items(&mut self, text: &Text, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    fn apply_items(&mut self, text: &Text, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let _reading = Reading::of(text);
         let registered = lets.registered();
         let split;
@@ -349,11 +343,8 @@ impl Compiled {
         r
     }
 
-    fn apply_ordered(&mut self, items: &[(usize, &str)], mut lexed: Vec<Lexed<'_>>, text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, String)> {
-        let (groups, together, new, deps) = order(items, &lexed, defs).inspect_err(|(k, e)| {
-            let at = take_fault(e).unwrap_or_else(|| written(items[*k].1));
-            put_fault(Some(at), e);
-        })?;
+    fn apply_ordered(&mut self, items: &[(usize, &str)], mut lexed: Vec<Lexed<'_>>, text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
+        let (groups, together, new, deps) = order(items, &lexed, defs).map_err(|(k, e)| (k, e.at(Some(&written(items[k].1)))))?;
         // After the imports the text starts with, which may be libraries (`import`).
         let mut new = Some(new);
         let mut first = None;
@@ -373,10 +364,9 @@ impl Compiled {
                     self.push_def(std::sync::Arc::new(Def::placeholder(f.name, f.module)));
                 }
             }
-            clear_faults();
             let local = group.iter().find_map(|&k| lets.top.takes_name(items[k].1, lexed[k].as_deref().ok()?).map(|e| (k, e)));
             let r = match local {
-                Some(e) => Err(e),
+                Some((k, e)) => Err((k, e.into())),
                 None if together => self.forms(group, items, &lexed, text_at, defs, lets),
                 None => {
                     let k = group[0];
@@ -388,22 +378,18 @@ impl Compiled {
             if let Err((k, e)) = r {
                 failed.resize(items.len(), false);
                 group.iter().for_each(|k| failed[*k] = true);
-                let at = take_fault(&e).unwrap_or_else(|| written(items[k].1));
-                first.get_or_insert((k, e, at));
+                first.get_or_insert((k, e.at(Some(&written(items[k].1)))));
             }
         }
-        first.map_or(Ok(()), |(k, e, at)| {
-            put_fault(Some(at), &e);
-            Err((k, e))
-        })
+        first.map_or(Ok(()), Err)
     }
 
     /// One top-level item; an error a lookup of a name met ends it (`names::checked`).
-    fn item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    fn item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         super::names::checked(|| self.item_read(item, toks, defs, lets))
     }
 
-    fn item_read(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    fn item_read(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         match item_word(item) {
             Some(ItemWord::Import) => return self.import_item(item, defs, lets),
             _ if lets.registered() && declared_only(item) => return Ok(()),
@@ -428,7 +414,7 @@ impl Compiled {
                     }
                 };
                 let (fixity, syms) = super::reader::fixity_item(toks)?;
-                return super::names::with_mut(|s| s.declare(fixity, &syms));
+                return super::names::with_mut(|s| s.declare(fixity, &syms)).map_err(CheckError::from);
             }
             Some(ItemWord::Literal) => {
                 let lexed;
@@ -441,7 +427,7 @@ impl Compiled {
                 };
                 let item = super::reader::literal_item(toks, item)?;
                 let binds = literal_binds(&item)?;
-                return super::names::with_mut(|s| s.bind_literals(binds, item.written));
+                return super::names::with_mut(|s| s.bind_literals(binds, item.written)).map_err(CheckError::from);
             }
             Some(ItemWord::Impl) => return self.impl_item(item, toks, defs, lets),
             None => {}
@@ -477,13 +463,13 @@ impl Compiled {
             }
         }
         if lets.top.has_value(name) && super::names::qualified(&name).is_none() {
-            return Err(format!("{}: {name} is a local variable of the statements before; NAME = VALUE defines a global variable", shown(item)));
+            return Err(format!("{}: {name} is a local variable of the statements before; NAME = VALUE defines a global variable", shown(item)).into());
         }
-        self.assign_top(f, item, &a, defs, lets).map_err(|e| format!("{}: {e}", shown(item)))
+        self.assign_top(f, item, &a, defs, lets).map_err(|e| e.map(|e| format!("{}: {e}", shown(item))))
     }
 
     /// `(impl ...)`: the implementation, its methods' definitions held in the program.
-    fn impl_item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
+    fn impl_item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let r = crate::types::traits::impl_item(item, toks, defs, self.defs.len(), lets.registered(), &mut lets.used)?;
         for (d, o) in r.defs {
             match d.slot.filter(|i| *i < self.defs.len()) {
@@ -497,7 +483,7 @@ impl Compiled {
     }
 
     /// A statement: its steps join the program's.
-    fn statement(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
+    fn statement(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let tops = parse_statement(item, toks, defs, &mut lets.top, &mut lets.used)?;
         let at = written(item);
         self.program.extend(tops.into_iter().enumerate().map(|(k, t)| Top { joins: k > 0, at: Some(at.clone()), ..t }));
@@ -505,7 +491,7 @@ impl Compiled {
     }
 
     /// `(import MODULE)`, `@qualified` after `import`.
-    fn import_item(&mut self, item: &str, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    fn import_item(&mut self, item: &str, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let (module, qualified) = import_of(item)?;
         self.import(module, qualified, defs, lets)
     }
@@ -516,7 +502,7 @@ impl Compiled {
     /// Nothing is read again when this program read it before. An import at the start of a
     /// program is its library: what it gives is kept per file and text, which later programs
     /// start from.
-    pub(crate) fn import(&mut self, module: Sym, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    pub(crate) fn import(&mut self, module: Sym, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let in_registered = lets.registered();
         let (key, text, registered) = source_of(module, lets.root.as_deref(), in_registered)?;
         let from = match registered {
@@ -525,12 +511,12 @@ impl Compiled {
         };
         if let Some(i) = lets.importing.iter().position(|i| i.key == key) {
             let cycle: Vec<&str> = lets.importing[i..].iter().map(|i| i.key.as_str()).chain([key.as_str()]).collect();
-            return Err(format!("import cycle: {}", cycle.join(" -> ")));
+            return Err(format!("import cycle: {}", cycle.join(" -> ")).into());
         }
         let clash = |s: &super::names::Space| s.loaded.iter().find(|(m, k, _)| (*m == module) != (*k == key)).cloned();
         match super::names::with(clash) {
-            Some((m, _, other)) if m == module => return Err(format!("module {module} is read from {other} and from {from}")),
-            Some((m, _, other)) => return Err(format!("module {module} is read from {other}, which is module {m}")),
+            Some((m, _, other)) if m == module => return Err(format!("module {module} is read from {other} and from {from}").into()),
+            Some((m, _, other)) => return Err(format!("module {module} is read from {other}, which is module {m}").into()),
             None => {}
         }
         super::names::with_mut(|s| {
@@ -617,7 +603,7 @@ impl Compiled {
     /// `key`, which errors name `from`: a registered source opens only what it imports, a file
     /// what every program opens.
     #[allow(clippy::too_many_arguments)]
-    fn read_module(&mut self, module: Sym, key: String, text: &Text, from: String, registered: bool, library: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), String> {
+    fn read_module(&mut self, module: Sym, key: String, text: &Text, from: String, registered: bool, library: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         lets.imported.push(key.clone());
         let outer = super::names::with_mut(|s| {
             std::sync::Arc::make_mut(&mut s.loaded).push((module, key.clone(), from.clone()));
@@ -660,7 +646,7 @@ impl Compiled {
     /// `t`, a whole top-level item `NAME = VALUE`, in the program: where an earlier one defines
     /// the name, in its place (it must hold the same kind of value) and kept here only as
     /// written, else here.
-    fn place(&mut self, t: Top) -> Result<(), String> {
+    fn place(&mut self, t: Top) -> Result<(), CheckError> {
         let slot = t.defined_slot().expect("a definition");
         let same = |e: &Top| match (e.defined_slot(), slot) {
             (Some(Slot::Global(i)), Slot::Global(j)) => i == j,
@@ -674,7 +660,7 @@ impl Compiled {
         };
         let ((name, now), (_, was)) = (t.defined().unwrap(), self.program[k].defined().unwrap());
         if was != now {
-            return Err(crate::sema::elab::replaced_kind(name, self.program[k].at.as_ref(), &was, &now));
+            return Err(crate::sema::elab::replaced_kind(name, self.program[k].at.as_ref(), &was, &now).into());
         }
         self.program[k] = t.clone();
         self.program.push(Top { run: false, ..t });
@@ -683,19 +669,19 @@ impl Compiled {
 
     /// `a` as the top-level item `item`, `name` its full name: the definition of the variable
     /// `name`, in place of an earlier one (`place`), the names it uses added to `lets.used`.
-    pub(crate) fn assign_top(&mut self, name: Full, item: &str, a: &TopAssignment<'_>, defs: &Defs, lets: &mut Lets) -> Result<(), String> {
+    pub(crate) fn assign_top(&mut self, name: Full, item: &str, a: &TopAssignment<'_>, defs: &Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let (default, top, used) = (lets.in_library(), &mut lets.top, &mut lets.used);
         let new = !parsed_defines(name);
         if new {
             let short = name.name;
             if defs.get_full(name).is_some_and(|d| d.run && d.params.is_empty()) {
-                return Err(format!("{short} is a function: a source file defines it as (def ({short} ...) ...)"));
+                return Err(format!("{short} is a function: a source file defines it as (def ({short} ...) ...)").into());
             }
             if crate::sema::defs::reserved(&short) {
-                return Err(format!("{short} is a word of the language, not a variable"));
+                return Err(format!("{short} is a word of the language, not a variable").into());
             }
             if defs.get_full(name).is_some() || crate::host::builtins::get(name).is_some() {
-                return Err(format!("{short} names a function or a definition, not a variable"));
+                return Err(format!("{short} names a function or a definition, not a variable").into());
             }
             global_slot(name);
         }
@@ -710,15 +696,15 @@ impl Compiled {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let gives = format!("{} gives {t}", crate::sema::ast::stage(e));
                 return Err(match t {
-                    Ty::Fn(..) if !t.no_result() => format!("{gives}, a function value: a variable holds one where a function type is written for it, as in {}:{} = ...", a.name, t.writable()),
-                    t if t.has_vars() => format!("{gives}: a variable holds a value of one type, which its definition decides: write {}:TYPE = ...", a.name),
-                    _ => format!("{gives}: a variable holds a value of one type, which its definition decides"),
+                    Ty::Fn(..) if !t.no_result() => format!("{gives}, a function value: a variable holds one where a function type is written for it, as in {}:{} = ...", a.name, t.writable()).into(),
+                    t if t.has_vars() => format!("{gives}: a variable holds a value of one type, which its definition decides: write {}:TYPE = ...", a.name).into(),
+                    _ => format!("{gives}: a variable holds a value of one type, which its definition decides").into(),
                 });
             }
             let (module, short) = (name.module, name.name);
             if let Some(f) = top.fn_type(short).filter(|_| module == super::names::own()) {
                 let was = crate::sema::ast::Holds::Fn(f.clone(), Default::default()).what();
-                return Err(crate::sema::elab::replaced_kind(&short, top.fn_place(short), &was, &t.to_string()));
+                return Err(crate::sema::elab::replaced_kind(&short, top.fn_place(short), &was, &t.to_string()).into());
             }
             crate::interp::vars::set_type(*i, t);
         }
@@ -763,9 +749,9 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
             if !lets.imported.contains(&key) {
                 let m = Sym::of_static(s.module);
                 let r = passes.read_module(m, key, &registered_text(s), m.to_string(), true, true, &mut defs, &mut lets);
-                r.map_err(|e| match take_fault(&e).and_then(|w| w.position()) {
-                    Some(at) => format!("the source of {m}: line {}: {e}", at.line()),
-                    None => format!("the source of {m}: {e}"),
+                r.map_err(|e| match e.place().and_then(|w| w.position()) {
+                    Some(at) => format!("the source of {m}: line {}: {}", at.line(), e.message()),
+                    None => format!("the source of {m}: {}", e.message()),
                 })?;
             }
         }
@@ -794,32 +780,32 @@ fn prelude_read() -> &'static (Compiled, Defs) {
 
 /// The source the module `module` names: its key, its text, and whether the host registers it, for
 /// a text that is itself registered where `in_registered`; files are counted from `root`.
-fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -> Result<(String, Text, bool), String> {
+fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -> Result<(String, Text, bool), CheckError> {
     let r = crate::host::registry::installed();
     let path = module_path(module.as_str());
     let found = (!in_registered).then(|| module_file(root, &path)).flatten();
     Ok(match (r.source(module.as_str()), found) {
         (Some(s), Some(f)) if s.file.as_deref() != Some(&f) => {
-            return Err(format!("import {module}: the source registered as {module} and the file {path} are both module {module}"));
+            return Err(format!("import {module}: the source registered as {module} and the file {path} are both module {module}").into());
         }
         (Some(s), _) => {
             if !in_registered && r.opened().contains(&module) {
-                return Err(format!("import {module}: every program opens {module}"));
+                return Err(format!("import {module}: every program opens {module}").into());
             }
             (source_key(s), registered_text(s), true)
         }
         (None, Some(f)) => {
             if let Some(s) = r.source_of_file(&f) {
-                return Err(format!("import {module}: the file {path} is the source registered as {}", s.module));
+                return Err(format!("import {module}: the file {path} is the source registered as {}", s.module).into());
             }
             let text = std::fs::read_to_string(&f).map_err(|e| format!("import {module}: {e}"))?;
             if library_source(&text) {
-                return Err(format!("import {module}: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it"));
+                return Err(format!("import {module}: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it").into());
             }
             let name = root.map_or_else(|| std::path::PathBuf::from(&path), |d| d.join(&path));
             (f.display().to_string(), Text::from(text).named(name.display().to_string()), false)
         }
-        (None, None) => return Err(format!("import {module}: no source is registered as {module}, and there is no file {path}")),
+        (None, None) => return Err(format!("import {module}: no source is registered as {module}, and there is no file {path}").into()),
     })
 }
 
@@ -881,21 +867,21 @@ pub(crate) fn import_text(module: Sym, qualified: bool) -> String {
 }
 
 /// The module an import item names and whether it is `@qualified`.
-pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), String> {
+pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), CheckError> {
     let expected = || format!("expected (import MODULE), @qualified after import: {}", shown(item));
     let body = item.strip_prefix("(import").and_then(|r| r.trim_end().strip_suffix(')')).ok_or_else(expected)?.trim();
     let (qualified, written) = match body.strip_prefix('@') {
         Some(r) => match r.split_once(char::is_whitespace) {
             Some(("qualified", w)) => (true, w.trim()),
-            _ => return Err(format!("unknown attribute @{} of import; known: @qualified", r.split(char::is_whitespace).next().unwrap_or(r))),
+            _ => return Err(format!("unknown attribute @{} of import; known: @qualified", r.split(char::is_whitespace).next().unwrap_or(r)).into()),
         },
         None => (false, body),
     };
     if written.is_empty() || written.contains(|c: char| c.is_whitespace() || matches!(c, '"' | '(' | ')' | '#')) {
-        return Err(expected());
+        return Err(expected().into());
     }
     match module_problem(written) {
-        Some(why) => Err(format!("import {written}: {why}")),
+        Some(why) => Err(format!("import {written}: {why}").into()),
         None => Ok((Sym::of(written), qualified)),
     }
 }
@@ -905,7 +891,7 @@ pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), String> {
 /// outside parentheses and brackets that does not end in `|>` and is not followed by a line that starts with
 /// `|>`, blank lines and comments between skipped; `#` starts a comment to the end of the line. Each is the part of `text` from its first
 /// code to its last, comments between kept (`shown` writes it without them).
-pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, String> {
+pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, CheckError> {
     let codes = super::lexer::line_codes(text);
     let Unclosed { from, to } = match split_items(text, &codes) {
         Ok(items) => return Ok(items),
@@ -918,9 +904,7 @@ pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, String> {
         return Ok(items);
     }
     lex(&text[from..to])?;
-    let e = format!("unclosed form: {}", shown(&text[from..to]));
-    fault_in(&text[from..to], &e);
-    Err(e)
+    Err(CheckError::about(Some(&written(&text[from..to])), format!("unclosed form: {}", shown(&text[from..to]))))
 }
 
 /// The items of `text` by the code of each line and the delimiters it opens less those it closes
@@ -1171,6 +1155,11 @@ impl Written {
     pub fn position(&self) -> Option<crate::error::Position> {
         self.text.position(self.at as usize)
     }
+
+    /// Whether it is a part of a source, not a copy of one.
+    pub(crate) fn in_source(&self) -> bool {
+        !self.text.0.copy
+    }
 }
 
 impl PartialEq for Written {
@@ -1182,63 +1171,6 @@ impl PartialEq for Written {
 impl std::fmt::Debug for Written {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Debug::fmt(self.as_str(), f)
-    }
-}
-
-thread_local! {
-    /// The error met reading the item under way, and the innermost part of the source whose reading
-    /// met it.
-    static FAULT: std::cell::RefCell<Option<(Written, String)>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Notes that reading the part `at` met the error `e`, unless a part inside it was noted for it:
-/// one whose error `e` holds.
-pub(crate) fn fault(at: &Written, e: &str) {
-    if at.text.0.copy {
-        return;
-    }
-    FAULT.with_borrow_mut(|f| {
-        if f.as_ref().is_none_or(|(_, m)| !e.contains(m.as_str())) {
-            *f = Some((at.clone(), e.to_string()));
-        }
-    })
-}
-
-/// The error `e`, noted at `at` where there is one (`fault`).
-pub(crate) fn noted(at: Option<&Written>, e: String) -> String {
-    if let Some(at) = at {
-        fault(at, &e);
-    }
-    e
-}
-
-/// `fault` at the part `w` of the source text being read; nothing where `w` is no part of it.
-pub(crate) fn fault_in(w: &str, e: &str) {
-    fault(&written(w), e);
-}
-
-/// The part noted for the error `e` (`fault`), taken; none where the one noted is not part of `e`.
-pub(crate) fn take_fault(e: &str) -> Option<Written> {
-    FAULT.take().filter(|(_, m)| e.contains(m.as_str())).map(|(at, _)| at)
-}
-
-/// Forgets the error noted, if any.
-pub(crate) fn clear_faults() {
-    FAULT.take();
-}
-
-/// Notes `at` for the error `e`, in place of any.
-pub(crate) fn put_fault(at: Option<Written>, e: &str) {
-    FAULT.set(at.map(|at| (at, e.to_string())));
-}
-
-/// The error `e` at the part noted for it (`fault`).
-pub(crate) fn faulted(e: String) -> Error {
-    let at = take_fault(&e).and_then(|w| w.position());
-    let e = Error::new(e);
-    match at {
-        Some(at) => e.at(at),
-        None => e,
     }
 }
 
@@ -1403,7 +1335,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
             }
         }
     }
-    fn walk(root: &std::path::Path, text: &str, seen: &mut Seen, out: &mut Vec<LibraryFile>) -> Result<(), String> {
+    fn walk(root: &std::path::Path, text: &str, seen: &mut Seen, out: &mut Vec<LibraryFile>) -> Result<(), CheckError> {
         for (_, item) in items_of(text)? {
             if !matches!(item_word(item), Some(ItemWord::Import)) {
                 continue;
@@ -1415,7 +1347,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
                 continue;
             }
             let text = std::fs::read_to_string(&key).map_err(|e| format!("import {module}: {e}"))?;
-            walk(root, &text, seen, out).map_err(|e| format!("{written}: {e}"))?;
+            walk(root, &text, seen, out).map_err(|e| e.map(|e| format!("{written}: {e}")))?;
             if library_source(&text) {
                 out.push(LibraryFile { module: module.to_string(), path: key, text });
             }
@@ -1430,7 +1362,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
         if !library_source(&text) {
             seen.push((file.clone(), Sym::of_static(PROGRAM), written));
             let root = path.parent().unwrap_or(std::path::Path::new(""));
-            walk(root, &text, &mut seen, &mut out).map_err(Error::new)?;
+            walk(root, &text, &mut seen, &mut out).map_err(CheckError::error)?;
             continue;
         }
         let cwd = std::env::current_dir().and_then(std::fs::canonicalize).unwrap_or_default();
@@ -1439,7 +1371,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
             Err(_) => return Err(Error::new(format!("{written}: a file outside the current directory has no module name"))),
         };
         if first(&file, Sym::of(&name), &written, &mut seen).map_err(Error::new)? {
-            walk(std::path::Path::new(""), &text, &mut seen, &mut out).map_err(Error::new)?;
+            walk(std::path::Path::new(""), &text, &mut seen, &mut out).map_err(CheckError::error)?;
             out.push(LibraryFile { module: name, path: file, text });
         }
     }
@@ -1447,7 +1379,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
 }
 
 /// An item lexed.
-type Lexed<'a> = Result<std::borrow::Cow<'a, [Token<'a>]>, String>;
+type Lexed<'a> = Result<std::borrow::Cow<'a, [Token<'a>]>, CheckError>;
 
 /// What a source text defines at most once (`order`); a later text may define it again.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -1529,7 +1461,7 @@ enum Defines {
 /// error for one of them. Two `impl`s of a trait for a type are found where their types are read
 /// (`traits::impl_item`).
 #[allow(clippy::type_complexity)]
-fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(Lists, Vec<bool>, Vec<Full>, Lists), (usize, String)> {
+fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(Lists, Vec<bool>, Vec<Full>, Lists), (usize, CheckError)> {
     let n = items.len();
     let own = super::names::own();
     let mut kinds = Vec::with_capacity(n);
@@ -1585,7 +1517,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
         };
         for d in defines {
             if let Some(j) = once.insert(d, k) {
-                return Err((k, d.again(&place_of(items[j].1))));
+                return Err((k, d.again(&place_of(items[j].1)).into()));
             }
         }
         kinds.push(kind);
@@ -1722,7 +1654,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                         }
                     };
                     let e = format!("{} is @inline, a macro put in place where it is written", m.name);
-                    return Err((k, format!("{e}, so {what}")));
+                    return Err((k, format!("{e}, so {what}").into()));
                 }
                 _ => {}
             }
@@ -1739,7 +1671,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
         let both = c.len() > 1 || deps.get(c[0]).contains(&c[0]);
         if both && let Some(&k) = c.iter().find(|k| !matches!(kinds[**k], Defines::Function(_) | Defines::Inline(_))) {
             let other = c.iter().find(|j| **j != k).copied().unwrap_or(k);
-            return Err((k, format!("this item uses the item at {}, which uses it: only functions (def without @inline) may use each other", place_of(items[other].1))));
+            return Err((k, format!("this item uses the item at {}, which uses it: only functions (def without @inline) may use each other", place_of(items[other].1)).into()));
         }
         together.push(both);
     }
@@ -1947,7 +1879,7 @@ impl Lets {
 /// carried by `word` and a float without one by `float`, and the function that converts the
 /// others, a `@pure` `extern` with one `@literal` parameter, which gives a value of the string
 /// type; for a bracket pair the `extern`s that build its values.
-fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Binds, String> {
+fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Binds, CheckError> {
     use super::lexer::NumForm;
     use super::names::Binds;
     use super::reader::Literals;
@@ -1979,7 +1911,7 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
                 NumForm::Float => crate::host::rep::Carrier::Float,
             };
             if t.carrier() != Some(c) {
-                return Err(format!("{}: {t} is not carried by {}, as {} literals without a suffix are", w(), c.name(), n.word()));
+                return Err(format!("{}: {t} is not carried by {}, as {} literals without a suffix are", w(), c.name(), n.word()).into());
             }
             Binds::Numbers(*n, t)
         }
@@ -1987,7 +1919,7 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
         Literals::Strings(t, f) => {
             let (t, r) = (ty(*t)?, conv(*f)?);
             if r != t {
-                return Err(format!("{}: {f} gives {r}, not {t}", w()));
+                return Err(format!("{}: {f} gives {r}, not {t}", w()).into());
             }
             Binds::Strings(t, *f)
         }
@@ -1995,14 +1927,14 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
             let (eb, pb) = (found(*e)?, found(*p)?);
             let (es, ps) = (&eb.sig, &pb.sig);
             if !es.params.is_empty() || es.last.is_some() || es.gives_nothing() {
-                return Err(format!("{}: {e} is {es}: it takes no parameters and gives the empty value", w()));
+                return Err(format!("{}: {e} is {es}: it takes no parameters and gives the empty value", w()).into());
             }
             let all: Vec<&crate::types::Param> = ps.params.iter().chain(&ps.last).collect();
             if !matches!(&all[..], [x, l] if x.rep == crate::types::Rep::One && l.rep == crate::types::Rep::One && l.ty == ps.result && x.ty.variable().is_some_and(|k| crate::sema::ast::holding(&ps.result, &ps.result, k).is_some())) {
-                return Err(format!("{}: {p} is {ps}: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]", w()));
+                return Err(format!("{}: {p} is {ps}: it takes an element, of a type variable of the value's type, and a value and gives that value with the element after the others, as (push x:a l:[a]) [a]", w()).into());
             }
             if es.result != ps.result {
-                return Err(format!("{}: {e} gives {}, where {p} takes and gives {}", w(), es.result, ps.result));
+                return Err(format!("{}: {e} gives {}, where {p} takes and gives {}", w(), es.result, ps.result).into());
             }
             Binds::Brackets(*o, *e, *p)
         }

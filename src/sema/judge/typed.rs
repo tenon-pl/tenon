@@ -1,6 +1,7 @@
 //! The rule that the types found for the parameters of a group, all written for them or those a printed
 //! program writes, change nothing in how its bodies are read.
 
+use crate::error::CheckError;
 use super::check::DefTypes;
 use super::end::Scope;
 use super::faults::Faults;
@@ -52,13 +53,13 @@ impl<'j, 'a> Typed<'j, 'a> {
     }
 
     /// An error where the types found, written, change how a body is read.
-    pub(super) fn check(&self) -> Result<(), String> {
+    pub(super) fn check(&self) -> Result<(), CheckError> {
         let all: Vec<Param> = self.read.iter().enumerate().flat_map(|(k, d)| (0..d.written.len()).map(move |n| (k, n))).filter(|p| self.open(*p)).collect();
         if all.is_empty() {
             return Ok(());
         }
         if let Some(c) = self.change(&all) {
-            return Err(self.said(all, c));
+            return Err(self.said(all, c).into());
         }
         // A printed program writes only those without type variables (`defs::def_head`).
         let printed: Vec<Param> = all.iter().copied().filter(|p| self.printed(*p)).collect();
@@ -67,7 +68,7 @@ impl<'j, 'a> Typed<'j, 'a> {
         }
         match self.change(&printed) {
             None => Ok(()),
-            Some(c) => Err(self.said(printed, c)),
+            Some(c) => Err(self.said(printed, c).into()),
         }
     }
 
@@ -101,7 +102,7 @@ impl<'j, 'a> Typed<'j, 'a> {
         let at_call = self.read.iter().zip(&typed).position(|(a, b)| !reads(a) && reads(b));
         let changed = match (at_call, r) {
             (Some(k), _) => Change::AtCall(k, reader(&j, &s, k)),
-            (None, Err(e)) => Change::Wrong(e),
+            (None, Err(e)) => Change::Wrong(e.into_message()),
             (None, Ok(())) => {
                 let again = j.found(&s, self.scope);
                 let mut all = self.found.iter().zip(&again).enumerate();

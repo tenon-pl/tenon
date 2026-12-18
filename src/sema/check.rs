@@ -1,8 +1,9 @@
 //! The checks of the pipelines a run may use (`Compiled::check_uses`): local variables read before
 //! they are bound; and what a pipeline uses, which the warnings read too.
 
+use crate::error::CheckError;
 use super::ast::{Elide, Fun, Holds, Pipe, Slot, show};
-use crate::parse::source::{Written, noted};
+use crate::parse::source::Written;
 use super::defs::Call;
 use super::program::Compiled;
 use crate::interp::run::Gives;
@@ -12,7 +13,7 @@ use crate::interp::vars::var;
 impl Compiled {
     /// Rejects pipelines that cannot run, given what each function's body uses (`uses`): a
     /// read of a local variable that is not bound on every way there.
-    pub(crate) fn check_uses(&self, all: &[(String, Uses)]) -> Result<(), String> {
+    pub(crate) fn check_uses(&self, all: &[(String, Uses)]) -> Result<(), CheckError> {
         let tops = self.seqs.len() + 1;
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
@@ -23,7 +24,7 @@ impl Compiled {
     /// The top-level steps of the program from `from` on, whose uses are `tops`, by sequence: a
     /// local variable read before a step binds it, and a variable read by a step that runs
     /// before the variable's definition, or by that definition.
-    fn check_top(&self, tops: &[(String, Uses)], from: usize) -> Result<(), String> {
+    fn check_top(&self, tops: &[(String, Uses)], from: usize) -> Result<(), CheckError> {
         let run: Vec<&crate::interp::run::Top> = self.program.iter().filter(|t| t.run).collect();
         let mut defined: crate::hash::FastMap<usize, usize> = Default::default();
         for (k, t) in run.iter().enumerate() {
@@ -42,16 +43,16 @@ impl Compiled {
             let early = read.into_iter().filter(|i| !bound.contains(i)).find(|i| defined_at(*i).is_some_and(|j| j >= k));
             if let Some(i) = early {
                 let n = var(i).name;
-                return Err(noted(t.at.as_ref().or(t.pipe.at()), match defined_at(i) == Some(k) {
+                return Err(CheckError::from(match defined_at(i) == Some(k) {
                     true => format!("{} reads {n}, the name it defines", show(&t.pipe)),
                     false => format!("{} reads {n} before it is defined", show(&t.pipe)),
-                }));
+                }).at(t.at.as_ref().or(t.pipe.at())));
             }
         }
         for (name, top) in tops {
             if let Some(r) = &top.unsaved {
                 let who = if name.is_empty() { "the program" } else { name };
-                return Err(noted(top.unsaved_at.as_ref(), format!("{who} reads {} {r} where it may be unbound: {}", top.kind(*r), bind_before(top, *r))));
+                return Err(CheckError::from(format!("{who} reads {} {r} where it may be unbound: {}", top.kind(*r), bind_before(top, *r))).at(top.unsaved_at.as_ref()));
             }
         }
         Ok(())
@@ -114,7 +115,7 @@ impl Compiled {
 
     /// Checks the items of the program's own top level (`judge::Items`), each alone; those of each module
     /// are checked where it is read (`check_module`), each function's body where it is defined.
-    fn check_flow(&self) -> Result<(), String> {
+    fn check_flow(&self) -> Result<(), CheckError> {
         use super::judge::Last;
         let last = match self.program.iter().rfind(|t| t.run && t.seq == 0).map(|t| (t.gives, &*t.pipe)) {
             Some((Gives::Fn, f)) => Last::Function(f),
@@ -122,17 +123,17 @@ impl Compiled {
         };
         let at = self.program.iter().rfind(|t| t.run && t.seq == 0).and_then(|t| t.at.as_ref());
         let mut items = super::judge::Items::new(Default::default(), Default::default());
-        items.tops(&mut self.program.iter().filter(|t| t.seq == 0), last, &self.drafts).map_err(|e| noted(at, e))?;
+        items.tops(&mut self.program.iter().filter(|t| t.seq == 0), last, &self.drafts).map_err(|e| e.at(at))?;
         if let Some(t) = items.top.previous {
             self.value_ty.set(t.clone());
-            shown(t, &self.shows, "the program writes its value").map_err(|e| noted(at, e))?;
+            shown(t, &self.shows, "the program writes its value").map_err(|e| e.at(at))?;
         }
         Ok(())
     }
 
     /// Checks the items of the module read as the sequence `seq`, once as it is read, with the junctions
     /// that apply in it (`roles::scope`).
-    pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), String> {
+    pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), CheckError> {
         let origin = super::judge::Origin { module: Some(self.seqs[seq - 1]), session: false };
         let mut items = super::judge::Items::new(origin, Default::default());
         let tops = &mut self.program.iter().filter(|t| t.seq == seq);
@@ -145,7 +146,7 @@ impl Compiled {
     /// its type's `show`, or where `typed` only its type is asked (`Last::Typed`). Its warnings are those of
     /// `Program::finish` but for variables defined and never read and steps that drop the value
     /// of the program's own steps before.
-    pub(crate) fn check_new(&self, from: usize, changed: &[usize], top: &super::elab::TopNames, typed: bool) -> Result<Checked, String> {
+    pub(crate) fn check_new(&self, from: usize, changed: &[usize], top: &super::elab::TopNames, typed: bool) -> Result<Checked, CheckError> {
         let tops = self.seqs.len() + 1;
         let mut all = self.top_uses_from(from, Some(top));
         let defs = changed.iter().map(|&k| &self.defs[k]).filter(|d| d.role.is_none());
@@ -161,14 +162,14 @@ impl Compiled {
     /// Checks the items of the program's own top level from `from` on (`check_new`): the type of the value
     /// they give last, the constraints it keeps open where `typed`, and the cell of its dictionary of
     /// `show`, where not `typed` and that value has one, or holds no function value.
-    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, typed: bool) -> Result<(Option<crate::types::Ty>, crate::types::traits::Wheres, super::ast::Cell, bool), String> {
+    fn check_flow_from(&self, from: usize, top: &super::elab::TopNames, typed: bool) -> Result<(Option<crate::types::Ty>, crate::types::traits::Wheres, super::ast::Cell, bool), CheckError> {
         use crate::types::traits::{Core, core, has};
         let origin = super::judge::Origin { module: None, session: true };
         let mut items = super::judge::Items::new(origin, top.types.clone());
         let tops = || self.program[from..].iter().filter(|t| t.seq == 0);
         let last = if typed { super::judge::Last::Typed } else { super::judge::Last::Dropped };
         let at = tops().next_back().and_then(|t| t.at.as_ref());
-        items.tops(&mut tops(), last, &self.drafts).map_err(|e| noted(at, e))?;
+        items.tops(&mut tops(), last, &self.drafts).map_err(|e| e.at(at))?;
         let write = !typed;
         let value = match tops().next_back().map(|t| (&*t.pipe, t.gives)) {
             Some((Pipe::Var(Slot::Local(n, _)), Gives::Fn)) => items.top.locals.iter().find(|(m, _)| m == n).map(|(_, t)| t.clone()),
@@ -180,7 +181,7 @@ impl Compiled {
             let who = "the session writes its value";
             let free = t.map_vars(&mut |k| crate::types::Ty::Var(crate::types::traits::FREE + k));
             let p = tops().rfind(|t| t.gives != Gives::Nothing).map(|t| &*t.pipe);
-            shown(free, &shows, who).map_err(|e| noted(at, p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p))))?;
+            shown(free, &shows, who).map_err(|e| p.filter(|_| t.has_vars()).map_or(e, |p| super::judge::untold_value(who, &t, p).into()).at(at))?;
         }
         Ok((value, items.wheres, shows, by_type))
     }
@@ -212,21 +213,21 @@ fn body_uses(d: &super::defs::Def) -> Uses {
 
 /// A function variable of `all` bound to a closure that assigns a variable of the run where it
 /// is bound, which the assignment would not reach.
-fn lost_assignments(all: &[(String, Uses)]) -> Result<(), String> {
+fn lost_assignments(all: &[(String, Uses)]) -> Result<(), CheckError> {
     for (name, uses) in all {
         if let Some((f, r, at)) = uses.lost_assignment() {
             let who = if name.is_empty() { "the program" } else { name };
-            return Err(noted(at.as_ref(), format!("{who} binds {f} to a function value that assigns {r}, a variable of the run where {f} is bound: {f} holds a copy of the variables it reads, so the assignment would not reach {r}; pass the pipeline as an argument instead")));
+            return Err(CheckError::from(format!("{who} binds {f} to a function value that assigns {r}, a variable of the run where {f} is bound: {f} holds a copy of the variables it reads, so the assignment would not reach {r}; pass the pipeline as an argument instead")).at(at.as_ref()));
         }
     }
     Ok(())
 }
 
 /// A local variable a function's body of `defs` reads where it may be unbound.
-fn unsaved_in_defs(defs: &[(String, Uses)]) -> Result<(), String> {
+fn unsaved_in_defs(defs: &[(String, Uses)]) -> Result<(), CheckError> {
     for (name, uses) in defs {
         if let Some(r) = &uses.unsaved {
-            return Err(noted(uses.unsaved_at.as_ref(), format!("{name} reads {} {r} where it may be unbound: {}", uses.kind(*r), bind_before(uses, *r))));
+            return Err(CheckError::from(format!("{name} reads {} {r} where it may be unbound: {}", uses.kind(*r), bind_before(uses, *r))).at(uses.unsaved_at.as_ref()));
         }
     }
     Ok(())
@@ -246,7 +247,7 @@ pub(crate) struct Checked {
 }
 
 /// Writes to `cell` the dictionary of `show` for a value of type `t`, `who` what writes it.
-fn shown(t: crate::types::Ty, cell: &super::ast::Cell, who: &str) -> Result<(), String> {
+fn shown(t: crate::types::Ty, cell: &super::ast::Cell, who: &str) -> Result<(), CheckError> {
     use crate::types::traits::{Core, Ob, Want, Who, core_for, missing, sources};
     let ob = Ob { want: Want::Trait(core_for(Core::Show, who)?), args: std::sync::Arc::new([t]), who: Who::Text(who.into()), at: None };
     missing(&ob)?;

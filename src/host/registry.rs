@@ -3,7 +3,7 @@
 //! and what each does when a program starts.
 
 use super::builtins::Impl;
-use crate::error::Error;
+use crate::error::{CheckError, Error};
 use crate::hash::FastMap;
 use super::builtins::NativeFn;
 use super::rep::{Carrier, Native, Shape, of_carrier};
@@ -310,7 +310,7 @@ impl Items {
         let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
         for &(line, item) in &lexed.items {
             if item.starts_with("(import") {
-                let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| format!("line {line}: {e}"))?;
+                let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| format!("line {line}: {}", e.into_message()))?;
                 items.imports.push((line, m));
                 if !qualified {
                     items.opens.push(m);
@@ -390,7 +390,7 @@ impl Items {
     pub(crate) fn read_externs(&mut self, text: &'static str) -> Result<(), String> {
         for ((n, ..), span) in self.externs.iter().zip(&self.extern_spans) {
             let at = |e: String| format!("line {n}: {e}");
-            let e = read_item(text, span.clone(), &self.lexed, crate::parse::reader::extern_item_static, crate::parse::reader::extern_item).map_err(at)?;
+            let e = read_item(text, span.clone(), &self.lexed, crate::parse::reader::extern_item_static, crate::parse::reader::extern_item).map_err(|e| at(e.into_message()))?;
             self.read.push(e);
         }
         Ok(())
@@ -459,9 +459,9 @@ fn read_item<T>(
     text: &'static str,
     span: std::ops::Range<usize>,
     lexed: &crate::parse::source::LexedItems<'static>,
-    of_static: fn(&[crate::parse::lexer::Token<'static>], &'static str) -> Result<T, String>,
-    of: fn(&[crate::parse::lexer::Token<'_>], &str) -> Result<T, String>,
-) -> Result<T, String> {
+    of_static: fn(&[crate::parse::lexer::Token<'static>], &'static str) -> Result<T, CheckError>,
+    of: fn(&[crate::parse::lexer::Token<'_>], &str) -> Result<T, CheckError>,
+) -> Result<T, CheckError> {
     if let Some(t) = lexed.at(span.start) {
         return of_static(t, &text[span]);
     }
@@ -1128,14 +1128,14 @@ fn read_names(
         return Err(at(*n)("a source has one (rust MODULE)".into()));
     }
     let module_path = match (items.rust.first(), items.rust_spans.first()) {
-        (Some((n, ..)), Some(span)) => Some(read_item(text, span.clone(), &items.lexed, rust_item_static, rust_item).map_err(at(*n))?),
+        (Some((n, ..)), Some(span)) => Some(read_item(text, span.clone(), &items.lexed, rust_item_static, rust_item).map_err(|e| at(*n)(e.into_message()))?),
         _ => None,
     };
     for ((n, ..), span) in items.crates.iter().zip(&items.crate_spans) {
         let src = &text[span.clone()];
         let one = || one_line(src);
         let toks = items.lexed.at(span.start).map_or_else(|| lex(src), |t| Ok(t.to_vec()));
-        let c = toks.and_then(|t| crate::parse::reader::crate_item(&t, src)).or_else(|_| lex(&one()).and_then(|t| crate::parse::reader::crate_item(&t, &one()))).map_err(at(*n))?;
+        let c = toks.and_then(|t| crate::parse::reader::crate_item(&t, src)).or_else(|_| lex(&one()).and_then(|t| crate::parse::reader::crate_item(&t, &one()))).map_err(|e| at(*n)(e.into_message()))?;
         if items.crate_read.iter().any(|d| d.name == c.name) {
             return Err(at(*n)(format!("crate \"{}\" is written twice", c.name)));
         }
@@ -1164,9 +1164,9 @@ fn read_names(
         let whole = items.lexed.at(span.start).map_or_else(|| lex(src).ok(), |t| Some(t.to_vec())).filter(|_| !head_part.contains('"'));
         let (attrs, written_tr, head) = match &whole {
             Some(t) => impl_head_static(t, src),
-            None => impl_head(&lex(head_part).map_err(at(*n))?, head_part),
+            None => impl_head(&lex(head_part).map_err(|e| at(*n)(e.into_message()))?, head_part),
         }
-        .map_err(at(*n))?;
+        .map_err(|e| at(*n)(e.into_message()))?;
         let tr = match crate::parse::names::qualified(&written_tr) {
             Some((_, t)) => Sym::of(t),
             None => written_tr,
@@ -1191,10 +1191,10 @@ fn read_names(
                 Some(p) => crate::parse::reader::extern_head_static(p[j], src),
                 None => {
                     let sub = texts.as_ref().expect("the items as written")[j];
-                    crate::parse::reader::extern_head(&lex(sub).map_err(at(*n))?, sub)
+                    crate::parse::reader::extern_head(&lex(sub).map_err(|e| at(*n)(e.into_message()))?, sub)
                 }
             }
-            .map_err(at(*n))?;
+            .map_err(|e| at(*n)(e.into_message()))?;
             if e.path.is_none() && unnamed(&e.name) {
                 return Err(at(*n)(symbol(e.name)));
             }
@@ -1219,7 +1219,7 @@ fn read_names(
         items.impl_read.push(read);
     }
     for ((n, ..), span) in items.foreign.iter().zip(&items.foreign_spans) {
-        let f = read_item(text, span.clone(), &items.lexed, foreign_item_static, foreign_item).map_err(at(*n))?;
+        let f = read_item(text, span.clone(), &items.lexed, foreign_item_static, foreign_item).map_err(|e| at(*n)(e.into_message()))?;
         let unknown = || at(*n)(format!("{}: unknown carrier {}", f.name, f.carrier));
         let carrier = Carrier::named(&f.carrier).ok_or_else(unknown)?;
         let ident = match (own.module, f.path) {

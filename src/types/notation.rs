@@ -119,16 +119,16 @@ static NOTATIONS: LazyLock<Result<Vec<Notation>, String>> = LazyLock::new(|| {
         let module = s.module;
         let at = |n: usize| move |e: String| format!("the source of {module}: line {n}: {e}");
         for (n, _, item) in &s.items.foreign {
-            let toks = crate::parse::lexer::lex(item).map_err(at(*n))?;
-            let f = crate::parse::reader::foreign_item(&toks, item).map_err(at(*n))?;
+            let toks = crate::parse::lexer::lex(item).map_err(|e| at(*n)(e.into_message()))?;
+            let f = crate::parse::reader::foreign_item(&toks, item).map_err(|e| at(*n)(e.into_message()))?;
             let Some(p) = f.written else { continue };
             let e = Elem::of(Sym::of_static(module), f.name).expect("a foreign type read");
             let shape = shape_of(&p, &f.name, f.params.len()).map_err(at(*n))?;
             add(&mut out, Notation { pattern: p.to_string(), shape, target: Target::Foreign(e), name: f.name, params: f.params.len() }).map_err(at(*n))?;
         }
         for (n, _, item) in &s.items.types {
-            let toks = crate::parse::lexer::lex(item).map_err(at(*n))?;
-            let t = crate::parse::reader::type_item(&toks, item).map_err(at(*n))?;
+            let toks = crate::parse::lexer::lex(item).map_err(|e| at(*n)(e.into_message()))?;
+            let t = crate::parse::reader::type_item(&toks, item).map_err(|e| at(*n)(e.into_message()))?;
             let Some(p) = t.written else { continue };
             let shape = shape_of(&p, &t.name, t.params.len()).map_err(at(*n))?;
             let target = Target::Alias(Full::new(Sym::of(module), t.name));
@@ -256,7 +256,7 @@ pub(crate) fn check() -> Result<(), String> {
             match read {
                 Ok(u) if u == t => {}
                 Ok(u) => return Err(format!("{}: @written \"{}\": {shown} reads back as {u}", n.name, n.pattern)),
-                Err(e) => return Err(format!("{}: @written \"{}\": {shown} does not read back: {e}", n.name, n.pattern)),
+                Err(e) => return Err(format!("{}: @written \"{}\": {shown} does not read back: {}", n.name, n.pattern, e.into_message())),
             }
         }
     }

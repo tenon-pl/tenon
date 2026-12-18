@@ -27,6 +27,7 @@ use words::{listed, name, what, with_x};
 use crate::sema::ast::{self, ATOM, is_given, no_value_of, show_expr, shown_names, stage, written_at};
 use crate::sema::elab::{holds_other, suffixed};
 use crate::sema::solve::{Error, Fault, Kind as Asks, Outcome, Written, fits, unifiable};
+use crate::error::CheckError;
 use crate::types::traits::{Core, Ob, Want, core, find, missing};
 use crate::types::{Param, Sig, sums, with_article};
 
@@ -130,7 +131,7 @@ impl<'t, 'a> Faults<'t, 'a> {
 
     /// The message of the first of what is wrong in the text, `all` found by the solver, with the
     /// function it is in.
-    pub(super) fn first(&mut self, all: &[Error]) -> Option<String> {
+    pub(super) fn first(&mut self, all: &[Error]) -> Option<CheckError> {
         let function = |t: T| matches!(self.s.types.head(t), Some(Con::Fn));
         let nothing = |t: T| self.s.types.function(t).is_some_and(|(_, r)| matches!(self.s.types.head(r), Some(Con::Nothing)));
         let j = self.j;
@@ -162,7 +163,7 @@ impl<'t, 'a> Faults<'t, 'a> {
         self.by_text = self.by_text(i, whole(String::new()));
         let n = self.text.node(i);
         let at = n.p.at().or_else(|| n.up.iter().rev().find_map(|(_, p, _)| p.at()));
-        Some(crate::parse::source::noted(at, whole(e)))
+        Some(CheckError::from(whole(e)).at(at))
     }
 
     /// Where the node `i` is in an argument read as the text says, as only what is written there told the types

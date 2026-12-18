@@ -111,3 +111,95 @@ impl std::fmt::Debug for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// An error of reading or checking a program, with the part of the source it is about where one
+/// is known. It has no `Display`, so that a message is never rewritten without its part: a
+/// wrapper writes `map`.
+#[derive(Clone)]
+pub(crate) struct CheckError(Box<Checked>);
+
+#[derive(Clone)]
+struct Checked {
+    text: String,
+    at: Option<crate::parse::source::Written>,
+}
+
+impl CheckError {
+    pub(crate) fn new(message: impl Into<String>) -> CheckError {
+        CheckError(Box::new(Checked { text: message.into(), at: None }))
+    }
+
+    /// The message `message` about the part `at` of a source.
+    pub(crate) fn about(at: Option<&crate::parse::source::Written>, message: impl Into<String>) -> CheckError {
+        CheckError::new(message).at(at)
+    }
+
+    pub(crate) fn message(&self) -> &str {
+        &self.0.text
+    }
+
+    pub(crate) fn into_message(self) -> String {
+        self.0.text
+    }
+
+    /// The part of a source it is about, if known.
+    pub(crate) fn place(&self) -> Option<&crate::parse::source::Written> {
+        self.0.at.as_ref()
+    }
+
+    /// It about the part `at` where it is about no part yet: the part an inner reading gave
+    /// stays, as it is the finer one. A copy of a source's text is no part.
+    pub(crate) fn at(mut self, at: Option<&crate::parse::source::Written>) -> CheckError {
+        if self.0.at.is_none()
+            && let Some(at) = at.filter(|w| w.in_source())
+        {
+            self.0.at = Some(at.clone());
+        }
+        self
+    }
+
+    /// Its message rewritten by `f`, about the same part.
+    pub(crate) fn map(mut self, f: impl FnOnce(String) -> String) -> CheckError {
+        self.0.text = f(std::mem::take(&mut self.0.text));
+        self
+    }
+
+    /// The error a command reports, at the position of its part.
+    pub(crate) fn error(self) -> Error {
+        let at = self.0.at.as_ref().and_then(|w| w.position());
+        let e = Error::of(self.0.text);
+        match at {
+            Some(at) => e.at(at),
+            None => e,
+        }
+    }
+}
+
+impl From<String> for CheckError {
+    fn from(message: String) -> CheckError {
+        CheckError::new(message)
+    }
+}
+
+impl From<&str> for CheckError {
+    fn from(message: &str) -> CheckError {
+        CheckError::new(message)
+    }
+}
+
+impl From<CheckError> for Error {
+    fn from(e: CheckError) -> Error {
+        e.error()
+    }
+}
+
+impl std::fmt::Debug for CheckError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let mut t = f.debug_tuple("CheckError");
+        t.field(&self.0.text);
+        if let Some(at) = self.0.at.as_ref().and_then(|w| w.position()) {
+            t.field(&format_args!("{at}"));
+        }
+        t.finish()
+    }
+}

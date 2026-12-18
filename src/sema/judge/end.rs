@@ -1,6 +1,7 @@
 //! What is left once every constraint was read: to solve them, and to say what the signatures are and
 //! what the calls need of the implementations.
 
+use crate::error::CheckError;
 use super::faults::Faults;
 use super::typed::Typed;
 use super::check::DefTypes;
@@ -68,14 +69,14 @@ impl Judge<'_> {
     }
 
     /// Solves the constraints `s` read: the first thing wrong in the text.
-    pub(super) fn solved(&mut self, s: &mut Solver, roles: &Scope) -> Result<(), String> {
+    pub(super) fn solved(&mut self, s: &mut Solver, roles: &Scope) -> Result<(), CheckError> {
         let all = s.solve(self).err().unwrap_or_default();
         let mut faults = Faults::new(self, s, roles);
         let (e, undecided, by_text, failed) = (faults.first(&all), faults.undecided, faults.by_text, faults.failed);
         (self.by_text, self.failed) = (by_text, failed);
         let Some(e) = e else { return Ok(()) };
         Err(match undecided {
-            Some(u) if self.function_as_value(s, u.id, u.place) => u.said,
+            Some(u) if self.function_as_value(s, u.id, u.place) => CheckError::about(e.place(), u.said),
             _ => e,
         })
     }
@@ -125,7 +126,7 @@ impl Judge<'_> {
 
     /// The type of the value the top level leaves and the constraints its variables need, written
     /// as a signature writes them (`typed`).
-    pub(super) fn typed(&self, s: &Solver) -> Result<Option<(Ty, crate::types::traits::Wheres)>, String> {
+    pub(super) fn typed(&self, s: &Solver) -> Result<Option<(Ty, crate::types::traits::Wheres)>, CheckError> {
         let Some(v) = self.left else { return Ok(None) };
         let mut w = s.written(0);
         self.order(s, 0).iter().for_each(|t| _ = w.ty(*t));
@@ -205,7 +206,7 @@ impl Judge<'_> {
 
 /// The types and the bodies of the functions `read`, which are the same once the types found for their
 /// parameters are written: else an error.
-pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes, Draft)>, String> {
+pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes, Draft)>, CheckError> {
     let mut s = scope.solver();
     let mut j = group(&mut s, read);
     let r = j.solved(&mut s, scope).map_err(|e| {
@@ -222,7 +223,7 @@ pub(super) fn checked(scope: &Scope, read: &[DefCheck]) -> Result<Vec<(DefTypes,
         let fixed = with.solved(&mut t, scope).is_ok() || with.failed != j.failed;
         drop(with);
         scope.done(t);
-        if fixed { b.said(&j.own, b.named) } else { e }
+        if fixed { b.said(&j.own, b.named).into() } else { e }
     });
     let r = r.and_then(|()| {
         let may = j.may_change(&mut s);

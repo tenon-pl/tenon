@@ -15,31 +15,30 @@ use crate::sema::program::Compiled;
 use crate::types::traits::{Core, Method};
 use std::sync::Arc;
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, CheckError>;
+use crate::error::CheckError;
 
 /// The variables past this one are free: a type nothing tells, which `mono` makes `Nothing`.
 pub(super) const FREE: u32 = 1 << 20;
 
 /// Lowers the checked program `c`: its top level and every function it may call, polymorphic.
 pub fn lower(c: &Compiled) -> Result<Program, Error> {
-    crate::parse::source::clear_faults();
     let mut st = State::new(c);
     st.all_globals(c);
     let (st, r) = lower_main(c, st);
-    r.map_err(crate::parse::source::faulted)?;
+    r.map_err(CheckError::error)?;
     let names = st.names.clone();
-    names.enter(|| Lowering { c, st, inlines: Default::default() }.all()).map_err(crate::parse::source::faulted)
+    names.enter(|| Lowering { c, st, inlines: Default::default() }.all()).map_err(CheckError::error)
 }
 
 /// `c` lowered, with the functions of the full names `exports`, and made monomorphic: each
 /// function that is reached, of the top level or of a function without type variables, once
 /// for each list of types it is called with; a type no code tells made `Nothing`.
 pub(super) fn mono_with(c: &Compiled, exports: &[&str]) -> Result<Program, Error> {
-    crate::parse::source::clear_faults();
     let mut st = State::new(c);
     st.all_globals(c);
     let names = st.names.clone();
-    names.enter(|| Lowering { c, st, inlines: Default::default() }.mono(exports)).map_err(crate::parse::source::faulted)
+    names.enter(|| Lowering { c, st, inlines: Default::default() }.mono(exports)).map_err(CheckError::error)
 }
 
 /// What lowering a program has made so far: the functions lowered, those named and not lowered
@@ -209,10 +208,9 @@ impl Compiled {
     fn lowering<T>(&self, f: impl FnOnce(&Compiled, State) -> (State, R<T>)) -> Result<T, Error> {
         let mut held = self.lowered.0.lock().unwrap_or_else(|e| e.into_inner());
         let st = held.take().unwrap_or_else(|| State::new(self));
-        crate::parse::source::clear_faults();
         let (st, r) = f(self, st);
         *held = Some(st);
-        r.map_err(crate::parse::source::faulted)
+        r.map_err(CheckError::error)
     }
 }
 
@@ -223,10 +221,9 @@ impl Compiled {
         let st = held.take().unwrap_or_else(|| State::new(self));
         let names = st.names.clone();
         let mut lw = Lowering { c: self, st, inlines: Default::default() };
-        crate::parse::source::clear_faults();
         let r = names.enter(|| f(&mut lw));
         *held = Some(lw.st);
-        r.map_err(crate::parse::source::faulted)
+        r.map_err(CheckError::error)
     }
 
     /// `k` on the function of the top-level steps from `from` on, after steps that left
@@ -254,8 +251,8 @@ impl Compiled {
     /// lowering has made so far.
     pub(crate) fn with_method_instance<T>(&self, d: &crate::types::traits::Dict, m: usize, k: impl FnOnce(InstId, &State) -> T) -> Result<T, Error> {
         self.with_lowering(|lw| {
-            let DictExpr::Impl { imp, ref subs, .. } = lw.dict(d) else { return Err(format!("the method {m} of a tuple's dictionary is no def")) };
-            let MethodImpl::Def { f, dicts } = &lw.st.impls[imp as usize].methods[m] else { return Err(format!("the method {m} of implementation {imp} is no def")) };
+            let DictExpr::Impl { imp, ref subs, .. } = lw.dict(d) else { return Err(format!("the method {m} of a tuple's dictionary is no def").into()) };
+            let MethodImpl::Def { f, dicts } = &lw.st.impls[imp as usize].methods[m] else { return Err(format!("the method {m} of implementation {imp} is no def").into()) };
             let (f, ds) = (*f, dicts.iter().map(|x| super::mono::put_dicts(x, subs)).collect());
             let id = lw.with_insts(|ms, lw| ms.reserve(lw, f, d.method_types(m), ds))?;
             Ok(k(id, &lw.st))
@@ -555,7 +552,7 @@ impl<'c> Lowering<'c> {
     fn value_of(&mut self, d: &Arc<Def>) -> R<FnDef> {
         let code = core::value_of(&self.c.defs, d, &self.inlines)?;
         let id = IdRule::Fixed(self.key(self.target(d).serial.0));
-        super::body::value_of(self, &code, id)
+        super::body::value_of(self, &code, id).map_err(CheckError::from)
     }
 }
 

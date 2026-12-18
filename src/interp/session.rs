@@ -3,7 +3,8 @@
 
 use crate::interp::eval::{Value, with_output};
 use crate::interp::run::{Options, written};
-use crate::parse::source::{Program, Text, faulted, items_of, shown, top_assignment};
+use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
+use crate::error::CheckError;
 use crate::types::Ty;
 use crate::interp::vars::{parsing, with_values};
 use crate::{Error, Library, install};
@@ -113,10 +114,9 @@ impl Session {
             crate::interp::exec::reads_changed(p);
         }
         let names = || p.globals.clone();
-        crate::parse::source::clear_faults();
-        let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), false)).map_err(faulted)?;
-        parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(faulted)?;
-        parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(faulted)?;
+        let checked = parsing(&mut names(), || p.check_new(from, &changed, before.top(), false)).map_err(CheckError::error)?;
+        parsing(&mut names(), || crate::sema::overlap::check(&p.defs)).map_err(CheckError::error)?;
+        parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(CheckError::error)?;
         #[cfg(debug_assertions)]
         parsing(&mut self.prog.passes.globals.clone(), || crate::sema::core::verify_items(&self.prog.passes, &changed, from, before.top()));
         let mut warnings = self.prog.notes()[before.notes().len()..].to_vec();
@@ -175,7 +175,7 @@ impl Session {
     pub fn type_of(&self, expr: impl Into<Text>) -> Result<String, Error> {
         let text = expr.into();
         let expr = text.trim();
-        let items = items_of(&text).map_err(Error::new)?;
+        let items = items_of(&text).map_err(CheckError::error)?;
         let [(_, item)] = &items[..] else { return Err(Error::new(format!("expected one expression: {expr}"))) };
         if crate::parse::source::item_word(item).is_some() || top_assignment(item).is_some() {
             return Err(Error::new(format!("{} is an item, not an expression", shown(item))));
@@ -186,8 +186,7 @@ impl Session {
         let from = p.passes.program.len();
         p.read(text.clone())?;
         let c = &p.passes;
-        crate::parse::source::clear_faults();
-        let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, true)).map_err(faulted)?;
+        let checked = parsing(&mut c.globals.clone(), || c.check_new(from, &[], &top, true)).map_err(CheckError::error)?;
         let Some(ty) = checked.value else {
             return Err(Error::new(format!("{} gives no value", shown(item))));
         };

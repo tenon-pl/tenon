@@ -5,7 +5,7 @@ use super::*;
 
 impl<'a> Faults<'_, 'a> {
     /// The first implementation that what is read needs and there is none of.
-    pub(in crate::sema::judge) fn unmet(&mut self) -> Option<String> {
+    pub(in crate::sema::judge) fn unmet(&mut self) -> Option<CheckError> {
         let mut open = None;
         for k in 0..self.j.own.len().max(1) {
             for (mut ob, n) in self.j.obligations(self.s, k).into_iter().zip(self.j.codes[k].asked.iter().copied()) {
@@ -13,21 +13,24 @@ impl<'a> Faults<'_, 'a> {
                     continue;
                 }
                 if let (None, [t @ Ty::Fn(..)], Some(v)) = (self.j.needs[n].0, &ob.args[..], self.text.value()) {
-                    return Some(self.unshown(&v, t));
+                    return Some(self.unshown(&v, t).into());
                 }
                 if let ((None, Need::Trait(_, t, _), _), true) = (&self.j.needs[n], ob.args[0].has_vars())
                     && let Some(v) = self.text.value()
                 {
-                    return Some(self.untold_value(&v, *t));
+                    return Some(self.untold_value(&v, *t).into());
                 }
                 let (i, who) = self.who(n);
                 ob.who = crate::types::traits::Who::Text(who.into());
                 let e = missing(&ob).err()?;
                 let e = match i.and_then(|i| self.part_has(i, &ob)) {
-                    Some(hint) => format!("{}{hint}", e.split(": write ").next().unwrap_or_default()),
+                    Some(hint) => e.map(|e| format!("{}{hint}", e.split(": write ").next().unwrap_or_default())),
                     None => e,
                 };
-                let e = self.j.own.get(k).map_or(e.clone(), |o| format!("{}: {e}", o.def.what));
+                let e = match self.j.own.get(k) {
+                    Some(o) => e.map(|e| format!("{}: {e}", o.def.what)),
+                    None => e,
+                };
                 // A type that has no implementation says more than one nothing tells.
                 if !ob.args.iter().any(|t| t.has_vars() && !matches!(t, Ty::Fn(..))) {
                     return Some(e);

@@ -1,6 +1,7 @@
 //! The check that the `@junction` definitions, and the `@convert` ones, of a program leave no
 //! types where two of them match and neither is more specific (`docs/functions.md` 10).
 
+use crate::error::CheckError;
 use super::defs::{Def, Role};
 use super::roles::instance_of;
 use super::solve::meet;
@@ -10,7 +11,7 @@ use std::sync::Arc;
 /// An error where two definitions of one role match types in common and no third one is
 /// exactly what they meet at, unless one of them is more specific than the other; also where
 /// two match the same types. A later definition of a name replaces the earlier one.
-pub(crate) fn check<'d>(defs: &'d [Arc<Def>]) -> Result<(), String> {
+pub(crate) fn check<'d>(defs: &'d [Arc<Def>]) -> Result<(), CheckError> {
     for role in [Role::Junction, Role::Convert] {
         let of = |d: &'d Arc<Def>| Some((&**d, d.role.as_ref().filter(|r| r.role == role)?));
         let all: Vec<_> = defs.iter().filter_map(of).collect();
@@ -23,7 +24,7 @@ pub(crate) fn check<'d>(defs: &'d [Arc<Def>]) -> Result<(), String> {
             for (b, pb) in &ds[i + 1..] {
                 let Some(m) = meet(pa, pb) else { continue };
                 let both = || format!("{} {} and {}", role.attr(), a.shown(), b.shown());
-                let at = |e: String| crate::parse::source::noted(b.at.as_ref(), e);
+                let at = |e: String| CheckError::from(e).at(b.at.as_ref());
                 if variant(pa, pb) {
                     return Err(at(format!("{} both {}; keep one", both(), matched(role, pa))));
                 }

@@ -1,6 +1,7 @@
 //! The tokens of Tenon and the helpers that read source text by them: string
 //! literals, comments and parentheses.
 
+use crate::error::CheckError;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Tok<'s> {
     Open,
@@ -331,21 +332,18 @@ pub(crate) fn name_token(s: &str) -> Token<'_> {
     Token { tok: Tok::Name(s), start: 0, end: s.len() as u32 }
 }
 
-pub(crate) fn lex(s: &str) -> Result<Vec<Token<'_>>, String> {
+pub(crate) fn lex(s: &str) -> Result<Vec<Token<'_>>, CheckError> {
     let mut out = Vec::with_capacity(s.len() / 4 + 4);
     lex_into(s, &mut out)?;
     Ok(out)
 }
 
 /// The tokens of `s` added to `out`.
-pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), String> {
+pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), CheckError> {
     let cs = s.as_bytes();
     let mut i = 0;
     let space_at = |k: usize| k >= cs.len() || cs[k].is_ascii_whitespace() || cs[k] == b'#' || cs[k] >= 0x80 && s[k..].chars().next().is_some_and(char::is_whitespace);
-    let fault = |k: usize, e: String| {
-        crate::parse::source::fault_in(&s[k..], &e);
-        e
-    };
+    let fault = |k: usize, e: String| CheckError::about(Some(&crate::parse::source::written(&s[k..])), e);
     let space_before = |k: usize| k == 0 || cs[k - 1].is_ascii_whitespace() || cs[k - 1] >= 0x80 && s[..k].chars().next_back().is_some_and(char::is_whitespace);
     while i < cs.len() {
         let c = cs[i];

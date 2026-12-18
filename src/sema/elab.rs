@@ -3,6 +3,7 @@
 //! call; what each place takes, and so whether a name, a call that lacks arguments or a step is a
 //! value or a function there, only the check says (`judge`).
 
+use crate::error::CheckError;
 use super::ast::Lit;
 use super::ast::{Cell, Fun, Holds, Pipe, Slot, stage};
 use crate::host::builtins::names;
@@ -236,7 +237,7 @@ impl TopNames {
 
     /// What `f` reads with `p` after the statements so far, the local variables it binds added to theirs,
     /// and the names it uses.
-    fn read<R>(&mut self, mut p: Elab, f: impl FnOnce(&mut Elab) -> Result<R, String>) -> Result<(R, Vec<Sym>), String> {
+    fn read<R>(&mut self, mut p: Elab, f: impl FnOnce(&mut Elab) -> Result<R, CheckError>) -> Result<(R, Vec<Sym>), CheckError> {
         std::mem::swap(&mut p.values, &mut self.values);
         std::mem::swap(&mut p.fns, &mut self.fns);
         p.earlier_fns = p.fns.len();
@@ -350,9 +351,9 @@ impl<'a> Elab<'a> {
         }
     }
 
-    fn one_item(&self, s: &[Syn]) -> Result<(), String> {
+    fn one_item(&self, s: &[Syn]) -> Result<(), CheckError> {
         match s.get(1) {
-            Some(x) => Err(self.leftover(x)),
+            Some(x) => Err(self.leftover(x).into()),
             None => Ok(()),
         }
     }
@@ -419,14 +420,14 @@ impl<'a> Elab<'a> {
 
     /// The call of `f`, a parameter or a function variable, with the arguments `xs`; `ty`, the type
     /// written for it.
-    fn value_call(&mut self, x: Slot, ty: Option<Ty>, xs: &[Syn]) -> Result<Pipe, String> {
+    fn value_call(&mut self, x: Slot, ty: Option<Ty>, xs: &[Syn]) -> Result<Pipe, CheckError> {
         let most = ty.as_ref().filter(|t| t.is_function()).map(|t| t.params_of().0.len());
         let mut args = Vec::new();
         for y in xs {
             if let (Some(n), Some(t)) = (most, &ty)
                 && args.len() == n
             {
-                return Err(self.loose_prefix(y).unwrap_or_else(|| format!("{} takes {n} argument{}: it is {t}", super::ast::show(&Pipe::Var(x.clone())), if n == 1 { "" } else { "s" })));
+                return Err(self.loose_prefix(y).unwrap_or_else(|| format!("{} takes {n} argument{}: it is {t}", super::ast::show(&Pipe::Var(x.clone())), if n == 1 { "" } else { "s" })).into());
             }
             args.push(self.stage(y)?);
         }
@@ -441,21 +442,21 @@ impl<'a> Elab<'a> {
 
     /// An error where `n` cannot be a new local variable: a parameter, or the name of a
     /// variable of `VARS`, a function, a definition or a word of the language.
-    pub(crate) fn local_name(&self, n: Sym) -> Result<(), String> {
+    pub(crate) fn local_name(&self, n: Sym) -> Result<(), CheckError> {
         if n.contains('.') {
-            return Err(format!("a local name has no '.': {n}"));
+            return Err(format!("a local name has no '.': {n}").into());
         }
         if self.param(n).is_some() {
-            return Err(format!("parameter {n} cannot be assigned"));
+            return Err(format!("parameter {n} cannot be assigned").into());
         }
         if self.defs.contains_key(n) {
-            return Err(format!("{n} is a function defined by def and cannot be assigned"));
+            return Err(format!("{n} is a function defined by def and cannot be assigned").into());
         }
         if super::defs::reserved(&n) {
-            return Err(format!("{n} is a word of the language and cannot be assigned"));
+            return Err(format!("{n} is a word of the language and cannot be assigned").into());
         }
         if known_name(n) || resolve(n).is_some() {
-            return Err(assignable(n).err().unwrap_or_else(|| format!("{n} cannot be assigned")));
+            return Err(assignable(n).err().unwrap_or_else(|| format!("{n} cannot be assigned").into()));
         }
         Ok(())
     }
@@ -475,29 +476,29 @@ impl<'a> Elab<'a> {
     }
 
     /// `n = f`: the function value `f` of type `ty` bound to the local variable `n`.
-    fn bind_fn(&mut self, n: Sym, f: Pipe, ty: Ty) -> Result<Pipe, String> {
+    fn bind_fn(&mut self, n: Sym, f: Pipe, ty: Ty) -> Result<Pipe, CheckError> {
         if let Some(k) = self.other_kind(n, "function") {
-            return Err(format!("{n} is a {k} variable, so it cannot hold a function value"));
+            return Err(format!("{n} is a {k} variable, so it cannot hold a function value").into());
         }
         self.local_name(n)?;
         if let Some(was) = self.fns.latest(n, self.earlier_fns)
             && !super::solve::unifiable(was, &ty)
         {
-            return Err(replaced_kind(&n, self.fns.place(n, self.earlier_fns), &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()));
+            return Err(replaced_kind(&n, self.fns.place(n, self.earlier_fns), &Holds::Fn(was.clone(), Cell::new()).what(), &Holds::Fn(ty, Cell::new()).what()).into());
         }
         self.fns.push((n, ty.clone()), self.here.clone());
         Ok(Pipe::Bind(Slot::Local(self.local(n), Holds::Fn(ty, Cell::new())), f.into(), Cell::new(), None))
     }
 
     /// `n = p`: the value of `p` bound to the value variable `n`, the type `ty` written for it.
-    pub(crate) fn bind(&mut self, n: Sym, ty: Option<Ty>, p: Pipe) -> Result<Pipe, String> {
+    pub(crate) fn bind(&mut self, n: Sym, ty: Option<Ty>, p: Pipe) -> Result<Pipe, CheckError> {
         self.bind_as(n, ty, p, false)
     }
 
     /// `bind`, where `own` tells that `n` is a name of the pattern of a branch of `case`.
-    pub(crate) fn bind_as(&mut self, n: Sym, ty: Option<Ty>, p: Pipe, own: bool) -> Result<Pipe, String> {
+    pub(crate) fn bind_as(&mut self, n: Sym, ty: Option<Ty>, p: Pipe, own: bool) -> Result<Pipe, CheckError> {
         if let Some(k) = self.other_kind(n, "value") {
-            return Err(format!("{n} is a {k} variable, so it cannot hold the value {} gives", stage(&p)));
+            return Err(format!("{n} is a {k} variable, so it cannot hold the value {} gives", stage(&p)).into());
         }
         self.local_name(n)?;
         if own {
@@ -516,12 +517,12 @@ impl<'a> Elab<'a> {
     }
 
     /// A pipeline, which gives what its last step gives.
-    pub(crate) fn pipe(&mut self, ss: Stages) -> Result<Pipe, String> {
+    pub(crate) fn pipe(&mut self, ss: Stages) -> Result<Pipe, CheckError> {
         Ok(seq_of(self.stages(ss, Vec::new())?))
     }
 
     /// A pipeline in parentheses, which gives what its last step gives, or the change of one field.
-    fn paren_pipe(&mut self, pl: &Pipeline) -> Result<Pipe, String> {
+    fn paren_pipe(&mut self, pl: &Pipeline) -> Result<Pipe, CheckError> {
         if sets_field(pl) {
             return self.change(std::slice::from_ref(pl));
         }
@@ -529,7 +530,7 @@ impl<'a> Elab<'a> {
     }
 
     /// The stages of a pipeline whose first `stages` are elaborated already.
-    pub(crate) fn stages(&mut self, ss: Stages, mut stages: Vec<Pipe>) -> Result<Vec<Pipe>, String> {
+    pub(crate) fn stages(&mut self, ss: Stages, mut stages: Vec<Pipe>) -> Result<Vec<Pipe>, CheckError> {
         for i in 0..ss.len() {
             let s = ss.at(i);
             stages.push(self.stage(&s[0])?);
@@ -539,7 +540,7 @@ impl<'a> Elab<'a> {
     }
 
     /// The item `x`: a step, an argument or the right side of an assignment, whichever the place takes.
-    pub(crate) fn stage(&mut self, x: &Syn) -> Result<Pipe, String> {
+    pub(crate) fn stage(&mut self, x: &Syn) -> Result<Pipe, CheckError> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.stage(x));
         }
@@ -549,27 +550,22 @@ impl<'a> Elab<'a> {
         self.here = outer;
         match r {
             Ok(p) => Ok(p.placed(at)),
-            Err(e) => {
-                if let Some(w) = at.get() {
-                    crate::parse::source::fault(w, &e);
-                }
-                Err(e)
-            }
+            Err(e) => Err(e.at(at.get())),
         }
     }
 
-    fn stage_in(&mut self, x: &Syn) -> Result<Pipe, String> {
+    fn stage_in(&mut self, x: &Syn) -> Result<Pipe, CheckError> {
         match &x.node {
             Node::Assign(Lhs::Name(n), rhs) => return self.assign(*n, None, rhs),
             Node::Assign(Lhs::Typed(n, t), rhs) => return self.typed_bind(*n, t, rhs),
             Node::Assign(Lhs::Names(ns), rhs) => return self.unpack(ns, rhs),
-            Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)")),
+            Node::Assign(Lhs::Field(n), _) => return Err(format!("write .{n} = ... in parentheses: (.{n} = ...)").into()),
             Node::Assign(Lhs::Pattern(x), rhs) => {
                 return match x.bound() {
                     Ok(Bound::Names(bs)) => self.unpack(&bs, rhs),
                     Ok(Bound::Name(..)) => Err(NO_ASSIGN.into()),
                     Err(_) if !matches!(x.node, Node::Tuple(_)) => Err(NO_ASSIGN.into()),
-                    Err(at) => Err(crate::parse::reader::no_name(&self.tok(at))),
+                    Err(at) => Err(crate::parse::reader::no_name(&self.tok(at)).into()),
                 };
             }
             _ => {}
@@ -577,7 +573,7 @@ impl<'a> Elab<'a> {
         self.stage_of(x)
     }
 
-    fn stage_of(&mut self, x: &Syn) -> Result<Pipe, String> {
+    fn stage_of(&mut self, x: &Syn) -> Result<Pipe, CheckError> {
         match &x.node {
             Node::Tuple(_) => self.tuple_literal(x),
             Node::Bracket(open, ps) => self.bracket_literal(x, *open, ps),
@@ -595,13 +591,13 @@ impl<'a> Elab<'a> {
             Node::Num(n) => Ok(Pipe::Lit(number(n, n.written, false)?)),
             Node::Str(t) => Ok(Pipe::Lit(string(t)?)),
             Node::Field(n) => self.field_call(*n, &[]),
-            Node::Typed(n, t) => Err(format!("expected = after {n}:{}: a type is written after a name where it binds a variable", t.text())),
-            _ => Err(format!("expected a name or (, found {}", self.tok(x.at))),
+            Node::Typed(n, t) => Err(format!("expected = after {n}:{}: a type is written after a name where it binds a variable", t.text()).into()),
+            _ => Err(format!("expected a name or (, found {}", self.tok(x.at)).into()),
         }
     }
 
     /// The name `n` written alone.
-    fn name_step(&mut self, n: Sym) -> Result<Pipe, String> {
+    fn name_step(&mut self, n: Sym) -> Result<Pipe, CheckError> {
         self.no_dotted(n)?;
         if let Some(p) = self.param_read(n) {
             return Ok(p);
@@ -614,19 +610,19 @@ impl<'a> Elab<'a> {
         }
         if let Some(d) = self.defs.get(n) {
             if d.sig.params.iter().any(|p| p.rep == Rep::Many) {
-                return Err(format!("{n} needs parentheses: ({n} ...); {}", d.sig));
+                return Err(format!("{n} needs parentheses: ({n} ...); {}", d.sig).into());
             }
             return Ok(self.call_of(n, Vec::new()));
         }
         match get(n).filter(|s| !s.is_op()) {
             Some(s) => built(&s, Vec::new()),
             None if n == "extern" => Err(NO_EXTERN.into()),
-            None => Err(self.unknown_name(n)),
+            None => Err(self.unknown_name(n).into()),
         }
     }
 
     /// A step in parentheses: a call, or a pipeline.
-    fn paren_step(&mut self, x: &Syn) -> Result<Pipe, String> {
+    fn paren_step(&mut self, x: &Syn) -> Result<Pipe, CheckError> {
         let Some(st) = x.head_stage() else { return self.paren_pipe(x.paren().expect("no tuple")) };
         let (head, args) = (&st.items[0], &st.items[1..]);
         let n = match &head.node {
@@ -640,7 +636,7 @@ impl<'a> Elab<'a> {
         let p = match () {
             _ if let Some(t) = self.param(n).and_then(|i| self.params[i].1.as_ref()).filter(|t| !t.is_function() && (t.is_hole() || args.is_empty())) => match args.is_empty() {
                 true => return self.paren_pipe(x.paren().expect("no tuple")),
-                false => return Err(format!("parameter {n}:{t} is a value, which takes no arguments: write {n} alone, or {n}:_->_ for a function")),
+                false => return Err(format!("parameter {n}:{t} is a value, which takes no arguments: write {n} alone, or {n}:_->_ for a function").into()),
             },
             _ if let Some(i) = self.param(n) => {
                 self.value_call(Slot::Param(i, n.into(), Cell::new()), self.params[i].1.clone(), args)?
@@ -650,8 +646,8 @@ impl<'a> Elab<'a> {
             _ if n == "import" => return Err(NO_IMPORT.into()),
             _ if self.value_var(n) && !args.is_empty() => {
                 return Err(match var_index(n) {
-                    Some(_) => format!("{n} is a global variable, which holds a value and takes no arguments: write {n} alone"),
-                    None => format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where a function type is written for it ({n}:A->B)"),
+                    Some(_) => format!("{n} is a global variable, which holds a value and takes no arguments: write {n} alone").into(),
+                    None => format!("{n} is a value variable, which takes no arguments: write {n} alone; a variable holds a function where a function type is written for it ({n}:A->B)").into(),
                 });
             }
             _ => match get(n) {
@@ -672,7 +668,7 @@ impl<'a> Elab<'a> {
     }
 
     /// A top-level statement: its steps, each with what it gives.
-    fn statement(&mut self, pl: &Pipeline) -> Result<Vec<Top>, String> {
+    fn statement(&mut self, pl: &Pipeline) -> Result<Vec<Top>, CheckError> {
         let ss = Stages::of(pl);
         let x = &ss.at(0)[0];
         if let (Node::Name(n), 1, 1) = (&x.node, ss.len(), ss.at(0).len())
@@ -684,12 +680,12 @@ impl<'a> Elab<'a> {
     }
 
     /// `n = ...` or `n:ty = ...`, `ty` no function type.
-    pub(crate) fn assign(&mut self, n: Sym, ty: Option<Ty>, rhs: &Syn) -> Result<Pipe, String> {
+    pub(crate) fn assign(&mut self, n: Sym, ty: Option<Ty>, rhs: &Syn) -> Result<Pipe, CheckError> {
         if let Some(d) = self.defs.get(n).filter(|d| d.run) {
-            return Err(format!("{n} is a function and cannot be assigned: {}", d.sig));
+            return Err(format!("{n} is a function and cannot be assigned: {}", d.sig).into());
         }
         if self.param(n).is_some() {
-            return Err(format!("parameter {n} cannot be assigned"));
+            return Err(format!("parameter {n} cannot be assigned").into());
         }
         let global = var_index(n);
         let shown = global.map_or_else(|| n.to_string(), |i| crate::interp::vars::var(i).shown());
@@ -697,7 +693,7 @@ impl<'a> Elab<'a> {
         if let (Some(had), Some(t)) = (&had, &ty)
             && !super::solve::unifiable(had, t)
         {
-            return Err(holds_other(&shown, had, t));
+            return Err(holds_other(&shown, had, t).into());
         }
         let p = self.stage(rhs)?;
         match global {
@@ -707,14 +703,14 @@ impl<'a> Elab<'a> {
     }
 
     /// `n:t = rhs`: a function variable where `t` is a function type, else a value.
-    fn typed_bind(&mut self, n: Sym, t: &crate::parse::syntax::TypeToks, rhs: &Syn) -> Result<Pipe, String> {
-        let ty = Ty::read(t).map_err(|e| format!("{n}:{} = ...: {e}", t.text()))?;
+    fn typed_bind(&mut self, n: Sym, t: &crate::parse::syntax::TypeToks, rhs: &Syn) -> Result<Pipe, CheckError> {
+        let ty = Ty::read(t).map_err(|e| e.map(|e| format!("{n}:{} = ...: {e}", t.text())))?;
         if !ty.is_function() {
             return self.assign(n, Some(ty), rhs);
         }
         if let Some(i) = var_index(n) {
             let had = crate::interp::vars::type_of(i).map_or_else(|| "a value".to_string(), |t| t.to_string());
-            return Err(format!("{} holds {had}, so it cannot be bound to {ty}", crate::interp::vars::var(i).shown()));
+            return Err(format!("{} holds {had}, so it cannot be bound to {ty}", crate::interp::vars::var(i).shown()).into());
         }
         let f = self.stage(rhs)?;
         self.bind_fn(n, f, ty)
@@ -722,13 +718,13 @@ impl<'a> Elab<'a> {
 
     /// The arguments `xs` of a call of the function `n` of the signature `s`, which errors write
     /// `shown`. One it lacks, the value before the call or the function value of it fills.
-    fn args(&mut self, n: Sym, s: &Sig, shown: &dyn std::fmt::Display, xs: &[Syn]) -> Result<Vec<Pipe>, String> {
+    fn args(&mut self, n: Sym, s: &Sig, shown: &dyn std::fmt::Display, xs: &[Syn]) -> Result<Vec<Pipe>, CheckError> {
         let arity = || format!("{n} takes {}: {shown}", s.arity());
         let open = self.defs.get_full(s.full_name()).and_then(|d| d.def.as_ref()).is_some_and(|d| d.open);
         let mut args = Vec::new();
         for x in xs {
             let Some(p) = s.param(args.len()) else {
-                return Err(self.loose_prefix(x).unwrap_or_else(arity));
+                return Err(self.loose_prefix(x).unwrap_or_else(arity).into());
             };
             if let Some(p) = self.by_fields(n, s, x)? {
                 args.push(p);
@@ -744,13 +740,13 @@ impl<'a> Elab<'a> {
         }
         let many = s.params.last().is_some_and(|p| p.rep == Rep::Many);
         if s.last.is_none() && !many && !s.gives_nothing() && args.len() < s.params.len() {
-            return Err(arity());
+            return Err(arity().into());
         }
         Ok(args)
     }
 
     /// The call of the function the field `.w` is, with the arguments `xs`.
-    fn field_call(&mut self, w: Sym, xs: &[Syn]) -> Result<Pipe, String> {
+    fn field_call(&mut self, w: Sym, xs: &[Syn]) -> Result<Pipe, CheckError> {
         let f = crate::types::sums::read(w)?;
         let (name, sig) = match &f {
             Fun::Def(c) => (Sym::of(&c.def.shown()), &c.def.sig),
@@ -762,12 +758,12 @@ impl<'a> Elab<'a> {
 
     /// `(.FIELD = VALUE, ...)` of the positions `ps`.
     #[inline(never)]
-    pub(crate) fn change(&mut self, ps: &[Pipeline]) -> Result<Pipe, String> {
+    pub(crate) fn change(&mut self, ps: &[Pipeline]) -> Result<Pipe, CheckError> {
         let mut fs = Vec::with_capacity(ps.len());
         for p in ps {
             fs.push(match &p.stages[0].items[0].node {
                 Node::Assign(Lhs::Field(n), _) => *n,
-                Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::with(|s| !s.with_field(*n).is_empty()) => return Err(format!("write a field with its dot: .{n} = ...")),
+                Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::with(|s| !s.with_field(*n).is_empty()) => return Err(format!("write a field with its dot: .{n} = ...").into()),
                 _ => return Err("every part of a change writes its field: (.FIELD = VALUE, ...)".into()),
             });
         }
@@ -777,7 +773,7 @@ impl<'a> Elab<'a> {
     }
 
     /// The error of `w` written `x.f`, `x` a parameter or a variable and `f` a field seen here.
-    fn no_dotted(&self, w: Sym) -> Result<(), String> {
+    fn no_dotted(&self, w: Sym) -> Result<(), CheckError> {
         let Some((m, n)) = crate::parse::names::split_sym(w) else { return Ok(()) };
         let mut parts = w.split('.').map(Sym::of);
         let x = parts.next().expect("a name of several parts");
@@ -786,11 +782,11 @@ impl<'a> Elab<'a> {
             return Ok(());
         }
         let read = crate::parse::names::with(|s| parts.try_fold(x.to_string(), |x, f| (!s.with_field(f).is_empty()).then(|| format!("(.{f} {x})"))));
-        read.map_or(Ok(()), |r| Err(format!("{w} is {n} of a module {m}: a field is read as {r}")))
+        read.map_or(Ok(()), |r| Err(format!("{w} is {n} of a module {m}: a field is read as {r}").into()))
     }
 
     /// The call of the built-in `s` with the arguments `xs`.
-    fn call(&mut self, s: &Sig, xs: &[Syn]) -> Result<Pipe, String> {
+    fn call(&mut self, s: &Sig, xs: &[Syn]) -> Result<Pipe, CheckError> {
         let args = self.args(s.name, s, s, xs)?;
         let p = built(s, args)?;
         no_zero(&p)?;
@@ -799,7 +795,7 @@ impl<'a> Elab<'a> {
 
     /// Whether the prefix operator `o` right before the number `n` is the `-` of one literal with
     /// it (`@signed`).
-    fn reads_signed(&self, o: Sym, n: &crate::parse::lexer::Number<'_>) -> Result<bool, String> {
+    fn reads_signed(&self, o: Sym, n: &crate::parse::lexer::Number<'_>) -> Result<bool, CheckError> {
         if n.form() != crate::parse::lexer::NumForm::Integer || n.digits().starts_with("0x") || self.defs.contains_key(o) {
             return Ok(false);
         }
@@ -812,7 +808,7 @@ impl<'a> Elab<'a> {
     }
 
     /// The call of the function the operator `o` names, with the operands `xs`.
-    fn infix(&mut self, o: Sym, xs: &[Rc<Syn>]) -> Result<Pipe, String> {
+    fn infix(&mut self, o: Sym, xs: &[Rc<Syn>]) -> Result<Pipe, CheckError> {
         let args = xs.iter().map(|x| self.stage(x)).collect::<Result<Vec<_>, _>>()?;
         if self.defs.contains_key(o) {
             return Ok(self.call_of(o, args));
@@ -824,10 +820,10 @@ impl<'a> Elab<'a> {
     }
 
     /// The call of the function `n` defined with the arguments `xs`.
-    fn def_call(&mut self, n: Sym, xs: &[Syn]) -> Result<Pipe, String> {
+    fn def_call(&mut self, n: Sym, xs: &[Syn]) -> Result<Pipe, CheckError> {
         let (sig, shown) = (self.sig_named(n), self.shown_sig(n));
         if xs.is_empty() && !sig.required() && !self.defs[n].def.as_ref().is_some_and(|d| d.step()) {
-            return Err(format!("{n} takes {}: {shown}", sig.arity()));
+            return Err(format!("{n} takes {}: {shown}", sig.arity()).into());
         }
         let args = self.args(n, sig, &*shown, xs)?;
         Ok(self.call_of(n, args))
@@ -840,7 +836,7 @@ pub(crate) fn sets_field(p: &Pipeline) -> bool {
 }
 
 /// The call of the built-in of the signature `s` with `args`.
-fn built(s: &Sig, args: Vec<Pipe>) -> Result<Pipe, String> {
+fn built(s: &Sig, args: Vec<Pipe>) -> Result<Pipe, CheckError> {
     let b = crate::parse::names::builtin_of(s.full_name()).filter(|b| !matches!(b.imp, crate::host::builtins::Impl::Missing));
     Ok(Pipe::App(Fun::Builtin(b.ok_or_else(|| unimplemented(s))?), args.into()))
 }
@@ -858,29 +854,29 @@ fn of_literal(b: &crate::host::builtins::Builtin, i: usize, t: &crate::types::Ty
 }
 
 /// The error where the call `p` of a built-in writes the literal 0 for a `@nonzero` parameter.
-fn no_zero(p: &Pipe) -> Result<(), String> {
+fn no_zero(p: &Pipe) -> Result<(), CheckError> {
     let Pipe::App(Fun::Builtin(b), args) = p else { return Ok(()) };
     for (i, a) in args.iter().enumerate() {
         if let Pipe::Lit(l) = a
             && l.is_zero()
             && let Some(q) = of_literal(b, i, l.ty()).filter(|q| q.literal == Some(OfLiteral::Nonzero))
         {
-            return Err(format!("{}: {} takes no literal 0 as its {}", super::ast::show(p), crate::parse::lexer::written_name(&b.name), q.name));
+            return Err(format!("{}: {} takes no literal 0 as its {}", super::ast::show(p), crate::parse::lexer::written_name(&b.name), q.name).into());
         }
     }
     Ok(())
 }
 
 /// What the `(literal integer ...)` and `(literal float ...)` items seen here bind the number `n` to.
-fn number_binding(n: &crate::parse::lexer::Number<'_>) -> Result<Option<Binds>, String> {
+fn number_binding(n: &crate::parse::lexer::Number<'_>) -> Result<Option<Binds>, CheckError> {
     let form = n.form();
     let kind = n.suffix().map_or(LitKind::Number(form), |x| LitKind::Suffix(form, x));
-    crate::parse::names::with(|s| s.literal_binding(kind, n.written).map(|b| b.map(|b| b.binds.clone())))
+    crate::parse::names::with(|s| s.literal_binding(kind, n.written).map(|b| b.map(|b| b.binds.clone()))).map_err(CheckError::from)
 }
 
 /// The literal the number `n` is (`number_binding`), written `written`, with a `-` before its digits
 /// where `minus`; one its type does not hold, or the function of its suffix refuses, is an error here.
-fn number(n: &crate::parse::lexer::Number<'_>, written: &str, minus: bool) -> Result<Lit, String> {
+fn number(n: &crate::parse::lexer::Number<'_>, written: &str, minus: bool) -> Result<Lit, CheckError> {
     let digits: std::borrow::Cow<str> = if minus { format!("-{}", n.digits()).into() } else { n.digits().into() };
     let w = || crate::parse::source::written(written);
     match (number_binding(n)?, n.float()) {
@@ -891,12 +887,12 @@ fn number(n: &crate::parse::lexer::Number<'_>, written: &str, minus: bool) -> Re
         }
         (Some(Binds::Numbers(_, ty)), Some(x)) => Ok(Lit::Float(x, ty, w())),
         (Some(Binds::Suffix(_, _, f, ty)), _) => match crate::interp::exec::convert_now(f, &digits) {
-            Some(Err(e)) => Err(format!("{written}: {}", e.message())),
+            Some(Err(e)) => Err(format!("{written}: {}", e.message()).into()),
             _ => Ok(converted(&digits, f, ty, written)),
         },
         _ => Err(match n.suffix() {
-            Some(s) => format!("unknown literal suffix {s} in {}", n.written),
-            None => format!("no (literal {} ...) is visible: {} has no type", n.form().word(), n.written),
+            Some(s) => format!("unknown literal suffix {s} in {}", n.written).into(),
+            None => format!("no (literal {} ...) is visible: {} has no type", n.form().word(), n.written).into(),
         }),
     }
 }
@@ -914,10 +910,10 @@ pub(crate) fn suffixed(l: &Lit, t: &Ty) -> Option<String> {
 
 /// The literal the string written `w` (quotes included) is, as the `(literal string ...)` item
 /// seen here binds it.
-fn string(w: &str) -> Result<Lit, String> {
+fn string(w: &str) -> Result<Lit, CheckError> {
     match crate::parse::names::with(|s| s.literal_binding(crate::parse::names::LitKind::Str, w).map(|b| b.map(|b| b.binds.clone())))? {
         Some(crate::parse::names::Binds::Strings(ty, f)) => Ok(converted(&crate::parse::lexer::string_text(w), f, ty, w)),
-        _ => Err(format!("no (literal string ...) is visible: {w} has no type")),
+        _ => Err(format!("no (literal string ...) is visible: {w} has no type").into()),
     }
 }
 
@@ -929,14 +925,14 @@ fn converted(text: &str, f: Full, ty: crate::types::Ty, written: &str) -> Lit {
 }
 
 /// The variable `n` names, where an assignment to it is allowed.
-fn assignable(n: Sym) -> Result<usize, String> {
+fn assignable(n: Sym) -> Result<usize, CheckError> {
     if let Some(i) = var_index(n) {
         return Ok(i);
     }
     Err(if let Some(s) = get(n) {
-        format!("{n} is a function and cannot be assigned: {s}")
+        format!("{n} is a function and cannot be assigned: {s}").into()
     } else {
-        super::warn::unknown(format!("unknown variable {n}"), &n, crate::interp::vars::var_names())
+        super::warn::unknown(format!("unknown variable {n}"), &n, crate::interp::vars::var_names()).into()
     })
 }
 
@@ -946,7 +942,7 @@ pub(crate) fn known_name(n: Sym) -> bool {
 
 /// The assignment `name = val`, `name:ty = val`, as a top-level item of a program: the names of `defs` and the local
 /// variables of the statements before (`top`) are known. The names of the functions it calls are added to `used`.
-pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Defs, top: &mut TopNames, used: &mut Vec<Sym>) -> Result<Pipe, String> {
+pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Defs, top: &mut TopNames, used: &mut Vec<Sym>) -> Result<Pipe, CheckError> {
     let (values, fns) = (top.values.mark(), top.fns.len());
     let go = || {
         assignable(name)?;
@@ -971,7 +967,7 @@ pub(crate) fn parse_assign_on(name: Sym, ty: Option<&str>, val: &str, defs: &Def
 /// The top-level statement `s` of a program: its steps, each with what it gives; `top` the
 /// local variables the statements before bound, to which it adds its own.
 /// `toks`: `s` lexed, or `None` to lex it here.
-pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, top: &mut TopNames, used: &mut Vec<Sym>) -> Result<Vec<Top>, String> {
+pub(crate) fn parse_statement(s: &str, toks: Option<&[Token<'_>]>, defs: &Defs, top: &mut TopNames, used: &mut Vec<Sym>) -> Result<Vec<Top>, CheckError> {
     let lexed;
     let toks = match toks {
         Some(t) => t,
@@ -1025,7 +1021,7 @@ pub(crate) fn macro_value(n: &str, place: &str) -> String {
 /// `right` group a row of one level from that side, `none` takes no row, and a prefix operator
 /// takes the infix ones above its level into its operand (`!a < b` is `!(a < b)` for `!` at 3
 /// and `<` at 4).
-fn arranged<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, String> {
+fn arranged<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, CheckError> {
     let mut at = 0;
     let e = arrange(parts, toks, &mut at, 0, before)?;
     Ok(e)
@@ -1033,12 +1029,12 @@ fn arranged<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], 
 
 /// The fixity of the operator written `sym` where the item read stands, an error where none is
 /// declared there.
-fn fixity_of(sym: Sym, prefix: bool) -> Result<crate::parse::names::Fixity, String> {
+fn fixity_of(sym: Sym, prefix: bool) -> Result<crate::parse::names::Fixity, CheckError> {
     let kind = if prefix { "prefix" } else { "infix" };
-    crate::parse::names::with(|s| s.fixity_here(sym, prefix))?.ok_or_else(|| format!("{sym} is no {kind} operator here: no visible ({kind} ...) declares it"))
+    crate::parse::names::with(|s| s.fixity_here(sym, prefix))?.ok_or_else(|| format!("{sym} is no {kind} operator here: no visible ({kind} ...) declares it")).map_err(CheckError::from)
 }
 
-fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], at: &mut usize, min: u8, before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, String> {
+fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], at: &mut usize, min: u8, before: &dyn Fn(usize) -> String) -> Result<Rc<Syn<'t>>, CheckError> {
     use crate::parse::names::Assoc;
     use crate::parse::syntax::OpPart;
     let mut lhs = match &parts[*at] {
@@ -1048,7 +1044,7 @@ fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], a
         }
         OpPart::Prefix { sym, at: t, .. } => {
             if let Some(e) = crate::parse::reader::loose_prefix(&parts[*at..], before) {
-                return Err(e);
+                return Err(e.into());
             }
             let f = fixity_of(*sym, true)?;
             *at += 1;
@@ -1077,7 +1073,7 @@ fn arrange<'t>(parts: &[crate::parse::syntax::OpPart<'t>], toks: &[Token<'_>], a
                 Some(OpPart::Operand(x)) => x.text(),
                 _ => "...".into(),
             };
-            return Err(format!("{} {sym} {} {o} {third}: {sym} does not chain; write parentheses", lhs.text(), rhs.text()));
+            return Err(format!("{} {sym} {} {o} {third}: {sym} does not chain; write parentheses", lhs.text(), rhs.text()).into());
         }
         let (start, end) = (lhs.start, rhs.end);
         lhs = Rc::new(Syn { node: Node::Applied { sym: *sym, prefix: false, operands: vec![lhs, rhs] }, at: *t, start, end });

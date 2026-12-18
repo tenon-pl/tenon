@@ -2,6 +2,7 @@
 //! every call's types and dictionaries put in place in a copy of the function it calls, each
 //! function lowered when an instance of it is first made (`lower::Lowering` is the `Polys`).
 
+use crate::error::CheckError;
 use super::*;
 use crate::hash::FastMap;
 
@@ -20,7 +21,7 @@ pub(crate) type InstId = FnId;
 /// The polymorphic functions instances are made of.
 pub(crate) trait Polys {
     /// Makes the function `f` ready to read, lowering it where it is not yet.
-    fn ready(&mut self, f: FnId) -> Result<(), String>;
+    fn ready(&mut self, f: FnId) -> Result<(), CheckError>;
     /// The function `f`, ready.
     fn poly(&self, f: FnId) -> &FnDef;
     fn name(&self, f: FnId) -> Sym;
@@ -68,7 +69,7 @@ pub(crate) struct Insts {
 
 impl Insts {
     /// The instance of `f` of `types` with `dicts`, reserved where it is new.
-    pub(crate) fn reserve(&mut self, src: &mut dyn Polys, f: FnId, types: Vec<Ty>, dicts: Vec<DictExpr>) -> Result<InstId, String> {
+    pub(crate) fn reserve(&mut self, src: &mut dyn Polys, f: FnId, types: Vec<Ty>, dicts: Vec<DictExpr>) -> Result<InstId, CheckError> {
         let key = (f, types);
         if let Some(id) = self.keys.get(&key) {
             return Ok(*id);
@@ -85,7 +86,7 @@ impl Insts {
                 let shown = |id: &InstId| self.insts[*id as usize].key.0.iter().map(super::dump::ty_text).collect::<Vec<_>>().join(", ");
                 let shown = grown.iter().take(3).map(shown).collect::<Vec<_>>().join(", then ");
                 let e = format!("{} is called with ever larger types ({shown}, ...): a function that calls itself with other types is not made monomorphic", src.name(f));
-                return Err(crate::parse::source::noted(src.written(f).as_ref(), e));
+                return Err(CheckError::about(src.written(f).as_ref(), e));
             }
         }
         let id = self.insts.len() as InstId;
@@ -119,7 +120,7 @@ impl Insts {
     }
 
     /// Makes the instance `id` where it is not made yet, the functions it calls only reserved.
-    pub(crate) fn make(&mut self, src: &mut dyn Polys, id: InstId) -> Result<(), String> {
+    pub(crate) fn make(&mut self, src: &mut dyn Polys, id: InstId) -> Result<(), CheckError> {
         let inst = &self.insts[id as usize];
         if inst.body.is_some() {
             return Ok(());
@@ -138,14 +139,14 @@ impl Insts {
     }
 
     /// The top level `main` made monomorphic, the functions it calls reserved.
-    pub(crate) fn make_main(&mut self, src: &mut dyn Polys, main: &FnDef) -> Result<FnDef, String> {
+    pub(crate) fn make_main(&mut self, src: &mut dyn Polys, main: &FnDef) -> Result<FnDef, CheckError> {
         let mut main = main.clone();
         self.instantiate(src, &mut main, &[], &[])?;
         Ok(main)
     }
 
     /// Makes every instance reserved and not made, in the order reserved.
-    pub(crate) fn drain(&mut self, src: &mut dyn Polys) -> Result<(), String> {
+    pub(crate) fn drain(&mut self, src: &mut dyn Polys) -> Result<(), CheckError> {
         while let Some(id) = self.next() {
             self.make(src, id)?;
         }
@@ -185,7 +186,7 @@ impl Insts {
 
     /// `f`, a function of `types` given `dicts` for its constraints, with its types and
     /// dictionaries put in place and its calls made calls of instances.
-    fn instantiate(&mut self, src: &mut dyn Polys, f: &mut FnDef, types: &[Ty], dicts: &[DictExpr]) -> Result<(), String> {
+    fn instantiate(&mut self, src: &mut dyn Polys, f: &mut FnDef, types: &[Ty], dicts: &[DictExpr]) -> Result<(), CheckError> {
         let vars = f.vars;
         let mapped = std::cell::RefCell::new(crate::types::Mapped::default());
         let ty = |t: &Ty| t.map_shared(&mut mapped.borrow_mut(), &mut |k| if k < vars { types.get(k as usize).cloned().unwrap_or(Ty::Nothing) } else { Ty::Nothing });
@@ -252,7 +253,7 @@ impl Insts {
 
     /// The call of the instance of the `def` the method `m` runs, by its concrete dictionary,
     /// on the arguments of `m`, whose locals are `locals`; none for a method of another kind.
-    fn method_call(&mut self, src: &mut dyn Polys, m: &MethodCall, locals: &[Local]) -> Result<Option<Call>, String> {
+    fn method_call(&mut self, src: &mut dyn Polys, m: &MethodCall, locals: &[Local]) -> Result<Option<Call>, CheckError> {
         let DictExpr::Impl { imp, subs, .. } = &m.dict else { return Ok(None) };
         let info = src.impls().get(*imp as usize).ok_or("a dictionary of an unknown implementation")?;
         let Some(MethodImpl::Def { f, dicts }) = info.methods.get(m.index) else { return Ok(None) };
@@ -269,7 +270,7 @@ impl Insts {
             _ => Atom::Nothing,
         };
         if args.len() != g.params.len() {
-            return Err(format!("{} takes {} arguments; the call of method {} gives {}", g.name, g.params.len(), m.method, args.len()));
+            return Err(format!("{} takes {} arguments; the call of method {} gives {}", g.name, g.params.len(), m.method, args.len()).into());
         }
         let mut s = vec![None; g.vars as usize];
         for (q, a) in g.params.iter().zip(&args) {
@@ -287,7 +288,7 @@ impl Insts {
     /// `need` for the dictionaries `dicts` of a call of the built-in `callee` of `types`, given
     /// arguments of the types `given` and `last`: those of its constraints, then of each argument
     /// of a parameter whose arguments each have a type of their own.
-    fn builtin_needs(&mut self, src: &mut dyn Polys, callee: &Callee, types: &[Ty], dicts: &[DictExpr], mut given: Vec<Ty>, last: Option<Ty>) -> Result<(), String> {
+    fn builtin_needs(&mut self, src: &mut dyn Polys, callee: &Callee, types: &[Ty], dicts: &[DictExpr], mut given: Vec<Ty>, last: Option<Ty>) -> Result<(), CheckError> {
         let Some(sig) = callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig) else { return Ok(()) };
         if sig.last.is_none() {
             given.extend(last);
@@ -309,7 +310,7 @@ impl Insts {
     /// runs, and those of the dictionaries it runs: of its implementation's context and, for a
     /// method `@derive` makes, of each tag's type. Compiled code finds an implementation's
     /// instance by its type, also where a dictionary is passed and not called here.
-    pub(crate) fn need(&mut self, src: &mut dyn Polys, d: &DictExpr, t: &Ty) -> Result<(), String> {
+    pub(crate) fn need(&mut self, src: &mut dyn Polys, d: &DictExpr, t: &Ty) -> Result<(), CheckError> {
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.need(src, d, t));
         }
@@ -370,7 +371,7 @@ fn atom_ty(src: &dyn Polys, locals: &[Local], a: &Atom) -> Ty {
     }
 }
 
-fn conv(m: &mut Insts, src: &mut dyn Polys, c: &mut Conv, ty: &dyn Fn(&Ty) -> Ty, dict: &dyn Fn(&DictExpr) -> DictExpr, err: &mut Option<String>) {
+fn conv(m: &mut Insts, src: &mut dyn Polys, c: &mut Conv, ty: &dyn Fn(&Ty) -> Ty, dict: &dyn Fn(&DictExpr) -> DictExpr, err: &mut Option<CheckError>) {
     match c {
         Conv::Fn { f, types, dicts } => {
             let ts: Vec<Ty> = types.iter().map(ty).collect();

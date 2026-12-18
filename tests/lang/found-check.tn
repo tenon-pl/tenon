@@ -388,7 +388,7 @@ assert
 (def (z p:_->_ q:_ x) (x p (k2 (k2 1) (x id x))))
 1
 
-# expect error: 4:1: def (z p q x): x takes a function, and nothing tells whether (k2 (k2 1) (x id x)) is that function or what it gives: write x:TYPE
+# expect error: 4:28: def (z p q x): x takes a function, and nothing tells whether (k2 (k2 1) (x id x)) is that function or what it gives: write x:TYPE
 
 # ---
 # An argument of `x` that is no function of several parameters is decided too where `x` itself cannot be one.
@@ -397,7 +397,7 @@ assert
 (def (z r x) (x (id + (x x r)) tk))
 1
 
-# expect error: 4:1: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE
+# expect error: 4:17: def (z r x): x takes a function, and nothing tells whether id + (x x r) is that function or what it gives: write x:TYPE
 
 # ---
 (import imports.flow)

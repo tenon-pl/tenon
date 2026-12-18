@@ -2,6 +2,7 @@
 //! constructors of their tags, `case`, which takes their values apart, and the tags of the
 //! values at run time.
 
+use crate::error::CheckError;
 use crate::sema::ast::{Fun, Holds, Pipe, Slot};
 use crate::host::builtins::{Builtin, Impl};
 use crate::sema::defs::Defs;
@@ -169,7 +170,7 @@ pub fn defaulted(t: &Ty) -> Option<(Ty, Full)> {
 
 /// An error where the `@default` of an alias names no function of a default and a value of
 /// the alias giving what it holds, `(F d:a x:(T a)) a`; an `@inline` one by its two parameters.
-pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(), String> {
+pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(), CheckError> {
     let mut aliases: Vec<Arc<Alias>> = crate::parse::names::with(|s| s.aliases.values().filter(|a| a.default.is_some()).cloned().collect());
     aliases.sort_by_key(|a| a.seq);
     for a in aliases {
@@ -190,7 +191,7 @@ pub(crate) fn check_defaults(defs: &[Arc<crate::sema::defs::Def>]) -> Result<(),
             Some((false, is)) => format!("{}: @default {shown} is {is}; {wanted}", a.name),
             None => format!("{}: @default {shown} names no function; {wanted}", a.name),
         };
-        return Err(crate::parse::source::noted(Some(&a.item), e));
+        return Err(CheckError::from(e).at(Some(&a.item)));
     }
     Ok(())
 }
@@ -259,18 +260,18 @@ fn read_rust_option_items() -> Result<Option<OptAlias>, String> {
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
         for (n, _, item) in &s.items.types {
-            let read = || -> Result<Option<OptAlias>, String> {
+            let read = || -> Result<Option<OptAlias>, CheckError> {
                 let toks = crate::parse::lexer::lex(item)?;
                 let t = crate::parse::reader::type_item(&toks, item)?;
                 if !marked(&t)? {
                     return Ok(None);
                 }
                 if let Some(o) = &found {
-                    return Err(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name));
+                    return Err(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name).into());
                 }
-                opt_alias(&t, module).map(Some)
+                Ok(opt_alias(&t, module).map(Some)?)
             };
-            if let Some(p) = super::declared::reading(Sym::of_static(module), None, read).map_err(|e| format!("the source of {module}: line {n}: {e}"))? {
+            if let Some(p) = super::declared::reading(Sym::of_static(module), None, read).map_err(|e| format!("the source of {module}: line {n}: {}", e.into_message()))? {
                 found = Some(p);
             }
         }
@@ -285,7 +286,7 @@ fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlia
     let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
     let [p] = &t.params[..] else { return Err(bad()) };
     let alias = Full::new(Sym::of(module), name);
-    let crate::types::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, alias, std::slice::from_ref(p))?;
+    let crate::types::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, alias, std::slice::from_ref(p)).map_err(crate::error::CheckError::into_message)?;
     let tags = match &ty {
         Ty::Sum(s) if !recursive && s.def == alias => &s.tags,
         _ => return Err(bad()),
@@ -327,7 +328,7 @@ fn inhabited(t: &Ty, depth: u32) -> bool {
 /// Reads the item `(type ...)` of the module of the parse under way, `registered` where a
 /// registered source writes it: the alias, its tags as functions of the module; the
 /// implementations its `@derive` attributes make.
-pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, defs: &Defs, registered: bool) -> Result<Vec<Arc<super::traits::ImplDef>>, String> {
+pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, defs: &Defs, registered: bool) -> Result<Vec<Arc<super::traits::ImplDef>>, CheckError> {
     let toks = match toks {
         Some(t) => std::borrow::Cow::Borrowed(t),
         None => std::borrow::Cow::Owned(crate::parse::lexer::lex(item)?),
@@ -338,7 +339,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     }
     let own = crate::parse::names::own();
     if !crate::parse::names::is_part(&name) {
-        return Err(format!("a type is defined in its own module: write (type {} ...)", crate::parse::names::split(&name).1));
+        return Err(format!("a type is defined in its own module: write (type {} ...)", crate::parse::names::split(&name).1).into());
     }
     let written = match params.is_empty() {
         true => name.to_string(),
@@ -347,32 +348,34 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     crate::types::head_params(&name, &params)?;
     let letters = params.clone();
     if crate::types::Elem::of(own, name).is_some() {
-        return Err(format!("type {name} is a foreign type of module {own}"));
+        return Err(format!("type {name} is a foreign type of module {own}").into());
     }
     if let Some(f) = default.as_ref().filter(|_| params.len() != 1) {
-        return Err(format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)"));
+        return Err(format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)").into());
     }
     let default = default.map(|f| match crate::parse::names::qualified(&f) {
         Some((m, n)) => Full::new(Sym::of(m), Sym::of(n)),
         None => Full::new(own, f),
     });
     let full = Full::new(own, name);
-    let crate::types::AliasBody { ty, recursive, mut fields } = Ty::read_alias(&body, full, &letters).map_err(|e| match e.split_once("; known:") {
-        Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", crate::parse::source::shown(item)),
-        None if e.starts_with("unknown type") => format!("{e} in {}", crate::parse::source::shown(item)),
-        _ => e,
+    let crate::types::AliasBody { ty, recursive, mut fields } = Ty::read_alias(&body, full, &letters).map_err(|e| {
+        e.map(|e| match e.split_once("; known:") {
+            Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", crate::parse::source::shown(item)),
+            None if e.starts_with("unknown type") => format!("{e} in {}", crate::parse::source::shown(item)),
+            _ => e,
+        })
     })?;
     let sum = match &ty {
         Ty::Sum(s) if s.def == full => s.clone(),
-        _ if recursive => return Err(format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item))),
-        _ => return Err(format!("(type {written} ...) defines a sum <...>; found {}", body.text())),
+        _ if recursive => return Err(format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item)).into()),
+        _ => return Err(format!("(type {written} ...) defines a sum <...>; found {}", body.text()).into()),
     };
     if notation.is_some() && !registered {
-        return Err(format!("{name}: @written is declared by a registered source"));
+        return Err(format!("{name}: @written is declared by a registered source").into());
     }
     let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
     if recursive && !inhabited(&Ty::Sum(sum.clone()), 0) {
-        return Err(format!("{name} has no finite value: some tag must carry no {name}"));
+        return Err(format!("{name} has no finite value: some tag must carry no {name}").into());
     }
     let mut sorted = derives.clone();
     sorted.sort_by(|a, b| a.as_str().cmp(b.as_str()));
@@ -380,7 +383,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     if let Some(had) = crate::parse::names::with(|s| s.aliases.get(&full).cloned()) {
         return match had.changed(letters.len(), &ty, &fields, &attrs, default) {
             None => Ok(Vec::new()),
-            Some(what) => Err(format!("type {name} is defined again in module {own}, and differently: {what}")),
+            Some(what) => Err(format!("type {name} is defined again in module {own}, and differently: {what}").into()),
         };
     }
     let mut tags = Vec::with_capacity(sum.tags.len());
@@ -396,7 +399,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
                 _ if crate::interp::vars::position(tag_full).is_some() => "a variable".to_string(),
                 _ => "a function".to_string(),
             };
-            return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}"));
+            return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}").into());
         }
         let carries = ty.carried(t);
         let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, at: false, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
@@ -418,7 +421,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     let mut made = Vec::new();
     for (i, w) in derives.iter().enumerate() {
         if derives[..i].contains(w) {
-            return Err(format!("{written} derives {w} twice"));
+            return Err(format!("{written} derives {w} twice").into());
         }
         made.push(super::traits::derive(*w, &written, &ty, &letters, &derived, &at)?);
     }
@@ -1093,7 +1096,7 @@ fn listed(all: impl Iterator<Item = String>) -> String {
 impl<'a> crate::sema::elab::Elab<'a> {
     /// The argument `x` of the tag `tag` of the signature `s` written by its fields, `.NAME = VALUE`;
     /// `None` for any other, also after a tag without fields.
-    pub(crate) fn by_fields(&mut self, tag: Sym, s: &Sig, x: &Syn) -> Result<Option<Pipe>, String> {
+    pub(crate) fn by_fields(&mut self, tag: Sym, s: &Sig, x: &Syn) -> Result<Option<Pipe>, CheckError> {
         let ps = match &x.node {
             Node::Tuple(ps) => &ps[..],
             Node::Paren(p) => std::slice::from_ref(p),
@@ -1114,22 +1117,22 @@ impl<'a> crate::sema::elab::Elab<'a> {
         if def.fields.is_empty() {
             let unseen = |n: Sym| crate::parse::names::with(|s| crate::parse::names::split_sym(n).is_none() && s.with_field(n).is_empty());
             let wrong = names.iter().flatten().any(|(n, dot)| *dot && unseen(*n)) && !def.may_take_change();
-            return if wrong { Err(def.no_names(tag)) } else { Ok(None) };
+            return if wrong { Err(def.no_names(tag).into()) } else { Ok(None) };
         }
         if (dotted || ps.len() > 1) && let Some((n, _)) = names.iter().flatten().find(|(n, dot)| !dot && def.fields.contains(n)) {
-            return Err(format!("write a field with its dot: .{n} = ..."));
+            return Err(format!("write a field with its dot: .{n} = ...").into());
         }
         if !dotted {
             return Ok(None);
         }
         let fs: Option<Vec<Sym>> = names.iter().map(|n| n.filter(|(_, dot)| *dot).map(|(n, _)| n)).collect();
-        let Some(fs) = fs else { return Err(format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))")) };
+        let Some(fs) = fs else { return Err(format!("{tag} takes every position by its field or none: ({tag} (.FIELD = VALUE, ...))").into()) };
         let at = def.places(tag, fs.iter().copied())?;
         let mut given = vec![false; def.fields.len()];
         at.iter().for_each(|k| given[*k] = true);
         let missing: Vec<String> = (0..def.fields.len()).filter(|k| !given[*k]).map(|k| def.fields[k].to_string()).collect();
         if !missing.is_empty() {
-            return Err(format!("{tag} needs the field{} {}", if missing.len() == 1 { "" } else { "s" }, listed(missing.into_iter())));
+            return Err(format!("{tag} needs the field{} {}", if missing.len() == 1 { "" } else { "s" }, listed(missing.into_iter())).into());
         }
         let values = ps.iter().map(|p| self.inside(|e| e.position(p, true))).collect::<Result<Vec<_>, _>>()?;
         let p = Pipe::Tuple(values.into(), Default::default(), Some(fs.into_iter().zip(at).collect()));
@@ -1159,13 +1162,13 @@ impl<'a> crate::sema::elab::Elab<'a> {
     }
 
     /// The pattern `x` of a branch of a `case`.
-    fn pattern<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, String> {
+    fn pattern<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, CheckError> {
         match &x.node {
             Node::Name(t) if *t == "_" => Ok(Pat::Blank),
             Node::Name(t) => self.tagged(*t, None, None),
             Node::Tuple(ps) => self.positions(ps),
             Node::Paren(_) => self.with_tag(x, true),
-            _ => Err(self.no_pattern(x, true)),
+            _ => Err(self.no_pattern(x, true).into()),
         }
     }
 
@@ -1176,38 +1179,38 @@ impl<'a> crate::sema::elab::Elab<'a> {
     }
 
     /// The pattern `x` in another, where a name that is no tag is bound.
-    fn inner<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, String> {
+    fn inner<'s>(&self, x: &'s Syn<'s>) -> Result<Pat<'s>, CheckError> {
         deep(|| match &x.node {
             Node::Name(t) if *t == "_" => Ok(Pat::Blank),
             Node::Name(n) => self.named(*n, None),
             Node::Typed(n, t) => Ok(Pat::Name(*n, Some(t))),
             Node::Tuple(ps) => self.positions(ps),
             Node::Paren(_) => self.with_tag(x, false),
-            _ => Err(self.no_pattern(x, false)),
+            _ => Err(CheckError::from(self.no_pattern(x, false))),
         })
     }
 
-    fn named<'s>(&self, n: Sym, t: Option<&'s TypeToks<'s>>) -> Result<Pat<'s>, String> {
+    fn named<'s>(&self, n: Sym, t: Option<&'s TypeToks<'s>>) -> Result<Pat<'s>, CheckError> {
         let tag = t.is_none() && crate::parse::names::with(|s| s.resolve_tag(n))?.and_then(tag_of).is_some();
         if tag { self.tagged(n, None, None) } else { Ok(Pat::Name(n, t)) }
     }
 
-    fn positions<'s>(&self, ps: &'s [Pipeline<'s>]) -> Result<Pat<'s>, String> {
+    fn positions<'s>(&self, ps: &'s [Pipeline<'s>]) -> Result<Pat<'s>, CheckError> {
         let one = |p: &'s Pipeline<'s>| match p.single() {
             Some(x) => self.inner(x),
-            None => Err(format!("expected one pattern at each position of (PATTERN, ...), found {}", self.item_text(p.stages[0].items[0].at))),
+            None => Err(format!("expected one pattern at each position of (PATTERN, ...), found {}", self.item_text(p.stages[0].items[0].at))).map_err(CheckError::from),
         };
         Ok(Pat::Tuple(ps.iter().map(one).collect::<Result<_, _>>()?))
     }
 
     /// The pattern `(TAG PATTERN)`.
-    fn with_tag<'s>(&self, x: &'s Syn<'s>, whole: bool) -> Result<Pat<'s>, String> {
-        let Some([Syn { node: Node::Name(t), .. }, v]) = x.head_stage().map(|s| &s.items[..]) else { return Err(self.no_pattern(x, whole)) };
+    fn with_tag<'s>(&self, x: &'s Syn<'s>, whole: bool) -> Result<Pat<'s>, CheckError> {
+        let Some([Syn { node: Node::Name(t), .. }, v]) = x.head_stage().map(|s| &s.items[..]) else { return Err(self.no_pattern(x, whole).into()) };
         let by_field = |p: &Pipeline| matches!(p.single(), Some(Syn { node: Node::Assign(..), .. }));
         let taken = match &v.node {
             Node::Paren(p) if by_field(p) => std::slice::from_ref(p),
             Node::Tuple(ps) if ps.iter().any(by_field) => &ps[..],
-            Node::Assign(..) => return Err(self.no_pattern(x, whole)),
+            Node::Assign(..) => return Err(self.no_pattern(x, whole).into()),
             _ => {
                 let p = self.inner(v)?;
                 return self.tagged(*t, Some(p), None);
@@ -1218,11 +1221,11 @@ impl<'a> crate::sema::elab::Elab<'a> {
     }
 
     /// `PATTERN = .FIELD` in a pattern of the tag `tag`.
-    fn taken_field<'s>(&self, tag: Sym, p: &'s Pipeline<'s>) -> Result<(Pat<'s>, Sym), String> {
+    fn taken_field<'s>(&self, tag: Sym, p: &'s Pipeline<'s>) -> Result<(Pat<'s>, Sym), CheckError> {
         let (lhs, rhs) = match p.single().map(|x| &x.node) {
-            Some(Node::Assign(Lhs::Field(f), _)) => return Err(format!("a pattern writes the new name first: ({tag} (NAME = .{f}))")),
+            Some(Node::Assign(Lhs::Field(f), _)) => return Err(format!("a pattern writes the new name first: ({tag} (NAME = .{f}))").into()),
             Some(Node::Assign(lhs, rhs)) => (lhs, rhs),
-            _ => return Err(format!("a pattern takes every position by its field or none: ({tag} (NAME = .FIELD, ...))")),
+            _ => return Err(format!("a pattern takes every position by its field or none: ({tag} (NAME = .FIELD, ...))").into()),
         };
         let pat = match lhs {
             Lhs::Name(n) if *n == "_" => Pat::Blank,
@@ -1233,28 +1236,28 @@ impl<'a> crate::sema::elab::Elab<'a> {
         };
         match &rhs.node {
             Node::Field(f) => Ok((pat, *f)),
-            Node::Name(f) => Err(format!("write a field with its dot: {} = .{f}", pat.text())),
-            _ => Err(format!("a pattern takes a field as ({tag} ({} = .FIELD))", pat.text())),
+            Node::Name(f) => Err(format!("write a field with its dot: {} = .{f}", pat.text()).into()),
+            _ => Err(format!("a pattern takes a field as ({tag} ({} = .FIELD))", pat.text()).into()),
         }
     }
 
     /// The pattern of the tag written as `tag`, with the pattern `carries` of what it carries, or those of the
     /// fields `taken`.
-    fn tagged<'s>(&self, tag: Sym, carries: Option<Pat<'s>>, taken: Option<Vec<(Pat<'s>, Sym)>>) -> Result<Pat<'s>, String> {
+    fn tagged<'s>(&self, tag: Sym, carries: Option<Pat<'s>>, taken: Option<Vec<(Pat<'s>, Sym)>>) -> Result<Pat<'s>, CheckError> {
         let found = crate::parse::names::with(|s| s.resolve_tag(tag))?.and_then(tag_of);
         if found.is_none() && crate::parse::names::resolve(tag).is_some() {
-            return Err(format!("{tag} is no tag: expected TAG or (TAG PATTERN)"));
+            return Err(format!("{tag} is no tag: expected TAG or (TAG PATTERN)").into());
         }
         let Some((alias, at)) = found else {
             let all: Vec<&str> = crate::parse::names::with(|s| s.tags.keys().map(|k| k.name.as_str()).collect());
-            return Err(crate::sema::warn::unknown(format!("unknown name {tag}"), &tag, all));
+            return Err(crate::sema::warn::unknown(format!("unknown name {tag}"), &tag, all).into());
         };
         let def = &alias.tags[at];
         let (carries, fields) = match taken {
             None => (carries, None),
             Some(taken) if def.carries.is_none() => {
                 let all: Vec<String> = taken.iter().map(|(p, f)| format!("{} = .{f}", p.text())).collect();
-                return Err(format!("{tag} carries no value: write {tag}, not ({tag} ({}))", all.join(", ")));
+                return Err(format!("{tag} carries no value: write {tag}, not ({tag} ({}))", all.join(", ")).into());
             }
             Some(taken) => {
                 let places = def.places(tag, taken.iter().map(|(_, f)| *f))?;
@@ -1269,17 +1272,17 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let none = def.carries.is_none();
         let p = Pat::Tag(Box::new(Tagged { name: tag, alias, at, carries, fields }));
         match &p {
-            Pat::Tag(t) if none && t.carries.is_some() => Err(format!("{tag} carries no value: write {tag}, not {}", p.text())),
+            Pat::Tag(t) if none && t.carries.is_some() => Err(format!("{tag} carries no value: write {tag}, not {}", p.text()).into()),
             _ => Ok(p),
         }
     }
 
     /// The place that binds what `p`, a part of the pattern `pat`, names, and the type written for it.
-    fn bound_place(&mut self, p: &Pat, pat: &str) -> Result<(Slot, Option<Ty>), String> {
-        deep(|| {
+    fn bound_place(&mut self, p: &Pat, pat: &str) -> Result<(Slot, Option<Ty>), CheckError> {
+        deep(|| -> Result<_, CheckError> {
             Ok(match p {
                 Pat::Blank => (Slot::Blank, None),
-                Pat::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(blank_typed(t, pat)),
+                Pat::Name(n, Some(t)) if *n == Sym::UNDERSCORE => return Err(blank_typed(t, pat).into()),
                 Pat::Name(n, t) => {
                     let t = self.branch_type(*n, *t, pat)?;
                     (self.branch_slot(*n, t.as_ref())?, t)
@@ -1297,31 +1300,30 @@ impl<'a> crate::sema::elab::Elab<'a> {
                     Some((x, ty)) => (Slot::Carried(t.alias.tags[t.at].ctor.clone(), Arc::new(x), ty.map(Arc::new)), None),
                 },
             })
-        })
-    }
+        })}
 
     /// The type `t` written for `n` in the branch `pat` of a `case`.
-    fn branch_type(&self, n: Sym, t: Option<&TypeToks>, pat: &str) -> Result<Option<Ty>, String> {
-        t.map(|t| Ty::read(t).map_err(|e| format!("{n}:{} in {pat}: {e}", t.text()))).transpose()
+    fn branch_type(&self, n: Sym, t: Option<&TypeToks>, pat: &str) -> Result<Option<Ty>, CheckError> {
+        t.map(|t| Ty::read(t).map_err(|e| e.map(|e| format!("{n}:{} in {pat}: {e}", t.text())))).transpose()
     }
 
     /// The variable a branch of a `case` binds as `n`: a function variable where the type `t`
     /// written for it is a function type, else a value variable.
-    fn branch_slot(&mut self, n: Sym, t: Option<&Ty>) -> Result<Slot, String> {
+    fn branch_slot(&mut self, n: Sym, t: Option<&Ty>) -> Result<Slot, CheckError> {
         self.local_name(n)?;
         let Some(ty) = t.filter(|t| t.is_function()) else {
             self.values.push_own(n);
             return Ok(Slot::Local(self.local(n), Holds::Value));
         };
         if let Some(k) = self.local_kind(n).filter(|k| *k != "function") {
-            return Err(format!("{n} is a {k} variable, so it cannot hold a function value"));
+            return Err(format!("{n} is a {k} variable, so it cannot hold a function value").into());
         }
         self.fns.push((n, ty.clone()), self.here.clone());
         Ok(Slot::Local(self.local(n), Holds::Fn(ty.clone(), Default::default())))
     }
 
     /// `(case PAT BODY ... [X])`, the items after `case` in `x`.
-    pub(crate) fn case_form(&mut self, x: &Syn) -> Result<Pipe, String> {
+    pub(crate) fn case_form(&mut self, x: &Syn) -> Result<Pipe, CheckError> {
         let items = &x.head_stage().expect("a call").items[1..];
         let (branches, value) = match items.len() % 2 {
             1 => (&items[..items.len() - 1], items.last()),
@@ -1346,19 +1348,19 @@ impl<'a> crate::sema::elab::Elab<'a> {
             let all = p.text();
             let has = told.all(&has).0;
             return Err(match part == all {
-                true => format!("case takes {has}; {why}"),
-                false => format!("in {all}, {part} stands for {has}; {why}"),
+                true => format!("case takes {has}; {why}").into(),
+                false => format!("in {all}, {part} stands for {has}; {why}").into(),
             });
         }
         let (of, vars) = told.all(&whole);
         let shapes: Vec<Shape> = pats.iter().map(Pat::shape).collect();
         let tests = patterns::tests(&of, &shapes.iter().collect::<Vec<_>>());
         if let Some(k) = (0..pats.len()).find(|k| !tests.runs[*k] && !matches!(pats[*k], Pat::Blank)) {
-            return Err(format!("the branch {} of case never runs: the branches before it take all it matches", pats[k].text()));
+            return Err(format!("the branch {} of case never runs: the branches before it take all it matches", pats[k].text()).into());
         }
         if let Some(first) = tests.missing.first() {
             let more = if tests.more == 0 { String::new() } else { format!(" and {} more", tests.more) };
-            return Err(format!("case on {of} has no branch for {}{more}: write {first} BODY, or _ BODY", tests.missing.join(" and ")));
+            return Err(format!("case on {of} has no branch for {}{more}: write {first} BODY, or _ BODY", tests.missing.join(" and ")).into());
         }
         let idle = matches!(pats.last(), Some(Pat::Blank)) && tests.runs.last() == Some(&false);
         let outer = self.apart.len();
@@ -1407,7 +1409,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let nothing_at: Vec<bool> = out.iter().map(|(s, _, b)| !crate::sema::judge::gives(b, s.form != Form::Bare)).collect();
         let nothing = nothing_at.iter().all(|n| *n);
         if !nothing && let Some(k) = nothing_at.iter().position(|n| *n) {
-            return Err(format!("the branch {} of case gives no value, where the others give one", out[k].0.pat));
+            return Err(format!("the branch {} of case gives no value, where the others give one", out[k].0.pat).into());
         }
         let value = value.map(|v| self.stage(v)).transpose()?;
         Ok(case_on(of, vars, out, nothing, idle, value))

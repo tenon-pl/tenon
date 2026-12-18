@@ -1,5 +1,6 @@
 //! The types of Tenon and the signatures of functions: `Ty`, `Param`, `Sig`.
 
+use crate::error::CheckError;
 pub(crate) mod declared;
 pub mod notation;
 pub(crate) mod patterns;
@@ -223,13 +224,13 @@ impl ForeignType {
 
 /// An error where the head of the type `name` writes the parameters `params` other than as
 /// distinct names without a module.
-pub(crate) fn head_params(name: &str, params: &[Sym]) -> Result<(), String> {
+pub(crate) fn head_params(name: &str, params: &[Sym]) -> Result<(), CheckError> {
     for (i, p) in params.iter().enumerate() {
         if !crate::parse::names::is_part(p) {
-            return Err(format!("{name}: a parameter of a type is a name without a module, as in ({name} a); found {p}"));
+            return Err(format!("{name}: a parameter of a type is a name without a module, as in ({name} a); found {p}").into());
         }
         if params[..i].contains(p) {
-            return Err(format!("{name}: the parameters of a type are distinct; found {p} twice"));
+            return Err(format!("{name}: the parameters of a type are distinct; found {p} twice").into());
         }
     }
     Ok(())
@@ -325,12 +326,12 @@ static FOREIGN: LazyLock<Result<Vec<ForeignType>, String>> = LazyLock::new(|| {
 /// The foreign type the item `item` of the source of `module` declares, after the types
 /// `before`.
 pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before: &[ForeignType]) -> Result<ForeignType, String> {
-    let crate::parse::reader::ForeignItem { attrs, name, params, carrier, written, .. } = crate::parse::reader::foreign_item(&crate::parse::lexer::lex(item)?, item)?;
+    let crate::parse::reader::ForeignItem { attrs, name, params, carrier, written, .. } = crate::parse::reader::foreign_item(&crate::parse::lexer::lex(item).map_err(CheckError::into_message)?, item).map_err(CheckError::into_message)?;
     let doc = doc.ok_or_else(|| format!("{name} has no description: write one comment line right before it"))?;
     if before.iter().any(|t| name == t.name && module == t.module) {
         return Err(format!("type {name} is declared twice"));
     }
-    head_params(&name, &params)?;
+    head_params(&name, &params).map_err(CheckError::into_message)?;
     let carrier = match Carrier::named(&carrier) {
         Some(c) => c,
         None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj")),
@@ -865,7 +866,7 @@ impl Ty {
     #[cfg(test)]
     pub(crate) fn parse_in(s: &str, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
         let toks = crate::parse::lexer::lex(s).map_err(|_| format!("unknown type {s}; known: {}", known_types()))?;
-        Ty::read_in(&TypeToks::whole(&toks, s), vars)
+        Ty::read_in(&TypeToks::whole(&toks, s), vars).map_err(CheckError::into_message)
     }
 
     /// `parse_in` of an interned text: the type of a registered declaration, kept as its source
@@ -876,12 +877,12 @@ impl Ty {
         }
         let s = s.as_str();
         if crate::parse::names::is_part(s) {
-            return Ty::read_in(&TypeToks::whole(&[crate::parse::lexer::name_token(s)], s), vars);
+            return Ty::read_in(&TypeToks::whole(&[crate::parse::lexer::name_token(s)], s), vars).map_err(CheckError::into_message);
         }
         let mut toks = TOKS.take();
         toks.clear();
         let read = match crate::parse::lexer::lex_into(s, &mut toks) {
-            Ok(()) => Ty::read_in(&TypeToks::whole(&toks, s), vars),
+            Ok(()) => Ty::read_in(&TypeToks::whole(&toks, s), vars).map_err(CheckError::into_message),
             Err(_) => Err(format!("unknown type {s}; known: {}", known_types())),
         };
         TOKS.set(toks);
@@ -890,24 +891,24 @@ impl Ty {
 
     /// The type `t` as a program writes it for a name it binds: no type variables, and `_` for a
     /// part the check gives.
-    pub(crate) fn read(t: &TypeToks<'_>) -> Result<Ty, String> {
+    pub(crate) fn read(t: &TypeToks<'_>) -> Result<Ty, CheckError> {
         crate::parse::reader::read_type(t, &mut TypeCx { holes: true, ..TypeCx::default() }).map(|(ty, _)| ty)
     }
 
     /// `read`, where `vars` is given the names of the type variables of the declaration read.
-    pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<Sym>>) -> Result<Ty, String> {
+    pub(crate) fn read_in(t: &TypeToks<'_>, vars: Option<&mut Vec<Sym>>) -> Result<Ty, CheckError> {
         crate::parse::reader::read_type(t, &mut TypeCx { vars, ..TypeCx::default() }).map(|(ty, _)| ty)
     }
 
     /// The body `t` of the type definition `def` with the parameters `params` (as variables in
     /// order), and whether it refers to itself (`RecVar(0)`).
-    pub(crate) fn read_alias(t: &TypeToks<'_>, def: Full, params: &[Sym]) -> Result<AliasBody, String> {
+    pub(crate) fn read_alias(t: &TypeToks<'_>, def: Full, params: &[Sym]) -> Result<AliasBody, CheckError> {
         let mut vars: Vec<Sym> = params.to_vec();
         let mut cx = TypeCx { vars: Some(&mut vars), this: Some((def, params.len())), ..TypeCx::default() };
         let (ty, _) = crate::parse::reader::read_type(t, &mut cx)?;
         let (recursive, fields) = (cx.recursive, cx.fields);
         if vars.len() > params.len() {
-            return Err(format!("unknown type {}; known: {}", vars[params.len()], known_types()));
+            return Err(format!("unknown type {}; known: {}", vars[params.len()], known_types()).into());
         }
         Ok(AliasBody { ty, recursive, fields })
     }
@@ -915,14 +916,14 @@ impl Ty {
     /// `read_alias` of the text `s`.
     #[cfg(test)]
     pub(crate) fn parse_alias(s: &str, def: Full, params: &[Sym]) -> Result<(Ty, bool), String> {
-        let toks = crate::parse::lexer::lex(s)?;
-        Ty::read_alias(&TypeToks::whole(&toks, s), def, params).map(|b| (b.ty, b.recursive))
+        let toks = crate::parse::lexer::lex(s).map_err(CheckError::into_message)?;
+        Ty::read_alias(&TypeToks::whole(&toks, s), def, params).map(|b| (b.ty, b.recursive)).map_err(CheckError::into_message)
     }
 
     /// The tuple type of `ts`.
-    pub(crate) fn tuple(ts: Vec<Ty>) -> Result<Ty, String> {
+    pub(crate) fn tuple(ts: Vec<Ty>) -> Result<Ty, CheckError> {
         if let Some(t) = ts.iter().find(|t| **t == Ty::Nothing) {
-            return Err(format!("a tuple holds values, not {t}"));
+            return Err(format!("a tuple holds values, not {t}").into());
         }
         Ok(Ty::Tuple(ts.into()))
     }
