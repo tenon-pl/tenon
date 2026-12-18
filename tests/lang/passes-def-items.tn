@@ -66,7 +66,7 @@
 (import toy)
 (def (toy.steps n:num g) g |> all_of)
 
-# expect error: 2:1: steps is defined at toy.tn:86:1 as (steps g:[sym]) [sym]; a later definition replaces it only with the same signature, not (steps n:num g:[sym]) [sym]
+# expect error: 2:1: steps is defined at toy/toy.tn:86:1 as (steps g:[sym]) [sym]; a later definition replaces it only with the same signature, not (steps n:num g:[sym]) [sym]
 
 # ---
 (import toy)
@@ -92,7 +92,7 @@
 (def (f t) t |> id)
 (def (toy.steps g) g |> (f 1))
 
-# expect error: 3:20: def (toy.steps g): the body gives num, where its definition at toy.tn:86:1 gives [sym]
+# expect error: 3:20: def (toy.steps g): the body gives num, where its definition at toy/toy.tn:86:1 gives [sym]
 
 # ---
 (import toy)

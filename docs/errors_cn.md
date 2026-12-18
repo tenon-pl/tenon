@@ -39,7 +39,7 @@ o = (list.index 5 l)                            # num?，none
 - 位置是消息所说的东西开始的地方：读拒绝的那个记号；检查拒绝的名字、参数、属性、实参、模式、类型、变量的读取、表达式或步骤（`prog.tn:1:9: def (f _): parameter _ is a word of the language`，在那个 `_`）；只有消息说的是整个项时才是项本身，如一个名字定义了两次、几个项互相使用；失败的那个调用。消息先写出部分所在的项或步骤时（`def (f _): ...`、`x = (1 + _): ...`），位置仍是那个部分。
 - 绑定里，说变量装不下某个值的错误在那个值上，如果右边写出了它（`(h, k) = (f, 2)` 在 `f`，`x = 1 |> x = "a"` 在 `"a"`），否则在模式里的那个变量上（`(h, k) = t` 在 `h`）；说模式里的模式和它的值对不上的错误（`((a, b), c) = (1, 2)`）在那个里面的模式上；说给已装着别的类型的变量写的类型的错误在那个变量上。顶层变量装不下它的值（`f = sq`，一个函数值）时，错误在那个值上。括号里的赋值的位置是它的名字或模式开始的地方，不是那个 `(`。
 - 调用需要的 impl 在它得到的值的类型上没有时，错误在函数名上（`(num "3")` 在 `num`），标签少给了字段时在标签上；运算符表达式不论有没有括号，都从它的第一个操作数开始。
-- `PATH` 是文件给出或找到时的路径：程序的文件按命令行上写的，导入的文件按程序的目录和模块的路径（`lib/util.tn`），库登记的源是 `MODULE.tn`（`list.tn`），库从文件登记的是那个文件。分隔符在每个平台上都是 `/`，Windows 也是（`C:/work/prog.tn`）。不是文件的文本按它从哪里来命名：`tenon -e SOURCE` 是 `<-e>`，`tenon -` 是 `<stdin>`，`tenon repl` 读的每一项是 `<repl>`，行从这一项的第一行数起（一个 `:{` ... `:}` 块是一项），宿主不给名字的文本是 `<source>`（《[宿主怎样登记](host_cn.md#running)》 第 6 节）。
+- `PATH` 是文件给出或找到时的路径：程序的文件按命令行上写的，导入的文件按程序的目录和模块的路径（`lib/util.tn`），库登记的源是 `LIBRARY/MODULE.tn`，即库登记时的名字加模块的路径（`std/list.tn`；库 `toy` 的模块 `a.b` 是 `toy/a/b.tn`），库从文件读入的也是这样：不写机器上的路径。分隔符在每个平台上都是 `/`，Windows 也是（`C:/work/prog.tn`）。导入成环的信息也这样写各个文件。不是文件的文本按它从哪里来命名：`tenon -e SOURCE` 是 `<-e>`，`tenon -` 是 `<stdin>`，`tenon repl` 读的每一项是 `<repl>`，行从这一项的第一行数起（一个 `:{` ... `:}` 块是一项），宿主不给名字的文本是 `<source>`（《[宿主怎样登记](host_cn.md#running)》 第 6 节）。
 - 消息里提到第二个位置时写全：`k is already defined at prog.tn:1:1: a source text defines a name once`、`f is defined at prog.tn:2:1 as (f x:num) num; a later definition replaces it only with the same signature, not ...`。
 - 消息里引用的源照原样：`prog.tn:4:5: k = "five": k holds num, so it cannot be bound to text: "five" gives text`。
 

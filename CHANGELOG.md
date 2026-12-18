@@ -4,7 +4,8 @@
 
 - Every error with a place in a source is written as one line `PATH:LINE:COL: MESSAGE`, and one without a place
   as `MESSAGE` alone, with no `error: ` before it: read and check errors, errors in an imported file or a
-  library's registered source (`list.tn`), and runtime failures in process, which give the call that failed.
+  library's registered source (`std/list.tn`: the library's name and the module's path, never a path of
+  the machine), and runtime failures in process, which give the call that failed.
   Columns count characters. A text with no file is `<-e>`, `<stdin>`, `<repl>` (lines counted per item) or
   `<source>`. Messages that named a line of an earlier definition name its full position. `Error` gains
   `position()`, `at()` and `report()`, `Text` gains `named()`, and the Python module and the site write the same

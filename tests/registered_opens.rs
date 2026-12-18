@@ -112,7 +112,7 @@ fn a_registered_source_opens_nothing_it_does_not_import() {
     let e = run("(import short)\n(go 3)").unwrap_err();
     assert!(e.contains("unknown name inc"), "{e}");
     let e = positioned("(import short)\n(go 3)");
-    assert!(e.starts_with("short.tn:"), "the position of the error in the source of short: {e}");
+    assert!(e.starts_with("opens/short.tn:"), "the position of the error in the source of short, named by its library: {e}");
     let e = run("(import piped)\n(go 3)").unwrap_err();
     assert!(e.contains("j.inc takes n:num; the value before it, a num, fits, but no @junction here hands it on"), "j's junction, which every program opens, hands j.inc no value in go: {e}");
 }

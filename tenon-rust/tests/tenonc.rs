@@ -255,8 +255,8 @@ fn what_cannot_be_built_is_told() {
     for (args, e) in cases {
         assert_eq!(error(&d, args, &[]), format!("{e}\n"), "{args:?}");
     }
-    let wrong = error(&d, &["tenon", "wrong.tn"], &[]).replace(&*std::fs::canonicalize(&d).unwrap().to_string_lossy(), "DIR").replace('\\', "/");
-    assert_eq!(wrong, "DIR/wrong.tn:6:13: unknown name nope; did you mean none?\n", "at the file the library source is read from");
+    let wrong = error(&d, &["tenon", "wrong.tn"], &[]);
+    assert_eq!(wrong, "wrong/wrong.tn:6:13: unknown name nope; did you mean none?\n", "a library source read from a file is named by its library and module, not by the file's path");
     let gone = error(&d, &["build", "uses_gone.tn"], &[]);
     assert!(gone.starts_with("crate \"gone\" of gone: @path ") && gone.ends_with("no-such-dir: entity not found\n"), "{gone}");
     assert_eq!(error(&d, &["build", "prog.tn"], &[("CARGO", "no-such-cargo")]), "cannot run no-such-cargo: entity not found\n");

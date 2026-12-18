@@ -514,7 +514,7 @@ impl Compiled {
             false => module_path(module.as_str()),
         };
         if let Some(i) = lets.importing.iter().position(|i| i.key == key) {
-            let cycle: Vec<&str> = lets.importing[i..].iter().map(|i| i.key.as_str()).chain([key.as_str()]).collect();
+            let cycle: Vec<&str> = lets.importing[i..].iter().map(|i| &*i.name).chain([text.name()]).collect();
             return Err(format!("import cycle: {}", cycle.join(" -> ")).into());
         }
         let clash = |s: &super::names::Space| s.loaded.iter().find(|(m, k, _)| (*m == module) != (*k == key)).cloned();
@@ -614,7 +614,7 @@ impl Compiled {
             let opened = if registered { Vec::new() } else { core().to_vec() };
             (std::mem::replace(&mut s.own, module), std::mem::replace(&mut s.opened, opened))
         });
-        lets.importing.push(Importing { key, library, registered });
+        lets.importing.push(Importing { key, name: text.name().into(), library, registered });
         self.seqs.push(module);
         let outer_top = std::mem::replace(&mut lets.top, TopNames::start(self.seqs.len()));
         let seq = self.seqs.len();
@@ -814,11 +814,10 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
     })
 }
 
-/// The text of the registered source `s`, named by its file where it was read from one, else
-/// `MODULE.tn`.
+/// The text of the registered source `s`, named `LIBRARY/MODULE.tn` (`std/list.tn`, `lib/a/b.tn`
+/// for the module `a.b`) wherever it was read from.
 pub(crate) fn registered_text(s: &crate::host::registry::Source) -> Text {
-    let name = s.file.as_ref().map_or_else(|| format!("{}.tn", s.module), |f| f.display().to_string());
-    Text::from(s.text).named(name)
+    Text::from(s.text).named(format!("{}/{}", s.library, module_path(s.module)))
 }
 
 /// The key a registered source is imported by: its file where it was read from one, else its
@@ -1922,6 +1921,8 @@ pub(crate) struct Lets {
 pub(crate) struct Importing {
     /// A path, or the name of a source the host registers.
     pub(crate) key: String,
+    /// The name its positions are written with (`Text::name`).
+    pub(crate) name: std::sync::Arc<str>,
     /// Imported at the start of the program, or the prelude.
     pub(crate) library: bool,
     /// A source the language or the host registers, which may declare `extern` functions.

@@ -477,6 +477,8 @@ fn read_item<T>(
 
 /// A registered source, what its module is, and its items.
 pub(crate) struct Source {
+    /// The name of the library that registers it.
+    pub(crate) library: &'static str,
     pub(crate) module: &'static str,
     pub(crate) text: &'static str,
     pub(crate) about: &'static str,
@@ -774,7 +776,7 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<
                 r.hosts.push(module);
             }
             let items = sources.next().expect("the items of each source");
-            r.sources.push(Source { module, text, about, file, items });
+            r.sources.push(Source { library: lib.name, module, text, about, file, items });
         }
         r.defs.extend(lib.defs);
         r.starts.extend(lib.on_start);
