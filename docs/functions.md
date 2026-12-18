@@ -627,7 +627,7 @@ Function names belong to modules; one source text defines a name once, and a `de
 - A function name cannot repeat the name of a variable (a global one, or a local one the statements of the top level bind, function variables included) or function (builtin, or a defined `def`) in the same module. Different modules can have functions with the same name. `(def (f) ...)` without a module defines this module's `f`; `(def (m.f g) ...)` redefines module `m`'s `f` ([Names and modules](modules.md#define-in-module) section 5).
 - The program is first read and checked in full, then executed. A call of a `def` without `@inline` takes the **last** definition of this full name at run time: a `def` of the same name in a later source text replaces all its calls, including calls read before it. A second one in the same source text is an error ([Programs](program.md#define-once) section 1.1). The new definition must keep the original signature.
 - The order of definitions does not affect types, and no types need to be written for it: in one source text, earlier items and bodies can call `def`s defined later, and `def`s can call each other.
-- Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively. When nested calls go deeper than the depth set for this run (2000 by default), the run ends with an error.
+- Any `def` without `@inline` can call itself: directly, through other functions, or through function parameters (including function parameters passed to builtin functions). Loops are `def`s written recursively. In a run in process, when nested calls go deeper than the depth set for this run (2000 by default), the run ends with an error; a program compiled to Rust has no such limit (below).
 - When a `def` without `@inline` calls itself in tail position of its body, the call does not count as a new level and the stack does not grow, so loops written as recursion have no limit on the number of rounds:
 
   ```tenon
@@ -715,7 +715,7 @@ Function names belong to modules; one source text defines a name once, and a `de
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
 - `the body gives text, where its definition before gives [num]`: the original gives a list, the new one `(def (f g) (show g))` gives text.
 - `this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other`: a cycle through a global variable.
-- `recursion deeper than 2000 calls in f, the run's limit`: at run time.
+- `recursion deeper than 2000 calls in f, the run's limit`: at run time, in a run in process only.
 
 </details>
 

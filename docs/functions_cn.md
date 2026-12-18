@@ -628,7 +628,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 - 函数名和同一个模块里的变量（全局的，和顶层语句绑定的局部的，包括函数变量）、函数（内置的和已定义的 `def`）不能重复。不同模块可以有同名的函数。不带模块的 `(def (f) ...)` 定义本模块的 `f`；`(def (m.f g) ...)` 重新定义模块 `m` 的 `f`（《[名字和模块](modules_cn.md#define-in-module)》 第 5 节）。
 - 程序先整个读完、检查，再执行。不带 `@inline` 的 `def` 的调用在运行时取这个全名**最后的**定义：之后的源文本里同一个名字的 `def` 替换它的所有调用，也包括在它之前读好的调用。同一个源文本里的第二个是错误（《[程序](program_cn.md#define-once)》 第 1.1 节）。新的定义要守住原来的签名。
 - 定义的先后不影响类型，不用为此写类型：同一个源文本里，前面的项和函数体可以调用后面才定义的 `def`，`def` 可以互相调用。
-- 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。嵌套的调用多于这次运行设定的层数（默认 2000）时，运行以错误结束。
+- 任何不带 `@inline` 的 `def` 都可以调用自己：直接、经过别的函数或经过函数参数（交给内置函数的函数参数也是）。循环就是递归写的 `def`。在进程里运行时，嵌套的调用多于这次运行设定的层数（默认 2000），运行以错误结束；编译成 Rust 的程序没有这个限制（见下）。
 - 不带 `@inline` 的 `def` 在函数体的尾位置调用它自己时，这次调用不另算一层，栈也不随次数增长，所以递归写的循环没有次数的限制：
 
   ```tenon
@@ -716,7 +716,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 - `f is defined before as (f g:[num]) [num]; a later definition replaces it only with the same signature, not (f n:num g:[num]) [num]`
 - `the body gives text, where its definition before gives [num]`：原来给出列表，新的 `(def (f g) (show g))` 给出文本。
 - `this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other`：经过全局变量的环。
-- `recursion deeper than 2000 calls in f, the run's limit`：运行时。
+- `recursion deeper than 2000 calls in f, the run's limit`：运行时，只在进程里运行时。
 
 </details>
 

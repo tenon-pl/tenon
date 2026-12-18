@@ -425,7 +425,8 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 - 错误报在失败的那个调用上，也只报那里（第 0 节）：`assert`，超过运行层数的那个调用，给出错误的库函数的调用；不写出通向它的调用。
 
 - `assert` 不成立：错误是它的 `msg`。
-- 递归超过运行设定的层数（默认 2000）：`recursion deeper than 2000 calls in f, the run's limit`
+- 在进程里运行时，递归超过运行设定的层数（默认 2000）：`recursion deeper than 2000 calls in f, the run's limit`
+  - 编译成 Rust 的程序不数调用：没有这个错误，深的递归换到新的栈段上继续（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
   - 递归不在运行前检查；运行时嵌套的调用多于这次运行设定的层数时报。
   - `def` 在尾位置调用自己不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - 库函数自己失败，如读不了的文本。

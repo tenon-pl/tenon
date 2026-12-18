@@ -425,7 +425,8 @@ Evaluation of a program that passed the check does not fail ([Evaluation](evalua
 - The error is at the call that failed, and only there (section 0): the `assert`, the call that went past the run's depth, the library function's call that gave the error; no calls that led to it are written.
 
 - An `assert` that does not hold: the error is its `msg`.
-- Recursion deeper than the run's set depth (default 2000): `recursion deeper than 2000 calls in f, the run's limit`
+- Recursion deeper than the run's set depth (default 2000), in a run in process: `recursion deeper than 2000 calls in f, the run's limit`
+  - A program compiled to Rust does not count calls: it has no such error, and deep recursion goes on to new stack segments ([Function definitions](functions.md#redefinition-recursion) section 6).
   - Recursion is not checked before the run; the error comes when nested calls at runtime exceed the depth set for this run.
   - A `def` calling itself in tail position does not count as a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - A library function's own failure, such as text that cannot be read.
