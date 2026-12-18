@@ -589,7 +589,7 @@ A junction or conversion body is checked once and, at runtime, called at each ju
 
 Where a name written without a module is a function of several opened modules, the types of each use of it choose one of them.
 
-- This is where neither the local names nor this module have the name and more than one opened module does ([Names and modules](modules.md#lookup) section 4), and every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written: a type variable (`a` of an `extern`) or a type with `_` in it (`l:[_]`) counts, `x:_` does not; the result type need not be written. A global variable, a tag, a type, a trait, a method of a trait, an operator, a `@junction` or a `@convert` definition never takes part.
+- This is where neither the local names nor this module have the name and more than one opened module does ([Names and modules](modules.md#lookup) section 4), and every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written: a type variable (`a` of an `extern`) or a type with `_` in it (`l:[_]`) counts, `x:_` does not; the result type need not be written. Either all of them give no value or all give one: where they differ, it is an error at the use that names those giving none, since whether a step gives a value is known before the types. A global variable, a tag, a type, a trait, a method of a trait, an operator, a `@junction` or a `@convert` definition never takes part.
 - At a use with `n` arguments written:
   1. A function with fewer than `n` parameters is not one; a `TYPE...` parameter takes any number. Where only one is left, the use is that one, as if its full name were written.
   2. Each one left is tried with the types known so far, as if it alone were written: its parameters take the written arguments; where it lacks parameters and a value comes before the step, that value fills them as a written last argument would, as it is or the tuple of them; its result goes where the use goes. Where no value comes before, one that lacks parameters gives the function of them (section 8).
@@ -630,6 +630,7 @@ xs |> min              # the first: a list is no tuple (a, a)
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
 - `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`: `(sym "a") |> wide`
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m` ([Names and modules](modules.md#lookup) section 4).
+- `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`: `(say 1)` where `m.say` writes its argument and `n.say` gives it.
 
 </details>
 

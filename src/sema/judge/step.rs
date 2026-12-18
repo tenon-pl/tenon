@@ -79,7 +79,7 @@ fn choice(f: &Fun, left: usize) -> crate::sema::solve::Choice {
     let plain = params.iter().map(|t| matches!(t, Ty::Var(_))).collect();
     let many = s.params.iter().position(|p| p.rep == Rep::Many);
     let types = Ty::Tuple(params.into_iter().chain([s.result.clone()]).collect());
-    crate::sema::solve::Choice { types, left, many, plain }
+    crate::sema::solve::Choice { types, left, many, plain, nothing: s.gives_nothing() }
 }
 
 /// The type a place of a binding takes, and those of the places in it.
@@ -899,7 +899,7 @@ impl<'a> Judge<'a> {
         let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), used);
         let open = self.open.len() as u32 - 1;
         self.picks.insert(id, OpenPick { o, p, args, i, v, on, terms, places, fed, used, body: self.body, scope: self.scope, open, binds, function });
-        gives(t, o.gives_nothing(), out)
+        gives(t, sig(o.callee()).gives_nothing(), out)
     }
 
     /// The call of the name that `id` asked which function it is, now chosen: as if that was written.

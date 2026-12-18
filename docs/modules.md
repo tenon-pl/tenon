@@ -236,7 +236,7 @@ A name without a module is looked up among the local names, then in this module,
   3. the open modules.
 - So a name of this module hides the same name of an open module, and a local name hides the same name of an open module. This holds for every kind of name: functions, global variables, tags, type definitions, traits and foreign types. The hidden one is written with its full name.
 - When this module does not have the name and several open modules do, it is an error, and the full name must be written. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
-- The one exception: where every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written, the types at each use choose among them ([Evaluation](evaluation.md#by-types) section 3.7). This module never joins them, and a module read in by `@qualified` is not open. Where one of them is a function with a parameter of no written type, it is an error at the use that names it; any other kind of name (a global variable, a tag, a type, a trait, a method of a trait, an operator) stays ambiguous.
+- The one exception: where every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written, the types at each use choose among them ([Evaluation](evaluation.md#by-types) section 3.7). This module never joins them, and a module read in by `@qualified` is not open. Where one of them is a function with a parameter of no written type, or some of them give no value and others give one, it is an error at the use that names them; any other kind of name (a global variable, a tag, a type, a trait, a method of a trait, an operator) stays ambiguous.
 - A full name `M.n` is looked up only in `M`. `M` must have been read in, but need not be open.
 - A parameter or a local variable cannot have the name of a function, global variable or tag of this module. It may have the name of one of an open module, which it hides where it is visible.
 - An assignment without a module whose name is a global variable, by the lookup above, assigns that variable, also one of an open module. Otherwise it binds a local variable ([Variables and scope](variables.md#locals) section 5): so `map = 3` in a body is a local variable that hides `list.map`.
@@ -270,6 +270,7 @@ With the `m.tn` of section 3:
 
 - `shared is ambiguous: a.shared and b.shared are both visible; write one of them`: the program opens `a` and `b`, which both have `shared`, does not define its own, and writes `shared` without a module; one of them is not a function
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`: both are functions, and `m` defines `(def (length n) ...)`
+- `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`: `m` defines `(def (say x:num) (print x))`, `n` defines `(def (say x:text) x)`
 - `def (f index): parameter index is the name of a variable, function or definition`: the program defines its own `index`
 - `index is a function and cannot be assigned: (index n:num) num`: `index = 3` in a body, the program defining its own `index`
 - `a local name has no '.': a.b`

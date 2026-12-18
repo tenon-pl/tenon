@@ -291,6 +291,45 @@ names |> length |> print
 # expect error: 5:9: loose is imports.pick_a.loose and imports.pick_b.loose; imports.pick_b.loose has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in imports.pick_b
 
 # ---
+# Where some of them give no value and some give one, the types do not choose either.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print 1)
+7 |> (say 1) |> print
+
+# expect error: 6:7: say is imports.pick_a.say and imports.pick_b.say; imports.pick_a.say gives no value and the others one, so the types do not choose between them: write the full name
+
+# ---
+# Those that all give no value are chosen by the types; the step passes the value before on.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+7 |> (note 1) |> print
+(note "a")
+"b" |> note
+
+# expect stderr: 2
+# expect stderr: 7
+# expect stderr: a
+# expect stderr: b
+# expect value: b
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+7 |> (imports.pick_a.note 1) |> print
+(imports.pick_b.note "a")
+"b" |> imports.pick_b.note
+
+# expect stderr: 2
+# expect stderr: 7
+# expect stderr: a
+# expect stderr: b
+# expect value: b
+
+# ---
 # A global variable, a tag or a function of the program's own module takes no part.
 (import imports.flow)
 (import imports.pick_a)

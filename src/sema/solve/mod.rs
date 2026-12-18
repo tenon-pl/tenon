@@ -91,6 +91,8 @@ pub(crate) struct Choice {
     pub(crate) many: Option<usize>,
     /// The parameters declared a type variable, which take a value as it is.
     pub(crate) plain: Vec<bool>,
+    /// It gives no value, so a call of it goes nowhere.
+    pub(crate) nothing: bool,
 }
 
 /// What rules out a function of a `Pick`.

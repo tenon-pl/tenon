@@ -688,11 +688,6 @@ impl OpenName {
     pub fn callee(&self) -> &Fun {
         &self.all[self.chosen().unwrap_or(0)]
     }
-
-    /// Whether none of them gives a value.
-    pub fn gives_nothing(&self) -> bool {
-        self.all.iter().all(|f| f.sig().gives_nothing())
-    }
 }
 
 impl PartialEq for OpenName {

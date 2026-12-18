@@ -589,7 +589,7 @@ l |> (double + 1)          # [11, 15]：map
 
 不带模块写的名字是几个打开的模块的函数时，由每处用法的类型在它们中选一个。
 
-- 条件是：局部名字和本模块都没有这个名字，不止一个打开的模块有（《[名字和模块](modules_cn.md#lookup)》 第 4 节），而且这些定义全是函数（`def` 或 `extern`），每个参数都写了类型：类型变量（`extern` 的 `a`）或带 `_` 的类型（`l:[_]`）算写了，`x:_` 不算；结果类型可以不写。全局变量、标签、类型、trait、trait 的方法、运算符、`@junction` 和 `@convert` 定义都不参加。
+- 条件是：局部名字和本模块都没有这个名字，不止一个打开的模块有（《[名字和模块](modules_cn.md#lookup)》 第 4 节），而且这些定义全是函数（`def` 或 `extern`），每个参数都写了类型：类型变量（`extern` 的 `a`）或带 `_` 的类型（`l:[_]`）算写了，`x:_` 不算；结果类型可以不写。它们要么都不给值，要么都给值：不一致时，在用到的地方报错并指出不给值的那些，因为一步给不给值在类型之前就要知道。全局变量、标签、类型、trait、trait 的方法、运算符、`@junction` 和 `@convert` 定义都不参加。
 - 在写了 `n` 个实参的用法处：
   1. 参数少于 `n` 个的函数不算；`TYPE...` 参数收任意多个。只剩一个时，这处用法就是它，和写了它的全名一样。
   2. 剩下的每个都用目前知道的类型试一遍，就像只写了它：它的参数收写出的实参；它缺参数、这一步前面有值时，这个值像写出的最后一个实参那样填入缺的参数，原样或作为它们的元组；它的结果去用法所去的地方。前面没有值时，缺参数的函数给出这些参数的函数（第 8 节）。
@@ -630,6 +630,7 @@ xs |> min              # 第一个：列表不是元组 (a, a)
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
 - `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`：`(sym "a") |> wide`
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
+- `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`：`(say 1)`，`m.say` 写出实参，`n.say` 给出实参。
 
 </details>
 

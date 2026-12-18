@@ -313,6 +313,10 @@ impl Solver {
                     }
                 }
             };
+            let called = c.left == 0 || p.before.is_some();
+            if c.nothing && called {
+                return Ok(());
+            }
             if value && t.function(whole).is_some() || t.unify(whole, p.used).is_err() {
                 return Err(Why::Used);
             }

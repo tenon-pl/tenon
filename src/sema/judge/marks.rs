@@ -58,7 +58,7 @@ pub(crate) enum Before {
 pub(crate) fn gives(p: &Pipe, before: bool) -> bool {
     deep(|| match p {
         Pipe::Bind(..) | Pipe::Unpack(..) | Pipe::Name(_) => false,
-        Pipe::App(f, args) => !gives_nothing(f) || !before && lacking(f, args.len()) > 0,
+        Pipe::App(f, args) => !sig(f).gives_nothing() || !before && lacking(f, args.len()) > 0,
         Pipe::Seq(ps) => ps.iter().any(|q| gives(q, before)),
         _ => true,
     })
@@ -78,7 +78,7 @@ pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) 
                 on.push(k);
                 false
             }
-            None => !gives_nothing(f),
+            None => !sig(f).gives_nothing(),
         },
         Pipe::Tuple(..) | Pipe::Bracket(..) | Pipe::Var(_, _) | Pipe::Lit(_) => true,
     })
@@ -87,14 +87,6 @@ pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) 
 /// Whether the step `p`, of no function of a group being checked, reads the value before it.
 pub(crate) fn reads(p: &Pipe) -> bool {
     Marks::of(&Owns::default(), None, Before::Value, Vec::new(), p).0.reads.any()
-}
-
-/// Whether a call of `f` gives no value; of a name the check chooses the function of, whether none does.
-fn gives_nothing(f: &Fun) -> bool {
-    match f {
-        Fun::Open(o) => o.gives_nothing(),
-        f => sig(f).gives_nothing(),
-    }
 }
 
 /// How many parameters a call of `f` with `n` arguments lacks; of a name the check chooses the function
@@ -434,7 +426,7 @@ impl Marks<'_> {
             reads = reads.max(self.placed(a, to));
         }
         let lacks = open_lacking(o, args.len()) > 0;
-        (if lacks { Depends::Yes } else { reads }, reads, !o.gives_nothing() || lacks && self.before == Before::Nothing)
+        (if lacks { Depends::Yes } else { reads }, reads, !sig(o.callee()).gives_nothing() || lacks && self.before == Before::Nothing)
     }
 }
 

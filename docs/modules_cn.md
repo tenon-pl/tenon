@@ -236,7 +236,7 @@ keep = 2
   3. 打开的模块。
 - 所以本模块的名字盖过打开的模块的同名名字，局部名字也盖过打开的模块的同名名字。每种名字都这样：函数、全局变量、标签、类型定义、trait 和外部类型。被盖过的写全名。
 - 本模块没有这个名字、几个打开的模块有时报错，要写全名。冲突在用到时才报；打开两个有同名成员的模块没有错。
-- 唯一的例外：这些定义全是函数（`def` 或 `extern`），而且每个参数都写了类型时，由每处用法的类型在它们中选一个（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。本模块从不加入其中；`@qualified` 读入的模块没有打开。其中有函数的某个参数没写类型时，在用到的地方报错并指出它；别的名字（全局变量、标签、类型、trait、trait 的方法、运算符）仍然有歧义。
+- 唯一的例外：这些定义全是函数（`def` 或 `extern`），而且每个参数都写了类型时，由每处用法的类型在它们中选一个（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。本模块从不加入其中；`@qualified` 读入的模块没有打开。其中有函数的某个参数没写类型，或者有的不给值、有的给值时，在用到的地方报错并指出它们；别的名字（全局变量、标签、类型、trait、trait 的方法、运算符）仍然有歧义。
 - 全名 `M.n` 只在 `M` 里找。`M` 要已读入，不用打开。
 - 参数和局部变量不能和本模块的函数、全局变量、标签同名。可以和打开的模块的同名，在看得见它的地方盖过那个名字。
 - 不带模块的赋值，名字照上面找到的是全局变量时就给那个变量赋值，打开的模块的也一样。否则绑定一个局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：所以函数体里的 `map = 3` 是盖过 `list.map` 的局部变量。
@@ -270,6 +270,7 @@ keep = 2
 
 - `shared is ambiguous: a.shared and b.shared are both visible; write one of them`：程序打开了都有 `shared` 的 `a` 和 `b`，自己没有定义，又不带模块写 `shared`；其中有一个不是函数
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`：两个都是函数，`m` 定义的是 `(def (length n) ...)`
+- `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`：`m` 定义 `(def (say x:num) (print x))`，`n` 定义 `(def (say x:text) x)`
 - `def (f index): parameter index is the name of a variable, function or definition`：程序定义了自己的 `index`
 - `index is a function and cannot be assigned: (index n:num) num`：程序定义了自己的 `index`，函数体里又写 `index = 3`
 - `a local name has no '.': a.b`

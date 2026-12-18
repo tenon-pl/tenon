@@ -734,6 +734,13 @@ impl<'a> Elab<'a> {
             let names = all.iter().map(Full::to_string).collect();
             return Err(format!("{n} is {}; {f} has a parameter with no written type ({x}), so the types do not choose between them: write the full name, or the type of {x} in {}", super::ast::listed(names, " and "), f.module).into());
         }
+        let (none, some): (Vec<usize>, Vec<usize>) = (0..funs.len()).partition(|i| funs[*i].sig().gives_nothing());
+        if !none.is_empty() && !some.is_empty() {
+            let names = all.iter().map(Full::to_string).collect();
+            let verb = if none.len() == 1 { "gives" } else { "give" };
+            let none = super::ast::listed(none.iter().map(|i| all[*i].to_string()).collect(), " and ");
+            return Err(format!("{n} is {}; {none} {verb} no value and the others one, so the types do not choose between them: write the full name", super::ast::listed(names, " and ")).into());
+        }
         let (fit, out): (Vec<usize>, Vec<usize>) = (0..funs.len()).partition(|i| takes(funs[*i].sig(), k));
         match fit[..] {
             [] => {

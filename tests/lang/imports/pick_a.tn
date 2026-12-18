@@ -13,3 +13,5 @@
 (def (desc l:[_]) (list.map show l))
 (def (join3 x:num y:num z:num) x * 100 + y * 10 + z)
 (def (mix x:num y:num z:num) x * 100 + y * 10 + z)
+(def (say x:num) (print x))
+(def (note x:num) (print x + 1))
