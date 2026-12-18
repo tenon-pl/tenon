@@ -15,7 +15,8 @@
 - A `def` of the name of a function variable or another local variable that the top level of its module bound
   in an earlier source text is an error; it was read, and calls went on using the variable.
 - A library's `extern` may refuse a literal 0 (`@nonzero`) and take the `-` right before a decimal literal as part of
-  it (`@signed`). Integer literals without a suffix of a type held by a signed Rust integer are in its range.
+  it (`@signed`). Integer literals without a suffix are in the range of the Rust integer type that holds them:
+  with `u32`, `0x100000005` is an error.
 - `num`, the type of integers without a suffix, is signed: 64-bit two's complement, Rust's `i64`. `3 - 5` is -2 and
   `-1 < 0` holds. `0xffffffffffffffff` is -1.
 - The integer type `u64`, with literals `5u64`, takes the place of `i64`, which `num` is.

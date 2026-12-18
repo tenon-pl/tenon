@@ -138,7 +138,7 @@ pub fn library() -> Library {
   - `float`, `str` and `obj` are all allowed.
   - `word` types are registered with `word` below; `carried` with `word` is an `install` error (section 5).
 - `word::<T>(name, path)`: values of foreign type `name` with carrier `word` are held by the integer type `T` (`T: rt::Word`).
-  - An integer literal without a suffix (`(literal integer name)`) has the width and sign of `T`: where `T` is a signed integer type of Rust, a decimal one is a number of `T`, with the `-` of a `@signed` operand, and a hexadecimal one its bits, else a read error; where `T` is unsigned or a type of the host's own, its bits are truncated to `T` (`as`: when `T` is `u32`, `0x100000005` is 5).
+  - An integer literal without a suffix (`(literal integer name)`) has the width and sign of `T`: where `T` is a signed integer type of Rust, a decimal one is a number of `T`, with the `-` of a `@signed` operand, and a hexadecimal one its bits; where `T` is an unsigned integer type of Rust, either one is a number of `T`; else a read error (when `T` is `u32`, `0x100000005` is one). Where `T` is a type of the host's own, it is a number of `u64`, converted to `T` by its `rt::Word`.
   - This is the same in process and compiled.
 - `TypeId` is checked only for `obj` types (section 5).
 - The core holds no sequence of values of its own: a type with parameters, lists too, is an `obj` type whose library holds its elements as it chooses. std's `List<T>` (`tenon_std::List`) holds a list's elements; a run in process holds a `List<Value>` in an object, and a host function takes the `List` of its own element type (`List<Sym>`, `List<i64>`), which std converts once per list and call.

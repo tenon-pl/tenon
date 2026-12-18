@@ -852,8 +852,7 @@ fn number(n: &crate::parse::lexer::Number<'_>, written: &str, minus: bool) -> Re
     let w = || crate::parse::source::written(written);
     match (number_binding(n)?, n.float()) {
         (Some(Binds::Numbers(crate::parse::lexer::NumForm::Integer, ty)), _) => {
-            // A type without a sign takes its width of any number written without a suffix.
-            let (bits, signed) = crate::host::registry::int_kind(&ty).filter(|(_, signed)| *signed).unwrap_or((64, false));
+            let (bits, signed) = crate::host::registry::int_kind(&ty).unwrap_or((64, false));
             let v = crate::rt::int_literal(&digits, bits, signed, &ty.to_string()).map_err(|e| format!("{written}: {}", e.message()))?;
             Ok(Lit::Word(crate::host::registry::in_width(&ty, v), ty, w()))
         }

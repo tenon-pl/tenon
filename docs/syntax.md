@@ -621,7 +621,7 @@ With std, each line run on its own:
 
 **Without a suffix**
 
-- The width and sign of an integer are those of the Rust type of `TYPE` (as the host registers it, [How a host registers](host.md) section 2.1; of a library declared without code, as the Rust path of its `foreign` item names it). Of an unsigned type narrower than `u64` the value is cut to that bit width, as by Rust's `as`: with `u32`, `0x100000005` is 5. The same in process and compiled.
+- The width and sign of an integer are those of the Rust type of `TYPE` (as the host registers it, [How a host registers](host.md) section 2.1; of a library declared without code, as the Rust path of its `foreign` item names it). A literal the type does not hold is a check error: with `u32`, `0x100000005` is one. The same in process and compiled.
 - An integer's type is the `TYPE` of `(literal integer TYPE)`, whose carrier must be `word`.
 - A float's type is the `TYPE` of `(literal float TYPE)`, whose carrier must be `float`.
 

@@ -175,9 +175,16 @@ fn a_program_runs_on_a_library_without_std() {
 }
 
 #[test]
-fn a_literal_of_a_narrower_word_type_is_cut_to_its_width() {
-    let source = "(import halfs)\n(note_h 0x100000005)\n(note_h 4294967295)\n(note_h 0xffffffffffffffff)";
-    assert_eq!(run(source), Ok(("5\n4294967295\n4294967295\n".into(), None)));
+fn a_literal_of_a_narrower_word_type_is_a_number_of_its_width() {
+    let source = "(import halfs)\n(note_h 4294967295)\n(note_h 0xffffffff)\n(note_h 0)";
+    assert_eq!(run(source), Ok(("4294967295\n4294967295\n0\n".into(), None)));
+    for (literal, e) in [
+        ("4294967296", "4294967296: number too large; h literals are at most 4294967295"),
+        ("0x100000005", "0x100000005: number too large; h literals are at most 4294967295"),
+        ("0xffffffffffffffff", "0xffffffffffffffff: number too large; h literals are at most 4294967295"),
+    ] {
+        assert_eq!(error(&format!("(import halfs)\n(note_h {literal})")), e);
+    }
 }
 
 #[test]
