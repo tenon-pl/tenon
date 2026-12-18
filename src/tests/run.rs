@@ -129,6 +129,26 @@ fn what_is_written_nests_to_any_depth() {
 }
 
 #[test]
+fn nesting_is_read_and_checked_in_time_linear_in_its_depth() {
+    super::install();
+    // Each takes seconds in a debug build; read or checked again at each level, minutes.
+    let n = 20000;
+    let nest = |open: &str, x: &str, close: &str| format!("{}{x}{}", open.repeat(n), close.repeat(n));
+    let names = |x: &str, rest: &str| nest("(", x, rest).replacen(rest, "", 1);
+    let sources = [
+        format!("x = {}\nx", nest("(", "7", ")")),
+        format!("(def (f t) {} = t |> a + b)\n(f {})", names("a, b)", ", _)"), names("1, 2)", ", 3)")),
+        format!("(def (f t) {} = t |> a + b)\n(f {})", names("a:num, b)", ", _)"), names("1, 2)", ", 3)")),
+        format!("(def (f x) (case {} v _ 0 x))\n1", nest("(some ", "v", ")")),
+    ];
+    for source in sources {
+        let start = std::time::Instant::now();
+        passes(&source);
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "{:?} to read and check {}...", start.elapsed(), &source[..60]);
+    }
+}
+
+#[test]
 fn making_code_looks_at_each_part_a_bounded_number_of_times() {
     super::install();
     let looked = |source: String| {
