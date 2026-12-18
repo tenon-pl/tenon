@@ -37,9 +37,10 @@ impl<'a> Elab<'a> {
     /// `[a, b, ...]` or `{a, b, ...}`, opened by `open`: built by the `(literal ...)` item of that pair seen here.
     pub(crate) fn bracket_literal(&mut self, x: &Syn, open: u8, elements: &[Pipeline]) -> Result<Pipe, CheckError> {
         use crate::parse::names::{Binds, LitKind, bracket};
-        let written = crate::parse::source::shown(&self.src[x.start as usize..x.end as usize]);
-        let bound = crate::parse::names::with(|s| s.literal_binding(LitKind::Bracket(open), &written).map(|b| b.map(|b| b.binds.clone())))?;
-        let Some(Binds::Brackets(_, e, p)) = bound else { return Err(format!("no (literal {} ...) is visible: {written} has no type", bracket(open)).into()) };
+        // Made for a message only: made at each level of literals nested deep, it copies all those inside.
+        let written = || crate::parse::source::shown(&self.src[x.start as usize..x.end as usize]);
+        let bound = crate::parse::names::with(|s| s.literal_binding(LitKind::Bracket(open)).map(|b| b.map(|b| b.binds.clone())).map_err(|e| format!("{}: {e}", written())))?;
+        let Some(Binds::Brackets(_, e, p)) = bound else { return Err(format!("no (literal {} ...) is visible: {} has no type", bracket(open), written()).into()) };
         let built = |f| crate::host::builtins::builtin(f).expect("a function a (literal ...) item names");
         let builds = std::sync::Arc::new(Builds { open, empty: built(e), push: built(p) });
         let ps = elements.iter().map(|pl| self.inside(|e| e.part(pl, Part::Element(open)))).collect::<Result<Vec<_>, _>>()?;

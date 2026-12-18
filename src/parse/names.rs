@@ -228,13 +228,13 @@ impl Space {
 
     /// The `(literal ...)` items that bind literals of the kind `k` where the item read stands:
     /// the one that does, `None` where none does, an error where two do.
-    pub(crate) fn literal_binding(&self, k: LitKind, written: &str) -> Result<Option<&LitBinding>, String> {
+    pub(crate) fn literal_binding(&self, k: LitKind) -> Result<Option<&LitBinding>, String> {
         let mut seen = self.literals.iter().filter(|b| b.binds.binds(k) && self.visible().any(|m| self.seen_from(b.module, b.at, m, self.at)));
         match (seen.next(), seen.next()) {
             (b, None) => Ok(b),
             (Some(a), Some(b)) => {
                 let shown = |b: &LitBinding| super::source::shown(b.written.as_str());
-                Err(format!("{written}: {} bound twice here: {} {} and {} {}", k.are(), a.module, shown(a), b.module, shown(b)))
+                Err(format!("{} bound twice here: {} {} and {} {}", k.are(), a.module, shown(a), b.module, shown(b)))
             }
             (None, Some(_)) => unreachable!(),
         }
@@ -244,7 +244,7 @@ impl Space {
     /// gives numbers of the form `f` the type `t`.
     pub(crate) fn suffix_of(&self, f: NumForm, t: &crate::types::Ty) -> Option<(Sym, Full)> {
         self.literals.iter().find_map(|b| match &b.binds {
-            Binds::Suffix(g, s, by, u) if *g == f && u == t && self.literal_binding(LitKind::Suffix(f, s), s).is_ok_and(|x| x == Some(b)) => Some((*s, *by)),
+            Binds::Suffix(g, s, by, u) if *g == f && u == t && self.literal_binding(LitKind::Suffix(f, s)).is_ok_and(|x| x == Some(b)) => Some((*s, *by)),
             _ => None,
         })
     }

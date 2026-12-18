@@ -911,7 +911,7 @@ fn no_zero(p: &Pipe) -> Result<(), CheckError> {
 fn number_binding(n: &crate::parse::lexer::Number<'_>) -> Result<Option<Binds>, CheckError> {
     let form = n.form();
     let kind = n.suffix().map_or(LitKind::Number(form), |x| LitKind::Suffix(form, x));
-    crate::parse::names::with(|s| s.literal_binding(kind, n.written).map(|b| b.map(|b| b.binds.clone()))).map_err(CheckError::from)
+    crate::parse::names::with(|s| s.literal_binding(kind).map(|b| b.map(|b| b.binds.clone())).map_err(|e| format!("{}: {e}", n.written))).map_err(CheckError::from)
 }
 
 /// The literal the number `n` is (`number_binding`), written `written`, with a `-` before its digits
@@ -951,7 +951,7 @@ pub(crate) fn suffixed(l: &Lit, t: &Ty) -> Option<String> {
 /// The literal the string written `w` (quotes included) is, as the `(literal string ...)` item
 /// seen here binds it.
 fn string(w: &str) -> Result<Lit, CheckError> {
-    match crate::parse::names::with(|s| s.literal_binding(crate::parse::names::LitKind::Str, w).map(|b| b.map(|b| b.binds.clone())))? {
+    match crate::parse::names::with(|s| s.literal_binding(crate::parse::names::LitKind::Str).map(|b| b.map(|b| b.binds.clone())).map_err(|e| format!("{w}: {e}")))? {
         Some(crate::parse::names::Binds::Strings(ty, f)) => Ok(converted(&crate::parse::lexer::string_text(w), f, ty, w)),
         _ => Err(format!("no (literal string ...) is visible: {w} has no type").into()),
     }

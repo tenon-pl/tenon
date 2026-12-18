@@ -502,5 +502,5 @@ fn replayed(fed: &str, history: &mut String) {
 /// which a literal in quotes writes.
 fn is_text(t: &Ty) -> bool {
     use crate::parse::names::{Binds, LitKind};
-    crate::parse::names::with(|s| matches!(s.literal_binding(LitKind::Str, ""), Ok(Some(b)) if matches!(&b.binds, Binds::Strings(x, _) if x == t)))
+    crate::parse::names::with(|s| matches!(s.literal_binding(LitKind::Str), Ok(Some(b)) if matches!(&b.binds, Binds::Strings(x, _) if x == t)))
 }
