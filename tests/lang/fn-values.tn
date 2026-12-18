@@ -534,13 +534,13 @@ f:num->num = (hold inc)
 g:num->num->num = (hold add)
 (print (g 1 2))
 
-# expect error: 3:29: def (hold r): r is num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
+# expect error: 3:33: def (hold r): r is num->num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num->num = ...
 
 # ---
 (def (inc n:num) n + 1)
 (def (hold r:num->num) t = r |> t)
 
-# expect error: 2:24: def (hold r): r is num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
+# expect error: 2:28: def (hold r): r is num->num, a function value: a variable holds one where a function type is written for it, as in t:num->num = ...
 
 # ---
 (def (add k:num n:num) n + k)

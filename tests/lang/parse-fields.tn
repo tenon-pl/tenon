@@ -171,7 +171,7 @@ t:(a: num, b: num) = (1, 2)
 (type shape <circle: (r: num)>)
 (circle (r = 1))
 
-# expect error: 2:9: r = 1 gives no value, where circle takes v:num
+# expect error: 2:10: r = 1 gives no value, where circle takes v:num
 
 # ---
 # What a field is given is one item.

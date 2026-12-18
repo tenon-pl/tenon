@@ -98,7 +98,7 @@ sub |> c16 |> r16 = id |> (print "(pick (else 0 (vowels main))):" r16)
 (import toy)
 (def (toy.steps g:sym) g |> f = size |> f = id)
 
-# expect error: 2:41: def (toy.steps g): f holds num, so it cannot be bound to sym: id gives sym
+# expect error: 2:45: def (toy.steps g): f holds num, so it cannot be bound to sym: id gives sym
 
 # ---
 (import toy)

@@ -323,7 +323,7 @@ n = 3
 (def (f h) x = h |> (h 4))
 (f inc)
 
-# expect error: 7:12: def (f h): h is num->a, a function value: a variable holds one where a function type is written for it, as in x:num->_ = ...
+# expect error: 7:16: def (f h): h is num->a, a function value: a variable holds one where a function type is written for it, as in x:num->_ = ...
 
 # ---
 # A parameter with no type that has to be a number and a function.

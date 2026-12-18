@@ -101,6 +101,45 @@ pub(super) fn position_of<'a>(up: &[(u32, &'a Pipe, usize)]) -> Option<(&'a Pipe
     Some((p, x))
 }
 
+/// The positions from the pattern `xs` to its part `x`, outermost first.
+pub(super) fn path_of(xs: &[Slot], x: &Slot) -> Option<Vec<usize>> {
+    xs.iter().enumerate().find_map(|(k, y)| match y {
+        y if std::ptr::eq(x, y) => Some(vec![k]),
+        Slot::Names(ys, _) => deep(|| path_of(ys, x)).map(|p| [k].into_iter().chain(p).collect()),
+        _ => None,
+    })
+}
+
+/// Where the part at `path` of the value bound to a pattern of `(a, b, ...) = q`, written at `at`,
+/// is: the value written at that position of `q` where `q` writes the tuple, else the part of the
+/// pattern bound to it.
+pub(super) fn bound_part(at: Option<&crate::parse::source::Written>, xs: &[Slot], q: &Pipe, path: &[usize]) -> Option<crate::parse::source::Written> {
+    let value = path.iter().try_fold(q, |p, k| match p {
+        Pipe::Tuple(ps, ..) => ps.get(*k),
+        _ => None,
+    });
+    value.and_then(Pipe::at).cloned().or_else(|| pattern_part(at, xs, path))
+}
+
+/// Where the part at `path` of the pattern of `(a, b, ...) = ...`, written at `at`, is: its name,
+/// or the `(` of a pattern; the whole pattern for no path.
+pub(super) fn pattern_part(at: Option<&crate::parse::source::Written>, xs: &[Slot], path: &[usize]) -> Option<crate::parse::source::Written> {
+    let x = match path.split_first() {
+        None => None,
+        Some((k, rest)) => Some(rest.iter().try_fold(xs.get(*k)?, |x, k| match x {
+            Slot::Names(ys, _) => ys.get(*k),
+            _ => None,
+        })?),
+    };
+    let w = at?.pattern_part(path)?;
+    let fits = match x {
+        Some(Slot::Local(n, _)) => w.as_str() == n.written(),
+        Some(Slot::Blank) => w.as_str() == "_",
+        _ => w.as_str() == "(",
+    };
+    fits.then_some(w)
+}
+
 /// The name of the variable `x`.
 pub(super) fn slot(x: &Slot) -> String {
     match x {

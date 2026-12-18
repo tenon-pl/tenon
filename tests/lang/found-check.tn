@@ -3,14 +3,14 @@
 (import imports.flow)
 (q:(num, num) = (q = 7 |> (1, 2))) |> 1
 
-# expect error: 4:1: q holds num, so it cannot be bound to (num, num)
+# expect error: 4:2: q holds num, so it cannot be bound to (num, num)
 
 # ---
 # The same with the name a position of a tuple.
 (import imports.flow)
 ((q:num, r) = (q = "a" |> (1, 2))) |> 1
 
-# expect error: 3:1: q holds text, so it cannot be bound to num
+# expect error: 3:3: q holds text, so it cannot be bound to num
 
 # ---
 # Each argument of a TYPE... parameter where no value comes before.

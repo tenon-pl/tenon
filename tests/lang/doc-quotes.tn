@@ -96,7 +96,7 @@ o = (list.index 5 l)
 (import imports.flow)
 (def (f x:(num text)) x)
 
-# expect error: 3:20: type (num text) of parameter x: num has no type parameters; found (num text)
+# expect error: 3:11: type (num text) of parameter x: num has no type parameters; found (num text)
 
 # ---
 # repl.md: a global variable defined and never read, also where it is named like a parameter

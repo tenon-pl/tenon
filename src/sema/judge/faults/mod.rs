@@ -149,10 +149,10 @@ impl<'t, 'a> Faults<'t, 'a> {
         let i = node_at(at);
         self.failed = Some(i);
         let e = match what {
-            Found::Wrong(k) => self.wrong(i, j.wrong[k].1),
+            Found::Wrong(k) => self.wrong(i, j.wrong[k].1).into(),
             Found::Operand(k) | Found::Bound(k) => self.held(k, all),
             Found::Fault(k) => self.fault(&all[k]),
-            Found::Body => self.wrong(i, Wrong::Body),
+            Found::Body => self.wrong(i, Wrong::Body).into(),
         };
         let whole = |e: String| match self.text.own(i) {
             Some(o) => format!("{}: {e}", o.def.what),
@@ -164,7 +164,7 @@ impl<'t, 'a> Faults<'t, 'a> {
         self.by_text = self.by_text(i, whole(String::new()));
         let n = self.text.node(i);
         let at = n.p.at().or_else(|| n.up.iter().rev().find_map(|(_, p, _)| p.at()));
-        Some(CheckError::from(whole(e)).at(at))
+        Some(e.map(whole).at(at))
     }
 
     /// Where the node `i` is in an argument read as the text says, as only what is written there told the types
@@ -307,11 +307,11 @@ impl<'t, 'a> Faults<'t, 'a> {
         by
     }
 
-    fn fault(&mut self, e: &Error) -> String {
+    fn fault(&mut self, e: &Error) -> CheckError {
         let (id, at, asks) = self.s.source(e.id);
         let n = self.text.node(node_at(at));
         match &e.fault {
-            Fault::Uses { of, uses } => return self.uses(*of, uses),
+            Fault::Uses { of, uses } => return self.uses(*of, uses).into(),
             Fault::UntoldPlace { place } => {
                 let (at, e) = self.text.place(&n);
                 let who = match at {
@@ -332,7 +332,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let e = stage(e.p);
                 let said = format!("{who} takes a function, and nothing tells whether {e} is that function or what it gives: {write}");
                 self.undecided = Some(Undecided { id, place: *place, said });
-                return format!("nothing tells whether {who} takes a value or a function, and {e} is read in another way for each: {write}");
+                return format!("nothing tells whether {who} takes a value or a function, and {e} is read in another way for each: {write}").into();
             }
             Fault::Later { of } => {
                 let t = self.ty(*of);
@@ -344,14 +344,14 @@ impl<'t, 'a> Faults<'t, 'a> {
                     Some(x) => format!("write {}:TYPE", slot(x)),
                     None => "write the type of the parameter or variable that tells it, as in x:TYPE".into(),
                 };
-                return format!("{gives}, which only what follows tells: {write}");
+                return format!("{gives}, which only what follows tells: {write}").into();
             }
             Fault::UntoldField { of, none } => {
                 let f = call(n.p).and_then(|(f, _)| open_field(f)).expect("a field of several types");
                 let why = if *none { "none of them fits the uses of it here" } else { "nothing tells which it is here" };
-                return format!("{}, and {why}: {} or {}", f.said(), self.write_type(n.i, *of), f.typed());
+                return format!("{}, and {why}: {} or {}", f.said(), self.write_type(n.i, *of), f.typed()).into();
             }
-            Fault::Untold { given } => return self.untold(&n, asks, *given),
+            Fault::Untold { given } => return self.untold(&n, asks, *given).into(),
             Fault::Junctions { from, defs, .. } => {
                 let by = self.role_names(defs, &self.roles.junctions);
                 let from = self.ty(*from);
@@ -361,7 +361,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                     Some((f, _)) if whole && !operator(f) => format!("write {}, X the whole {from}", with_x(n.p)),
                     _ => "write the type it takes".into(),
                 };
-                return format!("{} gets {from} by @junction {} alike: {write}", self.step_name(&n), by.join(" and @junction "));
+                return format!("{} gets {from} by @junction {} alike: {write}", self.step_name(&n), by.join(" and @junction ")).into();
             }
             Fault::Converts { have, want, defs } => {
                 let by = self.role_names(defs, &self.roles.converts);
@@ -373,9 +373,9 @@ impl<'t, 'a> Faults<'t, 'a> {
                 if self.s.types.among(*want).is_some()
                     && let Some(f) = taken.and_then(open_field)
                 {
-                    return format!("{}, and @convert {} each turn {} into one: write {}", f.said(), by.join(" and "), self.ty(*have), f.typed());
+                    return format!("{}, and @convert {} each turn {} into one: write {}", f.said(), by.join(" and "), self.ty(*have), f.typed()).into();
                 }
-                return format!("@convert {} each turn {} into {}: keep one", by.join(" and "), self.ty(*have), self.ty(*want));
+                return format!("@convert {} each turn {} into {}: keep one", by.join(" and "), self.ty(*have), self.ty(*want)).into();
             }
             Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
         }
@@ -387,23 +387,23 @@ impl<'t, 'a> Faults<'t, 'a> {
                 {
                     let (have, to) = (self.ty(*g), self.ty(*want));
                     if want == fills {
-                        return format!("{} is handed {have}, where its arguments read {to}: write the type of the value it is given", self.step_name(&n));
+                        return format!("{} is handed {have}, where its arguments read {to}: write the type of the value it is given", self.step_name(&n)).into();
                     }
                     if want == out {
                         return match self.text.place(&n).0 {
-                            Where::Step => format!("{} gives {have} here, where {to} is taken", self.step_name(&n)),
+                            Where::Step => format!("{} gives {have} here, where {to} is taken", self.step_name(&n)).into(),
                             _ => self.goes(&n, last, last, *g, *want),
                         };
                     }
                 }
-                self.step(&n, *from, readers)
+                self.step(&n, *from, readers).into()
             }
             Asks::Equal { have, want } | Asks::Put { from: have, to: want } | Asks::Give { from: have, to: want, .. } => self.goes(&n, asks, self.s.asks(e.id), *have, *want),
             Asks::Field { .. } => {
-                let Asks::Equal { have, want } = self.s.asks(e.id) else { return format!("internal error: {} has no field", stage(n.p)) };
-                format!("{} gives {}, where {} is taken", self.step_name(&n), self.ty(*have), self.ty(*want))
+                let Asks::Equal { have, want } = self.s.asks(e.id) else { return format!("internal error: {} has no field", stage(n.p)).into() };
+                format!("{} gives {}, where {} is taken", self.step_name(&n), self.ty(*have), self.ty(*want)).into()
             }
-            Asks::Read { .. } | Asks::Lacks { .. } => format!("internal error: {} has no reading", stage(n.p)),
+            Asks::Read { .. } | Asks::Lacks { .. } => format!("internal error: {} has no reading", stage(n.p)).into(),
         }
     }
 

@@ -6,27 +6,27 @@ use super::*;
 impl<'a> Faults<'_, 'a> {
     /// A value of type `have` does not go where `want` is taken, as `asks` says at `n`; `last` fails,
     /// for a value taken as a constant function what that gives.
-    pub(super) fn goes(&mut self, n: &Node<'a>, asks: &Asks, last: &Asks, have: T, want: T) -> String {
+    pub(super) fn goes(&mut self, n: &Node<'a>, asks: &Asks, last: &Asks, have: T, want: T) -> CheckError {
         let equal = matches!(asks, Asks::Equal { .. });
         // A binding goes nowhere itself: the value before it does.
         let passes = matches!(asks, Asks::Give { .. });
         match n.p {
             Pipe::Bind(x, q, _, w) if !passes => return self.bound(n, asks, x, (q, w), have, want),
-            Pipe::Unpack(xs, q, w) if !passes => return self.unpacked(equal, xs, q, (w, self.text.fields(n)), have, want),
+            Pipe::Unpack(xs, q, w) if !passes => return self.unpacked(equal, (xs, n.p.at()), q, (w, self.text.fields(n)), have, want),
             _ => {}
         }
         if equal && let Some(e) = self.called_as(n, have, want) {
-            return e;
+            return e.into();
         }
         let (g, w) = (self.ty(have), self.ty(want));
         let (at, e) = self.text.place(n);
         if let Where::Param(f, _) = at
             && let Some(text) = sums::not_in_every_tag(f, &g)
         {
-            return text;
+            return text.into();
         }
         if let Some(text) = self.arity(&e, &g, &w) {
-            return text;
+            return text.into();
         }
         // The function a place takes, where what is written there is the body of one.
         let (inner, to) = match last {
@@ -35,17 +35,17 @@ impl<'a> Faults<'_, 'a> {
         };
         let whole = self.j.places.iter().rev().find(|(i, _)| *i == n.i).map(|(_, t)| *t).filter(|t| *t != want).map(|t| self.ty(t));
         match at {
-            Where::Param(f, k) if equal && operator(f) && alike(sig(f)) => return self.operands(&e, f, k, &g, &w),
+            Where::Param(f, k) if equal && operator(f) && alike(sig(f)) => return self.operands(&e, f, k, &g, &w).into(),
             Where::Param(f, k) if cases(f).is_some_and(|c| k == c.branches.len())
                 && let Some((_, p, _)) = e.up.last()
                 && let Some((_, args)) = call(p)
                 && let Some(text) = self.branches(f, args, &g, &w) =>
             {
-                return text;
+                return text.into();
             }
             Where::Branch => {
                 let (a, b) = if e.up.last().is_some_and(|(.., k)| *k == 0) { (&g, &w) } else { (&w, &g) };
-                return format!("the branches of case give {a} and {b}");
+                return format!("the branches of case give {a} and {b}").into();
             }
             Where::Body => {
                 let own = self.text.own(n.i);
@@ -55,9 +55,10 @@ impl<'a> Faults<'_, 'a> {
                 return match before {
                     true => format!("the body gives {g}{start}, where its definition {} gives {w}", crate::sema::elab::defined_at(own.and_then(|o| o.def.before))),
                     false => format!("the body gives {g}{start}, where its calls take {w}"),
-                };
+                }
+                .into();
             }
-            Where::Bound(x) if is_given(e.p) => return format!("{} holds {w}; the value it is bound to is {g}", slot(x)),
+            Where::Bound(x) if is_given(e.p) => return format!("{} holds {w}; the value it is bound to is {g}", slot(x)).into(),
             Where::Bound(x) if !matches!(w, Ty::Fn(..)) && whole.is_none() => return self.holds(x, &e, have, want),
             _ => {}
         }
@@ -67,7 +68,7 @@ impl<'a> Faults<'_, 'a> {
         };
         let takes = self.takes(at, Some(taken));
         if let (Where::Names(xs, w), Asks::Put { .. } | Asks::Give { .. }) = (at, asks) {
-            return self.unpacked(true, xs, e.p, (w, None), have, want);
+            return self.unpacked(true, (xs, e.up.last().and_then(|(_, p, _)| p.at())), e.p, (w, None), have, want);
         }
         let given = match &whole {
             Some(Ty::Fn(ps, _)) if matches!(g, Ty::Fn(..)) => format!("on the {} it is given, ", ps[0]),
@@ -89,7 +90,7 @@ impl<'a> Faults<'_, 'a> {
             Where::Param(f, _) if inner && !to.has_vars() && declared(f) => Some(format!(": write a value of type {to}")),
             _ => None,
         });
-        format!("{takes}; {given}{}{not}{start}{}", self.gives(&e, &g), write.unwrap_or_default())
+        format!("{takes}; {given}{}{not}{start}{}", self.gives(&e, &g), write.unwrap_or_default()).into()
     }
 
     /// The operand `k` of the operator `f`, which takes two of one type, is a `g` and the other a `w`.
@@ -110,36 +111,39 @@ impl<'a> Faults<'_, 'a> {
         }
     }
 
-    /// `x`, which holds a `want`, is bound to what `e` gives, a `have`.
-    pub(super) fn holds(&mut self, x: &Slot, e: &Node<'a>, have: T, want: T) -> String {
+    /// `x`, which holds a `want`, is bound to what `e` gives, a `have`; the error is at `e`.
+    pub(super) fn holds(&mut self, x: &Slot, e: &Node<'a>, have: T, want: T) -> CheckError {
         let (g, w) = (&self.ty(have), &self.ty(want));
         if let (Slot::Names(xs, written), Ty::Tuple(ts)) = (x, w)
             && ts.len() == xs.len()
         {
-            return apart(xs, written, &self.text.shown(e), None, g, ts);
+            return CheckError::about(e.p.at(), apart(xs, written, &self.text.shown(e), None, g, ts).0);
         }
         let hint = self.holds_itself(e.i, have, want).or_else(|| self.hint(e, g, w)).unwrap_or_default();
-        format!("{}: {}{hint}", holds_other(&slot(x), w, g), self.gives(e, g))
+        CheckError::about(e.p.at(), format!("{}: {}{hint}", holds_other(&slot(x), w, g), self.gives(e, g)))
     }
 
     /// The binding `n` of `x` to `q` asks for what cannot be.
-    pub(super) fn bound(&mut self, n: &Node<'a>, asks: &Asks, x: &'a Slot, (q, written): (&'a Pipe, &ast::Written), have: T, want: T) -> String {
+    pub(super) fn bound(&mut self, n: &Node<'a>, asks: &Asks, x: &'a Slot, (q, written): (&'a Pipe, &ast::Written), have: T, want: T) -> CheckError {
         let (g, w) = (self.ty(have), self.ty(want));
         let typed = written.as_ref().is_some_and(|w| !w.is_hole()) || matches!(x, Slot::Local(_, Holds::Fn(..)));
         match asks {
-            _ if matches!(x, Slot::Carried(..)) => carried(x, &g, &w),
-            _ if is_given(q) => format!("{} holds {w}; the value it is bound to is {g}", slot(x)),
-            Asks::Equal { .. } if typed => holds_other(&slot(x), &w, &g),
+            _ if matches!(x, Slot::Carried(..)) => carried(x, &g, &w).into(),
+            _ if is_given(q) => format!("{} holds {w}; the value it is bound to is {g}", slot(x)).into(),
+            Asks::Equal { .. } if typed => holds_other(&slot(x), &w, &g).into(),
             _ => self.holds(x, &self.text.node(n.i + 1), have, want),
         }
     }
 
-    /// So does `(a, b) = q`.
-    pub(super) fn unpacked(&mut self, equal: bool, xs: &'a [Slot], q: &'a Pipe, (w, fields): (&ast::Written, Option<&[crate::sym::Sym]>), have: T, want: T) -> String {
+    /// So does `(a, b) = q`, the pattern `xs` written at `at`.
+    pub(super) fn unpacked(&mut self, equal: bool, (xs, at): (&'a [Slot], Option<&'a crate::parse::source::Written>), q: &'a Pipe, (w, fields): (&ast::Written, Option<&[crate::sym::Sym]>), have: T, want: T) -> CheckError {
         let of = if is_given(q) { "the value".to_string() } else { stage(q) };
         let (g, t) = (self.ty(have), self.ty(want));
         match &t {
-            Ty::Tuple(ts) if equal && ts.len() == xs.len() => apart(xs, w, &of, fields, &g, ts),
+            Ty::Tuple(ts) if equal && ts.len() == xs.len() => {
+                let (e, path) = apart(xs, w, &of, fields, &g, ts);
+                CheckError::about(text::pattern_part(at, xs, &path).as_ref(), e)
+            }
             _ => {
                 let mut here = None;
                 let mut find = |x: &'a Slot| {
@@ -151,10 +155,11 @@ impl<'a> Faults<'_, 'a> {
                 xs.iter().for_each(|x| x.leaves(&mut find));
                 let x = here.unwrap_or(&xs[0]);
                 let holds = holds_other(&slot(x), &t, &g);
+                let path = text::path_of(xs, x).unwrap_or_default();
                 match xs.iter().position(|y| std::ptr::eq(x, y)) {
-                    _ if equal => holds,
-                    Some(k) => format!("{holds}: {} gives {g}", part_at(k, &of, fields)),
-                    None => format!("{holds}: {of} gives {g} there"),
+                    _ if equal => CheckError::about(text::pattern_part(at, xs, &path).as_ref(), holds),
+                    Some(k) => CheckError::about(text::bound_part(at, xs, q, &path).as_ref(), format!("{holds}: {} gives {g}", part_at(k, &of, fields))),
+                    None => CheckError::about(text::pattern_part(at, xs, &path).as_ref(), format!("{holds}: {of} gives {g} there")),
                 }
             }
         }
@@ -198,22 +203,24 @@ fn part_at(k: usize, of: &str, fields: Option<&[crate::sym::Sym]>) -> String {
     fields.map_or_else(|| format!("position {k} of {of}"), |fs| format!("the field {}", fs[k]))
 }
 
-/// Why `of`, a `g`, is not taken apart into the places `xs`, for which `w` is written and which take `ts`.
-fn apart(xs: &[Slot], w: &ast::Written, of: &str, fields: Option<&[crate::sym::Sym]>, g: &Ty, ts: &[Ty]) -> String {
+/// Why `of`, a `g`, is not taken apart into the places `xs`, for which `w` is written and which take `ts`;
+/// and the positions to the part of `xs` it is about.
+fn apart(xs: &[Slot], w: &ast::Written, of: &str, fields: Option<&[crate::sym::Sym]>, g: &Ty, ts: &[Ty]) -> (String, Vec<usize>) {
     let names = shown_names(xs, w);
     let Ty::Tuple(gs) = g else {
-        return format!("{names} = ... takes a tuple, as in {names} = (1, t), a variable that holds one or a call of a function that gives one; {of} is {g}");
+        return (format!("{names} = ... takes a tuple, as in {names} = (1, t), a variable that holds one or a call of a function that gives one; {of} is {g}"), Vec::new());
     };
     if gs.len() != ts.len() {
-        return format!("{names} = {of} binds {} names, but {of} is {g}, which has {} positions", xs.len(), gs.len());
+        return (format!("{names} = {of} binds {} names, but {of} is {g}, which has {} positions", xs.len(), gs.len()), Vec::new());
     }
     let k = gs.iter().zip(ts).position(|(g, t)| !unifiable(g, t)).unwrap_or(0);
     let at = part_at(k, of, fields);
-    match (&xs[k], &ts[k]) {
+    let (e, path) = match (&xs[k], &ts[k]) {
         (Slot::Names(ys, w), Ty::Tuple(ts)) => deep(|| apart(ys, w, &at, None, &gs[k], ts)),
-        (x @ Slot::Carried(..), t) => carried(x, &gs[k], t),
-        (x, t) => format!("{} holds {t}; {at} gives {}", slot(x), gs[k]),
-    }
+        (x @ Slot::Carried(..), t) => (carried(x, &gs[k], t), Vec::new()),
+        (x, t) => (format!("{} holds {t}; {at} gives {}", slot(x), gs[k]), Vec::new()),
+    };
+    (e, [k].into_iter().chain(path).collect())
 }
 
 /// Why a `g` is not what the pattern `x` takes, a `t`.
@@ -224,7 +231,7 @@ fn carried(x: &Slot, g: &Ty, t: &Ty) -> String {
             _ => carried(y, g, t),
         },
         Slot::Names(xs, w) => match t {
-            Ty::Tuple(ts) if ts.len() == xs.len() => apart(xs, w, "the value", None, g, ts),
+            Ty::Tuple(ts) if ts.len() == xs.len() => apart(xs, w, "the value", None, g, ts).0,
             _ => {
                 let at = xs.iter().enumerate().position(|(k, _)| written_at(w, k) == Some(t)).or_else(|| xs.iter().position(|x| matches!(x, Slot::Names(..) | Slot::Carried(..))));
                 at.map_or_else(|| format!("{} holds {t}; the value it is bound to is {g}", shown_names(xs, w)), |k| carried(&xs[k], g, t))

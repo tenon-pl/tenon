@@ -259,21 +259,21 @@
 (def (h p) u = (5 |> (kk p)) |> f:num->num = p |> u)
 1
 
-# expect error: 3:12: def (h p): (5 |> (kk p)) gives num->num, a function value: a variable holds one where a function type is written for it, as in u:num->num = ...
+# expect error: 3:16: def (h p): (5 |> (kk p)) gives num->num, a function value: a variable holds one where a function type is written for it, as in u:num->num = ...
 
 # ---
 (import imports.flow)
 (def (h p) f:num->num = p |> 5 |> w = p |> w)
 1
 
-# expect error: 2:35: def (h p): p is num->num, a function value: a variable holds one where a function type is written for it, as in w:num->num = ...
+# expect error: 2:39: def (h p): p is num->num, a function value: a variable holds one where a function type is written for it, as in w:num->num = ...
 
 # ---
 (import imports.flow)
 (def (h p) 5 |> w = p |> f:num->num = p |> w)
 1
 
-# expect error: 2:17: def (h p): p is num->num, a function value: a variable holds one where a function type is written for it, as in w:num->num = ...
+# expect error: 2:21: def (h p): p is num->num, a function value: a variable holds one where a function type is written for it, as in w:num->num = ...
 
 # ---
 (import imports.flow)

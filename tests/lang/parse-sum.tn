@@ -109,7 +109,7 @@ c:nope->num = (case (ok v) v)
 # Type definition parameters by count.
 (def (f x:(opt num text)) 1)
 
-# expect error: 2:24: type (opt num text) of parameter x: opt has 1 type parameter, as in (opt a); found (opt num text)
+# expect error: 2:11: type (opt num text) of parameter x: opt has 1 type parameter, as in (opt a); found (opt num text)
 
 # ---
 (def (f x:opt) 1)
@@ -120,7 +120,7 @@ c:nope->num = (case (ok v) v)
 (type result <ok | err>)
 (def (f x:(result num)) 1)
 
-# expect error: 2:22: type (result num) of parameter x: result has no type parameters; found (result num)
+# expect error: 2:11: type (result num) of parameter x: result has no type parameters; found (result num)
 
 # ---
 # Recursion through no sum.
@@ -132,7 +132,7 @@ c:nope->num = (case (ok v) v)
 # Recursion with other parameters than the type definition's own.
 (type (tree a) <leaf | node: (tree (a, a))>)
 
-# expect error: 2:42: tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)
+# expect error: 2:30: tree refers to itself as (tree (a, a)); a recursive type refers to itself with its parameters as written: (tree a)
 
 # ---
 # A recursive type with no finite value.

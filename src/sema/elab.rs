@@ -572,6 +572,8 @@ impl<'a> Elab<'a> {
             None => r,
         };
         match r {
+            // An assignment in parentheses is where its name or pattern is written.
+            Ok(p) if matches!(x.node, Node::Paren(_)) && matches!(p, Pipe::Bind(..) | Pipe::Unpack(..)) && p.at().is_some() => Ok(p),
             Ok(p) => Ok(p.placed(at)),
             Err(e) => Err(e.at(at.get())),
         }

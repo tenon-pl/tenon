@@ -1643,7 +1643,7 @@ impl<'t> Reader<'t> {
         let head = match cx.as_deref_mut() {
             None => None,
             Some(cx) if own_var(cx, w) => return Ok(None),
-            Some(cx) => match self.type_named(cx, w)? {
+            Some(cx) => match self.type_named(cx, w).map_err(|e| e.at(Some(&self.place_at(self.at))))? {
                 Some(n) => Some(n),
                 None => return Ok(None),
             },
@@ -1657,11 +1657,12 @@ impl<'t> Reader<'t> {
             return Err(self.bad(cx.is_some(), ") after a tuple type").into());
         }
         self.bump();
-        match (head, cx) {
-            (Some(Err(e)), Some(_)) => self.foreign(e, args, start).map(Some),
-            (Some(Ok(n)), Some(cx)) => self.applied_alias(cx, n, args, start).map(Some),
-            _ => Ok(Some(Ty::Nothing)),
-        }
+        let made = match (head, cx) {
+            (Some(Err(e)), Some(_)) => self.foreign(e, args, start),
+            (Some(Ok(n)), Some(cx)) => self.applied_alias(cx, n, args, start),
+            _ => Ok(Ty::Nothing),
+        };
+        made.map(Some).map_err(|e| e.at(Some(&self.place_from(start))))
     }
 
     /// `<tag: T | tag2 | ...>` after its `<`, written from `start`.

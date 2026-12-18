@@ -564,7 +564,7 @@ f:_->_ = id
 # ---
 (def (f x:(num _)) x)
 
-# expect error: 1:17: type (num _) of parameter x: num has no type parameters; found (num _)
+# expect error: 1:11: type (num _) of parameter x: num has no type parameters; found (num _)
 
 # ---
 (def (f x:foo->_) x)
@@ -606,12 +606,12 @@ f:_->foo = 3
 (type (box a) <b: a>)
 (impl (show (box _)) (def (show x) "a"))
 
-# expect error: 2:13: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 2:18: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (impl (show [_]) (def (show x) "a"))
 
-# expect error: 1:13: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
+# expect error: 1:14: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type
 
 # ---
 (literal integer _)
@@ -645,7 +645,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (f x) (a, b) = ((held x), 1) |> b)
 
-# expect error: 3:12: def (f x): position 0 of ((held x), 1) gives num->a, a function value: a variable holds one where a function type is written for it, as in (a:num->_, b) = ((held x), 1)
+# expect error: 3:22: def (f x): position 0 of ((held x), 1) gives num->a, a function value: a variable holds one where a function type is written for it, as in (a:num->_, b) = ((held x), 1)
 
 # ---
 (import imports.flow)
@@ -654,7 +654,7 @@ f:_->foo = 3
 (def (held p x:num) (id p))
 (def (h x) (a, b) = (pair_of (held x)) |> b)
 
-# expect error: 5:12: def (h x): position 0 of (pair_of (held x)) gives num->a, a function value: a variable holds one where a function type is written for it, as in (a:num->_, b) = (pair_of (held x))
+# expect error: 5:13: def (h x): position 0 of (pair_of (held x)) gives num->a, a function value: a variable holds one where a function type is written for it, as in (a:num->_, b) = (pair_of (held x))
 
 # ---
 (import imports.flow)

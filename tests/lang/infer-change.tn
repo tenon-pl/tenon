@@ -106,21 +106,21 @@
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = (b = 2)))
 
-# expect error: 3:29: def (f a): the field balance takes num; b = 2 passes on the value before it, account, not a num
+# expect error: 3:30: def (f a): the field balance takes num; b = 2 passes on the value before it, account, not a num
 
 # ---
 (import imports.flow)
 (def (add k:num n:text) k)
 (def (f x:text) x |> (add (b = 2)))
 
-# expect error: 3:27: def (f x): add takes k:num; b = 2 passes on the value before it, a text, not a num
+# expect error: 3:28: def (f x): add takes k:num; b = 2 passes on the value before it, a text, not a num
 
 # ---
 (import imports.flow)
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = ((b, c) = (1, 2))))
 
-# expect error: 3:29: def (f a): the field balance takes num; (b, c) = (1, 2) passes on the value before it, account, not a num
+# expect error: 3:30: def (f a): the field balance takes num; (b, c) = (1, 2) passes on the value before it, account, not a num
 
 # ---
 (import imports.flow)

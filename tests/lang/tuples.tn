@@ -62,7 +62,7 @@ g = (sym "x")
 # A tuple variable holds a tuple only.
 (def (f) t = (1, 2) |> t = 3)
 
-# expect error: 2:24: def (f): t holds (num, num), so it cannot be bound to num: 3 gives num
+# expect error: 2:28: def (f): t holds (num, num), so it cannot be bound to num: 3 gives num
 
 # ---
 # Functions that take and give tuples, their parameter types inferred.
@@ -413,7 +413,7 @@ fs = (f, 2)
 f:sym->num = size
 (h, k) = (f, 2)
 
-# expect error: 4:1: position 0 of (f, 2) gives sym->num, a function value: a variable holds one where a function type is written for it, as in (h:sym->num, k) = (f, 2)
+# expect error: 4:11: position 0 of (f, 2) gives sym->num, a function value: a variable holds one where a function type is written for it, as in (h:sym->num, k) = (f, 2)
 
 # ---
 # A variable holds one type: a tuple variable cannot hold a sym.

@@ -29,7 +29,7 @@ s = 3
 (import toy)
 (sym "x") |> (s = "a" |> s = id)
 
-# expect error: 2:26: s holds text, so it cannot be bound to sym: id gives sym
+# expect error: 2:30: s holds text, so it cannot be bound to sym: id gives sym
 
 # ---
 (import toy)

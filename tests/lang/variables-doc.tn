@@ -128,14 +128,14 @@ l |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = (index 0) |> n = "a"
 
-# expect error: 5:23: n holds num?, so it cannot be bound to text: "a" gives text
+# expect error: 5:27: n holds num?, so it cannot be bound to text: "a" gives text
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = ((else 0 (index 0)) * 2) |> n = "a"
 
-# expect error: 3:38: n holds num, so it cannot be bound to text: "a" gives text
+# expect error: 3:42: n holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 (import imports.flow)
@@ -143,14 +143,14 @@ l |> n = ((else 0 (index 0)) * 2) |> n = "a"
 l = (list.concat (list.one 1) (list.one 2))
 l |> ns = (l |> inc) |> ns = "a"
 
-# expect error: 4:25: ns holds [num], so it cannot be bound to text: "a" gives text
+# expect error: 4:30: ns holds [num], so it cannot be bound to text: "a" gives text
 
 # ---
 (import imports.flow)
 l = (list.concat (list.one 1) (list.one 2))
 l |> s2 = ((index 0) |> show) |> s2 = 1
 
-# expect error: 3:34: s2 holds text, so it cannot be bound to num: 1 gives num
+# expect error: 3:39: s2 holds text, so it cannot be bound to num: 1 gives num
 
 # ---
 (import imports.flow)
@@ -158,7 +158,7 @@ l |> s2 = ((index 0) |> show) |> s2 = 1
 l = (list.concat (list.one 1) (list.one 2))
 l |> u = (f 3) |> u = 1
 
-# expect error: 4:19: u holds (num, num), so it cannot be bound to num: 1 gives num
+# expect error: 4:23: u holds (num, num), so it cannot be bound to num: 1 gives num
 
 # ---
 # [a] and [num] are the same type.
@@ -216,7 +216,7 @@ l |> t = t
 l = (list.concat (list.one 1) (list.one 2))
 l |> n = (index 0) |> inc |> n = (union id) |> n
 
-# expect error: 5:30: n holds num?, so it cannot be bound to [num]: (union id) gives [num]
+# expect error: 5:34: n holds num?, so it cannot be bound to [num]: (union id) gives [num]
 
 # ---
 (import imports.flow)
@@ -224,7 +224,7 @@ l |> n = (index 0) |> inc |> n = (union id) |> n
 (def (f g) g |> r = id |> r = (show (inc g)) |> r)
 (f 1)
 
-# expect error: 3:27: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
+# expect error: 3:31: def (f g): r holds num, so it cannot be bound to text: (show (inc g)) gives text
 
 # ---
 (import imports.flow)

@@ -889,6 +889,26 @@ impl Ty {
         read
     }
 
+    /// `parse_sym` of the type written from the start of `at`, its error about the part of it the
+    /// message is about.
+    pub(crate) fn parse_sym_at(s: Sym, mut vars: Option<&mut Vec<Sym>>, at: Option<&crate::parse::source::Written>) -> Result<Ty, CheckError> {
+        let had = vars.as_ref().map(|v| v.len());
+        let e = match Ty::parse_sym(s, vars.as_deref_mut()) {
+            Ok(t) => return Ok(t),
+            Err(e) => e,
+        };
+        if let (Some(v), Some(n)) = (vars.as_deref_mut(), had) {
+            v.truncate(n);
+        }
+        let again = at.and_then(|w| {
+            w.read_from(s.as_str(), |w| {
+                let toks = crate::parse::lexer::lex(w).ok()?;
+                Ty::read_in(&TypeToks::whole(&toks, w), vars).err()
+            })
+        });
+        Err(again.flatten().unwrap_or_else(|| CheckError::new(e)).at(at))
+    }
+
     /// The type `t` as a program writes it for a name it binds: no type variables, and `_` for a
     /// part the check gives.
     pub(crate) fn read(t: &TypeToks<'_>) -> Result<Ty, CheckError> {

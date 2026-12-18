@@ -1380,20 +1380,27 @@ fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::rea
             let op = crate::host::builtins::operator(&m.name, m.params.len(), module, |prefix| declared(written, prefix)).map_err(|e| format!("{}: {e}", m.name))?;
             let mut vars = vec![param];
             let mut params = Vec::new();
+            // The type that first writes a name the trait's parameter is not, and where.
+            let mut stray = None;
             for (k, (n, t, many)) in m.params.iter().enumerate() {
                 let at = m.types_at.get(k);
                 if *many {
                     return Err(CheckError::about(at, format!("{}: a method's parameter is written once, not {n}:{t}...", m.name)));
                 }
-                let ty = Ty::parse_sym(*t, Some(&mut vars)).map_err(|e| CheckError::about(at, known_in(e, item)))?;
+                let ty = Ty::parse_sym_at(*t, Some(&mut vars), at).map_err(|e| e.map(|e| known_in(e, item)))?;
+                if vars.len() > 1 && stray.is_none() {
+                    stray = Some((*t, at));
+                }
                 params.push(Param { name: *n, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
             }
             let result = match &m.result {
-                Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|e| CheckError::about(m.result_at.as_ref(), known_in(e, item)))?,
+                Some(r) => Ty::parse_sym_at(*r, Some(&mut vars), m.result_at.as_ref()).map_err(|e| e.map(|e| known_in(e, item)))?,
                 None => return Err(format!("{}: a method gives a value: write its type after {}", m.name, crate::parse::lexer::shown_head(&m.name, ["..."])).into()),
             };
             if let Some(c) = vars.get(1) {
-                return Err(format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types()).into());
+                let (t, at) = stray.unwrap_or((m.result.unwrap_or(Sym::EMPTY), m.result_at.as_ref()));
+                let at = at.and_then(|w| w.name_in(t.as_str(), c.as_str()));
+                return Err(CheckError::about(at.as_ref(), format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types())));
             }
             let last = if op.is_some() { None } else { params.pop() };
             Ok(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), at: false, doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default(), op })
@@ -1681,7 +1688,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         }
     };
     let mut letters = Vec::new();
-    let head = Ty::parse_sym(head_text, Some(&mut letters)).map_err(|e| CheckError::about(place(1).as_ref(), known_in(e, item)))?;
+    let head = Ty::parse_sym_at(head_text, Some(&mut letters), place(1).as_ref()).map_err(|e| e.map(|e| known_in(e, item)))?;
     let shown_text = std::cell::OnceCell::new();
     let shown = || shown_text.get_or_init(|| format!("(impl ({} {head_text}))", tr.shown())).as_str();
     let marked = match &attrs[..] {

@@ -38,7 +38,7 @@
 (def (f g:[sym]) g |> ns = ((union id id) |> size) |> (if (ns > 1) id rewrite))
 (sym "x + y") |> f
 
-# expect error: 3:46: def (f g): ns holds num, so it cannot be bound to [num]: ((union id id) |> size) gives [num]: write (size X), X one sym of [sym]
+# expect error: 3:28: def (f g): ns holds num, so it cannot be bound to [num]: ((union id id) |> size) gives [num]: write (size X), X one sym of [sym]
 
 # ---
 # A top-level item whose value is a list defines a variable of the top level, not a number:
@@ -88,7 +88,7 @@ n = (t |> (list.index 0) |> (case some size none 0))
 (import toy)
 (def (f g) g |> r = id |> r = (size g) |> r)
 
-# expect error: 4:27: def (f g): r holds sym, so it cannot be bound to num: (size g) gives num
+# expect error: 4:31: def (f g): r holds sym, so it cannot be bound to num: (size g) gives num
 
 # ---
 (import toy)

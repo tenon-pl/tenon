@@ -69,7 +69,7 @@
 (import toy)
 (def (toy.steps g) g |> (t = all_of) |> t = 1 |> t)
 
-# expect error: 2:41: def (toy.steps g): t holds [sym], so it cannot be bound to num: 1 gives num
+# expect error: 2:45: def (toy.steps g): t holds [sym], so it cannot be bound to num: 1 gives num
 
 # ---
 (import toy)

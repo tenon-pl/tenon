@@ -80,7 +80,7 @@
 # ---
 (def (f x:(array num text)) 1)
 
-# expect error: 1:26: type (array num text) of parameter x: array has 1 type parameter, as in (array a); found (array num text)
+# expect error: 1:11: type (array num text) of parameter x: array has 1 type parameter, as in (array a); found (array num text)
 
 # ---
 (def (f x:array) 1)
@@ -137,7 +137,7 @@ keep = "a"
 # ---
 3 |> x = 1 |> x = "a" |> x
 
-# expect error: 1:15: x holds num, so it cannot be bound to text: "a" gives text
+# expect error: 1:19: x holds num, so it cannot be bound to text: "a" gives text
 
 # ---
 # A signature with type variables is instantiated at each call.

@@ -111,7 +111,7 @@ c:result->num = (case (ok v) v (err e) 0)
 (type (opt a) <nothing | just: a>)
 (def (f x:(opt num)) x)
 
-# expect error: 4:11: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
+# expect error: 4:12: type (opt num) of parameter x: opt is ambiguous: program.opt and opt.opt are both visible; write one of them
 
 # ---
 # A constructor: written in full, filled by the previous step's output, alone a function value;

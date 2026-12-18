@@ -121,6 +121,6 @@ x:num = 3 is an item, not an expression
 1
 warning: variable w is bound again before its value is read
 5
-<repl>:1:6: w holds num?, so it cannot be bound to text: "a" gives text
+<repl>:1:10: w holds num?, so it cannot be bound to text: "a" gives text
 <repl>:1:6: expected = after u:num, found the end
 <repl>:1:7: expected ] after a type, found )

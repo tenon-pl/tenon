@@ -246,13 +246,13 @@ t = (tell 1)
 (import toy)
 (def (f x:(array num num)) x)
 
-# expect error: 2:25: type (array num num) of parameter x: array has 1 type parameter, as in (array a); found (array num num)
+# expect error: 2:11: type (array num num) of parameter x: array has 1 type parameter, as in (array a); found (array num num)
 
 # ---
 (import imports.flow)
 (def (f x:(num num)) x)
 
-# expect error: 2:19: type (num num) of parameter x: num has no type parameters; found (num num)
+# expect error: 2:11: type (num num) of parameter x: num has no type parameters; found (num num)
 
 # ---
 (import imports.flow)
@@ -286,7 +286,7 @@ keep = ns
 (import imports.flow)
 (def (f g:[num]) g |> (n = (index 5) |> (n = (union id)) |> (print 1)))
 
-# expect error: 2:41: def (f g): n holds num?, so it cannot be bound to [num]: (union id) gives [num]
+# expect error: 2:46: def (f g): n holds num?, so it cannot be bound to [num]: (union id) gives [num]
 
 # ---
 (import imports.flow)
@@ -308,14 +308,14 @@ c = l |> g:[num]->[num] = (c = (union c id) |> id)
 (def (inc n:num) n + 1)
 (def (f) (h = 3 |> h = inc))
 
-# expect error: 4:20: def (f): h holds num, so it cannot be bound to num->num: inc is num->num
+# expect error: 4:24: def (f): h holds num, so it cannot be bound to num->num: inc is num->num
 
 # ---
 (import imports.flow)
 (def (f x:num) x)
 (h, k) = (f, 2)
 
-# expect error: 3:1: position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)
+# expect error: 3:11: position 0 of (f, 2) gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = (f, 2)
 
 # ---
 (import imports.flow)
@@ -508,4 +508,4 @@ xs = (list.concat (list.one 3) (list.one 5))
 (import imports.flow)
 (def (f fs:(num->num, num)) (h, k) = fs |> k)
 
-# expect error: 3:29: def (f fs): position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs
+# expect error: 3:30: def (f fs): position 0 of fs gives num->num, a function value: a variable holds one where a function type is written for it, as in (h:num->num, k) = fs

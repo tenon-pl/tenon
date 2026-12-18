@@ -31,7 +31,7 @@
 # A method's types use the trait's parameter and the types a program writes.
 (trait (eg a) (m x:b) num)
 
-# expect error: 2:16: unknown type b in (trait (eg a) (m x:b) num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:20: unknown type b in (trait (eg a) (m x:b) num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (trait (eg a) (m x:a))

@@ -1165,6 +1165,60 @@ impl Written {
         !self.text.0.copy
     }
 
+    /// What `f` makes of the text `s` where the source goes on with it from the start of this
+    /// part, read as that part of its source, so that the places of its own parts are known;
+    /// `None` where the source does not go on with `s` or this is no part of a source.
+    pub(crate) fn read_from<T>(&self, s: &str, f: impl FnOnce(&str) -> T) -> Option<T> {
+        if !self.in_source() {
+            return None;
+        }
+        let w = self.text[self.at as usize..].get(..s.len()).filter(|w| *w == s)?;
+        let _reading = Reading::of(&self.text);
+        Some(f(w))
+    }
+
+    /// Where the name `n` is first written in the text `s` the source goes on with from the start
+    /// of this part.
+    pub(crate) fn name_in(&self, s: &str, n: &str) -> Option<Written> {
+        let t = self.read_from(s, |w| lex(w).ok()?.into_iter().find(|t| matches!(t.tok, Tok::Name(m) if m == n)).map(|t| (t.start, t.end)))??;
+        Some(Written::of(self.text.clone(), self.at as usize + t.0 as usize, self.at as usize + t.1 as usize))
+    }
+
+    /// Where the position `path` of the pattern `(a, (b, c))` this part starts with is written:
+    /// its first token, a name or the `(` of a pattern in it; the pattern itself for no path.
+    pub(crate) fn pattern_part(&self, path: &[usize]) -> Option<Written> {
+        if !self.in_source() {
+            return None;
+        }
+        let toks = lex(self.as_str()).ok()?;
+        let mut first = 0;
+        for &k in path {
+            if !matches!(toks.get(first)?.tok, Tok::Open) {
+                return None;
+            }
+            let (mut depth, mut count, mut starts, mut found) = (0usize, 0, true, None);
+            for (j, t) in toks.iter().enumerate().skip(first + 1) {
+                if depth == 0 && starts {
+                    if count == k {
+                        found = Some(j);
+                        break;
+                    }
+                    starts = false;
+                }
+                match t.tok {
+                    Tok::Open | Tok::OpenDelim(_) => depth += 1,
+                    Tok::Close | Tok::CloseDelim(_) if depth == 0 => return None,
+                    Tok::Close | Tok::CloseDelim(_) => depth -= 1,
+                    Tok::Comma if depth == 0 => (count, starts) = (count + 1, true),
+                    _ => {}
+                }
+            }
+            first = found?;
+        }
+        let t = toks.get(first)?;
+        Some(Written::of(self.text.clone(), self.at as usize + t.start as usize, self.at as usize + t.end as usize))
+    }
+
     /// The part `at..end` of `text`.
     #[cfg(test)]
     pub(crate) fn part(text: &Text, at: usize, end: usize) -> Written {
@@ -1901,7 +1955,7 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
     let w = || shown(item.written.as_str());
     // The part `k` after `literal` (`LiteralItem::parts`).
     let about = |k: usize, e: String| CheckError::about(item.parts.get(k), e);
-    let ty = |t: Sym| crate::types::Ty::parse_sym(t, None).map_err(|e| about(1, format!("{}: {e}", w())));
+    let ty = |t: Sym| crate::types::Ty::parse_sym_at(t, None, item.parts.get(1)).map_err(|e| e.map(|e| format!("{}: {e}", w())));
     let found = |f: Full, k: usize| {
         let m = f.module;
         if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
