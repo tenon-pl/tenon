@@ -533,15 +533,19 @@ impl Types {
         while self.nodes[r.0 as usize].inner != r {
             r = self.root(self.nodes[r.0 as usize].inner);
         }
-        if self.trials == 0 && self.trail.is_empty() {
-            let mut t = from;
-            while t != r {
-                let closed = self.nodes[r.0 as usize].closed;
-                let n = &mut self.nodes[t.0 as usize];
-                n.closed = closed;
-                let next = std::mem::replace(&mut n.inner, r);
-                t = self.root(next);
+        // While links may be undone, the way is made short as `passed` sets `inner`, to be undone with
+        // them, and nothing is noted closed.
+        let stable = self.trials == 0 && self.trail.is_empty();
+        let mut t = from;
+        while t != r {
+            let closed = self.nodes[r.0 as usize].closed;
+            let n = &mut self.nodes[t.0 as usize];
+            let next = std::mem::replace(&mut n.inner, r);
+            match stable {
+                true => n.closed = closed,
+                false => self.moved.push((t, next)),
             }
+            t = self.root(next);
         }
         r
     }
