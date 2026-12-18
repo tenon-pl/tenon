@@ -54,7 +54,7 @@ mod lib {
     use super::*;
 
     #[derive(Clone)]
-    pub struct Box(pub u64);
+    pub struct Box(pub i64);
 
     impl Foreign for Box {
         const NAME: &'static str = "box";
@@ -66,25 +66,25 @@ mod lib {
         }
     }
 
-    pub struct Level(pub u64);
+    pub struct Level(pub i64);
 
-    pub fn box_of(n: u64) -> Box {
+    pub fn box_of(n: i64) -> Box {
         Box(n)
     }
 
-    pub fn level(cx: &Cx) -> u64 {
+    pub fn level(cx: &Cx) -> i64 {
         cx.state::<Level>().map_or(0, |l| l.0)
     }
 
-    pub fn deeper<S: Step<u64, u64>>(cx: &Cx, p: &S, n: u64) -> Result<u64, Error> {
+    pub fn deeper<S: Step<i64, i64>>(cx: &Cx, p: &S, n: i64) -> Result<i64, Error> {
         cx.with_state(Rc::new(Level(level(cx) + 1)), || p.call(cx, n))
     }
 
-    pub fn same_fn<S: Step<u64, Value>>(cx: &Cx, p: &S, q: &S, _: u64) -> bool {
-        p.id(cx).is_some() && p.id(cx) == q.id(cx)
+    pub fn same_fn<S: Step<i64, Value>>(cx: &Cx, p: &S, q: &S, _: i64) -> i64 {
+        (p.id(cx).is_some() && p.id(cx) == q.id(cx)) as i64
     }
 
-    pub fn burst(n: u64) -> u64 {
+    pub fn burst(n: i64) -> i64 {
         if n == 0 {
             std::panic::resume_unwind(std::boxed::Box::new("burst"));
         }
@@ -92,7 +92,7 @@ mod lib {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn sum_of(_: &Cx, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64, n: u64, o: u64, p: u64, q: u64, r: u64, s: u64, t: u64) -> u64 {
+    pub fn sum_of(_: &Cx, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64, k: i64, l: i64, m: i64, n: i64, o: i64, p: i64, q: i64, r: i64, s: i64, t: i64) -> i64 {
         [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t].iter().sum()
     }
 }
@@ -102,14 +102,14 @@ thread_local! {
 }
 
 fn library() -> Library {
-    type F = RunStep<u64, u64>;
+    type F = RunStep<i64, i64>;
     let mut l = Library::new("api");
     l.source_file("api", &file("api.tn"), API).source("more", MORE, "more for tests").opens("api");
     l.foreign::<lib::Box>(rust_path!(crate::lib::Box)).word::<u32>("small", "u32");
     l.typed("api.box_of", typed!(lib::box_of));
     l.typed("api.level", typed!(lib::level));
     l.typed("api.deeper", typed!(lib::deeper::<F>));
-    l.typed("api.same_fn", typed!(lib::same_fn::<RunStep<u64, Value>>));
+    l.typed("api.same_fn", typed!(lib::same_fn::<RunStep<i64, Value>>));
     l.typed("api.burst", typed!(lib::burst));
     l.typed("api.sum_of", typed!(lib::sum_of));
     l.on_start(|_| STARTS.set((STARTS.get().0 + 1, STARTS.get().1)));
@@ -335,7 +335,7 @@ fn shapes_are_written_in_words() {
         (String::shape(), "a text"),
         (Shape::Ref(Box::new(str::shape())), "a text"),
         (obj("tally", vec![]), "a tally"),
-        (obj("array", vec![bool::shape()]), "an array of a word"),
+        (obj("array", vec![u8::shape()]), "an array of a word"),
         (Shape::Opt(word()), "none or a word"),
         (Shape::Any, "any value"),
         (Shape::Tuple(vec![i8::shape(), str::shape()]), "(a word, a text)"),

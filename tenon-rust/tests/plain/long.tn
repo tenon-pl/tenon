@@ -31,4 +31,4 @@
 # xs and its length after them.
 (extern (pushed @mut xs:[num]) [num])
 # The length of xs written.
-(extern (size @rust &[u64] xs:[num]) text)
+(extern (size @rust &[i64] xs:[num]) text)

@@ -47,24 +47,26 @@ fn compiled_programs_give_what_the_closure_compilation_gives() {
 }
 
 #[test]
-fn settings_cut_a_word_to_the_width_of_its_variable() {
+fn settings_take_a_number_of_the_rust_type_of_its_variable() {
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
     let mut s = words::Settings::default();
-    assert!(s.set_word("program.half", 0x1_0000_0005));
-    assert!(s.set_word("program.byte", 0x105));
-    assert!(s.set_word("program.small", 0xffff));
-    assert!(s.set_word("program.whole", -5i64 as u64));
+    assert!(s.set_word("program.half", 5u32));
+    assert!(s.set_word("program.byte", 255u8));
+    assert!(s.set_word("program.small", -1i16));
+    assert!(s.set_word("program.whole", -5i64));
     assert!(s.set_word("program.wide", u64::MAX));
+    assert!(!s.set_word("program.half", 5u64) && !s.set_word("program.whole", 5u64) && !s.set_word("program.wide", 5i64), "another Rust type");
     let got = run(|o| tenon_lang::rt::run(o, |cx| words::run_with(cx, &s)));
-    assert_eq!(got, "print: 5 5 -1 -5 18446744073709551615\nmemo hits: 0\n");
+    assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 }
 
 #[test]
 fn settings_bind_texts_and_floats_in_place_of_their_definitions() {
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
     let mut s = globals::Settings::default();
-    assert!(s.set_str("toy.mode", "set") && s.set_float("program.rate", 0.1) && s.set_float("program.ratio", 0.1) && s.set_word("toy.limit", 3));
-    assert!(!s.set_str("toy.limit", "3") && !s.set_word("toy.mode", 3) && !s.set_float("toy.limit", 3.0) && !s.set_word("limit", 3) && !s.set_word("toy.budget", 3), "a name in full, of a type with the carrier");
+    assert!(s.set_str("toy.mode", "set") && s.set_float("program.rate", 0.1f32) && s.set_float("program.ratio", 0.1) && s.set_word("toy.limit", 3i64));
+    assert!(!s.set_float("program.rate", 0.1) && !s.set_float("program.ratio", 0.1f32), "another Rust type");
+    assert!(!s.set_str("toy.limit", "3") && !s.set_word("toy.mode", 3i64) && !s.set_float("toy.limit", 3.0) && !s.set_word("limit", 3i64) && !s.set_word("toy.budget", 3i64), "a name in full, of a type with the carrier");
     let got = run(|o| tenon_lang::rt::run(o, |cx| globals::run_with(cx, &s)));
     assert_eq!(got, "print: 0.1 0.1\nprint: set 7\nprint: set 7\nmemo hits: 0\n");
 }

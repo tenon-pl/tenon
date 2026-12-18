@@ -7,7 +7,7 @@
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::unfit)
 
-# x + 1, x a &mut u64.
+# x + 1, x a &mut i64.
 (extern (bump x:num) num)
 # The characters of s, an impl AsRef<str>, declared without @rust.
 (extern @rust plain_lib::impls::chars (chars s:text) num)

@@ -83,13 +83,13 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
 
-(extern (add a:num b:num) num)                                            # plain_lib::add(a: u64, b: u64) -> u64
+(extern (add a:num b:num) num)                                            # plain_lib::add(a: i64, b: i64) -> i64
 (extern @rust plain_lib::nums::mid (mid a:u8 b:u8) u8)                    # plain_lib::nums::mid(a: u8, b: u8) -> u8
 (foreign @rust plain_lib::Point point obj)                                # the struct plain_lib::Point
 (extern @rust plain_lib::Point::norm (norm p:point) num)                  # Point::norm(&self) -> i64
 (extern @rust plain_lib::Point::moved (moved p:point dx:num) point)       # Point::moved(self, dx: i64) -> Point
-(extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)  # shapes::chars_of<S: AsRef<str>>(s: S) -> usize
-(extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)      # impls::chars(s: impl AsRef<str>) -> usize
+(extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)  # shapes::chars_of<S: AsRef<str>>(s: S) -> i64
+(extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)      # impls::chars(s: impl AsRef<str>) -> i64
 ```
 
 </details>
@@ -130,22 +130,20 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 | Declared type | Rust types the library function may take |
 |---|---|
-| `num` | `i64`, `&i64`; `u64`, `usize`, `isize`, `u32`, `bool` (converted as below) |
+| `num` | `i64`, `&i64` |
 | `u8 u16 u32 u64 i8 i16 i32`, `f64`, `f32` | the Rust type of the same name, a reference to it |
 | `text` | `&str`, `String`, `&String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `&[u8]`, `Vec<u8>`, `Arc<str>`, `&Arc<str>` |
 | `text?` | `Option<&str>`, `Option<String>`, `Option<&Path>`, `Option<PathBuf>`, `Option<Arc<str>>`, `Option<&Arc<str>>` |
 | `[text]` | `Vec<&str>`, `Vec<String>`, `Vec<PathBuf>`, `&[&str]`, `&[String]`, `Vec<Arc<str>>`, `&[Arc<str>]` |
-| `[num]` | `Vec<i64>`, `&[i64]`, and the `Vec` and slice of `u64`, `usize`, `isize`, `u32`, `bool` |
-| `num?` | `Option<i64>`, `Option<&i64>`, and the `Option` of `u64`, `usize`, `isize`, `u32`, `bool` |
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>`; `T` declared `Box<dyn Trait>` also `&dyn Trait` |
 | numbers, `text`, a library type with `@clone` | also `&dyn Display` (std's `std::fmt::Display`), where the Rust type of the value implements it |
 | those, `X?` and `[X]` | also `&dyn Debug`, where the Rust type of the value implements it: a text is written in quotes (`"a"`), `X?` as `Some(..)` and `None`, `[X]` as `[..]` |
 | tuple | a tuple, each position as in this table |
-| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a `num` as `i64`, `u64`, `usize`, `isize`, `u32` or `bool`, another number as the Rust type of its own name, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
+| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
 | function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
-| `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a `num` as `i64`, `u64`, `usize`, `isize`, `u32` or `bool`, another number as the Rust type of its own name, a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
+| `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as the Rust type of its type (above), a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
 | function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md) section 3) |
 | a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
@@ -153,8 +151,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 <details>
 <summary>Details</summary>
 
-- A `num` given as `u64`, `usize`, `isize`, `u32` or `bool` is converted by `as`, both ways: -1 is the `u64` 18446744073709551615, and that `u64` given back is -1; a `u32` is the low 32 bits; `bool` is true when not 0. So a function that takes a count as `usize` gets a huge one for a negative number: check it before the call, or write the function on `i64`.
-- The type `u64` is Rust's `u64` alone, as each other number type is the Rust type of its name.
+- Each number type is one Rust type, in parameters, results and every part of them: `num` is `i64`, and each other number type the Rust type of its name. A function that takes or gives another Rust type for it (`usize`, `isize`, `bool`, `u32` for a `num`, `f32` for an `f64`) does not fit, and `tenonc` names the parameter or result (section [3.3](#unfit)); nothing is converted. Such a function is called through one written on the declared type, which converts as it chooses: `fn at(i: i64, xs: &[u8]) -> Option<u8> { usize::try_from(i).ok().and_then(|i| xs.get(i)).copied() }`.
 - A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
 
   ```text
@@ -162,20 +159,20 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   ```
 
   A type variable and a function without `@closure` take one of any length, held as `tenon_lang::rt::Long` ([How a host registers](host.md) section 10.3).
-- `@closure` is written before the parameter: `(extern (count_if @closure f:text->num xs:[text]) num)` for `fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize`. A function of several parameters, `f:num->num->num`, is a closure of as many: `FnMut(u64, u64) -> u64`.
+- `@closure` is written before the parameter: `(extern (count_if @closure f:text->num xs:[text]) num)` for `fn count_if(f: impl Fn(&str) -> i64, xs: &[String]) -> i64`. A function of several parameters, `f:num->num->num`, is a closure of as many: `FnMut(i64, i64) -> i64`.
 - The closure is called as often and in the order the Rust function calls it; it may not be kept after the call (`'static`).
 - When the function value fails (an `assert`, the depth limit, a library error), the closure unwinds through the Rust function, and the call ends with that error; the Rust function's own state is left as unwinding leaves it.
 - A parameter written `...` and a `@tail` one are not `@closure`.
 - `@rust TYPE` is written before a value parameter and names the Rust type its argument is converted to, so rustc needs to infer none: for `impl Trait` parameters and generic ones whose type arguments are not written on the path.
 
   ```text
-  (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)                     # fn chars(s: impl AsRef<str>) -> usize
-  (extern @rust plain_lib::impls::sum_all (sum_all @rust &[u64] xs:[num]) num)             # fn sum_all(xs: impl AsRef<[u64]>) -> u64
+  (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)                     # fn chars(s: impl AsRef<str>) -> i64
+  (extern @rust plain_lib::impls::sum_all (sum_all @rust &[i64] xs:[num]) num)             # fn sum_all(xs: impl AsRef<[i64]>) -> i64
   (extern @rust plain_lib::impls::framed (framed @rust &dyn std::fmt::Display x:num) text) # fn framed(x: impl Display) -> String
-  (extern @rust plain_lib::shapes::chars_of (chars_in @rust &str s:text) num)              # fn chars_of<S: AsRef<str>>(s: S) -> usize
-  (extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<u64> xs:[num] n:num) [num])  # fn extend_to(xs: &mut impl Extend<u64>, n: u64)
+  (extern @rust plain_lib::shapes::chars_of (chars_in @rust &str s:text) num)              # fn chars_of<S: AsRef<str>>(s: S) -> i64
+  (extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<i64> xs:[num] n:num) [num])  # fn extend_to(xs: &mut impl Extend<i64>, n: i64)
   ```
-- `TYPE` is a Rust path with its type arguments (`Vec<u64>`, `std::fmt::Display`), `&TYPE`, `[TYPE]` or `dyn PATH`, written without whitespace but the one after `dyn`; `&mut` is not written (`@mut` is).
+- `TYPE` is a Rust path with its type arguments (`Vec<i64>`, `std::fmt::Display`), `&TYPE`, `[TYPE]` or `dyn PATH`, written without whitespace but the one after `dyn`; `&mut` is not written (`@mut` is).
 - It is written on value parameters of `extern`s of a library declared by its source alone (a library that does not know Tenon), not on a function parameter, one written `...`, or in a function with a `@tail` parameter. A host function written for Tenon takes the language's values: `install` rejects `@rust` on a parameter of an item whose code is one; the code `tenonc tenon` and `tenonc python` generate is registered as glue, which takes it ([How a host registers](host.md) section 2.2).
 - With `@mut`, `TYPE` is the type inside `&mut`: the value is made a `TYPE` (the row `@mut` above), which the function changes.
 - `@mut` is written before value parameters, any number of them: the Rust function changes a copy of each argument, and the call gives the copies after it, in parameter order. The declared result says what the Rust function gives, and the declaration has one reading ([The standard library (std)](std.md#declarations) section 1):
@@ -186,16 +183,16 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   | `(R, T1, ..., Tn)` | what `R` is given as (section 3.2) | its result and the copies |
 
   ```text
-  (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])        # fn push(x: u64, xs: &mut Vec<u64>)
-  (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))          # fn bump(n: &mut u64) -> u64
-  (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))        # fn grow(t: &mut Tally) -> u64
-  (extern @rust plain_lib::muts::halve (halve @mut a:[num] @mut b:[num]) ([num], [num]))  # fn halve(a: &mut Vec<u64>, b: &mut Vec<u64>)
-  (extern @rust plain_lib::muts::tick (tick @mut n:num @mut s:text) (num, num, text))     # fn tick(n: &mut u64, s: &mut String) -> u64
+  (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])        # fn push(x: i64, xs: &mut Vec<i64>)
+  (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))          # fn bump(n: &mut i64) -> i64
+  (extern @rust plain_lib::muts::grow (grow @mut t:tally) (num, tally))        # fn grow(t: &mut Tally) -> i64
+  (extern @rust plain_lib::muts::halve (halve @mut a:[num] @mut b:[num]) ([num], [num]))  # fn halve(a: &mut Vec<i64>, b: &mut Vec<i64>)
+  (extern @rust plain_lib::muts::tick (tick @mut n:num @mut s:text) (num, num, text))     # fn tick(n: &mut i64, s: &mut String) -> i64
   ```
   `xs = (upto 2)`, `(plain.push 9 xs)` gives `[1, 2, 9]`, and `xs` is still `[1, 2]`.
 - The argument is taken: a variable moves in at its last use, and is copied before. A library type held in an `Rc` is taken only at its last use, else the call is the runtime error of section 4; one with `@clone` is copied by `Clone`.
 - The same variable may be given to several `@mut` parameters: each gets a copy of its own (`(halve xs xs)`).
-- A `@mut` parameter is not written `...` and is not a function. `&mut [T]` and `&mut str` are taken only where the parameter is also written `@rust Vec<T>` or `@rust String`: the copy is of that type, and Rust borrows it as the slice or `str` (`(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])` for `fn zero(xs: &mut [u64])`).
+- A `@mut` parameter is not written `...` and is not a function. `&mut [T]` and `&mut str` are taken only where the parameter is also written `@rust Vec<T>` or `@rust String`: the copy is of that type, and Rust borrows it as the slice or `str` (`(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<i64> xs:[num]) [num])` for `fn zero(xs: &mut [i64])`).
 - `&dyn Display` and `&dyn Debug` borrow the value as compiled code holds it: a `num` as `i64`, a text as `Arc<str>`, so `Debug` writes them as Rust does for those types.
 - A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
@@ -206,7 +203,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 | Declared type | Rust types the library function may give |
 |---|---|
-| `num` | `i64`, `u64`, `usize`, `isize`, `u32`, `bool` |
+| `num` | `i64` |
 | `u8 u16 u32 u64 i8 i16 i32`, `f64`, `f32` | the Rust type of the same name |
 | `text` | `String`, `&str`, `Box<str>`, `Cow<str>`, `PathBuf` (parts that are not UTF-8 are replaced as by `to_string_lossy`), `Arc<str>` |
 | library type `T` | `T`; `T` declared `Box<dyn Trait>`: `Box<dyn Trait>` |
@@ -218,7 +215,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 - A list is collected from all the items right after the call, in the order they come: an iterator that never ends makes the call never return, and a `HashMap` or `HashSet` gives its items in its own order.
 - A tuple of more than 12 positions is given by value, where section 3.1 takes one.
-- The rows nest to any depth: `[(text, num)]` may be `Vec<(String, usize)>`, `[text]?` may be `Option<Vec<String>>`.
+- The rows nest to any depth: `[(text, num)]` may be `Vec<(String, i64)>`, `[text]?` may be `Option<Vec<String>>`.
 - A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 
 <a id="errors"></a>
@@ -234,13 +231,13 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signature in `tenon-rust/tests/plain-lib`.
 
 ```text
-(extern (vowels s:text) num)                                     # fn vowels(s: &str) -> usize
+(extern (vowels s:text) num)                                     # fn vowels(s: &str) -> i64
 (extern (shout s:text) text)                                     # fn shout(s: String) -> String
 (extern @rust plain_lib::shapes::ext (ext p:text) text?)         # fn ext(p: &Path) -> Option<String>
-(extern (first_over k:num xs:[num]) num?)                        # fn first_over(k: u64, xs: &[u64]) -> Option<u64>
+(extern (first_over k:num xs:[num]) num?)                        # fn first_over(k: i64, xs: &[i64]) -> Option<i64>
 (extern (ys ps:[point]) [num])                                   # fn ys(ps: Vec<&Point>) -> Vec<i64>
-(extern (parse s:text) num)                                      # fn parse(s: &str) -> Result<u64, ParseIntError>
-(extern (check_even n:num))                                      # fn check_even(n: u64) -> Result<(), Odd>
+(extern (parse s:text) num)                                      # fn parse(s: &str) -> Result<i64, ParseIntError>
+(extern (check_even n:num))                                      # fn check_even(n: i64) -> Result<(), Odd>
 ```
 
 </details>
@@ -250,8 +247,8 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signatur
 
 - The library function of `(extern (vowels s:text) num)` may be either of:
   ```text
-  fn vowels(s: &str) -> usize
-  fn vowels(s: String) -> u64
+  fn vowels(s: &str) -> i64
+  fn vowels(s: String) -> i64
   ```
 
 </details>
@@ -289,27 +286,28 @@ error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:T
 |---|---|
 | `` there is no such Rust function (...) `` | no such function at the path |
 | `` its parameter for a:num is written @rust plain_lib::Odd2, and there is no such Rust type (...) `` | `@rust TYPE` names no Rust type |
-| `` its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1) `` | takes `&mut`, and the parameter is not `@mut` |
-| `` its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut` `` | the parameter is `@mut`, and the function takes no `&mut` there |
-| `` it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the `@mut` parameter's type |
-| `` it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the tuple of the `@mut` parameters' types |
-| `` its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1) `` | takes `&mut` of a type the value is not made into (the row `@mut` of section 3.1) |
-| `` its parameter for xs:[num] is `&mut [u64]`, which the value is not passed as: write @rust Vec<u64> before it (tenonc.md 3.1) `` | takes `&mut [T]` or `&mut str`, and the `@mut` parameter is not written `@rust Vec<T>` or `@rust String` |
+| `` its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1) `` | takes `&mut`, and the parameter is not `@mut` |
+| `` its parameter for a:num is @mut, and the Rust function takes `i64`, not `&mut` `` | the parameter is `@mut`, and the function takes no `&mut` there |
+| `` it gives `i64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the `@mut` parameter's type |
+| `` it gives `i64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; ... `` | gives a value, and the declared result is the tuple of the `@mut` parameters' types |
+| `` its parameter for x:text is `&mut i64`, which the value is not passed as (tenonc.md 3.1) `` | takes `&mut` of a type the value is not made into (the row `@mut` of section 3.1) |
+| `` its parameter for xs:[num] is `&mut [i64]`, which the value is not passed as: write @rust Vec<i64> before it (tenonc.md 3.1) `` | takes `&mut [T]` or `&mut str`, and the `@mut` parameter is not written `@rust Vec<T>` or `@rust String` |
 | `` its parameter for p:point is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1) `` | takes `&dyn Trait` of a library's trait for a type not declared `Box<dyn Trait>` |
 | `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | gives a trait object, and the result is not declared as such a library type |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
-| `` its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
+| `` its parameter for f:num->num is @closure, and the Rust function takes `i64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | takes a closure of another parameter type than section 3.2 takes as the declared one |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | takes a closure giving a type the declared result is not passed as (section 3.1) |
 | `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | generic or `impl Trait` in parameter position, with no `@rust TYPE` on the parameter and no type arguments written on the path, and rustc cannot infer the Rust type of that parameter from the argument |
-| `` its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
+| `` its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | takes another type than the `@rust TYPE` of the parameter |
-| `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and the type is not one of a parameter (`fn width<T>() -> usize`) |
+| `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and the type is not one of a parameter (`fn width<T>() -> i64`) |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |
-| `` it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
+| `` its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1) ``, `` it gives `bool`, which is not taken as num (tenonc.md 3.2) `` | a number of another Rust type than its type's, also inside a list, an option, a tuple, a `@mut` copy or a closure (section 3.1) |
+| `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
 | rustc's message | anything else |
 
 | Reason | Rust type |
@@ -372,8 +370,8 @@ t = (tally 1)
   ```text
   (foreign @rust Box<dyn plain_lib::dyns::Figure> figure obj)
   (impl (show figure) (extern @rust tenon_lang::rt::debug::<dyn plain_lib::dyns::Figure> @pure (show f:figure) text))
-  (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)     # fn figure(w: u64, h: u64) -> Box<dyn Figure>
-  (extern @rust plain_lib::dyns::area_of (area_of f:figure) num)         # fn area_of(f: &dyn Figure) -> u64
+  (extern @rust plain_lib::dyns::figure (figure w:num h:num) figure)     # fn figure(w: i64, h: i64) -> Box<dyn Figure>
+  (extern @rust plain_lib::dyns::area_of (area_of f:figure) num)         # fn area_of(f: &dyn Figure) -> i64
   ```
 - A generic Rust function on such a value has `dyn Trait` written as its type argument (`rt::debug::<dyn ...>` above): rustc cannot tell whether it borrows the box or what is in it. For the same reason a method of the trait called by its path (`plain_lib::dyns::Figure::area`) does not fit; a function taking `&dyn Trait` does.
 

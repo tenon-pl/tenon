@@ -494,7 +494,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 - Generic parameters:
   - function parameters: `&S` (`S: Step<A, B>`), `&C` (`C: Cond<A>`), `&[S]`; for example `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: List<A>)`;
   - dictionaries: `tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>)`, and for `(impl (eq [a]) ...)`, `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &List<A>, y: &List<A>)`.
-- `print` takes `&[&dyn Apply<Arc<str>>]`; `assert` is `assert(c: bool, msg: &str)` (`msg` is text; when not written, the previous step's output fills it in).
+- `print` takes `&[&dyn Apply<Arc<str>>]`; `assert` is `assert(c: i64, msg: &str)` (`msg` is text; when not written, the previous step's output fills it in).
 - Code compiled to Rust calls them with its own types and the generated dictionary types, like host functions.
 - In the process they are instantiated on `Value`, `RunDict`, `RunStep` and `RunCond` and registered by `Library::typed`: `tenon_std::pipe::id::<Value>`, `tenon_std::list::distinct::<Value, RunDict>`, `tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`.
 

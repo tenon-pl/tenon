@@ -7,20 +7,20 @@ use std::sync::Arc;
 
 /// As IEEE 754 compares: `NaN` equal to nothing, `0.0` to `-0.0`.
 #[inline]
-pub fn eq(x: f64, y: f64) -> bool {
-    x == y
+pub fn eq(x: f64, y: f64) -> i64 {
+    (x == y) as i64
 }
 
 /// As IEEE 754 compares: 0 where either is `NaN`.
 #[inline]
-pub fn less(x: f64, y: f64) -> bool {
-    x < y
+pub fn less(x: f64, y: f64) -> i64 {
+    (x < y) as i64
 }
 
 /// As IEEE 754 compares: 0 where either is `NaN`.
 #[inline]
-pub fn le(x: f64, y: f64) -> bool {
-    x <= y
+pub fn le(x: f64, y: f64) -> i64 {
+    (x <= y) as i64
 }
 
 #[inline]
@@ -126,18 +126,18 @@ pub mod f32 {
     use std::sync::Arc;
 
     #[inline]
-    pub fn eq(x: f32, y: f32) -> bool {
-        x == y
+    pub fn eq(x: f32, y: f32) -> i64 {
+        (x == y) as i64
     }
 
     #[inline]
-    pub fn less(x: f32, y: f32) -> bool {
-        x < y
+    pub fn less(x: f32, y: f32) -> i64 {
+        (x < y) as i64
     }
 
     #[inline]
-    pub fn le(x: f32, y: f32) -> bool {
-        x <= y
+    pub fn le(x: f32, y: f32) -> i64 {
+        (x <= y) as i64
     }
 
     #[inline]

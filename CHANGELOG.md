@@ -26,9 +26,13 @@
 - A decimal literal of a signed type is a number of the type: `128i8` and `255i8` are errors, and `-128i8` is one
   literal. A hexadecimal one is the bits of the type's width: `0xff_i8` is -1.
 - A negative index gives none, and a text's positions below 0 are before its start.
-- For Rust: a `num` is an `i64`; `u64`, `usize`, `isize`, `u32` and `bool` are still taken and given, converted by `as`,
-  but where the Rust type must be the exact one (`&i64`, a `Step<i64, i64>` that `tenonc` passes, the argument of a
-  generic library type) it is `i64`. The methods of std's Rust traits of `eq`, `ord` and `number` give `i64`.
+- For Rust: each number type is one Rust type wherever a value crosses to Rust: `num` is `i64`, each other number type
+  the Rust type of its name (`u64`, `u8`, `f32`, ...), a host's own type the one it is registered with. A typed host
+  function, a Rust function `tenonc` calls, a `@closure` or `@mut` parameter that takes or gives another (`usize`,
+  `isize`, `bool`, `u32` for a `num`, `f32` for an `f64`) is an error of `install` or of `tenonc` that names both;
+  nothing is converted by `as`. std's comparisons, `assert` and the methods of its Rust traits of `eq`, `ord` and
+  `number` take and give `i64`, and a compiled program's `Settings::set_word` and `set_float` take a value of the
+  variable's Rust type.
 - Python gets `num` values from -2^63 to 2^63 - 1.
 
 ## 0.1.0

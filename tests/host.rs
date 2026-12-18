@@ -344,7 +344,7 @@ fn steps_that_pass_a_tuple_on_print_back_as_written() {
     );
 }
 
-fn counted(_: &toy::Tally) -> u64 {
+fn counted(_: &toy::Tally) -> i64 {
     0
 }
 
@@ -359,16 +359,16 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     assert!(e.ends_with(") takes a tally as parameter 1"), "{e}");
 }
 
-fn sized(t: &toy::Sym) -> u64 {
-    toy::size(t) as u64
+fn sized(t: &toy::Sym) -> i64 {
+    toy::size(t)
 }
 
 fn mapped<S: tenon_lang::Step<tenon_std::List<toy::Sym>, tenon_std::List<toy::Sym>>>(cx: &tenon_lang::Cx, p: &S, g: tenon_std::List<toy::Sym>) -> Result<tenon_std::List<toy::Sym>, tenon_lang::Error> {
     p.call(cx, g)
 }
 
-fn context_second(_: u64, _: &tenon_lang::Cx, t: &toy::Sym) -> u64 {
-    toy::size(t) as u64
+fn context_second(_: i64, _: &tenon_lang::Cx, t: &toy::Sym) -> i64 {
+    toy::size(t)
 }
 
 /// The imports of the sources of these tests, after their items so that the lines of their
@@ -710,36 +710,36 @@ mod shaped {
     use tenon_std::List;
 
     pub fn any(_: Value) {}
-    pub fn word(_: i32) {}
+    pub fn word(_: i64) {}
     pub fn float(_: f64) {}
     pub fn text(_: &str) {}
     pub fn sym(_: &Sym) {}
-    pub fn tally(_: u64) -> Option<Tally> {
+    pub fn tally(_: i64) -> Option<Tally> {
         None
     }
     pub fn syms(_: List<Sym>) {}
     pub fn values(_: &List<Value>) {}
-    pub fn words(_: List<u64>) {}
-    pub fn option(_: Option<u64>) {}
-    pub fn pair(_: (u64, &str)) {}
+    pub fn words(_: List<i64>) {}
+    pub fn option(_: Option<i64>) {}
+    pub fn pair(_: (i64, &str)) {}
     pub fn each(_: &Cx, _: &[&dyn Apply<std::sync::Arc<str>>]) {}
-    pub fn step<S: Step<Sym, u64>>(_: &S, _: u64) -> u64 {
+    pub fn step<S: Step<Sym, i64>>(_: &S, _: i64) -> i64 {
         0
     }
-    pub fn cond<C: Cond<Sym>>(_: &C, _: u64) -> u64 {
+    pub fn cond<C: Cond<Sym>>(_: &C, _: i64) -> i64 {
         0
     }
-    pub fn steps<S: Step<Sym, u64>>(_: &[S], _: u64) -> u64 {
+    pub fn steps<S: Step<Sym, i64>>(_: &[S], _: i64) -> i64 {
         0
     }
-    pub fn tail(_: TailParam<u64>, x: u64) -> u64 {
+    pub fn tail(_: TailParam<i64>, x: i64) -> i64 {
         x
     }
-    pub fn nothing(_: u64) {}
-    pub fn gives(_: u64) -> Result<u64, Error> {
+    pub fn nothing(_: i64) {}
+    pub fn gives(_: i64) -> Result<i64, Error> {
         Ok(0)
     }
-    pub fn digits(_: &str) -> u64 {
+    pub fn digits(_: &str) -> i64 {
         0
     }
 }
@@ -764,11 +764,12 @@ fn the_shapes_of_a_host_function_match_the_declared_types() {
         "(extern (any x:[sym]))", any, "fits";
         "(extern (any x:(num, text)))", any, "fits";
         "(extern (word x:num))", word, "fits";
-        "(extern (word x:u8))", word, "fits";
+        "(extern (word x:u8))", word, " takes as parameter 1 i64 for u8: u8 is u8";
         "(extern (word x:f64))", word, " takes a word as parameter 1";
         "(extern (word x:text))", word, " takes a word as parameter 1";
         "(extern (float x:num))", float, " takes a float as parameter 1";
-        "(extern (float x:f32))", float, "fits";
+        "(extern (float x:f64))", float, "fits";
+        "(extern (float x:f32))", float, " takes as parameter 1 f64 for f32: f32 is f32";
         "(extern (text x:text))", text, "fits";
         "(extern (text x:sym))", text, " takes a text as parameter 1";
         "(extern (sym x:sym))", sym, "fits";
@@ -780,6 +781,7 @@ fn the_shapes_of_a_host_function_match_the_declared_types() {
         "(extern (values x:[tally]))", values, "fits";
         "(extern (values x:tally))", values, " takes an array of any value as parameter 1";
         "(extern (words x:[num]))", words, "fits";
+        "(extern (words x:[u64]))", words, " takes as parameter 1 i64 for u64: u64 is u64";
         "(extern (option x:num?))", option, "fits";
         "(extern (option x:num))", option, " takes none or a word as parameter 1";
         "(extern (pair x:(num, text)))", pair, "fits";
@@ -787,15 +789,16 @@ fn the_shapes_of_a_host_function_match_the_declared_types() {
         "(extern (pair x:(num, text, num)))", pair, " takes (a word, a text) as parameter 1";
         "(extern (each x:a...) where a: show)", each, "fits";
         "(extern (each x:[text]))", each, " takes several of a value with its dictionary giving a text as parameter 1";
-        "(extern (step f:sym->num x:num) num)", step::<RunStep<toy::Sym, u64>>, "fits";
-        "(extern (step f:text->num x:num) num)", step::<RunStep<toy::Sym, u64>>, " takes a function from a sym to a word as parameter 1";
-        "(extern (step f:num x:num) num)", step::<RunStep<toy::Sym, u64>>, " takes a function from a sym to a word as parameter 1";
+        "(extern (step f:sym->num x:num) num)", step::<RunStep<toy::Sym, i64>>, "fits";
+        "(extern (step f:sym->u8 x:num) num)", step::<RunStep<toy::Sym, i64>>, " takes as parameter 1 i64 for u8: u8 is u8";
+        "(extern (step f:text->num x:num) num)", step::<RunStep<toy::Sym, i64>>, " takes a function from a sym to a word as parameter 1";
+        "(extern (step f:num x:num) num)", step::<RunStep<toy::Sym, i64>>, " takes a function from a sym to a word as parameter 1";
         "(extern (cond f:sym->num x:num) num)", cond::<RunCond<toy::Sym>>, "fits";
         "(extern (cond f:sym->u8 x:num) num)", cond::<RunCond<toy::Sym>>, "fits";
         "(extern (cond f:sym->text x:num) num)", cond::<RunCond<toy::Sym>>, " takes a condition on a sym as parameter 1";
-        "(extern (steps f:sym->num... x:num) num)", steps::<RunStep<toy::Sym, u64>>, "fits";
-        "(extern (steps f:sym->num x:num) num)", steps::<RunStep<toy::Sym, u64>>, " takes several of a function from a sym to a word as parameter 1";
-        "(extern (step f:sym->num... x:num) num)", step::<RunStep<toy::Sym, u64>>, " takes a function from a sym to a word as parameter 1";
+        "(extern (steps f:sym->num... x:num) num)", steps::<RunStep<toy::Sym, i64>>, "fits";
+        "(extern (steps f:sym->num x:num) num)", steps::<RunStep<toy::Sym, i64>>, " takes several of a function from a sym to a word as parameter 1";
+        "(extern (step f:sym->num... x:num) num)", step::<RunStep<toy::Sym, i64>>, " takes a function from a sym to a word as parameter 1";
         "(extern (tail p:num->num x:num) num)", tail, " takes a @tail parameter on a word as parameter 1";
         "(extern (nothing x:num))", nothing, "fits";
         "(extern (nothing x:num) num)", nothing, " gives no value";

@@ -1,5 +1,5 @@
-//! Typed host functions of every Rust type of docs/host.md section 7, at every declared type that
-//! holds its values (`typed/mod.rs`): each program on them, compiled to Rust in the workspace
+//! Typed host functions of every Rust type of docs/host.md section 7, at every declared type of
+//! that Rust type (`typed/mod.rs`): each program on them, compiled to Rust in the workspace
 //! `target/tenon-rust-typed`, builds and writes what the run in process writes. A process installs
 //! one set of libraries, so this is a binary of its own.
 
@@ -138,71 +138,84 @@ fn typed_host_functions_compile_to_what_they_do_in_process() {
 }
 
 #[test]
-fn install_refuses_rust_types_that_do_not_hold_the_declared_values() {
+fn install_refuses_rust_types_other_than_the_declared_ones() {
     use tenon_lang::{Cond, Cx, RunCond, RunStep, Step, Tail, TailParam, Value};
     use tenon_std::List;
-    use typed::{GIVEN, INTS, Label, Meters, Millis, as_f, edge, holds, refused};
+    use typed::{GIVEN, INTS, Label, Meters, Millis, as_f, edge, refused, rust_of};
     let (lib, _) = typed::library();
     tenon_lang::install(vec![tenon_std::library(), lib]).unwrap_or_else(|e| panic!("{e}"));
     let checked = |lib| tenon_lang::check(&[lib]).map_or_else(|e| e.to_string(), |()| "fits".into());
     for (r, code) in GIVEN {
         for d in INTS {
             let e = checked(refused(&format!("i:num) {d})"), code));
-            match holds(r, d) {
+            match rust_of(d) == *r {
                 true => assert_eq!(e, "fits", "{r} for {d}"),
-                false => assert!(e.ends_with(&format!(" gives {r} for {d}: not every {r} is one of {d}")), "{r} for {d}: {e}"),
+                false => assert!(e.ends_with(&format!(" gives {r} for {d}: {d} is {}", rust_of(d))), "{r} for {d}: {e}"),
             }
         }
     }
-    fn step<A, S: Step<A, A>>(_: &Cx, _: &S, i: u64) -> u64 {
+    fn step<A, S: Step<A, A>>(_: &Cx, _: &S, i: i64) -> i64 {
         i
     }
-    fn cond<A, C: Cond<A>>(_: &Cx, _: &C, i: u64) -> u64 {
+    fn cond<A, C: Cond<A>>(_: &Cx, _: &C, i: i64) -> i64 {
         i
     }
-    fn many(_: &Cx, _: &[RunStep<u32, i32>], i: u64) -> u64 {
+    fn many(_: &Cx, _: &[RunStep<u32, i32>], i: i64) -> i64 {
         i
     }
-    fn tail<A: typed::Edge>(p: TailParam<A>, i: u64) -> Tail<A> {
+    fn tail<A: typed::Edge>(p: TailParam<A>, i: i64) -> Tail<A> {
         p.on(edge(i))
     }
     fn takes<A>(_: A) {}
-    fn first<A>(_: A, i: u64) -> u64 {
+    fn first<A>(_: A, i: i64) -> i64 {
         i
     }
     fn text(_: &str) {}
-    fn parsed(_: Label) -> u64 {
+    fn parsed(_: Label) -> i64 {
         0
     }
-    fn applied(_: &[&dyn tenon_lang::Apply<u64>]) {}
+    fn applied(_: &[&dyn tenon_lang::Apply<i64>]) {}
+    fn low32(n: u32) -> u32 {
+        n
+    }
     type Refusal = (&'static str, fn(&mut tenon_lang::Library), &'static str);
     let own = "a Rust type of the host's own holds only the type registered with it";
     let label = "label is held as typed_hosts::typed::Label, not as Arc<str>";
     let written = |attr: &str| format!("its code is a host function written for the language, which takes the language's values; {attr} is for a library declared by its source alone");
     let (mutable, closure) = (format!("@mut x: {}", written("@mut")), format!("@closure g: {}", written("@closure")));
-    let cases: &[(Refusal, &str)] = &[
-        (("i:num) f32)", |l| _ = l.typed("refused.f", as_f(edge::<f64>)), "gives f64 for f32: not every f64 is one of f32"), ""),
-        (("i:num) meters)", |l| _ = l.typed("refused.f", as_f(edge::<f64>)), "gives f64 for meters: not every f64 is one of meters"), ""),
-        (("i:num) meters)", |l| _ = l.typed("refused.f", as_f(edge::<f32>)), "gives f32 for meters: not every f32 is one of meters"), ""),
-        (("i:num) f64)", |l| _ = l.typed("refused.f", as_f(edge::<Meters>)), "gives typed_hosts::typed::Meters for f64: "), own),
-        (("i:num) num)", |l| _ = l.typed("refused.f", as_f(edge::<Millis>)), "gives typed_hosts::typed::Millis for num: "), own),
-        (("i:num) label)", |l| _ = l.typed("refused.f", as_f(edge::<String>)), "gives String for label: "), label),
-        (("i:num) text)", |l| _ = l.typed("refused.f", as_f(edge::<Label>)), "gives typed_hosts::typed::Label for text: "), own),
-        (("i:num) [u8?])", |l| _ = l.typed("refused.f", as_f(edge::<List<Option<u16>>>)), "gives u16 for u8: not every u16 is one of u8"), ""),
-        (("i:num) (num, i16)?)", |l| _ = l.typed("refused.f", as_f(edge::<Option<(u8, u32)>>)), "gives u32 for i16: not every u32 is one of i16"), ""),
-        (("x:num))", |l| _ = l.typed("refused.f", as_f(takes::<Millis>)), "takes as parameter 1 typed_hosts::typed::Millis for num: "), own),
-        (("x:label))", |l| _ = l.typed("refused.f", as_f(text)), "takes as parameter 1 str for label: "), label),
-        (("x:[label]))", |l| _ = l.typed("refused.f", as_f(takes::<List<String>>)), "takes as parameter 1 String for label: "), label),
-        (("g:u8->u8 x:num) num)", |l| _ = l.typed("refused.f", as_f(step::<u64, RunStep<u64, u64>>)), "gives parameter 1 u64 for u8: not every u64 is one of u8"), ""),
-        (("g:num->millis x:num) num)", |l| _ = l.typed("refused.f", as_f(step::<Millis, RunStep<Millis, Millis>>)), "gives parameter 1 typed_hosts::typed::Millis for num: "), own),
-        (("g:i32->i32... x:num) num)", |l| _ = l.typed("refused.f", as_f(many)), "gives parameter 1 u32 for i32: not every u32 is one of i32"), ""),
-        (("g:i8->num x:num) num)", |l| _ = l.typed("refused.f", as_f(cond::<u8, RunCond<u8>>)), "gives parameter 1 u8 for i8: not every u8 is one of i8"), ""),
-        (("@tail p:u8->r x:num) r)", |l| _ = l.typed("refused.f", as_f(tail::<u16>)), "gives parameter 1 u16 for u8: not every u16 is one of u8"), ""),
-        (("x:a...) where a: show)", |l| _ = l.typed("refused.f", as_f(applied)), "takes as parameter 1 a word for text, which show gives"), ""),
-        (("g:num->num x:num) num)", |l| _ = l.typed("refused.f", as_f(first::<Value>)), "takes any value as parameter 1"), ""),
-        (("@pure @literal x) num)", |l| _ = l.typed("refused.f", as_f(parsed)), "takes a text as parameter 1"), ""),
-        (("@mut x:num) num)", |l| _ = l.typed("refused.f", as_f(edge::<u64>)), ""), &mutable),
-        (("@closure g:num->num x:num) num)", |l| _ = l.typed("refused.f", as_f(step::<u64, RunStep<u64, u64>>)), ""), &closure),
+    let (meters, millis) = (std::any::type_name::<Meters>(), std::any::type_name::<Millis>());
+    let is = |what: &str, d: &str| format!("{what}: {d} is {}", rust_of(d));
+    let cases: &[(Refusal, String)] = &[
+        (("i:num) f32)", |l| _ = l.typed("refused.f", as_f(edge::<f64>)), "gives f64 for f32"), is("", "f32")),
+        (("i:num) f64)", |l| _ = l.typed("refused.f", as_f(edge::<f32>)), "gives f32 for f64"), is("", "f64")),
+        (("i:num) meters)", |l| _ = l.typed("refused.f", as_f(edge::<f64>)), "gives f64 for meters"), is("", "meters")),
+        (("i:num) f64)", |l| _ = l.typed("refused.f", as_f(edge::<Meters>)), "gives "), format!("{meters} for f64: f64 is f64")),
+        (("i:num) num)", |l| _ = l.typed("refused.f", as_f(edge::<Millis>)), "gives "), format!("{millis} for num: num is i64")),
+        (("i:num) label)", |l| _ = l.typed("refused.f", as_f(edge::<String>)), "gives String for label: "), label.into()),
+        (("i:num) text)", |l| _ = l.typed("refused.f", as_f(edge::<Label>)), "gives typed_hosts::typed::Label for text: "), own.into()),
+        (("i:num) [u8?])", |l| _ = l.typed("refused.f", as_f(edge::<List<Option<u16>>>)), "gives u16 for u8"), is("", "u8")),
+        (("i:num) (num, i16)?)", |l| _ = l.typed("refused.f", as_f(edge::<Option<(i64, u32)>>)), "gives u32 for i16"), is("", "i16")),
+        (("i:num) [num]?)", |l| _ = l.typed("refused.f", as_f(edge::<Option<List<u64>>>)), "gives u64 for num"), is("", "num")),
+        (("x:num) num)", |l| _ = l.typed("refused.f", as_f(low32)), "takes as parameter 1 u32 for num"), is("", "num")),
+        (("x:u64))", |l| _ = l.typed("refused.f", as_f(takes::<i64>)), "takes as parameter 1 i64 for u64"), is("", "u64")),
+        (("x:f64))", |l| _ = l.typed("refused.f", as_f(takes::<f32>)), "takes as parameter 1 f32 for f64"), is("", "f64")),
+        (("x:[num]))", |l| _ = l.typed("refused.f", as_f(takes::<List<u32>>)), "takes as parameter 1 u32 for num"), is("", "num")),
+        (("x:num?))", |l| _ = l.typed("refused.f", as_f(takes::<Option<u8>>)), "takes as parameter 1 u8 for num"), is("", "num")),
+        (("x:(text, hour)))", |l| _ = l.typed("refused.f", as_f(takes::<(String, i64)>)), "takes as parameter 1 i64 for hour"), is("", "hour")),
+        (("x:num))", |l| _ = l.typed("refused.f", as_f(takes::<Millis>)), "takes as parameter 1 "), format!("{millis} for num: num is i64")),
+        (("x:millis))", |l| _ = l.typed("refused.f", as_f(takes::<u16>)), "takes as parameter 1 u16 for millis"), is("", "millis")),
+        (("x:label))", |l| _ = l.typed("refused.f", as_f(text)), "takes as parameter 1 str for label: "), label.into()),
+        (("x:[label]))", |l| _ = l.typed("refused.f", as_f(takes::<List<String>>)), "takes as parameter 1 String for label: "), label.into()),
+        (("g:u8->u8 x:num) num)", |l| _ = l.typed("refused.f", as_f(step::<u64, RunStep<u64, u64>>)), "gives parameter 1 u64 for u8"), is("", "u8")),
+        (("g:num->millis x:num) num)", |l| _ = l.typed("refused.f", as_f(step::<Millis, RunStep<Millis, Millis>>)), "gives parameter 1 "), format!("{millis} for num: num is i64")),
+        (("g:i32->i32... x:num) num)", |l| _ = l.typed("refused.f", as_f(many)), "gives parameter 1 u32 for i32"), is("", "i32")),
+        (("g:i8->num x:num) num)", |l| _ = l.typed("refused.f", as_f(cond::<u8, RunCond<u8>>)), "gives parameter 1 u8 for i8"), is("", "i8")),
+        (("@tail p:u8->r x:num) r)", |l| _ = l.typed("refused.f", as_f(tail::<u16>)), "gives parameter 1 u16 for u8"), is("", "u8")),
+        (("x:a...) where a: show)", |l| _ = l.typed("refused.f", as_f(applied)), "takes as parameter 1 a word for text, which show gives"), String::new()),
+        (("g:num->num x:num) num)", |l| _ = l.typed("refused.f", as_f(first::<Value>)), "takes any value as parameter 1"), String::new()),
+        (("@pure @literal x) num)", |l| _ = l.typed("refused.f", as_f(parsed)), "takes a text as parameter 1"), String::new()),
+        (("@mut x:num) num)", |l| _ = l.typed("refused.f", as_f(edge::<i64>)), ""), mutable.clone()),
+        (("@closure g:num->num x:num) num)", |l| _ = l.typed("refused.f", as_f(step::<i64, RunStep<i64, i64>>)), ""), closure.clone()),
     ];
     for ((rest, code, what), more) in cases {
         let e = checked(refused(rest, code));

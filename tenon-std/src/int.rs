@@ -10,18 +10,18 @@ macro_rules! int_module {
             use std::sync::Arc;
 
             #[inline]
-            pub fn eq(x: $t, y: $t) -> bool {
-                x == y
+            pub fn eq(x: $t, y: $t) -> i64 {
+                (x == y) as i64
             }
 
             #[inline]
-            pub fn lt(x: $t, y: $t) -> bool {
-                x < y
+            pub fn lt(x: $t, y: $t) -> i64 {
+                (x < y) as i64
             }
 
             #[inline]
-            pub fn le(x: $t, y: $t) -> bool {
-                x <= y
+            pub fn le(x: $t, y: $t) -> i64 {
+                (x <= y) as i64
             }
 
             #[inline]

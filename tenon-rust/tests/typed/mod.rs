@@ -1,6 +1,6 @@
 //! The library `typed`: host functions of every Rust type a typed host function takes and gives
-//! (docs/host.md section 7), each registered for every declared type that holds its values, and
-//! the programs on them (`library`).
+//! (docs/host.md section 7), each registered for every declared type of that Rust type, and the
+//! programs on them (`library`).
 
 #![allow(clippy::type_complexity)]
 
@@ -124,7 +124,7 @@ macro_rules! int_edges {
     )*};
 }
 
-int_edges!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64);
+int_edges!(u64, u8, u16, u32, i8, i16, i32, i64);
 
 macro_rules! edges {
     ($($t:ty, $e:expr;)*) => {$(
@@ -137,7 +137,6 @@ macro_rules! edges {
 }
 
 edges! {
-    bool, [false, true];
     f64, [0.0, -0.0, 1.5, 0.1, -3.0, 1e300, 1e-300, f64::INFINITY, f64::NAN];
     f32, f64::edges().into_iter().map(|x| x as f32);
     Arc<str>, ["", "a", "é漢🙂", "two\nlines \"q\""].map(Arc::from);
@@ -174,14 +173,14 @@ macro_rules! tuple_edges {
 tuple_edges!((A 0, B 1), (A 0, B 1, C 2), (A 0, B 1, C 2, D 3), (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11));
 
 /// The `i`th value of `edges`, from the first again past the last.
-pub fn edge<T: Edge>(i: u64) -> T {
+pub fn edge<T: Edge>(i: i64) -> T {
     let mut all = T::edges();
-    let k = i as usize % all.len();
+    let k = i.rem_euclid(all.len() as i64) as usize;
     all.swap_remove(k)
 }
 
 /// `edge`, an error at 99.
-pub fn edge_or<T: Edge>(cx: &Cx, i: u64) -> Result<T, Error> {
+pub fn edge_or<T: Edge>(cx: &Cx, i: i64) -> Result<T, Error> {
     cx.output("edge_or\n");
     unless(i, edge(i))
 }
@@ -190,7 +189,7 @@ fn shown<T: Debug>(x: T) -> String {
     format!("{x:?}")
 }
 
-fn unless<T>(i: u64, x: T) -> Result<T, Error> {
+fn unless<T>(i: i64, x: T) -> Result<T, Error> {
     match i {
         99 => Err(Error::new("at 99")),
         _ => Ok(x),
@@ -264,7 +263,7 @@ macro_rules! takes {
             pub fn last(x: $t) -> String {
                 shown(x)
             }
-            pub fn first(cx: &Cx, x: $t, i: u64) -> Result<String, Error> {
+            pub fn first(cx: &Cx, x: $t, i: i64) -> Result<String, Error> {
                 cx.output("first\n");
                 unless(i, shown(x))
             }
@@ -310,22 +309,22 @@ macro_rules! steps {
     ($($m:ident: $t:ty, $ds:expr;)*) => {
         $(pub mod $m {
             use super::*;
-            pub fn step<S: Step<$t, $t>>(cx: &Cx, f: &S, i: u64) -> Result<String, Error> {
+            pub fn step<S: Step<$t, $t>>(cx: &Cx, f: &S, i: i64) -> Result<String, Error> {
                 f.call(cx, edge(i)).map(shown)
             }
-            pub fn many<S: Step<$t, $t>>(cx: &Cx, fs: &[S], i: u64) -> Result<List<String>, Error> {
+            pub fn many<S: Step<$t, $t>>(cx: &Cx, fs: &[S], i: i64) -> Result<List<String>, Error> {
                 fs.iter().map(|f| f.call(cx, edge(i)).map(shown)).collect()
             }
-            pub fn cond<C: Cond<$t>>(cx: &Cx, c: &C, i: u64) -> Result<bool, Error> {
-                c.holds(cx, &edge(i))
+            pub fn cond<C: Cond<$t>>(cx: &Cx, c: &C, i: i64) -> Result<i64, Error> {
+                c.holds(cx, &edge(i)).map(i64::from)
             }
-            pub fn tail(p: TailParam<$t>, q: TailParam<$t>, i: u64) -> Tail<$t> {
+            pub fn tail(p: TailParam<$t>, q: TailParam<$t>, i: i64) -> Tail<$t> {
                 match i % 3 {
                     0 => p.on(edge(i)),
                     _ => q.on(edge(i)),
                 }
             }
-            pub fn tail_or(_: &Cx, p: TailParam<$t>, i: u64) -> Result<Tail<$t>, Error> {
+            pub fn tail_or(_: &Cx, p: TailParam<$t>, i: i64) -> Result<Tail<$t>, Error> {
                 unless(i, p.on(edge(i)))
             }
         })*
@@ -360,42 +359,26 @@ macro_rules! steps {
 
 /// The integer types std declares, and the host's.
 pub const INTS: [&str; 10] = ["num", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "hour", "millis"];
-const FLOATS: [&str; 3] = ["f64", "f32", "meters"];
 
 /// The declared types `form` writes of each of `ds`, `_` standing for it.
 fn of(form: &str, ds: &[&str]) -> Vec<String> {
     ds.iter().map(|d| form.replace('_', d)).collect()
 }
 
-/// The bits of the values of the integer type `t` of Rust or the language, and whether it has a sign.
-fn width(t: &str) -> (u32, bool) {
-    match t {
-        "bool" => (1, false),
-        "u64" | "usize" | "hour" => (64, false),
-        "num" | "isize" => (64, true),
-        "millis" => (16, false),
-        t => (t[1..].parse().unwrap(), t.starts_with('i')),
+/// The Rust type registered for the integer or float type `d`, as `install` writes it.
+pub fn rust_of(d: &str) -> &str {
+    match d {
+        "num" => "i64",
+        "hour" => "u64",
+        "millis" => std::any::type_name::<Millis>(),
+        "meters" => std::any::type_name::<Meters>(),
+        d => d,
     }
 }
 
-/// Whether the word of each value of the Rust type `r` is that of a value of the declared type `d`.
-pub fn holds(r: &str, d: &str) -> bool {
-    let ((r, rs), (d, ds)) = (width(r), width(d));
-    d == 64 || if rs == ds { r <= d } else { !rs && r < d }
-}
-
-/// The declared types that hold the values of the Rust type `r`.
+/// The declared integer types of the Rust type `r`.
 fn held(r: &str) -> Vec<&'static str> {
-    INTS.into_iter().filter(|d| holds(r, d)).collect()
-}
-
-/// `num`, the type of the Rust type's own name and two others.
-fn few(r: &str) -> Vec<&'static str> {
-    INTS.into_iter().filter(|d| *d == r || ["num", "i16", "millis"].contains(d)).collect()
-}
-
-fn few_held(r: &str) -> Vec<&'static str> {
-    few(r).into_iter().filter(|d| holds(r, d)).collect()
+    INTS.into_iter().filter(|d| rust_of(d) == r).collect()
 }
 
 fn one(d: &str) -> Vec<String> {
@@ -403,19 +386,16 @@ fn one(d: &str) -> Vec<String> {
 }
 
 takes! {
-    t_u64: u64, of("_", &INTS);
-    t_usize: usize, of("_", &INTS);
-    t_isize: isize, of("_", &INTS);
-    t_bool: bool, of("_", &INTS);
-    t_u8: u8, of("_", &INTS);
-    t_u16: u16, of("_", &INTS);
-    t_u32: u32, of("_", &INTS);
-    t_i8: i8, of("_", &INTS);
-    t_i16: i16, of("_", &INTS);
-    t_i32: i32, of("_", &INTS);
-    t_i64: i64, of("_", &INTS);
-    t_f64: f64, of("_", &FLOATS);
-    t_f32: f32, of("_", &FLOATS);
+    t_u64: u64, of("_", &held("u64"));
+    t_u8: u8, of("_", &held("u8"));
+    t_u16: u16, of("_", &held("u16"));
+    t_u32: u32, of("_", &held("u32"));
+    t_i8: i8, of("_", &held("i8"));
+    t_i16: i16, of("_", &held("i16"));
+    t_i32: i32, of("_", &held("i32"));
+    t_i64: i64, of("_", &held("i64"));
+    t_f64: f64, one("f64");
+    t_f32: f32, one("f32");
     t_millis: Millis, one("millis");
     t_meters: Meters, one("meters");
     t_label: Label, one("label");
@@ -424,19 +404,16 @@ takes! {
     t_arc: Arc<str>, one("text");
     t_mark: &Mark, one("mark");
     t_thing: &Thing, one("thing");
-    o_u64: Option<u64>, of("_?", &INTS);
-    o_usize: Option<usize>, of("_?", &INTS);
-    o_isize: Option<isize>, of("_?", &INTS);
-    o_bool: Option<bool>, of("_?", &INTS);
-    o_u8: Option<u8>, of("_?", &INTS);
-    o_u16: Option<u16>, of("_?", &INTS);
-    o_u32: Option<u32>, of("_?", &INTS);
-    o_i8: Option<i8>, of("_?", &INTS);
-    o_i16: Option<i16>, of("_?", &INTS);
-    o_i32: Option<i32>, of("_?", &INTS);
-    o_i64: Option<i64>, of("_?", &INTS);
-    o_f64: Option<f64>, of("_?", &FLOATS);
-    o_f32: Option<f32>, of("_?", &FLOATS);
+    o_u64: Option<u64>, of("_?", &held("u64"));
+    o_u8: Option<u8>, of("_?", &held("u8"));
+    o_u16: Option<u16>, of("_?", &held("u16"));
+    o_u32: Option<u32>, of("_?", &held("u32"));
+    o_i8: Option<i8>, of("_?", &held("i8"));
+    o_i16: Option<i16>, of("_?", &held("i16"));
+    o_i32: Option<i32>, of("_?", &held("i32"));
+    o_i64: Option<i64>, of("_?", &held("i64"));
+    o_f64: Option<f64>, one("f64?");
+    o_f32: Option<f32>, one("f32?");
     o_millis: Option<Millis>, one("millis?");
     o_label: Option<Label>, one("label?");
     o_str: Option<&str>, one("text?");
@@ -444,61 +421,55 @@ takes! {
     o_arc: Option<Arc<str>>, one("text?");
     o_mark: Option<&Mark>, one("mark?");
     o_thing: Option<&Thing>, one("thing?");
-    l_u64: List<u64>, of("[_]", &INTS);
-    l_usize: List<usize>, of("[_]", &INTS);
-    l_isize: List<isize>, of("[_]", &INTS);
-    l_bool: List<bool>, of("[_]", &INTS);
-    l_u8: List<u8>, of("[_]", &INTS);
-    l_u16: List<u16>, of("[_]", &INTS);
-    l_u32: List<u32>, of("[_]", &INTS);
-    l_i8: List<i8>, of("[_]", &INTS);
-    l_i16: List<i16>, of("[_]", &INTS);
-    l_i32: List<i32>, of("[_]", &INTS);
-    l_i64: List<i64>, of("[_]", &INTS);
-    l_f64: List<f64>, of("[_]", &FLOATS);
-    l_f32: List<f32>, of("[_]", &FLOATS);
+    l_u64: List<u64>, of("[_]", &held("u64"));
+    l_u8: List<u8>, of("[_]", &held("u8"));
+    l_u16: List<u16>, of("[_]", &held("u16"));
+    l_u32: List<u32>, of("[_]", &held("u32"));
+    l_i8: List<i8>, of("[_]", &held("i8"));
+    l_i16: List<i16>, of("[_]", &held("i16"));
+    l_i32: List<i32>, of("[_]", &held("i32"));
+    l_i64: List<i64>, of("[_]", &held("i64"));
+    l_f64: List<f64>, one("[f64]");
+    l_f32: List<f32>, one("[f32]");
     l_millis: List<Millis>, one("[millis]");
     l_string: List<String>, one("[text]");
     l_arc: List<Arc<str>>, one("[text]");
     l_mark: List<Mark>, one("[mark]");
     l_thing: List<Thing>, one("[thing]");
-    lo_u64: List<Option<u64>>, of("[_?]", &few("u64"));
-    lo_u8: List<Option<u8>>, of("[_?]", &few("u8"));
+    lo_u64: List<Option<u64>>, of("[_?]", &held("u64"));
+    lo_u8: List<Option<u8>>, one("[u8?]");
     lo_string: List<Option<String>>, one("[text?]");
     lo_thing: List<Option<Thing>>, one("[thing?]");
-    ll_i32: List<List<i32>>, of("[[_]]", &few("i32"));
+    ll_i32: List<List<i32>>, one("[[i32]]");
     ll_string: List<List<String>>, one("[[text]]");
     ll_mark: List<List<Mark>>, one("[[mark]]");
-    ol_u32: Option<List<u32>>, of("[_]?", &few("u32"));
+    ol_u32: Option<List<u32>>, one("[u32]?");
     ol_arc: Option<List<Arc<str>>>, one("[text]?");
     ol_thing: Option<List<Thing>>, one("[thing]?");
-    oo_bool: Option<Option<bool>>, of("_??", &few("u8"));
+    oo_u8: Option<Option<u8>>, one("u8??");
     oo_str: Option<Option<&str>>, one("text??");
     oo_thing: Option<Option<&Thing>>, one("thing??");
-    p_u64: (u64, &str), of("(_, text)", &few("u64"));
-    p_u8: (u8, &str), of("(_, text)", &few("u8"));
-    p_i16: (i16, String), of("(_, text)", &few("i16"));
-    p_f32: (f32, bool), of("(_, u8)", &FLOATS);
-    p_mark: (&Mark, Option<i8>), of("(mark, _?)", &few("i8"));
-    p_thing: (&Thing, List<u16>), of("(thing, [_])", &few("u16"));
+    p_u64: (u64, &str), of("(_, text)", &held("u64"));
+    p_u8: (u8, &str), one("(u8, text)");
+    p_i16: (i16, String), one("(i16, text)");
+    p_f32: (f32, u8), one("(f32, u8)");
+    p_mark: (&Mark, Option<i8>), one("(mark, i8?)");
+    p_thing: (&Thing, List<u16>), one("(thing, [u16])");
     p_things: (Option<&Thing>, List<Thing>), one("(thing?, [thing])");
-    p_millis: (Millis, u8), of("(millis, _)", &few("u8"));
-    op_str: Option<(&str, u32)>, of("(text, _)?", &few("u32"));
-    op_i64: Option<(i64, f64)>, of("(_, f32)?", &few("i64"));
+    p_millis: (Millis, u8), one("(millis, u8)");
+    op_str: Option<(&str, u32)>, one("(text, u32)?");
+    op_i64: Option<(i64, f64)>, one("(num, f64)?");
     op_mark: Option<(&Mark, Arc<str>)>, one("(mark, text)?");
     op_thing: Option<(&Thing, Millis)>, one("(thing, millis)?");
-    pp: ((u8, i8), Option<(String, Option<u16>)>), of("((_, _), (text, _?)?)", &few("u8"));
-    p3: (usize, Option<usize>, List<usize>), of("(_, _?, [_])", &few("u64"));
-    p4: (bool, f64, Arc<str>, isize), of("(_, f64, text, _)", &few("u8"));
-    p12: (u8, u16, u32, u64, i8, i16, i32, i64, f32, &str, Option<&Mark>, List<u8>), of("(_, _, _, _, _, _, _, _, f64, text, mark?, [_])", &few("u8"));
+    pp: ((u8, i8), Option<(String, Option<u16>)>), one("((u8, i8), (text, u16?)?)");
+    p3: (i64, Option<i64>, List<i64>), one("(num, num?, [num])");
+    p4: (u8, f64, Arc<str>, i64), one("(u8, f64, text, num)");
+    p12: (u8, u16, u32, u64, i8, i16, i32, i64, f32, &str, Option<&Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
     p12_same: (i64, i64, i64, i64, i64, i64, i64, i64, f64, Arc<str>, Option<&Mark>, List<i64>), one("(num, num, num, num, num, num, num, num, f64, text, mark?, [num])");
 }
 
 steps! {
     s_u64: u64, of("_", &held("u64"));
-    s_usize: usize, of("_", &few_held("usize"));
-    s_isize: isize, of("_", &few_held("isize"));
-    s_bool: bool, of("_", &held("bool"));
     s_u8: u8, of("_", &held("u8"));
     s_u16: u16, of("_", &held("u16"));
     s_u32: u32, of("_", &held("u32"));
@@ -507,7 +478,7 @@ steps! {
     s_i32: i32, of("_", &held("i32"));
     s_i64: i64, of("_", &held("i64"));
     s_f64: f64, one("f64");
-    s_f32: f32, of("_", &["f64", "f32"]);
+    s_f32: f32, one("f32");
     s_millis: Millis, one("millis");
     s_meters: Meters, one("meters");
     s_label: Label, one("label");
@@ -515,22 +486,19 @@ steps! {
     s_string: String, one("text");
     s_mark: Mark, one("mark");
     s_thing: Thing, one("thing");
-    s_o_u8: Option<u8>, of("_?", &few_held("u8"));
-    s_o_u64: Option<u64>, one("num?");
+    s_o_u8: Option<u8>, one("u8?");
+    s_o_i64: Option<i64>, one("num?");
     s_o_string: Option<String>, one("text?");
     s_o_thing: Option<Thing>, one("thing?");
-    s_l_i32: List<i32>, of("[_]", &few_held("i32"));
+    s_l_i32: List<i32>, one("[i32]");
     s_l_mark: List<Mark>, one("[mark]");
     s_l_thing: List<Thing>, one("[thing]");
-    s_lo_bool: List<Option<bool>>, of("[_?]", &few_held("bool"));
-    s_ol_f32: Option<List<f32>>, of("[_]?", &["f64", "f32"]);
+    s_lo_u8: List<Option<u8>>, one("[u8?]");
+    s_ol_f32: Option<List<f32>>, one("[f32]?");
 }
 
 gives! {
     G1: u64, of("_", &held("u64"));
-    G2: usize, of("_", &held("usize"));
-    G3: isize, of("_", &held("isize"));
-    G4: bool, of("_", &held("bool"));
     G5: u8, of("_", &held("u8"));
     G6: u16, of("_", &held("u16"));
     G7: u32, of("_", &held("u32"));
@@ -539,7 +507,7 @@ gives! {
     G10: i32, of("_", &held("i32"));
     G11: i64, of("_", &held("i64"));
     G12: f64, one("f64");
-    G13: f32, of("_", &["f64", "f32"]);
+    G13: f32, one("f32");
     G14: Millis, one("millis");
     G15: Meters, one("meters");
     G16: Label, one("label");
@@ -548,9 +516,6 @@ gives! {
     G19: Mark, one("mark");
     G20: Thing, one("thing");
     G21: Option<u64>, of("_?", &held("u64"));
-    G22: Option<usize>, of("_?", &held("usize"));
-    G23: Option<isize>, of("_?", &held("isize"));
-    G24: Option<bool>, of("_?", &held("bool"));
     G25: Option<u8>, of("_?", &held("u8"));
     G26: Option<u16>, of("_?", &held("u16"));
     G27: Option<u32>, of("_?", &held("u32"));
@@ -559,16 +524,13 @@ gives! {
     G30: Option<i32>, of("_?", &held("i32"));
     G31: Option<i64>, of("_?", &held("i64"));
     G32: Option<f64>, one("f64?");
-    G33: Option<f32>, of("_?", &["f64", "f32"]);
+    G33: Option<f32>, one("f32?");
     G34: Option<Millis>, one("millis?");
     G35: Option<Arc<str>>, one("text?");
     G36: Option<String>, one("text?");
     G37: Option<Mark>, one("mark?");
     G38: Option<Thing>, one("thing?");
     G39: List<u64>, of("[_]", &held("u64"));
-    G40: List<usize>, of("[_]", &held("usize"));
-    G41: List<isize>, of("[_]", &held("isize"));
-    G42: List<bool>, of("[_]", &held("bool"));
     G43: List<u8>, of("[_]", &held("u8"));
     G44: List<u16>, of("[_]", &held("u16"));
     G45: List<u32>, of("[_]", &held("u32"));
@@ -577,31 +539,31 @@ gives! {
     G48: List<i32>, of("[_]", &held("i32"));
     G49: List<i64>, of("[_]", &held("i64"));
     G50: List<f64>, one("[f64]");
-    G51: List<f32>, of("[_]", &["f64", "f32"]);
+    G51: List<f32>, one("[f32]");
     G52: List<Arc<str>>, one("[text]");
     G53: List<String>, one("[text]");
     G54: List<Mark>, one("[mark]");
     G55: List<Thing>, one("[thing]");
-    G56: List<Option<u8>>, of("[_?]", &few_held("u8"));
+    G56: List<Option<u8>>, one("[u8?]");
     G57: List<Option<Thing>>, one("[thing?]");
     G58: List<List<String>>, one("[[text]]");
-    G59: List<List<i8>>, of("[[_]]", &few_held("i8"));
-    G60: Option<List<u32>>, of("[_]?", &few_held("u32"));
+    G59: List<List<i8>>, one("[[i8]]");
+    G60: Option<List<u32>>, one("[u32]?");
     G61: Option<List<Thing>>, one("[thing]?");
-    G62: Option<Option<u16>>, of("_??", &few_held("u16"));
+    G62: Option<Option<u16>>, one("u16??");
     G63: Option<Option<Thing>>, one("thing??");
-    G64: (u64, String), one("(num, text)");
-    G65: (u8, String), of("(_, text)", &few_held("u8"));
-    G66: (Mark, Option<i8>), of("(mark, _?)", &few_held("i8"));
-    G67: (Thing, List<u16>), of("(thing, [_])", &few_held("u16"));
-    G68: (Millis, bool), of("(millis, _)", &few_held("bool"));
-    G69: Option<(String, bool)>, of("(text, _)?", &few_held("bool"));
-    G70: Option<(Thing, i64)>, of("(thing, _)?", &few_held("i64"));
+    G64: (i64, String), one("(num, text)");
+    G65: (u8, String), one("(u8, text)");
+    G66: (Mark, Option<i8>), one("(mark, i8?)");
+    G67: (Thing, List<u16>), one("(thing, [u16])");
+    G68: (Millis, u8), one("(millis, u8)");
+    G69: Option<(String, u8)>, one("(text, u8)?");
+    G70: Option<(Thing, i64)>, one("(thing, num)?");
     G71: Option<(Mark, Millis)>, one("(mark, millis)?");
-    G72: ((u8, bool), Option<(String, Option<u16>)>), one("((num, num), (text, num?)?)");
-    G73: (usize, Option<usize>, List<usize>), one("(num, num?, [num])");
-    G74: (bool, f64, Arc<str>, isize), one("(num, f64, text, num)");
-    G75: (u8, u16, u32, u64, i8, i16, i32, i64, f32, String, Option<Mark>, List<u8>), one("(num, num, num, num, num, num, num, num, f64, text, mark?, [num])");
+    G72: ((u8, i8), Option<(String, Option<u16>)>), one("((u8, i8), (text, u16?)?)");
+    G73: (i64, Option<i64>, List<i64>), one("(num, num?, [num])");
+    G74: (u8, f64, Arc<str>, i64), one("(u8, f64, text, num)");
+    G75: (u8, u16, u32, u64, i8, i16, i32, i64, f32, String, Option<Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
     G76: (u8, u16, u32, u64, i8, i16, i32, i64, f32, Arc<str>, Option<Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
 }
 
@@ -615,7 +577,7 @@ pub fn swap<A, B>(x: A, y: B) -> (B, A) {
     (y, x)
 }
 
-pub fn take_ref<A>(_: &A) -> u64 {
+pub fn take_ref<A>(_: &A) -> i64 {
     7
 }
 
@@ -623,12 +585,12 @@ pub fn copy_of<A: Clone>(x: &A) -> A {
     x.clone()
 }
 
-pub fn len<A>(l: List<A>) -> usize {
-    l.len()
+pub fn len<A>(l: List<A>) -> i64 {
+    l.len() as i64
 }
 
-pub fn len_ref<A>(l: &List<A>) -> u32 {
-    l.len() as u32
+pub fn len_ref<A>(l: &List<A>) -> i64 {
+    l.len() as i64
 }
 
 pub fn turned<A>(mut l: List<A>) -> List<A> {
@@ -636,48 +598,48 @@ pub fn turned<A>(mut l: List<A>) -> List<A> {
     l
 }
 
-pub fn lens<A>(l: List<List<A>>) -> List<u8> {
-    l.iter().map(|l| l.len() as u8).collect()
+pub fn lens<A>(l: List<List<A>>) -> List<i64> {
+    l.iter().map(|l| l.len() as i64).collect()
 }
 
-pub fn has<A>(x: Option<A>) -> bool {
-    x.is_some()
+pub fn has<A>(x: Option<A>) -> i64 {
+    x.is_some() as i64
 }
 
-pub fn has_ref<A>(x: Option<&A>) -> u8 {
-    x.is_some() as u8
+pub fn has_ref<A>(x: Option<&A>) -> i64 {
+    x.is_some() as i64
 }
 
-pub fn opt_len_ref<A>(x: Option<&List<A>>) -> Option<u32> {
-    x.map(|l| l.len() as u32)
+pub fn opt_len_ref<A>(x: Option<&List<A>>) -> Option<i64> {
+    x.map(|l| l.len() as i64)
 }
 
 pub fn or<A>(x: Option<A>, y: A) -> A {
     x.unwrap_or(y)
 }
 
-pub fn no<A>(i: u8) -> Option<A> {
+pub fn no<A>(i: i64) -> Option<A> {
     assert!(i != 99);
     None
 }
 
-pub fn no_list<A>(_: u8) -> Option<List<A>> {
+pub fn no_list<A>(_: i64) -> Option<List<A>> {
     Some(List::default())
 }
 
-pub fn with_u32<A>(x: (A, u32)) -> (u8, A) {
-    (x.1 as u8, x.0)
+pub fn with_num<A>(x: (A, i64)) -> (i64, A) {
+    (x.1, x.0)
 }
 
 pub fn ref_with_str<A>(x: (&A, &str)) -> String {
     x.1.to_string()
 }
 
-pub fn opt_with_u8<A>(x: Option<(A, u8)>) -> Option<(String, A)> {
+pub fn opt_with_num<A>(x: Option<(A, i64)>) -> Option<(String, A)> {
     x.map(|(x, n)| (n.to_string(), x))
 }
 
-pub fn opt_ref_with_i8<A>(x: Option<(&A, i8)>) -> i8 {
+pub fn opt_ref_with_num<A>(x: Option<(&A, i64)>) -> i64 {
     x.map_or(0, |x| x.1)
 }
 
@@ -685,7 +647,7 @@ pub fn opt_list<A>(x: Option<List<A>>) -> List<Option<A>> {
     x.unwrap_or_default().into_iter().map(Some).collect()
 }
 
-pub fn pair_lists<A>(x: (List<A>, List<u16>)) -> Option<(List<A>, u16)> {
+pub fn pair_lists<A>(x: (List<A>, List<i64>)) -> Option<(List<A>, i64)> {
     x.1.first().copied().map(|n| (x.0, n))
 }
 
@@ -693,12 +655,12 @@ pub fn on_values<A, B, S: Step<A, B>>(cx: &Cx, f: &S, x: A) -> Result<B, Error> 
     f.call(cx, x)
 }
 
-pub fn on_opt<A, S: Step<Option<A>, List<u8>>>(cx: &Cx, f: &S, x: A) -> Result<List<u8>, Error> {
+pub fn on_opt<A, S: Step<Option<A>, List<i64>>>(cx: &Cx, f: &S, x: A) -> Result<List<i64>, Error> {
     f.call(cx, Some(x))
 }
 
-pub fn if_held<A, C: Cond<List<A>>>(cx: &Cx, c: &C, x: List<A>) -> Result<u32, Error> {
-    Ok(c.holds(cx, &x)? as u32)
+pub fn if_held<A, C: Cond<List<A>>>(cx: &Cx, c: &C, x: List<A>) -> Result<i64, Error> {
+    Ok(c.holds(cx, &x)? as i64)
 }
 
 pub fn some_tail<A>(p: TailParam<Option<A>>, x: A) -> Tail<Option<A>> {
@@ -749,14 +711,14 @@ generics! {
     or::<V>, "x:_? y:_) _)", "@ none _";
     no::<V>, "i:num) _?)", "@ 3";
     no_list::<V>, "i:num) [_]?)", "@ 3";
-    with_u32::<V>, "x:(_, num)) (num, _))", "@ (_, 259)";
+    with_num::<V>, "x:(_, num)) (num, _))", "@ (_, 259)";
     ref_with_str::<V>, "x:(_, text)) text)", "@ (_, \"é\")";
-    opt_with_u8::<V>, "x:(_, num)?) (text, _)?)", "@ (some (_, 259))";
-    opt_ref_with_i8::<V>, "x:(_, num)?) num)", "@ (some (_, 255))";
+    opt_with_num::<V>, "x:(_, num)?) (text, _)?)", "@ (some (_, 259))";
+    opt_ref_with_num::<V>, "x:(_, num)?) num)", "@ (some (_, 255))";
     opt_list::<V>, "x:[_]?) [_?])", "@ (some (one _))";
     pair_lists::<V>, "x:([_], [num])) ([_], num)?)", "@ ((one _), (one 65537))";
     on_values::<V, V, RunStep<V, V>>, "f:_->_ x:_) _)", "@ id _";
-    on_opt::<V, RunStep<Option<V>, List<u8>>>, "f:_?->[num] x:_) [num])", "@ (case some 259 none 0 |> one) _";
+    on_opt::<V, RunStep<Option<V>, List<i64>>>, "f:_?->[num] x:_) [num])", "@ (case some 259 none 0 |> one) _";
     if_held::<V, RunCond<List<V>>>, "c:[_]->num x:[_]) num)", "@ (any 1) (one _)";
     some_tail::<V>, "@tail p:_?->num x:_) num)", "@ (case some 1 none 0) _";
 }
@@ -765,7 +727,7 @@ generics! {
 /// dictionaries.
 const OTHERS: [(&str, &str); 4] = [
     ("a literal of a String", "(print 7q 255q)\nx = 12q\n(x + 1)\n"),
-    ("a conversion by a u8", "(print (last_t_mark_0 (places 3 |> (list.index 2) |> (case some id none 0))) (last_t_mark_0 (edge_num 11)))\n(def (f n:num) (last_t_mark_0 n))\n(f 300)\n"),
+    ("a conversion by @convert", "(print (last_t_mark_0 (places 3 |> (list.index 2) |> (case some id none 0))) (last_t_mark_0 (edge_num 11)))\n(def (f n:num) (last_t_mark_0 n))\n(f 300)\n"),
     ("the dictionary of each argument", "(shown_all 1 \"é\" (edge_thing 2) (some (edge_millis 3)) (one 1))\n(def (f x:thing) (shown_all x x))\n(f (edge_thing 1))\n"),
     ("a constraint on a part", "(def (f x:thing y:thing) ((within (some (x, 259)) y), (both_same (some x) (some y)), (both_same none (some y)), (within none y)))\n(print (f (edge_thing 1) (edge_thing 1)) (f (edge_thing 1) (edge_thing 2)) (within (some ((some 1), 2)) (some 1)))\n"),
 ];
@@ -787,7 +749,7 @@ const TYPES: &str = "\
 (foreign @rust crate::typed::Thing thing obj)
 (impl (eq thing) (extern @rust crate::typed::same::<crate::typed::Thing> @pure (== x:thing y:thing) num))
 (impl (show thing) (extern @rust crate::typed::show::<crate::typed::Thing> @pure (show x:thing) text))
-# A number held as a u64 is, its methods of other Rust types.
+# A number held as a u64 is.
 (foreign @rust u64 hour word)
 (impl (eq hour) (extern @rust crate::typed::same_hour @pure (== x:hour y:hour) num))
 (impl (show hour) (extern @rust crate::typed::show_hour @pure (show x:hour) text))
@@ -810,10 +772,10 @@ const TYPES: &str = "\
 (extern @rust crate::typed::places (places n:num) [num])
 # x, none for every fourth i.
 (extern @rust crate::typed::pick (pick i:num x:a) a?)
-# The digits of a literal with the suffix q, read into 8 bits.
+# The digits of a literal with the suffix q, at most 255.
 (extern @pure @rust crate::typed::q_of (q_of @literal digits) num)
 (literal integer q typed.q_of)
-# The mark of n, in which a num is taken.
+# The mark of n.
 (extern @rust crate::typed::mark_of (mark_of n:num) mark)
 (def @convert (marked n) (mark_of n))
 # Writes what show writes of each.
@@ -826,19 +788,19 @@ const TYPES: &str = "\
 (def (lit i:num) (pick (i + 3) i) |> (case some green none red))
 ";
 
-pub fn places(n: u64) -> List<u64> {
+pub fn places(n: i64) -> List<i64> {
     (0..n.min(16)).collect()
 }
 
-pub fn pick<A>(i: u64, x: A) -> Option<A> {
-    (!i.is_multiple_of(4)).then_some(x)
+pub fn pick<A>(i: i64, x: A) -> Option<A> {
+    (i % 4 != 0).then_some(x)
 }
 
-pub fn q_of(digits: String) -> Result<u8, Error> {
-    digits.parse().map_err(|e| Error::new(format!("{digits}: {e}")))
+pub fn q_of(digits: String) -> Result<i64, Error> {
+    digits.parse::<u8>().map(i64::from).map_err(|e| Error::new(format!("{digits}: {e}")))
 }
 
-pub fn mark_of(n: u8) -> Mark {
+pub fn mark_of(n: i64) -> Mark {
     Mark(n.to_string().into())
 }
 
@@ -848,54 +810,54 @@ pub fn shown_all(cx: &Cx, xs: &[&dyn Apply<String>]) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn within<A, E: Eq<A>>(cx: &Cx, eq: &E, x: Option<(A, u8)>, y: A) -> Result<u8, Error> {
+pub fn within<A, E: Eq<A>>(cx: &Cx, eq: &E, x: Option<(A, i64)>, y: A) -> Result<i64, Error> {
     match x {
         Some((x, n)) if eq.eq(cx, &x, &y)? != 0 => Ok(n),
         _ => Ok(0),
     }
 }
 
-pub fn both_same<A, E: Eq<A>>(cx: &Cx, eq: &E, x: Option<&A>, y: Option<A>) -> Result<bool, Error> {
+pub fn both_same<A, E: Eq<A>>(cx: &Cx, eq: &E, x: Option<&A>, y: Option<A>) -> Result<i64, Error> {
     match (x, y) {
-        (Some(x), Some(y)) => Ok(eq.eq(cx, x, &y)? != 0),
-        (x, y) => Ok(x.is_none() && y.is_none()),
+        (Some(x), Some(y)) => Ok((eq.eq(cx, x, &y)? != 0) as i64),
+        (x, y) => Ok((x.is_none() && y.is_none()) as i64),
     }
 }
 
-pub fn same<T: Foreign>(x: &T, y: &T) -> bool {
-    x.same(y)
+pub fn same<T: Foreign>(x: &T, y: &T) -> i64 {
+    x.same(y) as i64
 }
 
 pub fn show<T: Foreign>(x: &T) -> String {
     x.show()
 }
 
-pub fn same_hour(x: i64, y: i64) -> u8 {
-    (x == y) as u8
+pub fn same_hour(x: u64, y: u64) -> i64 {
+    (x == y) as i64
 }
 
-pub fn show_hour(x: u8) -> String {
+pub fn show_hour(x: u64) -> String {
     format!("{x}h")
 }
 
-pub fn same_millis(x: Millis, y: u32) -> bool {
-    x.0 as u32 == y
+pub fn same_millis(x: Millis, y: Millis) -> i64 {
+    (x.0 == y.0) as i64
 }
 
-pub fn show_millis(x: i8) -> String {
-    format!("{x}ms")
+pub fn show_millis(x: Millis) -> String {
+    format!("{}ms", x.0)
 }
 
-pub fn same_meters(x: f64, y: Meters) -> bool {
-    x == y.0
+pub fn same_meters(x: Meters, y: Meters) -> i64 {
+    (x.0 == y.0) as i64
 }
 
-pub fn show_meters(x: f32) -> String {
-    format!("{x:?}m")
+pub fn show_meters(x: Meters) -> String {
+    format!("{:?}m", x.0)
 }
 
-pub fn same_label(x: Label, y: Label) -> bool {
-    x.0 == y.0
+pub fn same_label(x: Label, y: Label) -> i64 {
+    (x.0 == y.0) as i64
 }
 
 pub fn show_label(x: Label) -> String {
@@ -919,7 +881,7 @@ macro_rules! given_ints {
     };
 }
 
-given_ints!(u64, usize, isize, bool, u8, u16, u32, i8, i16, i32, i64);
+given_ints!(u64, u8, u16, u32, i8, i16, i32, i64);
 
 /// `f` registered at the path `refused` declares.
 pub fn as_f<F>(f: F) -> tenon_lang::Named<F> {

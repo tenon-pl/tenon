@@ -96,7 +96,7 @@ fn to_py(py: Python<'_>, v: &Value, t: Option<&Ty>) -> PyResult<Py<PyAny>> {
 fn signed(t: Option<&Ty>) -> bool {
     use std::any::TypeId;
     let Some(Ty::Foreign(e, _)) = t else { return true };
-    let ids = [TypeId::of::<i8>(), TypeId::of::<i16>(), TypeId::of::<i32>(), TypeId::of::<i64>(), TypeId::of::<isize>()];
+    let ids = [TypeId::of::<i8>(), TypeId::of::<i16>(), TypeId::of::<i32>(), TypeId::of::<i64>()];
     tenon_lang::installed().rust_type(*e).is_some_and(|r| ids.contains(&r.id))
 }
 

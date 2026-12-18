@@ -318,23 +318,31 @@ impl<'p> Gen<'p> {
     fn settings(&mut self) -> R<String> {
         let (mut fields, mut words, mut floats, mut strs) = (String::new(), String::new(), String::new(), String::new());
         for (i, g) in self.p.globals.iter().enumerate() {
-            let (arms, v) = match g.ty.carrier() {
-                Some(Carrier::Word) => (&mut words, "rt::Word::from_word(v)"),
-                Some(Carrier::Float) => (&mut floats, "rt::Float::from_float(v)"),
-                Some(Carrier::Str) => (&mut strs, "v.into()"),
+            let arms = match g.ty.carrier() {
+                Some(Carrier::Word) => &mut words,
+                Some(Carrier::Float) => &mut floats,
+                Some(Carrier::Str) => &mut strs,
                 _ => continue,
             };
             let t = self.rty(&g.ty)?;
             writeln!(fields, "    g{i}: Option<{t}>,").unwrap();
-            writeln!(arms, "            {:?} => self.g{i} = Some({v}),", g.name.to_string()).unwrap();
+            let v = match g.ty.carrier() {
+                Some(Carrier::Str) => format!("self.g{i} = Some(v.into())"),
+                _ => format!("match (&v as &dyn std::any::Any).downcast_ref::<{t}>() {{ Some(v) => self.g{i} = Some(*v), None => return false }}"),
+            };
+            writeln!(arms, "            {:?} => {v},", g.name.to_string()).unwrap();
         }
         let set = |kind: &str, t: &str, arms: &str| {
-            format!("    /// Gives the variable of full name `name`, of a type carried by {kind}, the value `v`; false where the program has none.\n    pub fn set_{kind}(&mut self, name: &str, v: {t}) -> bool {{\n        match name {{\n{arms}            _ => return false,\n        }}\n        true\n    }}\n")
+            let (generic, v, or) = match t {
+                "&str" => ("", "&str", ""),
+                t => (t, "T", ", or where `T` is not the variable's Rust type"),
+            };
+            format!("    /// Gives the variable of full name `name`, of a type carried by {kind}, the value `v`; false where the program has none{or}.\n    pub fn set_{kind}{generic}(&mut self, name: &str, v: {v}) -> bool {{\n        match name {{\n{arms}            _ => return false,\n        }}\n        true\n    }}\n")
         };
         Ok(format!(
             "/// Values that the definitions of global variables bind in place of their right sides.\n#[derive(Clone, Default)]\npub struct Settings {{\n{fields}}}\n\nimpl Settings {{\n{}{}{}}}\n\n",
-            set("word", "u64", &words),
-            set("float", "f64", &floats),
+            set("word", "<T: rt::Word + 'static>", &words),
+            set("float", "<T: rt::Float + 'static>", &floats),
             set("str", "&str", &strs)
         ))
     }

@@ -6,7 +6,7 @@ use super::builtins::Impl;
 use crate::error::Error;
 use crate::hash::FastMap;
 use super::builtins::NativeFn;
-use super::rep::{Carrier, Native, Shape, of_carrier, word_ends};
+use super::rep::{Carrier, Native, Shape, of_carrier};
 use crate::sym::{Full, Sym};
 use crate::types::{Sig, Ty};
 use super::value::Foreign;
@@ -1399,9 +1399,9 @@ fn fits(s: &Shape, t: &Ty) -> bool {
 
 /// Where Rust values of the shape `s`, which fits the type `t` (`fits`), are not the values of `t`:
 /// the Rust type and why, and whether the host function gives them, as `gives` says of the whole:
-/// an integer or float given is a value of the declared type's Rust type; a Rust type of a
-/// library's own holds only the type registered with it; a type of the carrier `str` held as
-/// another Rust type than `Arc<str>` is only that.
+/// a number is of the Rust type registered for its type alone; a Rust type of a library's own
+/// holds only the type registered with it; a type of the carrier `str` held as another Rust type
+/// than `Arc<str>` is only that.
 fn misfit(s: &Shape, t: &Ty, gives: bool) -> Option<(bool, String)> {
     match (s, t) {
         (Shape::Ref(s), _) => misfit(s, t, gives),
@@ -1413,16 +1413,9 @@ fn misfit(s: &Shape, t: &Ty, gives: bool) -> Option<(bool, String)> {
         (Shape::Word(id, name) | Shape::Float(id, name) | Shape::Str(id, name), Ty::Foreign(e, _)) => {
             let held = installed().rust_type(*e).filter(|r| r.id != *id)?;
             let why = match s {
+                Shape::Word(..) | Shape::Float(..) => format!("{t} is {}", held.path),
                 _ if s.library_own() => "a Rust type of the host's own holds only the type registered with it".to_string(),
                 Shape::Str(..) if held.id != TypeId::of::<Arc<str>>() => format!("{t} is held as {}, not as Arc<str>", held.path),
-                Shape::Word(..) if gives => {
-                    // Each bit alone, since the greatest `u64` is the word of an `i8` too, -1.
-                    let [least, greatest] = word_ends(*id)?;
-                    let bits = (0..64).map(|k| 1 << k).filter(|n| *n <= greatest);
-                    bits.chain([least, greatest]).find(|n| held.in_width(*n) != *n)?;
-                    format!("not every {name} is one of {t}")
-                }
-                Shape::Float(..) if gives && !(*id == TypeId::of::<f32>() && held.id == TypeId::of::<f64>()) => format!("not every {name} is one of {t}"),
                 _ => return None,
             };
             Some((gives, format!("{name} for {t}: {why}")))

@@ -28,7 +28,7 @@ fn it_is_one_tuple_to_debug_the_orders_and_values_in_process() {
 
 #[test]
 fn its_positions_are_made_those_of_a_rust_library() {
-    type Wanted<T> = Long<Long<(usize, isize, u32, u64, i64, i64, i64, i64, i64, i64, i64, i64), Numbers>, (T, f64)>;
+    type Wanted<T> = Long<Long<Numbers, Numbers>, (T, f64)>;
     let x = long(0.5);
     let part: Wanted<&str> = Part::part(&x);
     assert_eq!((part.0.0.0, part.0.0.1, part.1.0), (1, -2, "a"));

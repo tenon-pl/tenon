@@ -38,8 +38,8 @@ pub fn print(cx: &Cx, xs: &[&dyn Apply<Arc<str>>]) -> Result<(), Error> {
 }
 
 /// Nothing when `c` holds; else the error `msg`.
-pub fn assert(c: bool, msg: &str) -> Result<(), Error> {
-    match c {
+pub fn assert(c: i64, msg: &str) -> Result<(), Error> {
+    match c != 0 {
         true => Ok(()),
         false => Err(Error::new(msg)),
     }

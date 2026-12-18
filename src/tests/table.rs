@@ -33,12 +33,12 @@ impl Foreign for Table {
 
 /// The Rust trait of `weighted`.
 pub(crate) trait Weighted<A> {
-    fn weight(&self, cx: &Cx, x: &A) -> Result<u64, Error>;
+    fn weight(&self, cx: &Cx, x: &A) -> Result<i64, Error>;
 }
 
 crate::run_dict! {
     impl<A> Weighted<A> {
-        fn weight(x: &A) -> u64;
+        fn weight(x: &A) -> i64;
     }
 }
 
@@ -75,7 +75,7 @@ fn show_table<K: Show<Value>, V: Show<Value>>(cx: &Cx, ks: &K, vs: &V, t: &Table
     Ok(format!("table({})", entries.join(", ")).into())
 }
 
-fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<u64, Error> {
+fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &Table) -> Result<i64, Error> {
     if a.0.len() != b.0.len() {
         return Ok(0);
     }
@@ -87,7 +87,7 @@ fn eq_table<K: Eq<Value>, V: Eq<Value>>(cx: &Cx, ks: &K, vs: &V, a: &Table, b: &
     Ok(1)
 }
 
-fn weigh<W: Weighted<Value>>(cx: &Cx, key: &W, t: &Table) -> Result<u64, Error> {
+fn weigh<W: Weighted<Value>>(cx: &Cx, key: &W, t: &Table) -> Result<i64, Error> {
     let mut sum = 0;
     for (k, _) in t.0.iter() {
         sum += key.weight(cx, k)?;
@@ -95,8 +95,8 @@ fn weigh<W: Weighted<Value>>(cx: &Cx, key: &W, t: &Table) -> Result<u64, Error> 
     Ok(sum)
 }
 
-fn count(t: &Table) -> usize {
-    t.0.len()
+fn count(t: &Table) -> i64 {
+    t.0.len() as i64
 }
 
 fn keys(t: &Table) -> crate::tenon_std::List<Value> {

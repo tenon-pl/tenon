@@ -133,7 +133,7 @@ The program's value and a session's values are converted to Python values by the
 
 **Numbers**
 
-- For the signed integer types, `num` among them, the core stores a sign-extended word. The bindings read it as a signed number by the foreign type's Rust type (the `TypeId` of `Registry::rust_type` is one of `i8 i16 i32 i64 isize`), not by name.
+- For the signed integer types, `num` among them, the core stores a sign-extended word. The bindings read it as a signed number by the foreign type's Rust type (the `TypeId` of `Registry::rust_type` is one of `i8 i16 i32 i64`), not by name.
 - Floats: `inf` is `math.inf`, and `math.isnan(tenon.run("nan"))` holds.
 
 **`Foreign`**

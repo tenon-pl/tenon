@@ -1,16 +1,16 @@
 //! A library that knows nothing of Tenon, which `tests/plain/plain.tn` declares for programs
 //! compiled by `tenonc build`.
 
-pub fn add(a: u64, b: u64) -> u64 {
+pub fn add(a: i64, b: i64) -> i64 {
     a.wrapping_add(b)
 }
 
-pub fn is_even(n: u64) -> bool {
-    n % 2 == 0
+pub fn is_even(n: i64) -> i64 {
+    (n % 2 == 0) as i64
 }
 
-pub fn vowels(s: &str) -> usize {
-    s.chars().filter(|c| "aeiou".contains(*c)).count()
+pub fn vowels(s: &str) -> i64 {
+    s.chars().filter(|c| "aeiou".contains(*c)).count() as i64
 }
 
 #[cfg(not(feature = "formal"))]
@@ -27,15 +27,15 @@ pub fn shout(s: String) -> String {
     s.to_uppercase()
 }
 
-pub fn upto(n: u64) -> Vec<u64> {
+pub fn upto(n: i64) -> Vec<i64> {
     (1..=n).collect()
 }
 
-pub fn sum(xs: &[u64]) -> u64 {
+pub fn sum(xs: &[i64]) -> i64 {
     xs.iter().sum()
 }
 
-pub fn first_over(k: u64, xs: &[u64]) -> Option<u64> {
+pub fn first_over(k: i64, xs: &[i64]) -> Option<i64> {
     xs.iter().copied().find(|x| *x > k)
 }
 
@@ -49,16 +49,16 @@ pub fn half(x: f64) -> f64 {
 }
 
 pub mod words {
-    pub fn count(s: &str) -> usize {
-        s.split_whitespace().count()
+    pub fn count(s: &str) -> i64 {
+        s.split_whitespace().count() as i64
     }
 }
 
-pub fn parse(s: &str) -> Result<u64, std::num::ParseIntError> {
+pub fn parse(s: &str) -> Result<i64, std::num::ParseIntError> {
     s.parse()
 }
 
-pub struct Odd(pub u64);
+pub struct Odd(pub i64);
 
 impl std::fmt::Display for Odd {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -66,7 +66,7 @@ impl std::fmt::Display for Odd {
     }
 }
 
-pub fn check_even(n: u64) -> Result<(), Odd> {
+pub fn check_even(n: i64) -> Result<(), Odd> {
     match n % 2 {
         0 => Ok(()),
         _ => Err(Odd(n)),
@@ -110,25 +110,25 @@ pub mod nums {
         3.0 * r * r
     }
 
-    pub fn offset(i: isize) -> isize {
+    pub fn offset(i: i64) -> i64 {
         i - 10
     }
 
-    pub fn index(i: usize, xs: &[u8]) -> Option<u8> {
-        xs.get(i).copied()
+    pub fn index(i: i64, xs: &[u8]) -> Option<u8> {
+        usize::try_from(i).ok().and_then(|i| xs.get(i)).copied()
     }
 }
 
 /// A count that is neither `Clone` nor comparable.
 pub struct Tally {
-    n: u64,
+    n: i64,
 }
 
-pub fn tally(n: u64) -> Tally {
+pub fn tally(n: i64) -> Tally {
     Tally { n }
 }
 
-pub fn count(t: &Tally) -> u64 {
+pub fn count(t: &Tally) -> i64 {
     t.n
 }
 
@@ -163,10 +163,10 @@ pub fn left(p: &Point) -> Option<Point> {
 #[derive(Debug)]
 pub enum Shape {
     Dot,
-    Line(u64),
+    Line(i64),
 }
 
-pub fn shape(n: u64) -> Shape {
+pub fn shape(n: i64) -> Shape {
     match n {
         0 => Shape::Dot,
         n => Shape::Line(n),
@@ -195,11 +195,11 @@ pub fn ys(ps: Vec<&Point>) -> Vec<i64> {
     ps.iter().map(|p| p.y).collect()
 }
 
-pub fn sum_counts(ts: Vec<Tally>) -> u64 {
+pub fn sum_counts(ts: Vec<Tally>) -> i64 {
     ts.iter().map(|t| t.n).sum()
 }
 
-pub fn count_or(t: Option<&Tally>) -> u64 {
+pub fn count_or(t: Option<&Tally>) -> i64 {
     t.map_or(0, |t| t.n)
 }
 
@@ -209,8 +209,8 @@ pub mod shapes {
     use std::path::{Path, PathBuf};
 
     #[allow(clippy::ptr_arg)]
-    pub fn len_of(s: &String) -> usize {
-        s.len()
+    pub fn len_of(s: &String) -> i64 {
+        s.len() as i64
     }
 
     pub fn ext(p: &Path) -> Option<String> {
@@ -221,7 +221,7 @@ pub mod shapes {
         dir.join(file)
     }
 
-    pub fn label(n: u64) -> Cow<'static, str> {
+    pub fn label(n: i64) -> Cow<'static, str> {
         match n {
             0 => Cow::Borrowed("none"),
             n => Cow::Owned(format!("{n} of them")),
@@ -232,8 +232,8 @@ pub mod shapes {
         s.trim().into()
     }
 
-    pub fn checksum(b: &[u8]) -> u64 {
-        b.iter().map(|x| *x as u64).sum()
+    pub fn checksum(b: &[u8]) -> i64 {
+        b.iter().map(|x| *x as i64).sum()
     }
 
     pub fn name() -> &'static str {
@@ -260,20 +260,20 @@ pub mod shapes {
         s?.split_whitespace().next().map(String::from)
     }
 
-    pub fn pair(s: &str) -> (String, usize) {
-        (s.to_uppercase(), s.len())
+    pub fn pair(s: &str) -> (String, i64) {
+        (s.to_uppercase(), s.len() as i64)
     }
 
-    pub fn weigh(p: (&str, u64)) -> u64 {
-        p.0.len() as u64 * p.1
+    pub fn weigh(p: (&str, i64)) -> i64 {
+        p.0.len() as i64 * p.1
     }
 
-    pub fn widest(xs: &[usize]) -> usize {
+    pub fn widest(xs: &[i64]) -> i64 {
         xs.iter().copied().max().unwrap_or(0)
     }
 
-    pub fn chars_of<S: AsRef<str>>(s: S) -> usize {
-        s.as_ref().chars().count()
+    pub fn chars_of<S: AsRef<str>>(s: S) -> i64 {
+        s.as_ref().chars().count() as i64
     }
 }
 
@@ -281,27 +281,27 @@ pub mod shapes {
 pub mod nested {
     use super::Point;
 
-    pub fn lengths(s: &str) -> Vec<(String, usize)> {
-        s.split(',').map(|w| (w.to_string(), w.len())).collect()
+    pub fn lengths(s: &str) -> Vec<(String, i64)> {
+        s.split(',').map(|w| (w.to_string(), w.len() as i64)).collect()
     }
 
-    pub fn total(ps: &[(&str, usize)]) -> usize {
-        ps.iter().map(|(w, n)| w.len() * n).sum()
+    pub fn total(ps: &[(&str, i64)]) -> i64 {
+        ps.iter().map(|(w, n)| w.len() as i64 * n).sum()
     }
 
     pub fn words(s: &str) -> Option<Vec<String>> {
         (!s.is_empty()).then(|| s.split(' ').map(String::from).collect())
     }
 
-    pub fn count_words(ws: Option<Vec<String>>) -> usize {
-        ws.map_or(0, |ws| ws.len())
+    pub fn count_words(ws: Option<Vec<String>>) -> i64 {
+        ws.map_or(0, |ws| ws.len() as i64)
     }
 
-    pub fn rows(n: u64) -> Vec<Vec<u64>> {
+    pub fn rows(n: i64) -> Vec<Vec<i64>> {
         (1..=n).map(|k| (1..=k).collect()).collect()
     }
 
-    pub fn row_sums(rs: Vec<Vec<usize>>) -> Vec<usize> {
+    pub fn row_sums(rs: Vec<Vec<i64>>) -> Vec<i64> {
         rs.iter().map(|r| r.iter().sum()).collect()
     }
 
@@ -322,19 +322,19 @@ pub mod borrowed {
         xs.first()
     }
 
-    pub fn rest(xs: &[u64]) -> &[u64] {
+    pub fn rest(xs: &[i64]) -> &[i64] {
         xs.get(1..).unwrap_or(&[])
     }
 
-    pub fn kept(xs: &[String], n: usize) -> &[String] {
-        &xs[..n.min(xs.len())]
+    pub fn kept(xs: &[String], n: i64) -> &[String] {
+        &xs[..usize::try_from(n).unwrap_or(0).min(xs.len())]
     }
 
-    pub fn word_at(s: &str, i: usize) -> Option<&str> {
-        s.split(' ').nth(i)
+    pub fn word_at(s: &str, i: i64) -> Option<&str> {
+        s.split(' ').nth(usize::try_from(i).ok()?)
     }
 
-    pub fn longest(ps: &[(String, usize)]) -> Option<&(String, usize)> {
+    pub fn longest(ps: &[(String, i64)]) -> Option<&(String, i64)> {
         ps.iter().max_by_key(|p| p.1)
     }
 
@@ -345,7 +345,7 @@ pub mod borrowed {
 
 /// Functions giving what Rust iterates over.
 pub mod iters {
-    pub fn below(n: u64) -> impl Iterator<Item = u64> {
+    pub fn below(n: i64) -> impl Iterator<Item = i64> {
         0..n
     }
 
@@ -353,26 +353,26 @@ pub mod iters {
         s.split(' ')
     }
 
-    pub fn indexed(xs: &[String]) -> impl Iterator<Item = (usize, &String)> {
-        xs.iter().enumerate()
+    pub fn indexed(xs: &[String]) -> impl Iterator<Item = (i64, &String)> {
+        xs.iter().enumerate().map(|(k, x)| (k as i64, x))
     }
 
-    pub fn sorted(xs: &[u64]) -> std::collections::BTreeSet<u64> {
+    pub fn sorted(xs: &[i64]) -> std::collections::BTreeSet<i64> {
         xs.iter().copied().collect()
     }
 }
 
 /// Functions taking Rust closures.
 pub mod callbacks {
-    pub fn apply(f: impl Fn(u64) -> u64, x: u64) -> u64 {
+    pub fn apply(f: impl Fn(i64) -> i64, x: i64) -> i64 {
         f(x)
     }
 
-    pub fn count_if(f: impl Fn(&str) -> bool, xs: &[String]) -> usize {
-        xs.iter().filter(|x| f(x)).count()
+    pub fn count_if(f: impl Fn(&str) -> i64, xs: &[String]) -> i64 {
+        xs.iter().filter(|x| f(x) != 0).count() as i64
     }
 
-    pub fn fold_with<F: FnMut(u64, u64) -> u64>(mut f: F, init: u64, xs: &[u64]) -> u64 {
+    pub fn fold_with<F: FnMut(i64, i64) -> i64>(mut f: F, init: i64, xs: &[i64]) -> i64 {
         xs.iter().fold(init, |a, x| f(a, *x))
     }
 
@@ -387,7 +387,7 @@ pub mod callbacks {
 
 /// Functions whose signatures a declaration does not fit (`tests/plain/unfit.tn`).
 pub mod unfit {
-    pub fn bump(x: &mut u64) -> u64 {
+    pub fn bump(x: &mut i64) -> i64 {
         *x += 1;
         *x
     }
@@ -396,16 +396,16 @@ pub mod unfit {
         x.to_string()
     }
 
-    pub fn len(s: &str) -> usize {
-        s.len()
+    pub fn len(s: &str) -> i64 {
+        s.len() as i64
     }
 
     #[allow(clippy::type_complexity)]
-    pub fn wide(x: (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64)) -> (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) {
+    pub fn wide(x: (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)) -> (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) {
         x
     }
 
-    pub fn pairs() -> Vec<(String, usize)> {
+    pub fn pairs() -> Vec<(String, i64)> {
         Vec::new()
     }
 
@@ -413,40 +413,60 @@ pub mod unfit {
         &ps[0]
     }
 
-    pub fn weigh(ps: &[(String, u64)]) -> u64 {
-        ps.iter().map(|(s, n)| s.len() as u64 * n).sum()
+    pub fn weigh(ps: &[(String, i64)]) -> i64 {
+        ps.iter().map(|(s, n)| s.len() as i64 * n).sum()
     }
 
-    pub fn one(a: u64) -> u64 {
+    pub fn one(a: i64) -> i64 {
         a
     }
 
-    pub fn apply(f: impl Fn(u64) -> u64, x: u64) -> u64 {
+    pub fn apply(f: impl Fn(i64) -> i64, x: i64) -> i64 {
         f(x)
     }
 
-    pub fn keep(f: impl Fn(u64) -> u64 + 'static, x: u64) -> u64 {
+    pub fn keep(f: impl Fn(i64) -> i64 + 'static, x: i64) -> i64 {
         f(x)
     }
 
-    pub fn plus(a: u64, b: u64) -> u64 {
+    pub fn plus(a: i64, b: i64) -> i64 {
         a + b
     }
 
-    pub fn both(a: &mut u64, b: &mut u64) -> u64 {
+    pub fn both(a: &mut i64, b: &mut i64) -> i64 {
         *a + *b
     }
 
-    pub fn width<T>() -> usize {
-        std::mem::size_of::<T>()
+    pub fn width<T>() -> i64 {
+        std::mem::size_of::<T>() as i64
     }
 
-    pub fn pick<'a>(f: impl Fn(u64) -> u64, xs: &'a [&'a str]) -> &'a str {
+    pub fn pick<'a>(f: impl Fn(i64) -> i64, xs: &'a [&'a str]) -> &'a str {
         xs[f(0) as usize]
     }
 
-    pub unsafe fn risky(x: u64) -> u64 {
+    pub unsafe fn risky(x: i64) -> i64 {
         x
+    }
+
+    pub fn sized(n: usize) -> usize {
+        n
+    }
+
+    pub fn flag(n: u32) -> bool {
+        n != 0
+    }
+
+    pub fn widths(xs: &[u32]) -> Vec<u32> {
+        xs.to_vec()
+    }
+
+    pub fn count_true(f: impl Fn(&str) -> bool, xs: &[String]) -> i64 {
+        xs.iter().filter(|x| f(x)).count() as i64
+    }
+
+    pub fn halved(x: &mut u32) {
+        *x /= 2;
     }
 }
 
@@ -463,47 +483,47 @@ pub mod dyns {
     }
 
     pub trait Figure: Debug {
-        fn area(&self) -> u64;
+        fn area(&self) -> i64;
     }
 
     #[derive(Debug)]
-    pub struct Square(pub u64);
+    pub struct Square(pub i64);
 
     #[derive(Debug)]
-    pub struct Rect(pub u64, pub u64);
+    pub struct Rect(pub i64, pub i64);
 
     impl Figure for Square {
-        fn area(&self) -> u64 {
+        fn area(&self) -> i64 {
             self.0 * self.0
         }
     }
 
     impl Figure for Rect {
-        fn area(&self) -> u64 {
+        fn area(&self) -> i64 {
             self.0 * self.1
         }
     }
 
-    pub fn figure(w: u64, h: u64) -> Box<dyn Figure> {
+    pub fn figure(w: i64, h: i64) -> Box<dyn Figure> {
         match w == h {
             true => Box::new(Square(w)),
             false => Box::new(Rect(w, h)),
         }
     }
 
-    pub fn area_of(f: &dyn Figure) -> u64 {
+    pub fn area_of(f: &dyn Figure) -> i64 {
         f.area()
     }
 
-    pub fn into_area(f: Box<dyn Figure>) -> u64 {
+    pub fn into_area(f: Box<dyn Figure>) -> i64 {
         f.area()
     }
 }
 
 /// Generic functions, on values of any Rust type.
 pub mod generic {
-    pub fn count<T>(xs: &[T]) -> usize {
-        xs.len()
+    pub fn count<T>(xs: &[T]) -> i64 {
+        xs.len() as i64
     }
 
     pub fn twice<T: Clone>(x: &T) -> Vec<T> {
@@ -517,11 +537,11 @@ pub mod generic {
 
 /// Functions changing what a `&mut` parameter borrows.
 pub mod muts {
-    pub fn push(x: u64, xs: &mut Vec<u64>) {
+    pub fn push(x: i64, xs: &mut Vec<i64>) {
         xs.push(x);
     }
 
-    pub fn bump(n: &mut u64) -> u64 {
+    pub fn bump(n: &mut i64) -> i64 {
         *n += 1;
         *n * 10
     }
@@ -530,7 +550,7 @@ pub mod muts {
         s.make_ascii_uppercase();
     }
 
-    pub fn zero(xs: &mut [u64]) {
+    pub fn zero(xs: &mut [i64]) {
         xs.fill(0);
     }
 
@@ -538,17 +558,17 @@ pub mod muts {
         s.make_ascii_lowercase();
     }
 
-    pub fn grow(t: &mut super::Tally) -> u64 {
+    pub fn grow(t: &mut super::Tally) -> i64 {
         t.n += 1;
         t.n
     }
 
-    pub fn halve(a: &mut Vec<u64>, b: &mut Vec<u64>) {
+    pub fn halve(a: &mut Vec<i64>, b: &mut Vec<i64>) {
         let half = a.len() / 2;
         b.extend(a.drain(half..));
     }
 
-    pub fn tick(n: &mut u64, s: &mut String) -> u64 {
+    pub fn tick(n: &mut i64, s: &mut String) -> i64 {
         *n += 1;
         s.push('!');
         *n * 100
@@ -567,15 +587,15 @@ pub mod muts {
 
 /// Functions whose parameters rustc infers no Rust type for, declared with `@rust TYPE`.
 pub mod impls {
-    pub fn chars(s: impl AsRef<str>) -> usize {
-        s.as_ref().chars().count()
+    pub fn chars(s: impl AsRef<str>) -> i64 {
+        s.as_ref().chars().count() as i64
     }
 
-    pub fn sum_all(xs: impl AsRef<[u64]>) -> u64 {
+    pub fn sum_all(xs: impl AsRef<[i64]>) -> i64 {
         xs.as_ref().iter().sum()
     }
 
-    pub fn doubled(n: impl Into<u64>) -> u64 {
+    pub fn doubled(n: impl Into<i64>) -> i64 {
         n.into() * 2
     }
 
@@ -587,7 +607,7 @@ pub mod impls {
         format!("[{x}]")
     }
 
-    pub fn extend_to(xs: &mut impl Extend<u64>, n: u64) {
+    pub fn extend_to(xs: &mut impl Extend<i64>, n: i64) {
         xs.extend(1..=n);
     }
 }
@@ -614,11 +634,6 @@ pub mod forms {
     takes! {
         num_ref(&i64);
         num_i64(i64);
-        num_u64(u64);
-        num_usize(usize);
-        num_isize(isize);
-        num_u32(u32);
-        num_bool(bool);
         i64_ref(&i64);
         u64_own(u64);
         u64_ref(&u64);
@@ -638,33 +653,24 @@ pub mod forms {
         path_bufs(Vec<PathBuf>);
         arcs(Vec<Arc<str>>);
         arc_slice(&[Arc<str>]);
-        nums(Vec<u64>);
-        u64_slice(&[u64]);
+        num_slice(&[i64]);
         u64_own_slice(&[u64]);
         opt_u64_own(Option<u64>);
-        usizes(Vec<usize>);
-        isizes(Vec<isize>);
         u32s(Vec<u32>);
-        bools(Vec<bool>);
-        isize_slice(&[isize]);
-        u32_slice(&[u32]);
-        bool_slice(&[bool]);
-        opt_num(Option<u64>);
+        u8_slice(&[u8]);
+        opt_num(Option<i64>);
         opt_num_ref(Option<&i64>);
-        opt_usize(Option<usize>);
-        opt_isize(Option<isize>);
         opt_u32(Option<u32>);
-        opt_bool(Option<bool>);
         i64s(Vec<i64>);
         f64s(&Vec<f64>);
         opt_i8(Option<i8>);
         opt_i8_ref(Option<&i8>);
-        tuple((u32, bool, &Path, Option<&str>));
+        tuple((i64, u8, &Path, Option<&str>));
         nested_texts(Vec<(Box<str>, Cow<str>, &Path, PathBuf, Arc<str>)>);
-        nested_nums(&[Option<(isize, u32, bool)>]);
-        nested_opt(Option<Option<Vec<usize>>>);
-        tuple12((u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64));
-        tuples12(Vec<(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64)>);
+        nested_nums(&[Option<(i64, u32, u8)>]);
+        nested_opt(Option<Option<Vec<i64>>>);
+        tuple12((i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64));
+        tuples12(Vec<(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)>);
     }
 
     macro_rules! changes {
@@ -678,14 +684,10 @@ pub mod forms {
     changes! {
         mut_i64(i64);
         mut_u64(u64);
-        mut_u64_own(u64);
-        mut_usize(usize);
-        mut_isize(isize);
         mut_u32(u32);
-        mut_bool(bool);
         mut_i16(i16);
         mut_path(PathBuf);
-        mut_tuple((u64, String, Option<bool>, Vec<PathBuf>, u64, u64, u64));
+        mut_tuple((i64, String, Option<u8>, Vec<PathBuf>, i64, i64, i64));
     }
 
     macro_rules! gives {
@@ -699,17 +701,15 @@ pub mod forms {
     gives! {
         back_i64(i64);
         back_u64(u64);
-        back_usize(usize);
-        back_isize(isize);
         back_u32(u32);
-        back_bool(bool);
-        back_opt(Option<u64>);
-        back_list(Vec<u64>);
-        back_usizes(Vec<usize>);
+        back_opt(Option<i64>);
+        back_opt_u64(Option<u64>);
+        back_list(Vec<i64>);
+        back_list_u64(Vec<u64>);
     }
 
-    /// `f` of `x`, a closure on `u64`.
-    pub fn back_by(f: impl Fn(u64) -> u64, x: u64) -> u64 {
+    /// `f` of `x`, a closure on `i64`.
+    pub fn back_by(f: impl Fn(i64) -> i64, x: i64) -> i64 {
         f(x)
     }
 
@@ -717,7 +717,7 @@ pub mod forms {
         format!("{x}")
     }
 
-    pub fn taken(t: Option<Tally>) -> u64 {
+    pub fn taken(t: Option<Tally>) -> i64 {
         t.map_or(0, |t| super::count(&t))
     }
 
@@ -749,7 +749,7 @@ pub mod forms {
         &P
     }
 
-    pub fn largest(xs: &[u64]) -> &u64 {
+    pub fn largest(xs: &[i64]) -> &i64 {
         xs.iter().max().unwrap_or(&0)
     }
 
@@ -761,8 +761,8 @@ pub mod forms {
         xs.last()
     }
 
-    pub fn queue(n: u64) -> VecDeque<(usize, Option<bool>)> {
-        (0..n).map(|k| (k as usize, (k > 0).then_some(k % 2 == 0))).collect()
+    pub fn queue(n: i64) -> VecDeque<(i64, Option<i64>)> {
+        (0..n).map(|k| (k, (k > 0).then_some((k % 2 == 0) as i64))).collect()
     }
 }
 
@@ -771,35 +771,35 @@ pub mod long {
     use super::Tally;
     use std::fmt::Write;
 
-    type Nums = (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64);
+    type Nums = (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64);
 
     /// Each position passed as another Rust type.
     #[allow(clippy::type_complexity)]
-    pub fn told(t: (&i64, &str, String, usize, bool, u32, Option<&str>, Vec<String>, u64, u64, u64, u64, (u64, isize))) -> String {
+    pub fn told(t: (&i64, &str, String, i64, i64, i64, Option<&str>, Vec<String>, i64, i64, i64, i64, (i64, i64))) -> String {
         let mut s = format!("{} {} {} {} {} {}", t.0, t.1, t.2, t.3, t.4, t.5);
         write!(s, " {:?} {:?} {} {} {} {} {:?}", t.6, t.7, t.8, t.9, t.10, t.11, t.12).unwrap();
         s
     }
 
-    pub fn from(n: u64) -> Nums {
+    pub fn from(n: i64) -> Nums {
         (n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n + 9, n + 10, n + 11, n + 12)
     }
 
     /// Positions borrowed from `s`.
     #[allow(clippy::type_complexity)]
-    pub fn pieces(s: &str) -> Result<(&str, Option<&str>, usize, bool, u64, u64, u64, u64, u64, u64, u64, u64, (Vec<&str>, Nums)), std::num::ParseIntError> {
+    pub fn pieces(s: &str) -> Result<(&str, Option<&str>, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, (Vec<&str>, Nums)), std::num::ParseIntError> {
         let n = s.split(' ').next().unwrap_or("").parse()?;
-        Ok((s, s.split(' ').nth(1), s.len(), true, 1, 2, 3, 4, 5, 6, 7, 8, (s.split(' ').collect(), from(n))))
+        Ok((s, s.split(' ').nth(1), s.len() as i64, 1, 1, 2, 3, 4, 5, 6, 7, 8, (s.split(' ').collect(), from(n))))
     }
 
     /// The sum of both, the long one inside a short one.
-    pub fn both(t: (u64, Nums)) -> (Nums, u64) {
+    pub fn both(t: (i64, Nums)) -> (Nums, i64) {
         let n = t.1;
         (n, t.0 + n.0 + n.12)
     }
 
     /// The count of the last position, a value held in an `Rc`.
-    pub fn counted(t: (u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, &Tally)) -> u64 {
+    pub fn counted(t: (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, &Tally)) -> i64 {
         t.0 + super::count(t.12)
     }
 
@@ -807,39 +807,39 @@ pub mod long {
         (t.1, t.0)
     }
 
-    pub fn apply(f: impl Fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> u64, x: u64) -> u64 {
+    pub fn apply(f: impl Fn(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) -> i64, x: i64) -> i64 {
         f(x, x + 1, x + 2, x + 3, x + 4, x + 5, x + 6, x + 7, x + 8, x + 9, x + 10, x + 11, x + 12)
     }
 
     /// A long tuple beside the value after the call of a `&mut`.
-    pub fn step(n: &mut u64) -> Nums {
+    pub fn step(n: &mut i64) -> Nums {
         *n += 1;
         from(*n)
     }
 
     /// Values after the call that make a long tuple with the result.
     #[allow(clippy::too_many_arguments)]
-    pub fn steps(a: &mut u64, b: &mut u64, c: &mut u64, d: &mut u64, e: &mut u64, f: &mut u64, g: &mut u64, h: &mut u64, i: &mut u64, j: &mut u64, k: &mut u64, l: &mut u64) -> usize {
+    pub fn steps(a: &mut i64, b: &mut i64, c: &mut i64, d: &mut i64, e: &mut i64, f: &mut i64, g: &mut i64, h: &mut i64, i: &mut i64, j: &mut i64, k: &mut i64, l: &mut i64) -> i64 {
         let all = [a, b, c, d, e, f, g, h, i, j, k, l];
         let n = all.len();
         all.into_iter().for_each(|x| *x += 1);
-        n
+        n as i64
     }
 
     /// A label of `t`, which a conversion of a program calls.
-    pub fn label(t: (&str, usize)) -> String {
+    pub fn label(t: (&str, i64)) -> String {
         format!("{}{}", t.0, t.1)
     }
 
-    pub fn labels(ts: &[(&str, usize)]) -> String {
+    pub fn labels(ts: &[(&str, i64)]) -> String {
         ts.iter().map(|t| label(*t)).collect()
     }
 
-    pub fn pushed(xs: &mut Vec<u64>) {
-        xs.push(xs.len() as u64)
+    pub fn pushed(xs: &mut Vec<i64>) {
+        xs.push(xs.len() as i64)
     }
 
-    pub fn size(xs: impl AsRef<[u64]>) -> String {
+    pub fn size(xs: impl AsRef<[i64]>) -> String {
         format!("size {}", xs.as_ref().len())
     }
 }
@@ -860,13 +860,13 @@ pub mod kinds {
 
     /// A count that is `Copy`, no `Word`.
     #[derive(Clone, Copy)]
-    pub struct Count(pub u64);
+    pub struct Count(pub i64);
 
     pub fn new<T>() -> T {
         unimplemented!()
     }
 
-    pub fn used<T>(_: &T) -> u64 {
+    pub fn used<T>(_: &T) -> i64 {
         0
     }
 }

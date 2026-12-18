@@ -72,8 +72,9 @@ fn global_variables_are_cells_bound_in_scopes() {
             "(\"program\", \"k\", rt::global(",
             "rt::global_value(",
             "let _scope = rt::scope::Scope::open();\n    rt::start(&GLOBALS);",
-            "pub fn set_word(&mut self, name: &str, v: u64) -> bool",
-            "pub fn set_float(&mut self, name: &str, v: f64) -> bool",
+            "pub fn set_word<T: rt::Word + 'static>(&mut self, name: &str, v: T) -> bool",
+            "\"program.k\" => match (&v as &dyn std::any::Any).downcast_ref::<i64>() { Some(v) => self.g",
+            "pub fn set_float<T: rt::Float + 'static>(&mut self, name: &str, v: T) -> bool",
             "pub fn set_str(&mut self, name: &str, v: &str) -> bool",
         ],
     );

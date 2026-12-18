@@ -6,7 +6,7 @@
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::unfit)
 
-# x + 1, x a &mut u64.
+# x + 1, x a &mut i64.
 (extern (bump x:num) num)
 # The length of s, declared with a number.
 (extern (len s:num) num)
@@ -38,19 +38,19 @@
 (extern @rust plain_lib::unfit::plus (no_closure @closure f:num->num x:num) num)
 # a, declared @mut.
 (extern @rust plain_lib::unfit::one (one_mut @mut a:num) (num, num))
-# x + 1, x a &mut u64, declared giving x alone.
+# x + 1, x a &mut i64, declared giving x alone.
 (extern @rust plain_lib::unfit::bump (bump_unit @mut x:num) num)
-# x + 1, x a &mut u64, declared with a text.
+# x + 1, x a &mut i64, declared with a text.
 (extern @rust plain_lib::unfit::bump (bump_text @mut x:text) (num, text))
-# xs with each number 0, xs a &mut [u64], declared without @rust.
+# xs with each number 0, xs a &mut [i64], declared without @rust.
 (extern @rust plain_lib::muts::zero (zero @mut xs:[num]) [num])
 # s in small letters, s a &mut str, declared without @rust.
 (extern @rust plain_lib::muts::lower (lower @mut s:text) text)
 # a, its text parameter written @rust as a number.
-(extern @rust plain_lib::unfit::one (one_text @rust u64 s:text) num)
+(extern @rust plain_lib::unfit::one (one_text @rust i64 s:text) num)
 # The length of s, a &str, written @rust as a String.
 (extern @rust plain_lib::unfit::len (len_string @rust String s:text) num)
-# a + b, a and b each a &mut u64, declared giving them alone.
+# a + b, a and b each a &mut i64, declared giving them alone.
 (extern @rust plain_lib::unfit::both (both_unit @mut a:num @mut b:num) (num, num))
 # A figure of plain-lib, a Box<dyn Figure>, declared giving a text.
 (extern @rust plain_lib::dyns::figure (figure_text w:num h:num) text)
@@ -58,6 +58,16 @@
 (extern (risky x:num) num)
 # No such function.
 (extern (missing a:num) num)
+# n, a usize, declared with a number.
+(extern (sized n:num) num)
+# Whether n is not 0, n a u32 and the result a bool, declared with numbers.
+(extern (flag n:num) num)
+# xs, a &[u32], declared with numbers.
+(extern (widths xs:[num]) [num])
+# How many of xs f holds for, f a Rust closure giving a bool, declared giving a number.
+(extern (count_true @closure f:text->num xs:[text]) num)
+# x halved, x a &mut u32, declared with a number.
+(extern (halved @mut x:num) num)
 (prefix 7 ~)
 # The length of a, an operator declared with a number.
 (extern @prefix @rust plain_lib::unfit::len (~ a:num) num)

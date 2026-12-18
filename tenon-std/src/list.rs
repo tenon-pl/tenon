@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Deep, Each, Given, Out, Owned, Part, Pass, Same, Word};
+use tenon_lang::rt::{Conv, Deep, Each, Given, Out, Owned, Part, Pass, Same};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
 use super::num::Eq;
 
@@ -254,24 +254,6 @@ macro_rules! pass {
     )*};
 }
 
-macro_rules! words {
-    ($($t:ty),*) => {$(
-        pass! {
-            List<i64> => Vec<$t>, |x| x.iter().map(|n| <$t as Word>::from_word(n.word())).collect();
-        }
-        impl<'a> Pass<'a, List<i64>> for &'a [$t] {
-            type Store = Vec<$t>;
-            #[inline(always)]
-            fn pass(x: &'a List<i64>, s: &'a mut Vec<$t>) -> &'a [$t] {
-                *s = x.iter().map(|n| <$t as Word>::from_word(n.word())).collect();
-                s
-            }
-        }
-    )*};
-}
-
-words!(u64, usize, isize, u32, bool);
-
 pass! {
     List<Arc<str>> => Vec<&'a str>, |x| x.iter().map(|t| &**t).collect();
     List<Arc<str>> => Vec<String>, |x| x.iter().map(|t| t.to_string()).collect();
@@ -385,26 +367,26 @@ pub fn filter<A, C: Cond<A>>(cx: &Cx, c: &C, mut l: List<A>) -> Result<List<A>, 
 }
 
 #[inline]
-pub fn any<A, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<bool, Error> {
+pub fn any<A, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<i64, Error> {
     for x in l {
         if c.holds(cx, x)? {
-            return Ok(true);
+            return Ok(1);
         }
     }
-    Ok(false)
+    Ok(0)
 }
 
 #[inline]
-pub fn all<A, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<bool, Error> {
+pub fn all<A, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<i64, Error> {
     if l.is_empty() {
-        return Ok(false);
+        return Ok(0);
     }
     for x in l {
         if !c.holds(cx, x)? {
-            return Ok(false);
+            return Ok(0);
         }
     }
-    Ok(true)
+    Ok(1)
 }
 
 pub fn empty<T>() -> List<T> {

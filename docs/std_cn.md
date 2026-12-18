@@ -494,7 +494,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 - 泛型参数：
   - 函数参数：`&S`（`S: Step<A, B>`）、`&C`（`C: Cond<A>`）、`&[S]`；比如 `tenon_std::list::map<A, B, S: Step<A, B>>(cx: &Cx, f: &S, l: List<A>)`；
   - 字典：`tenon_std::list::distinct<A, E: Eq<A>>(cx: &Cx, eq: &E, l: List<A>)`，`(impl (eq [a]) ...)` 的 `tenon_std::num::eq_list<A, E: Eq<A>>(cx, eq, x: &List<A>, y: &List<A>)`。
-- `print` 收 `&[&dyn Apply<Arc<str>>]`；`assert` 是 `assert(c: bool, msg: &str)`（`msg` 是文本，没写时由上一步的输出填入）。
+- `print` 收 `&[&dyn Apply<Arc<str>>]`；`assert` 是 `assert(c: i64, msg: &str)`（`msg` 是文本，没写时由上一步的输出填入）。
 - 编译成 Rust 的代码按自己的类型和生成的字典类型调用它们，同宿主的函数。
 - 进程里它们在 `Value`、`RunDict`、`RunStep`、`RunCond` 上实例化后由 `Library::typed` 登记：`tenon_std::pipe::id::<Value>`、`tenon_std::list::distinct::<Value, RunDict>`、`tenon_std::list::map::<Value, Value, RunStep<Value, Value>>`。
 

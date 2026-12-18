@@ -14,8 +14,8 @@ xs = (list.concat (list.one 32767i16) (list.concat (list.one (-32768i16)) (list.
 # expect stderr: -2147483645 39 -4 -61
 
 # ---
-# A num passed to a host parameter of a narrower Rust integer type is cut to its width, as Rust's
-# as does.
+# A host function that wants a narrower Rust integer takes the i64 of a num and converts it itself:
+# low32 cuts it to u32 with Rust's as, and gives back an i64.
 (import toy)
 (print (low32 0x100000005) (low32 4294967295) (low32 0xffffffffffffffff) (low32 0x8000000000000000) (low32 (-2)) (0x100000007 |> low32))
 

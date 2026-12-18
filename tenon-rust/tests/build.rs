@@ -19,29 +19,27 @@ const PROG: &str = "5 42\n1 0\n3 3\nhello, tenon QUIET\n[1, 2, 3, 4] 55\n4 none\
     error: plain.parse: invalid digit found in string\n";
 
 /// What `tests/plain/forms_prog.tn` writes to stderr.
-const FORMS: &str = "7 7 -3 7 true false -3 1.5\n\
+const FORMS: &str = "7 -3 -3 1.5\n\
     \"a\" [97, 98] \"a\" \"a\"\n\
     Some(\"a\") Some(\"a\") Some(\"a\") Some(\"a\") Some(\"a\") None\n\
     [\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"] [\"a\", \"b\"]\n\
-    [0, 4294967303] [0, 4294967303] [-3] [0, 7] [false, true] [-3] [0, 7] [false, true]\n\
-    Some(4294967303) Some(4294967303) Some(4294967303) Some(-3) Some(7) Some(true)\n\
+    [0, 4294967303] [1, 4294967295] [0, 255] [18446744073709551615, 1]\n\
+    Some(4294967303) Some(4294967303) Some(7) Some(18446744073709551615)\n\
     [-2, 0] [1.5] Some(3) Some(3)\n\
-    (7, true, \"a/b\", None) [(\"a\", \"b\", \"c\", \"d\", \"e\")]\n\
-    [None, Some((-3, 7, true))] Some(Some([0, 4294967303]))\n\
+    (4294967303, 2, \"a/b\", None) [(\"a\", \"b\", \"c\", \"d\", \"e\")]\n\
+    [None, Some((-3, 7, 2))] Some(Some([0, 4294967303]))\n\
     (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) [(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)]\n\
-    (4294967303, 4294967303) (-3, -3) (7, 7) (true, 1) (-7, -7) (\"a/b\", a/b)\n\
-    ((1, \"a\", Some(true), [\"a\", \"b\"], 5, 6, 4294967303), (1, a, 1, [a, b], 5, 6, 4294967303))\n\
-    1.5 -3 4 0 [amber, (green 4)] arc a� box path\n\
+    (4294967303, 4294967303) (18446744073709551615, 18446744073709551615) (7, 7) (-7, -7) (\"a/b\", a/b)\n\
+    ((1, \"a\", Some(2), [\"a\", \"b\"], 5, 6, 4294967303), (1, a, 2, [a, b], 5, 6, 4294967303))\n\
+    1.5 -3 4 0 [amber, (green 4)] arc a\u{fffd} box path\n\
     4294967303 [-2, 0] 2.5 [(0, none), (1, 0), (2, 1)]\n\
-    -3 18446744073709551613 9223372036854775808 18446744073709551613 -9223372036854775808 4294967293 true 18446744073709551615 18446744073709551615\n\
-    [18446744073709551613, 1] [18446744073709551613] [18446744073709551613] [18446744073709551615, 1] Some(18446744073709551615) Some(18446744073709551613)\n\
-    (-3, -3) (18446744073709551613, -3) (18446744073709551615, 18446744073709551615) (9223372036854775808, -9223372036854775808) (4294967293, 4294967293) (true, 1)\n\
-    -9223372036854775808 -3 -3 -3 4294967293 1 -3 [-3, -9223372036854775808] [-3]\n\
-    18446744073709551615 18446744073709551615 [18446744073709551615] -4 -9223372036854775808\n\
+    -9223372036854775808 18446744073709551615 18446744073709551615\n\
+    -9223372036854775808 18446744073709551615 4294967295 -3 18446744073709551615 [-3, -9223372036854775808] [18446744073709551615]\n\
+    -4 -9223372036854775808\n\
     -3 18446744073709551615 -9223372036854775808\n";
 
 /// What `tests/plain/long_prog.tn` writes to stderr.
-const LONG: &str = "4294967303 a b 4 true 7 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14) 4294967303 a b 4 true 7 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14)\n\
+const LONG: &str = "4294967303 a b 4 5 4294967303 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14) 4294967303 a b 4 5 4294967303 Some(\"c\") [\"d\", \"e\"] 9 10 11 12 (13, 14)\n\
     (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15) 15 1 ((1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13), 19)\n\
     (7 up, up, 4, 1, 1, 2, 3, 4, 5, 6, 7, 8, ([7, up], (7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)))\n\
     31 1378\n\
@@ -281,26 +279,26 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("error: unfit.missing: {unfit}::missing does not fit the declaration (missing a:num) num: there is no such Rust function (cannot find value `missing` in module `plain_lib::unfit`)"),
             format!("error: unfit.one_odd: {unfit}::one does not fit the declaration (one_odd @rust plain_lib::Odd2 a:num) num: its parameter for a:num is written @rust plain_lib::Odd2, and there is no such Rust type (cannot find type `Odd2` in crate `plain_lib`)"),
             "error: unfit.(show tally).show: the Rust function tenon_lang::rt::display does not fit the declaration (show t:tally) text: `Tally` doesn't implement `std::fmt::Display`: the trait `std::fmt::Display` is not implemented for `Tally`".to_string(),
-            format!("error: unfit.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)"),
+            format!("error: unfit.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)"),
             format!("error: unfit.len: {unfit}::len does not fit the declaration (len s:num) num: its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
-            format!("error: unfit.pairs: {unfit}::pairs does not fit the declaration (pairs) [(text, text)]: it gives `usize`, which is not taken as [(text, text)] (tenonc.md 3.2)"),
-            format!("error: unfit.weigh: {unfit}::weigh does not fit the declaration (weigh ps:[(num, num)]) num: its parameter for ps:[(num, num)] is `&[(String, u64)]`, which the value is not passed as (tenonc.md 3.1)"),
-            format!("error: unfit.as_list: {unfit}::one does not fit the declaration (as_list a:num) [num]: it gives `u64`, which is not taken as [num] (tenonc.md 3.2)"),
-            format!("error: unfit.as_opt: {unfit}::one does not fit the declaration (as_opt a:num) num?: it gives `u64`, which is not taken as num? (tenonc.md 3.2)"),
+            format!("error: unfit.pairs: {unfit}::pairs does not fit the declaration (pairs) [(text, text)]: it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2)"),
+            format!("error: unfit.weigh: {unfit}::weigh does not fit the declaration (weigh ps:[(num, num)]) num: its parameter for ps:[(num, num)] is `&[(String, i64)]`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.as_list: {unfit}::one does not fit the declaration (as_list a:num) [num]: it gives `i64`, which is not taken as [num] (tenonc.md 3.2)"),
+            format!("error: unfit.as_opt: {unfit}::one does not fit the declaration (as_opt a:num) num?: it gives `i64`, which is not taken as num? (tenonc.md 3.2)"),
             format!("error: unfit.single: {unfit}::one does not fit the declaration (single a:num b:num) num: the number of its parameters is not the declaration's 2 (expected a tuple with 1 element, found one with 2 elements)"),
             format!("error: unfit.apply: {unfit}::apply does not fit the declaration (apply f:num->num x:num) num: its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it"),
-            format!("error: unfit.no_closure: {unfit}::plus does not fit the declaration (no_closure @closure f:num->num x:num) num: its parameter for f:num->num is @closure, and the Rust function takes `u64`, not a Rust closure"),
-            format!("error: unfit.one_mut: {unfit}::one does not fit the declaration (one_mut @mut a:num) (num, num): its parameter for a:num is @mut, and the Rust function takes `u64`, not `&mut`"),
-            format!("error: unfit.bump_unit: {unfit}::bump does not fit the declaration (bump_unit @mut x:num) num: it gives `u64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; declare (R, num) for its result and that value (tenonc.md 3.1)"),
-            format!("error: unfit.bump_text: {unfit}::bump does not fit the declaration (bump_text @mut x:text) (num, text): its parameter for x:text is `&mut u64`, which the value is not passed as (tenonc.md 3.1)"),
-            format!("error: unfit.bump_text: {unfit}::bump does not fit the declaration (bump_text @mut x:text) (num, text): it gives `u64`, which is not taken as (num, text) (tenonc.md 3.2)"),
-            format!("error: unfit.one_text: {unfit}::one does not fit the declaration (one_text @rust u64 s:text) num: its parameter for s:text is written @rust u64, which text is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.no_closure: {unfit}::plus does not fit the declaration (no_closure @closure f:num->num x:num) num: its parameter for f:num->num is @closure, and the Rust function takes `i64`, not a Rust closure"),
+            format!("error: unfit.one_mut: {unfit}::one does not fit the declaration (one_mut @mut a:num) (num, num): its parameter for a:num is @mut, and the Rust function takes `i64`, not `&mut`"),
+            format!("error: unfit.bump_unit: {unfit}::bump does not fit the declaration (bump_unit @mut x:num) num: it gives `i64`, and the declaration's result is the type of @mut x, its value after the call, so the Rust function gives `()`; declare (R, num) for its result and that value (tenonc.md 3.1)"),
+            format!("error: unfit.bump_text: {unfit}::bump does not fit the declaration (bump_text @mut x:text) (num, text): its parameter for x:text is `&mut i64`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.bump_text: {unfit}::bump does not fit the declaration (bump_text @mut x:text) (num, text): it gives `i64`, which is not taken as (num, text) (tenonc.md 3.2)"),
+            format!("error: unfit.one_text: {unfit}::one does not fit the declaration (one_text @rust i64 s:text) num: its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1)"),
             format!("error: unfit.len_string: {unfit}::len does not fit the declaration (len_string @rust String s:text) num: its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1)"),
-            format!("error: unfit.both_unit: {unfit}::both does not fit the declaration (both_unit @mut a:num @mut b:num) (num, num): it gives `u64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; declare (R, num, num) for its result and those values (tenonc.md 3.1)"),
-            "error: unfit.zero: the Rust function plain_lib::muts::zero does not fit the declaration (zero @mut xs:[num]) [num]: its parameter for xs:[num] is `&mut [u64]`, which the value is not passed as: write @rust Vec<u64> before it (tenonc.md 3.1)".to_string(),
+            format!("error: unfit.both_unit: {unfit}::both does not fit the declaration (both_unit @mut a:num @mut b:num) (num, num): it gives `i64`, and the declaration's result is the values of @mut a, b after the call, so the Rust function gives `()`; declare (R, num, num) for its result and those values (tenonc.md 3.1)"),
+            "error: unfit.zero: the Rust function plain_lib::muts::zero does not fit the declaration (zero @mut xs:[num]) [num]: its parameter for xs:[num] is `&mut [i64]`, which the value is not passed as: write @rust Vec<i64> before it (tenonc.md 3.1)".to_string(),
             "error: unfit.lower: the Rust function plain_lib::muts::lower does not fit the declaration (lower @mut s:text) text: its parameter for s:text is `&mut str`, which the value is not passed as: write @rust String before it (tenonc.md 3.1)".to_string(),
             "error: unfit.figure_text: the Rust function plain_lib::dyns::figure does not fit the declaration (figure_text w:num h:num) text: it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)".to_string(),
-            format!("error: unfit.risky: {unfit}::risky does not fit the declaration (risky x:num) num: the trait bound `unsafe fn(u64) -> u64 {{risky}}: Host<_, _>` is not satisfied: the trait `Host<_, _>` is not implemented for fn item `unsafe fn(u64) -> u64 {{risky}}`"),
+            format!("error: unfit.risky: {unfit}::risky does not fit the declaration (risky x:num) num: the trait bound `unsafe fn(i64) -> i64 {{risky}}: Host<_, _>` is not satisfied: the trait `Host<_, _>` is not implemented for fn item `unsafe fn(i64) -> i64 {{risky}}`"),
             format!("error: unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
             format!("error: unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "error: unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),
@@ -308,8 +306,17 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:u8->num x:num) num: its parameter for f:u8->num is a Rust closure taking `i64`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
             "error: unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:u8->num x:num) num: its parameter for f:u8->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1)".to_string(),
             "error: unfit.count_nums: the Rust function plain_lib::callbacks::count_if does not fit the declaration (count_nums @closure f:num->num xs:[text]) num: its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
-            format!("error: unfit.wide_in: {unfit}::wide does not fit the declaration (wide_in t:{texts}) {nums}: its parameter for t:{texts} is `u64`, which the value is not passed as (tenonc.md 3.1)"),
-            format!("error: unfit.wide_out: {unfit}::wide does not fit the declaration (wide_out t:{nums}) {text_last}: it gives `u64`, which is not taken as {text_last} (tenonc.md 3.2)"),
+            format!("error: unfit.sized: {unfit}::sized does not fit the declaration (sized n:num) num: its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.sized: {unfit}::sized does not fit the declaration (sized n:num) num: it gives `usize`, which is not taken as num (tenonc.md 3.2)"),
+            format!("error: unfit.flag: {unfit}::flag does not fit the declaration (flag n:num) num: its parameter for n:num is `u32`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.flag: {unfit}::flag does not fit the declaration (flag n:num) num: it gives `bool`, which is not taken as num (tenonc.md 3.2)"),
+            format!("error: unfit.widths: {unfit}::widths does not fit the declaration (widths xs:[num]) [num]: its parameter for xs:[num] is `&[u32]`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.widths: {unfit}::widths does not fit the declaration (widths xs:[num]) [num]: it gives `u32`, which is not taken as [num] (tenonc.md 3.2)"),
+            format!("error: unfit.count_true: {unfit}::count_true does not fit the declaration (count_true @closure f:text->num xs:[text]) num: its parameter for f:text->num is a Rust closure giving `bool`, which the function's result is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.halved: {unfit}::halved does not fit the declaration (halved @mut x:num) num: its parameter for x:num is `&mut u32`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.halved: {unfit}::halved does not fit the declaration (halved @mut x:num) num: it gives `u32`, which is not taken as num (tenonc.md 3.2)"),
+            format!("error: unfit.wide_in: {unfit}::wide does not fit the declaration (wide_in t:{texts}) {nums}: its parameter for t:{texts} is `i64`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("error: unfit.wide_out: {unfit}::wide does not fit the declaration (wide_out t:{nums}) {text_last}: it gives `i64`, which is not taken as {text_last} (tenonc.md 3.2)"),
         ]
     );
     assert_eq!(
@@ -322,7 +329,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
     assert_eq!(
         tenonc_errors("tenon", "tests/plain/unfit_generic.tn", "unfit_generic"),
         [
-            format!("error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)"),
+            format!("error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)"),
             "error: unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)".to_string(),
             format!("error: unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)"),
         ]
@@ -519,12 +526,12 @@ fn a_library_in_a_git_repository_is_fetched_at_its_tag() {
     let repo = base.join("repo");
     std::fs::create_dir_all(repo.join("src")).unwrap();
     std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"git-lib\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n").unwrap();
-    std::fs::write(repo.join("src/lib.rs"), "pub fn answer() -> u64 {\n    42\n}\n").unwrap();
+    std::fs::write(repo.join("src/lib.rs"), "pub fn answer() -> i64 {\n    42\n}\n").unwrap();
     git(&repo, &["init", "-q"]);
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-q", "-m", "v1"]);
     git(&repo, &["tag", "v1"]);
-    std::fs::write(repo.join("src/lib.rs"), "pub fn answer() -> u64 {\n    43\n}\n").unwrap();
+    std::fs::write(repo.join("src/lib.rs"), "pub fn answer() -> i64 {\n    43\n}\n").unwrap();
     git(&repo, &["commit", "-q", "-am", "after v1"]);
     let repo = tenon_rust::cargo::plain_path(&std::fs::canonicalize(&repo).unwrap());
     let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/").trim_start_matches('/'));

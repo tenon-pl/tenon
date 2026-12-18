@@ -65,7 +65,7 @@ const SHAPES: &str = "\
 ";
 
 mod lib {
-    pub fn twice(n: u64) -> u64 {
+    pub fn twice(n: i64) -> i64 {
         n * 2
     }
 }

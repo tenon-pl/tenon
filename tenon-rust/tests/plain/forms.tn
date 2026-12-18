@@ -16,16 +16,6 @@
 # x by Debug.
 (extern (num_i64 x:num) text)
 # x by Debug.
-(extern (num_u64 x:num) text)
-# x by Debug.
-(extern (num_usize x:num) text)
-# x by Debug.
-(extern (num_isize x:num) text)
-# x by Debug.
-(extern (num_u32 x:num) text)
-# x by Debug.
-(extern (num_bool x:num) text)
-# x by Debug.
 (extern (i64_ref x:num) text)
 # x by Debug.
 (extern (u64_own x:u64) text)
@@ -64,39 +54,21 @@
 # x by Debug.
 (extern (arc_slice x:[text]) text)
 # x by Debug.
-(extern (nums x:[num]) text)
-# x by Debug.
-(extern (u64_slice x:[num]) text)
+(extern (num_slice x:[num]) text)
 # x by Debug.
 (extern (u64_own_slice x:[u64]) text)
 # x by Debug.
 (extern (opt_u64_own x:u64?) text)
 # x by Debug.
-(extern (usizes x:[num]) text)
+(extern (u32s x:[u32]) text)
 # x by Debug.
-(extern (isizes x:[num]) text)
-# x by Debug.
-(extern (u32s x:[num]) text)
-# x by Debug.
-(extern (bools x:[num]) text)
-# x by Debug.
-(extern (isize_slice x:[num]) text)
-# x by Debug.
-(extern (u32_slice x:[num]) text)
-# x by Debug.
-(extern (bool_slice x:[num]) text)
+(extern (u8_slice x:[u8]) text)
 # x by Debug.
 (extern (opt_num x:num?) text)
 # x by Debug.
 (extern (opt_num_ref x:num?) text)
 # x by Debug.
-(extern (opt_usize x:num?) text)
-# x by Debug.
-(extern (opt_isize x:num?) text)
-# x by Debug.
-(extern (opt_u32 x:num?) text)
-# x by Debug.
-(extern (opt_bool x:num?) text)
+(extern (opt_u32 x:u32?) text)
 # x by Debug.
 (extern (i64s x:[num]) text)
 # x by Debug.
@@ -106,11 +78,11 @@
 # x by Debug.
 (extern (opt_i8_ref x:i8?) text)
 # x by Debug.
-(extern (tuple x:(num, num, text, text?)) text)
+(extern (tuple x:(num, u8, text, text?)) text)
 # x by Debug.
 (extern (nested_texts x:[(text, text, text, text, text)]) text)
 # x by Debug.
-(extern (nested_nums x:[(num, num, num)?]) text)
+(extern (nested_nums x:[(num, u32, u8)?]) text)
 # x by Debug.
 (extern (nested_opt x:[num]??) text)
 # x by Debug.
@@ -123,49 +95,31 @@
 # x by Debug, and x.
 (extern (mut_i64 @mut x:num) (text, num))
 # x by Debug, and x.
-(extern (mut_u64 @mut x:num) (text, num))
+(extern (mut_u64 @mut x:u64) (text, u64))
 # x by Debug, and x.
-(extern (mut_u64_own @mut x:u64) (text, u64))
-# x by Debug, and x.
-(extern (mut_usize @mut x:num) (text, num))
-# x by Debug, and x.
-(extern (mut_isize @mut x:num) (text, num))
-# x by Debug, and x.
-(extern (mut_u32 @mut x:num) (text, num))
-# x by Debug, and x.
-(extern (mut_bool @mut x:num) (text, num))
+(extern (mut_u32 @mut x:u32) (text, u32))
 # x by Debug, and x.
 (extern (mut_i16 @mut x:i16) (text, i16))
 # x by Debug, and x.
 (extern (mut_path @mut x:text) (text, text))
 # x by Debug, and x.
-(extern (mut_tuple @mut x:(num, text, num?, [text], num, num, num)) (text, (num, text, num?, [text], num, num, num)))
+(extern (mut_tuple @mut x:(num, text, u8?, [text], num, num, num)) (text, (num, text, u8?, [text], num, num, num)))
 
 # x, through the Rust type its name says.
 (extern (back_i64 x:num) num)
 # x, through the Rust type its name says.
-(extern (back_u64 x:num) num)
+(extern (back_u64 x:u64) u64)
 # x, through the Rust type its name says.
-(extern (back_usize x:num) num)
-# x, through the Rust type its name says.
-(extern (back_isize x:num) num)
-# x, through the Rust type its name says.
-(extern (back_u32 x:num) num)
-# x, through the Rust type its name says.
-(extern (back_bool x:num) num)
+(extern (back_u32 x:u32) u32)
 # x, through the Rust type its name says.
 (extern (back_opt x:num?) num?)
 # x, through the Rust type its name says.
+(extern (back_opt_u64 x:u64?) u64?)
+# x, through the Rust type its name says.
 (extern (back_list x:[num]) [num])
 # x, through the Rust type its name says.
-(extern (back_usizes x:[num]) [num])
-# x, through the Rust type its name says.
-(extern @rust plain_lib::forms::back_u64 (back_u64_own x:u64) u64)
-# x, through the Rust type its name says.
-(extern @rust plain_lib::forms::back_opt (back_opt_own x:u64?) u64?)
-# x, through the Rust type its name says.
-(extern @rust plain_lib::forms::back_list (back_list_own x:[u64]) [u64])
-# f of x, f a Rust closure on u64.
+(extern (back_list_u64 x:[u64]) [u64])
+# f of x, f a Rust closure on i64.
 (extern (back_by @closure f:num->num x:num) num)
 
 # x by Display.

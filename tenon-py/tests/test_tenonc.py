@@ -143,7 +143,7 @@ def test_a_rust_function_that_does_not_fit_is_named():
     errors = [line for line in out.stderr.splitlines() if line.startswith("error")]
     unfit = "the Rust function plain_lib::unfit"
     assert errors[:-1] == [
-        f"error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut u64`: write @mut before it (tenonc.md 3.1)",
+        f"error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)",
         "error: unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)",
         f"error: unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)",
     ]

@@ -135,20 +135,32 @@ fn error(libs: &[Library]) -> String {
 
 const F: &str = "# f.\n(extern @pure (f x:num) num)";
 
-fn word(x: u64) -> u64 {
+fn word(x: i64) -> i64 {
     x
 }
 
-fn two_words(x: u64, y: u64) -> u64 {
+fn two_words(x: i64, y: i64) -> i64 {
     x + y
 }
 
-fn text_of(x: &str) -> u64 {
-    x.len() as u64
+fn text_of(x: &str) -> i64 {
+    x.len() as i64
 }
 
-fn word_text(x: u64) -> String {
+fn word_text(x: i64) -> String {
     x.to_string()
+}
+
+fn unsigned(x: u64) -> i64 {
+    x as i64
+}
+
+fn low(x: i64) -> u32 {
+    x as u32
+}
+
+fn halves(x: Option<f32>) -> f64 {
+    x.map_or(0.0, |x| x as f64 / 2.0)
 }
 
 #[test]
@@ -201,7 +213,7 @@ fn install_checks_the_code_of_an_operator_as_any_other() {
     let e = error(&[lib(NOT, |l| {
         l.typed("@prefix t1.~", typed!(text_of));
     })]);
-    assert!(e.ends_with("text_of (fn(&str) -> u64) takes a text as parameter 1"), "{e}");
+    assert!(e.ends_with("text_of (fn(&str) -> i64) takes a text as parameter 1"), "{e}");
     let e = error(&[lib(NOT, |l| {
         l.typed("t1.~", typed!(word));
     })]);
@@ -220,7 +232,7 @@ fn install_checks_the_code_of_an_operator_as_any_other() {
     assert!(e.ends_with("~: no (infix ...) of module t1 declares ~ before it; a function with an operator name needs one"), "{e}");
 }
 
-fn r#match(x: u64) -> u64 {
+fn r#match(x: i64) -> i64 {
     x
 }
 
@@ -253,15 +265,27 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(text_of));
     })]);
-    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> u64) takes a text as parameter 1");
+    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(two_words));
     })]);
-    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::two_words (fn(u64, u64) -> u64) takes 2 parameters");
+    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::two_words (fn(i64, i64) -> i64) takes 2 parameters");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(word_text));
     })]);
     assert!(e.ends_with("gives a text"), "{e}");
+    let e = error(&[lib(F, |l| {
+        l.typed("t1.f", typed!(unsigned));
+    })]);
+    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::unsigned (fn(u64) -> i64) takes as parameter 1 u64 for num: num is i64");
+    let e = error(&[lib(F, |l| {
+        l.typed("t1.f", typed!(low));
+    })]);
+    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::low (fn(i64) -> u32) gives u32 for num: num is i64");
+    let e = error(&[lib("(import f64)\n# f.\n(extern @pure (f x:f64?) f64)", |l| {
+        l.typed("t1.f", typed!(halves));
+    })]);
+    assert!(e.ends_with("halves (fn(core::option::Option<f32>) -> f64) takes as parameter 1 f32 for f64: f64 is f64"), "{e}");
 }
 
 fn no_dictionary(l: crate::tenon_std::List<crate::Value>) -> crate::tenon_std::List<crate::Value> {

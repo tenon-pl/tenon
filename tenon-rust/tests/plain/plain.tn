@@ -131,7 +131,7 @@
 (extern @rust plain_lib::shapes::pair (pair s:text) (text, num))
 # The length of the text of p times its number.
 (extern @rust plain_lib::shapes::weigh (weigh p:(text, num)) num)
-# The largest of xs, from &[usize].
+# The largest of xs, from &[i64].
 (extern @rust plain_lib::shapes::widest (widest xs:[num]) num)
 # The characters of s, a generic function named with its type argument.
 (extern @rust plain_lib::shapes::chars_of::<&str> (chars_of s:text) num)
@@ -177,7 +177,7 @@
 
 # f of x, f a Rust closure.
 (extern @rust plain_lib::callbacks::apply (apply @closure f:num->num x:num) num)
-# How many of xs f holds for, f a Rust closure giving a bool.
+# How many of xs f holds for, f a Rust closure giving a number.
 (extern @rust plain_lib::callbacks::count_if (count_if @closure f:text->num xs:[text]) num)
 # xs folded from init by f, a Rust closure of two arguments.
 (extern @rust plain_lib::callbacks::fold_with (fold_with @closure f:num->num->num init:num xs:[num]) num)
@@ -215,14 +215,14 @@
 # The last of xs, none where xs is empty.
 (extern @rust plain_lib::generic::last (last_of xs:[light]) light?)
 
-# xs with x pushed, xs a &mut Vec<u64>.
+# xs with x pushed, xs a &mut Vec<i64>.
 (extern @rust plain_lib::muts::push (push x:num @mut xs:[num]) [num])
-# 10 (n + 1), and n + 1, n a &mut u64.
+# 10 (n + 1), and n + 1, n a &mut i64.
 (extern @rust plain_lib::muts::bump (bump_n @mut n:num) (num, num))
 # s in capitals, s a &mut String.
 (extern @rust plain_lib::muts::upper (upper @mut s:text) text)
-# xs with each number 0, xs a &mut [u64] borrowed from a Vec<u64>.
-(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<u64> xs:[num]) [num])
+# xs with each number 0, xs a &mut [i64] borrowed from a Vec<i64>.
+(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<i64> xs:[num]) [num])
 # s in small letters, s a &mut str borrowed from a String.
 (extern @rust plain_lib::muts::lower (lower @mut @rust String s:text) text)
 # The count of t plus one, and t with that count.
@@ -236,15 +236,15 @@
 
 # The characters of s, an impl AsRef<str>, passed as &str.
 (extern @rust plain_lib::impls::chars (chars @rust &str s:text) num)
-# The sum of xs, an impl AsRef<[u64]>, passed as &[u64].
-(extern @rust plain_lib::impls::sum_all (sum_all @rust &[u64] xs:[num]) num)
-# 2 n, an impl Into<u64>, passed as u64.
-(extern @rust plain_lib::impls::doubled (doubled @rust u64 n:num) num)
+# The sum of xs, an impl AsRef<[i64]>, passed as &[i64].
+(extern @rust plain_lib::impls::sum_all (sum_all @rust &[i64] xs:[num]) num)
+# 2 n, an impl Into<i64>, passed as i64.
+(extern @rust plain_lib::impls::doubled (doubled @rust i64 n:num) num)
 # |x| + |y| of p, an impl Borrow<Point>, passed as &Point.
 (extern @rust plain_lib::impls::norm_of (norm_of @rust &plain_lib::Point p:point) num)
 # x between [ and ], an impl Display, passed as &dyn Display.
 (extern @rust plain_lib::impls::framed (framed @rust &dyn std::fmt::Display x:num) text)
 # The characters of s, a generic function whose type argument the parameter's Rust type gives.
 (extern @rust plain_lib::shapes::chars_of (chars_in @rust &str s:text) num)
-# xs with 1 to n added, xs a &mut impl Extend<u64>, made a Vec<u64>.
-(extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<u64> xs:[num] n:num) [num])
+# xs with 1 to n added, xs a &mut impl Extend<i64>, made a Vec<i64>.
+(extern @rust plain_lib::impls::extend_to (extend_to @mut @rust Vec<i64> xs:[num] n:num) [num])

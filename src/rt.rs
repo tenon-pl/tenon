@@ -77,23 +77,11 @@ pub fn tail_value<A: Conv>(t: Tail<A>) -> Tail<crate::interp::eval::Value> {
     Tail { param: t.param, x: t.x.value() }
 }
 
-/// A Rust type a number is passed as, and back: an integer by `as`, so a word past its width is
-/// cut to it and a signed one is sign-extended; a condition true where the word is not 0, and 1
-/// or 0.
+/// A Rust integer type a number is held as, and the word a run in process holds it in: as `as`
+/// gives it, sign-extended where the type has a sign.
 pub trait Word: Sized {
     fn from_word(n: u64) -> Self;
     fn word(self) -> u64;
-}
-
-impl Word for bool {
-    #[inline]
-    fn from_word(n: u64) -> bool {
-        n != 0
-    }
-    #[inline]
-    fn word(self) -> u64 {
-        self as u64
-    }
 }
 
 macro_rules! int_words {
@@ -111,7 +99,7 @@ macro_rules! int_words {
     )*};
 }
 
-int_words!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64);
+int_words!(u64, u8, u16, u32, i8, i16, i32, i64);
 
 /// The word of the integer literal of the digits `digits` as one of the type `name`, held by a Rust
 /// integer of `bits` bits, with a sign where `signed`: decimal digits, with a `-` before them where
@@ -615,7 +603,7 @@ impl<T> Plain for &mut Wrap<T> {
 }
 
 /// A value parameter of a host function made of the compiled value `x` of type `T`: the
-/// value, a reference to it, a number as the Rust number type the function takes, a text as
+/// value, a reference to it, a text as
 /// `&str`, `String`, `&String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `&[u8]` or
 /// `Vec<u8>`, an option of a reference, and the options of those, `&dyn Display` and
 /// `&dyn Debug` of one that implements them; a library implements it for its own types. `s` is a temporary of the call's statement that a reference
@@ -652,17 +640,6 @@ macro_rules! pass {
         }
     )*};
 }
-
-macro_rules! pass_words {
-    ($($t:ty),*) => {$(
-        pass! {
-            i64 => $t, |x| <$t as Word>::from_word(x.word());
-            Option<i64> => Option<$t>, |x| x.map(|n| <$t as Word>::from_word(n.word()));
-        }
-    )*};
-}
-
-pass_words!(u64, usize, isize, u32, bool);
 
 pass! {
     Arc<str> => &'a str, |x| x;
@@ -747,8 +724,7 @@ impl<'a, X, A: Part<'a, X>> Deep<'a, X> for A {
     }
 }
 
-/// A part of a `Deep` value made of the compiled value `x`: a number as the Rust number type
-/// `Pass` makes, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf` or
+/// A part of a `Deep` value made of the compiled value `x`: a number as it is, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf` or
 /// `Arc<str>`, a foreign value held in an `Rc` borrowed, one stored directly copied, and the
 /// options and tuples of those; a library type implements it for its own types.
 pub trait Part<'a, X>: Sized {
@@ -775,11 +751,6 @@ macro_rules! part_same {
 part_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64);
 
 part! {
-    i64 => u64, |x| Word::from_word(x.word());
-    i64 => usize, |x| Word::from_word(x.word());
-    i64 => isize, |x| Word::from_word(x.word());
-    i64 => u32, |x| Word::from_word(x.word());
-    i64 => bool, |x| Word::from_word(x.word());
     Arc<str> => Arc<str>, |x| x.clone();
     Arc<str> => &'a str, |x| x;
     Arc<str> => String, |x| x.to_string();
@@ -889,8 +860,8 @@ impl<'a, T> Given<'a, Option<Rc<T>>> for Option<T> {
 }
 
 /// A Rust value made of the compiled value `x`, owned, which a Rust library function borrows as
-/// `&mut` (`@mut`) and `Out` makes a compiled value again after the call: a number as the Rust
-/// number types `Pass` makes, a text as `String` or `PathBuf`, a foreign value held in an `Rc`
+/// `&mut` (`@mut`) and `Out` makes a compiled value again after the call: a number as it is,
+/// a text as `String` or `PathBuf`, a foreign value held in an `Rc`
 /// taken out (the error `NAME takes ...` where it is shared), one stored directly as it is, and
 /// the options and tuples of those; a library type implements it for its own types (std's
 /// lists).
@@ -911,11 +882,6 @@ macro_rules! owned {
 
 owned! {
     i64 => i64, |x| x;
-    i64 => u64, |x| Word::from_word(x.word());
-    i64 => usize, |x| Word::from_word(x.word());
-    i64 => isize, |x| Word::from_word(x.word());
-    i64 => u32, |x| Word::from_word(x.word());
-    i64 => bool, |x| Word::from_word(x.word());
     u64 => u64, |x| x;
     u8 => u8, |x| x;
     u16 => u16, |x| x;
@@ -989,8 +955,8 @@ fn shared(name: &str) -> Error {
 
 /// `x == y` by Rust's `PartialEq`: an implementation of `eq` a library declares without code of
 /// its own, `(extern @rust tenon_lang::rt::eq (== x:T y:T) num)`.
-pub fn eq<T: PartialEq + ?Sized>(x: &T, y: &T) -> bool {
-    x == y
+pub fn eq<T: PartialEq + ?Sized>(x: &T, y: &T) -> i64 {
+    (x == y) as i64
 }
 
 /// `x` written by Rust's `Display`: an implementation of `show` without code of its own.
@@ -1003,8 +969,7 @@ pub fn debug<T: std::fmt::Debug + ?Sized>(x: &T) -> String {
     format!("{x:?}")
 }
 
-/// The compiled value of type `T` a host function's result `self` stands for: the same, a number
-/// from the Rust number types `Pass` makes, a text from `String`, `&str`, `Box<str>`, `Cow<str>`
+/// The compiled value of type `T` a host function's result `self` stands for: the same, a text from `String`, `&str`, `Box<str>`, `Cow<str>`
 /// or `PathBuf` (lossy), a foreign value into its `Rc`, and the options of those; a library
 /// implements it for its own types.
 pub trait Back<T> {
@@ -1017,25 +982,6 @@ impl<T> Back<T> for T {
         self
     }
 }
-
-macro_rules! back_words {
-    ($($t:ty),*) => {$(
-        impl Back<i64> for $t {
-            #[inline(always)]
-            fn back(self) -> i64 {
-                Word::from_word(self.word())
-            }
-        }
-        impl Back<Option<i64>> for Option<$t> {
-            #[inline(always)]
-            fn back(self) -> Option<i64> {
-                self.map(Back::back)
-            }
-        }
-    )*};
-}
-
-back_words!(u64, usize, isize, u32, bool);
 
 impl<T> Back<Rc<T>> for T {
     #[inline(always)]
@@ -1084,8 +1030,7 @@ pub trait Each<const K: usize, B>: Sized {
     fn each(self, f: impl FnMut(Self::Part) -> B) -> Self::Of;
 }
 
-/// A compiled value made of a Rust library function's result `a`: a number of the Rust number
-/// types `Pass` makes, a text of `String`, `&str`, `Box<str>`, `Cow<str>`, `Path`, `PathBuf`
+/// A compiled value made of a Rust library function's result `a`: a number as it is, a text of `String`, `&str`, `Box<str>`, `Cow<str>`, `Path`, `PathBuf`
 /// (lossy) or `Arc<str>`, a foreign value put in its `Rc` or as it is, a copy of what a
 /// reference to one of those (but a value held in an `Rc`) points to, and the options and tuples
 /// of those; a library type implements it for itself (std's lists).
@@ -1129,16 +1074,6 @@ macro_rules! out_same {
 out_same!(u64, u8, u16, u32, i8, i16, i32, i64, f32, f64, ());
 
 out! {
-    u64 => i64, |x| Word::from_word(x.word());
-    usize => i64, |x| Word::from_word(x.word());
-    isize => i64, |x| Word::from_word(x.word());
-    u32 => i64, |x| Word::from_word(x.word());
-    bool => i64, |x| Word::from_word(x.word());
-    &'a u64 => i64, |x| Word::from_word((*x).word());
-    &'a usize => i64, |x| Word::from_word((*x).word());
-    &'a isize => i64, |x| Word::from_word((*x).word());
-    &'a u32 => i64, |x| Word::from_word((*x).word());
-    &'a bool => i64, |x| Word::from_word((*x).word());
     Arc<str> => Arc<str>, |x| x;
     &'a Arc<str> => Arc<str>, |x| x.clone();
     &'a String => Arc<str>, |x| x.as_str().into();

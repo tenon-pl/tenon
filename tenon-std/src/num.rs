@@ -65,12 +65,12 @@ pub fn div(a: i64, b: i64) -> Option<i64> {
 }
 
 #[inline]
-pub fn not(a: i64) -> bool {
-    a == 0
+pub fn not(a: i64) -> i64 {
+    (a == 0) as i64
 }
 
-pub fn eq_text(x: &str, y: &str) -> bool {
-    x == y
+pub fn eq_text(x: &str, y: &str) -> i64 {
+    (x == y) as i64
 }
 
 pub fn concat_text(x: &str, y: &str) -> Arc<str> {
@@ -80,12 +80,12 @@ pub fn concat_text(x: &str, y: &str) -> Arc<str> {
     s.into()
 }
 
-pub fn less_text(x: &str, y: &str) -> bool {
-    x.as_bytes() < y.as_bytes()
+pub fn less_text(x: &str, y: &str) -> i64 {
+    (x.as_bytes() < y.as_bytes()) as i64
 }
 
-pub fn le_text(x: &str, y: &str) -> bool {
-    x.as_bytes() <= y.as_bytes()
+pub fn le_text(x: &str, y: &str) -> i64 {
+    (x.as_bytes() <= y.as_bytes()) as i64
 }
 
 #[inline]

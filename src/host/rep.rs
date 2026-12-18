@@ -100,18 +100,9 @@ impl Shape {
 /// type of its carrier, not a library's own.
 pub(crate) fn of_carrier(id: std::any::TypeId) -> bool {
     use std::any::TypeId;
-    word_ends(id).is_some() || [TypeId::of::<f64>(), TypeId::of::<f32>(), TypeId::of::<str>(), TypeId::of::<String>(), TypeId::of::<Arc<str>>()].contains(&id)
+    int_kind(|t, _| t == id).is_some() || [TypeId::of::<f64>(), TypeId::of::<f32>(), TypeId::of::<str>(), TypeId::of::<String>(), TypeId::of::<Arc<str>>()].contains(&id)
 }
 
-/// The words of the least and the greatest value of the Rust type `id`, an integer type or `bool`.
-pub(crate) fn word_ends(id: std::any::TypeId) -> Option<[u64; 2]> {
-    macro_rules! ends {
-        ($($t:ty),*) => {
-            [(std::any::TypeId::of::<bool>(), [0, 1]), $((std::any::TypeId::of::<$t>(), [<$t>::MIN as u64, <$t>::MAX as u64])),*]
-        };
-    }
-    ends!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64).into_iter().find(|(t, _)| *t == id).map(|(_, e)| e)
-}
 
 /// The width in bits of the Rust integer type `is` picks by its id and name, and whether it has a
 /// sign.
@@ -121,7 +112,7 @@ pub(crate) fn int_kind(is: impl Fn(std::any::TypeId, &str) -> bool) -> Option<(u
             [$((std::any::TypeId::of::<$t>(), stringify!($t), <$t>::BITS, <$t>::MIN != 0)),*]
         };
     }
-    kinds!(u64, usize, isize, u8, u16, u32, i8, i16, i32, i64).into_iter().find(|(id, name, ..)| is(*id, name)).map(|(.., bits, signed)| (bits, signed))
+    kinds!(u64, u8, u16, u32, i8, i16, i32, i64).into_iter().find(|(id, name, ..)| is(*id, name)).map(|(.., bits, signed)| (bits, signed))
 }
 
 impl std::fmt::Display for Shape {
@@ -211,32 +202,8 @@ impl Rep for u64 {
     }
 }
 
-/// A condition: 1 and 0.
-impl Rep for bool {
-    const CARRIER: Carrier = Carrier::Word;
-    fn shape() -> Shape {
-        Shape::leaf::<bool>(Shape::Word, "bool")
-    }
-    #[inline(always)]
-    fn from_word(n: u64) -> bool {
-        n != 0
-    }
-    #[inline(always)]
-    fn into_word(self) -> u64 {
-        self as u64
-    }
-    #[inline]
-    fn from_value(v: &Value) -> bool {
-        word(v) != 0
-    }
-    #[inline]
-    fn into_value(self) -> Value {
-        Value::Word(self as u64)
-    }
-}
-
 /// The integer types other than `u64`: the word holds the value as `as u64` gives it,
-/// sign-extended where the type has a sign, and a word past the type's width is cut to it.
+/// sign-extended where the type has a sign.
 macro_rules! int_reps {
     ($($t:ty),*) => {$(
         impl Rep for $t {
@@ -264,7 +231,7 @@ macro_rules! int_reps {
     )*};
 }
 
-int_reps!(usize, isize, u8, u16, u32, i8, i16, i32, i64);
+int_reps!(u8, u16, u32, i8, i16, i32, i64);
 
 /// A value carried by `float` holds an `f32` exactly, widened.
 impl Rep for f32 {
@@ -460,7 +427,7 @@ macro_rules! owned_args {
     };
 }
 
-owned_args!(u64, usize, isize, u32, u8, u16, i8, i16, i32, i64, bool, f64, f32, Arc<str>, String);
+owned_args!(u64, u32, u8, u16, i8, i16, i32, i64, f64, f32, Arc<str>, String);
 
 /// Any value, which a generic host function takes at `Value` (`typed!(id::<Value>)`).
 impl Arg for Value {

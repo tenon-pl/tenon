@@ -44,7 +44,7 @@ fn programs(text: &str) -> Vec<String> {
 }
 
 /// What a run gave: the lines printed, then the value or the error, then the memo hits.
-fn outcome(printed: &[String], r: Result<Option<String>, tenon_lang::Error>, hits: u64) -> String {
+fn outcome(printed: &[String], r: Result<Option<String>, tenon_lang::Error>, hits: i64) -> String {
     let mut s = String::new();
     for p in printed {
         writeln!(s, "print: {}", p.trim_end_matches('\n')).unwrap();

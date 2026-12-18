@@ -96,7 +96,7 @@ time_limit:num = unlimited
 # The number of characters of s less k, wrapping in 32 bits.
 (extern (shorter k:i32 s:sym) i32)
 
-# n through a Rust u32 and back: its low 32 bits.
+# The low 32 bits of n, converted through a Rust u32 by the function itself.
 (extern @pure (low32 n:num) num)
 
 # The byte of s at i, counted from the end where i is negative; 0 past either end.

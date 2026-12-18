@@ -81,7 +81,7 @@ impl Foreign for Tally {
 }
 
 /// The scopes a call is in, the library's state.
-struct Depth(u64);
+struct Depth(i64);
 
 thread_local! {
     static TIME_LIMIT: Cell<Option<Global>> = const { Cell::new(None) };
@@ -108,16 +108,16 @@ pub fn sym_of(digits: &str) -> Result<Sym, Error> {
     n.map(|n| Sym(n.to_string().into())).map_err(|_| Error::new("a symbol of digits holds a number up to 4294967295"))
 }
 
-pub fn size(s: &Sym) -> usize {
-    s.0.chars().count()
+pub fn size(s: &Sym) -> i64 {
+    s.0.chars().count() as i64
 }
 
-pub fn vowels(s: &Sym) -> usize {
-    s.0.chars().filter(|c| "aeiouAEIOU".contains(*c)).count()
+pub fn vowels(s: &Sym) -> i64 {
+    s.0.chars().filter(|c| "aeiouAEIOU".contains(*c)).count() as i64
 }
 
-pub fn eq(x: &Sym, y: &Sym) -> bool {
-    x.same(y)
+pub fn eq(x: &Sym, y: &Sym) -> i64 {
+    x.same(y) as i64
 }
 
 pub fn show_sym(s: &Sym) -> String {
@@ -141,8 +141,8 @@ pub fn turned<A>(mut l: List<A>) -> List<A> {
     l
 }
 
-pub fn counts<A>(l: &List<A>) -> usize {
-    l.len()
+pub fn counts<A>(l: &List<A>) -> i64 {
+    l.len() as i64
 }
 
 pub fn swapped<A, B>(t: (A, B)) -> (B, A) {
@@ -159,8 +159,8 @@ pub fn held_for<A: Clone, S: Step<A, A>>(cx: &Cx, f: &S, x: A) -> Result<A, Erro
     Ok(x)
 }
 
-pub fn low32(n: u32) -> u32 {
-    n
+pub fn low32(n: i64) -> i64 {
+    n as u32 as i64
 }
 
 pub fn byte_at(i: i64, s: &Sym) -> u8 {
@@ -257,16 +257,16 @@ pub fn tally(n: i64, from: &Tally) -> Tally {
     Tally(Rc::new(Node { left: Cell::new(n.max(0).min(from.left())), from: Some(from.0.clone()) }))
 }
 
-pub fn copies() -> u64 {
-    COPIES.with(Cell::get)
+pub fn copies() -> i64 {
+    COPIES.with(Cell::get) as i64
 }
 
 pub fn left(t: &Tally) -> i64 {
     t.left()
 }
 
-pub fn memo_hits() -> u64 {
-    MEMO_HITS.with(Cell::get)
+pub fn memo_hits() -> i64 {
+    MEMO_HITS.with(Cell::get) as i64
 }
 
 pub fn mode_seen() -> String {
@@ -341,7 +341,7 @@ pub fn scope<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Res
     cx.with_state(Rc::new(Depth(d + 1)), || p.call(cx, g))
 }
 
-pub fn scopes(cx: &Cx) -> u64 {
+pub fn scopes(cx: &Cx) -> i64 {
     cx.state::<Depth>().map_or(0, |d| d.0)
 }
 
@@ -352,9 +352,9 @@ pub fn tag<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, _: &str, p: &S, g: List<Sym>)
     p.call(cx, g)
 }
 
-pub fn counted<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<(List<Sym>, u64), Error> {
+pub fn counted<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, p: &S, g: List<Sym>) -> Result<(List<Sym>, i64), Error> {
     let out = p.call(cx, g)?;
-    let n = out.len() as u64;
+    let n = out.len() as i64;
     Ok((out, n))
 }
 
@@ -377,12 +377,12 @@ pub fn memo<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: &str, t: &Tally, p: &S, g
     Ok(out)
 }
 
-pub fn hour(n: u64) -> u64 {
-    n
+pub fn hour(n: i64) -> u64 {
+    n as u64
 }
 
-pub fn eq_hour(x: u64, y: u64) -> bool {
-    x % 12 == y % 12
+pub fn eq_hour(x: u64, y: u64) -> i64 {
+    (x % 12 == y % 12) as i64
 }
 
 pub fn show_hour(h: u64) -> String {
@@ -412,8 +412,8 @@ pub fn skip<T>(x: T) -> T {
     x
 }
 
-pub fn alt<A>(k: u64, p: TailParam<A>, q: TailParam<A>, x: A) -> Tail<A> {
-    match k % 2 {
+pub fn alt<A>(k: i64, p: TailParam<A>, q: TailParam<A>, x: A) -> Tail<A> {
+    match k.rem_euclid(2) {
         1 => p.on(x),
         _ => q.on(x),
     }
@@ -423,7 +423,7 @@ pub fn through<A, M, R, F: Step<M, R>, G: Step<A, M>>(cx: &Cx, f: &F, g: &G, x: 
     f.call(cx, g.call(cx, x)?)
 }
 
-pub fn ask<F: Step<Sym, Option<u64>>>(cx: &Cx, f: &F, s: &Sym) -> Result<u64, Error> {
+pub fn ask<F: Step<Sym, Option<i64>>>(cx: &Cx, f: &F, s: &Sym) -> Result<i64, Error> {
     Ok(f.call(cx, s.clone())?.unwrap_or(0) + f.call(cx, s.clone())?.unwrap_or(0))
 }
 
@@ -435,19 +435,19 @@ pub fn cond_name<C: Cond<Sym>>(cx: &Cx, c: &C, _: &Sym) -> Arc<str> {
     c.name(cx).into()
 }
 
-pub fn same_cond<C: Cond<Sym>, D: Cond<Sym>>(cx: &Cx, c: &C, d: &D, _: &Sym) -> bool {
-    c.id(cx).is_some() && c.id(cx) == d.id(cx)
+pub fn same_cond<C: Cond<Sym>, D: Cond<Sym>>(cx: &Cx, c: &C, d: &D, _: &Sym) -> i64 {
+    (c.id(cx).is_some() && c.id(cx) == d.id(cx)) as i64
 }
 
-pub fn same_step<A, B, F: Step<A, B>, G: Step<A, B>>(cx: &Cx, f: &F, g: &G, _: A) -> bool {
-    f.id(cx).is_some() && f.id(cx) == g.id(cx)
+pub fn same_step<A, B, F: Step<A, B>, G: Step<A, B>>(cx: &Cx, f: &F, g: &G, _: A) -> i64 {
+    (f.id(cx).is_some() && f.id(cx) == g.id(cx)) as i64
 }
 
-pub fn place(c: &str, s: &Sym) -> Option<usize> {
-    s.0.chars().position(|x| c.starts_with(x))
+pub fn place(c: &str, s: &Sym) -> Option<i64> {
+    s.0.chars().position(|x| c.starts_with(x)).map(|at| at as i64)
 }
 
-pub fn pair_name<A, P: Step<A, u64>>(cx: &Cx, p: &P, _: u64) -> Arc<str> {
+pub fn pair_name<A, P: Step<A, i64>>(cx: &Cx, p: &P, _: i64) -> Arc<str> {
     p.name(cx).into()
 }
 
@@ -455,8 +455,8 @@ pub fn step_names<P: Step<List<Sym>, List<Sym>>>(cx: &Cx, ps: &[P], _: List<Sym>
     ps.iter().map(|p| p.name(cx)).collect::<Vec<_>>().join(" ").into()
 }
 
-pub fn clock() -> u64 {
-    clock_ns() / 1_000_000
+pub fn clock() -> i64 {
+    (clock_ns() / 1_000_000) as i64
 }
 
 /// Nanoseconds since the process first read the clock.
@@ -511,12 +511,12 @@ pub fn library() -> Library {
     l.typed("toy.first_of_two", typed!(first_of_two::<Value, Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
     l.typed("toy.through", typed!(through::<Value, Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
-    l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<u64>>>));
+    l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<i64>>>));
     l.typed("toy.step_name", typed!(step_name::<RunStep<List<Sym>, List<Sym>>>));
     l.typed("toy.cond_name", typed!(cond_name::<RunCond<Sym>>));
     l.typed("toy.same_cond", typed!(same_cond::<RunCond<Sym>, RunCond<Sym>>));
     l.typed("toy.same_step", typed!(same_step::<Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
-    l.typed("toy.pair_name", typed!(pair_name::<Value, RunStep<Value, u64>>));
+    l.typed("toy.pair_name", typed!(pair_name::<Value, RunStep<Value, i64>>));
     l.typed("toy.step_names", typed!(step_names::<RunStep<List<Sym>, List<Sym>>>));
     l.on_start(start);
     l

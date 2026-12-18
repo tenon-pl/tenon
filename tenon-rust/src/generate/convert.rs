@@ -28,12 +28,9 @@ fn holds(t: &Ty, id: TypeId) -> bool {
 }
 
 /// Whether a part `rt::Pass` and `rt::Back` convert, alone or in an option, has the Rust type of
-/// `s`: the type itself, an `i64` as `u64`, `usize`, `isize`, `u32` or `bool`, a text, a foreign value
-/// into or out of its `Rc`.
+/// `s`: the type itself, a text, a foreign value into or out of its `Rc`.
 fn converts(s: &Shape, t: &Ty) -> bool {
-    let cut = [TypeId::of::<u64>(), TypeId::of::<usize>(), TypeId::of::<isize>(), TypeId::of::<u32>(), TypeId::of::<bool>()];
     match s {
-        Shape::Word(id, _) => holds(t, *id) || holds(t, TypeId::of::<i64>()) && cut.contains(id),
         Shape::Str(..) => true,
         s => same(s, t),
     }
@@ -115,8 +112,6 @@ pub(super) fn take(s: &Shape, t: &Ty, r: &str) -> String {
             Shape::Obj(..) if in_rc(t) => format!("&**{r}"),
             _ => r.to_string(),
         },
-        (Shape::Word(_, n), _) => format!("<{n} as rt::Word>::from_word(rt::Word::word(*{r}))"),
-        (Shape::Float(_, n), _) => format!("<{n} as rt::Float>::from_float(rt::Float::float(*{r}))"),
         (Shape::Str(..), _) => format!("String::from(&**{r})"),
         (Shape::Opt(s), _) if let Some(x) = t.opt_of() => format!("Option::as_ref({r}).map(|x| {})", take(s, x, "x")),
         (Shape::Tuple(ss), Ty::Tuple(ts)) => {
@@ -159,8 +154,6 @@ impl Gen<'_> {
     pub(super) fn give(&mut self, s: &Shape, t: &Ty, e: &str) -> R<String> {
         Ok(match (s, t) {
             (s, t) if same(s, t) => e.to_string(),
-            (Shape::Word(..), _) => format!("<{} as rt::Word>::from_word(rt::Word::word({e}))", self.rty(t)?),
-            (Shape::Float(..), _) => format!("<{} as rt::Float>::from_float(rt::Float::float({e}))", self.rty(t)?),
             (Shape::Str(..), _) => format!("Arc::<str>::from({e})"),
             (Shape::Opt(s), _) if let Some(x) = t.opt_of() => format!("({e}).map(|x| {})", self.give(s, x, "x")?),
             (Shape::Tuple(ss), Ty::Tuple(ts)) => {
