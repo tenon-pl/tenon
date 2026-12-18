@@ -171,6 +171,26 @@ fn nested_cases_run_in_time_linear_in_their_depth() {
 }
 
 #[test]
+fn positions_count_lines_and_characters() {
+    let line = "a数b\u{1F600}c ".repeat(20000);
+    let source = format!("x\n\n数 y\n{line}\n");
+    let text = crate::Text::from(source.clone());
+    let at = |k: usize| text.position(k).map(|p| (p.line(), p.column()));
+    for k in (0..=source.len()).filter(|k| *k < 40 || source.len() - k < 40) {
+        let before = &source.as_bytes()[..k];
+        let start = before.iter().rposition(|b| *b == b'\n').map_or(0, |k| k + 1);
+        let line = 1 + before.iter().filter(|b| **b == b'\n').count();
+        let column = 1 + String::from_utf8_lossy(&before[start..]).chars().count();
+        assert_eq!(at(k), Some((line as u32, column as u32)), "at byte {k}");
+    }
+    // Each counted from the start of the text, minutes.
+    let start = std::time::Instant::now();
+    let all: Vec<_> = (0..source.len()).map(at).collect();
+    assert!(start.elapsed() < std::time::Duration::from_secs(10), "{:?} for {} positions", start.elapsed(), all.len());
+    assert_eq!(all.last(), Some(&Some((4, 120001))));
+}
+
+#[test]
 fn making_code_looks_at_each_part_a_bounded_number_of_times() {
     super::install();
     let looked = |source: String| {

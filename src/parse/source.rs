@@ -1037,16 +1037,24 @@ struct Source {
     name: Option<std::sync::Arc<str>>,
     /// A copy of a part of a source, at no position.
     copy: bool,
+    lines: std::sync::OnceLock<Lines>,
+}
+
+/// Where the lines of a text start, and its bytes that continue a character, each in increasing order.
+#[derive(Clone)]
+struct Lines {
+    starts: Vec<u32>,
+    within: Vec<u32>,
 }
 
 impl Text {
     fn of(text: std::borrow::Cow<'static, str>) -> Text {
-        Text(std::sync::Arc::new(Source { text, name: None, copy: false }))
+        Text(std::sync::Arc::new(Source { text, name: None, copy: false, lines: Default::default() }))
     }
 
     /// A text made by the language, at no position.
     pub(crate) fn made(text: String) -> Text {
-        Text(std::sync::Arc::new(Source { text: std::borrow::Cow::Owned(text), name: None, copy: true }))
+        Text(std::sync::Arc::new(Source { text: std::borrow::Cow::Owned(text), name: None, copy: true, lines: Default::default() }))
     }
 
     /// The text named `name`, as its positions are written; a path's separators are `/` on every
@@ -1071,10 +1079,16 @@ impl Text {
         if self.0.copy {
             return None;
         }
-        let before = &self.0.text.as_bytes()[..at.min(self.0.text.len())];
-        let start = before.iter().rposition(|b| *b == b'\n').map_or(0, |k| k + 1);
-        let line = 1 + super::lexer::newlines(before);
-        let column = 1 + String::from_utf8_lossy(&before[start..]).chars().count();
+        let at = at.min(self.0.text.len()) as u32;
+        let Lines { starts, within } = self.0.lines.get_or_init(|| {
+            let bytes = self.0.text.as_bytes();
+            let starts = std::iter::once(0).chain(bytes.iter().enumerate().filter(|(_, b)| **b == b'\n').map(|(k, _)| k as u32 + 1)).collect();
+            let within = bytes.iter().enumerate().filter(|(_, b)| **b & 0xc0 == 0x80).map(|(k, _)| k as u32).collect();
+            Lines { starts, within }
+        });
+        let line = starts.partition_point(|s| *s <= at);
+        let start = starts[line - 1];
+        let column = 1 + (at - start) as usize - (within.partition_point(|k| *k < at) - within.partition_point(|k| *k < start));
         Some(crate::error::Position::new(self.name(), line as u32, column as u32))
     }
 }
