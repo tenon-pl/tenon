@@ -29,8 +29,10 @@ pub fn next() {
     *STARTED.lock().unwrap() = Some(Instant::now());
 }
 
-/// The lines `f` prints, then its value or its error.
-pub fn outcome(f: impl FnOnce(&Options) -> Result<Option<String>, Error>) -> String {
+/// The lines `f` prints, then its value or its error: with its position where it is at one of
+/// `placed` (the interpreter's) or, without `placed` (compiled code), where it has one; else its
+/// message alone.
+pub fn outcome(placed: Option<&[String]>, f: impl FnOnce(&Options) -> Result<Option<String>, Error>) -> String {
     let printed = Rc::new(RefCell::new(String::new()));
     let sink = printed.clone();
     let options = Options { output: Some(Rc::new(move |s: &str| writeln!(sink.borrow_mut(), "print: {}", s.trim_end_matches('\n')).unwrap())), ..Options::default() };
@@ -39,7 +41,29 @@ pub fn outcome(f: impl FnOnce(&Options) -> Result<Option<String>, Error>) -> Str
     match r {
         Ok(Some(v)) => writeln!(out, "value: {v}").unwrap(),
         Ok(None) => {}
-        Err(e) => writeln!(out, "{}", e.report()).unwrap(),
+        Err(e) if e.position().is_some_and(|p| placed.is_none_or(|placed| placed.contains(&p.to_string()))) => writeln!(out, "error: {}", e.report()).unwrap(),
+        Err(e) => writeln!(out, "error: {}", e.message()).unwrap(),
     }
+    out
+}
+
+/// The positions of the calls of `@at` functions in the IR of `c`.
+pub fn placed_calls(c: &tenon_lang::Compiled) -> Vec<String> {
+    use tenon_lang::ir::{Block, Rhs, StmtKind, walk};
+    fn each(b: &Block, out: &mut Vec<String>) {
+        for s in &b.stmts {
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            if let Rhs::Builtin(call) = r
+                && call.callee.id.is_some_and(|i| tenon_lang::installed().builtins()[i].sig.at)
+                && let Some(p) = s.span.as_ref().and_then(|s| s.text.position())
+            {
+                out.push(p.to_string());
+            }
+            walk::blocks(r).for_each(|b| each(b, out));
+        }
+    }
+    let Ok(p) = tenon_lang::ir::compile(c) else { return Vec::new() };
+    let mut out = Vec::new();
+    p.with_names(|| p.fns.iter().chain([&p.main]).for_each(|f| each(&f.body, &mut out)));
     out
 }

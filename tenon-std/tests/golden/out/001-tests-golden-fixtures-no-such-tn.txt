@@ -4,4 +4,4 @@ tenon tests/golden/fixtures/no-such.tn
 1
 ==== stdout
 ==== stderr
-error: cannot read tests/golden/fixtures/no-such.tn: entity not found
+cannot read tests/golden/fixtures/no-such.tn: entity not found

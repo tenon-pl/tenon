@@ -4,4 +4,4 @@ tenon tests/golden/fixtures/modules/starts.tn
 1
 ==== stdout
 ==== stderr
-tests/golden/fixtures/modules/m.tn:4:8: error: double takes n:num; add is num->num->num (module m starts with no previous output)
+tests/golden/fixtures/modules/m.tn:4:8: double takes n:num; add is num->num->num (module m starts with no previous output)

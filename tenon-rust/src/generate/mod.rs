@@ -450,12 +450,10 @@ impl<'p> Gen<'p> {
             true => String::new(),
             false => format!("<{}>", generics.join(", ")),
         };
-        // One without the context makes no call that counts a level, so a recursion through it is
-        // checked in the next function that switches stacks.
         let check = match me {
-            Some(i) if fc.used_cx => {
+            Some(i) if uses::may_recurse(self.p, &f.body) => {
                 let args: Vec<String> = f.params.iter().map(|q| q.local).chain(f.input).map(|l| format!("l{l}")).collect();
-                format!("if rt::run_low() {{\nreturn rt::again(|| f{i}(cx, {}));\n}}\n", args.join(", "))
+                format!("if rt::run_low() {{\nreturn rt::again(|| f{i}({CX_ARG}{i}{CX_ARG}{}));\n}}\n", args.join(", "))
             }
             _ => String::new(),
         };

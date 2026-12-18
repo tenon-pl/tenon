@@ -22,7 +22,7 @@ fn main() {
     let runs: &[(usize, fn(&tenon_lang::Cx) -> Result<Option<String>, tenon_lang::Error>)] = &[RUNS];
     for (k, run) in runs.iter().filter(|(k, _)| *k >= from) {
         outcome::next();
-        let r = std::panic::catch_unwind(|| outcome::outcome(|o| tenon_lang::rt::run(o, *run)));
+        let r = std::panic::catch_unwind(|| outcome::outcome(None, |o| tenon_lang::rt::run(o, *run)));
         println!("{}=== {k}", r.unwrap_or("panic\\n".into()));
     }
 }

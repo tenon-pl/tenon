@@ -226,9 +226,10 @@ l |> (first (filter (id > 5)))                 # [1, 2]: no branch gives a diffe
 
 #### Attributes
 
-The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@rust PATH` (above); a parameter may carry `@tail`, `@closure`, `@mut`, `@rust RTYPE`, `@nonzero`, `@signed` or `@literal` ([Lexical structure and syntax](syntax.md#literals) section 8).
+The attributes of an `extern` are `@pure`, `@at`, `@prefix` (Operators, below) and `@rust PATH` (above); a parameter may carry `@tail`, `@closure`, `@mut`, `@rust RTYPE`, `@nonzero`, `@signed` or `@literal` ([Lexical structure and syntax](syntax.md#literals) section 8).
 
 - **`@pure`**: the same arguments and variable values give the same value, and the function does nothing else (no printing, no reading the clock, no changing state). A host's library writes `@pure` on its own functions with the same meaning.
+- **`@at`**: an error the function gives is at the call, in a program compiled to Rust too: the place of each call is written into the compiled program, which gives other failures of library functions with no place ([Checks and warnings](errors.md#runtime) section 2). A run in process gives every failure its call's place, so there `@at` changes nothing. `(extern @at (assert c:num msg:text))`. The `extern` of an impl's method does not take it.
 - **`@tail`** on a parameter: the builtin function's result is the value from calling this function parameter: `(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`. When the call is in tail position, the argument of the chosen parameter is also in tail position, and a call there to its own `def` does not add a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - **`@closure`** on a function parameter: the Rust function takes a Rust closure (`impl Fn`), which compiled code and `tenonc tenon` pass it in place of a `Step` ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 - **`@mut`** on value parameters, any number of them: the Rust function takes `&mut` of a Rust value made of each argument, and the call gives those values after the call, in parameter order: as the whole result `(T1, ..., Tn)` where the declared result is that (the Rust function gives `()`; `T` alone for one parameter), else after the Rust function's own result `R` in `(R, T1, ..., Tn)`. The argument itself does not change ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
@@ -243,6 +244,10 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 - In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty length index distinct map flat_map filter_map one concat push`; `pipe`'s `id union same`; all of `f64` and `text`.
 - `first`, `if`, `print` and `assert` do not.
+
+**`@at`**
+
+- In std only `assert` has it.
 - The check infers from it whether an expression is pure ([Evaluation](evaluation.md#model) section 0):
   - literals, variable reads, tuples, operators, and calls of `@pure` builtin functions and of `def`s whose body is pure are pure, when their arguments are all pure too;
   - assignments and applications of function values do not count;
@@ -250,7 +255,8 @@ The attributes of an `extern` are `@pure`, `@prefix` (Operators, below) and `@ru
 
 **Errors**
 
-- `unknown attribute @kept; known: @pure @prefix @rust`
+- `unknown attribute @kept; known: @at @pure @prefix @rust`
+- `show: the extern of a method takes the attributes @prefix, @pure and @rust; found @at`: an attribute of an impl's `extern` other than those
 
 **`@tail`**
 

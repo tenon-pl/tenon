@@ -136,11 +136,11 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
         "the generic items, and those with @mut or @rust parameters, are the host's to register"
     );
     for (name, out_dir, e) in [
-        ("no_source", true, "error: cannot read gone.tn: entity not found"),
-        ("no_program", true, "error: cannot read gone.tn: entity not found"),
-        ("bad_program", true, "bad.tn:1:2: error: unknown name nope; did you mean none?"),
-        ("no_path", true, "error: the foreign type bare.thing declares no Rust path"),
-        ("no_out_dir", false, "error: OUT_DIR is not set: build runs in a build script"),
+        ("no_source", true, "cannot read gone.tn: entity not found"),
+        ("no_program", true, "cannot read gone.tn: entity not found"),
+        ("bad_program", true, "bad.tn:1:2: unknown name nope; did you mean none?"),
+        ("no_path", true, "the foreign type bare.thing declares no Rust path"),
+        ("no_out_dir", false, "OUT_DIR is not set: build runs in a build script"),
     ] {
         assert_eq!(run(name, out_dir).1, e, "{name}");
     }

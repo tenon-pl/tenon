@@ -162,9 +162,9 @@ k                                    # 10
 | `tenon repl` | 逐项增长的程序（《[交互式会话](repl_cn.md)》） |
 
 - 程序的值写到 stdout，文本照原样写；没有值的程序在那里什么也不写。
-- 警告（`warning: ...`）、错误（`prog.tn:3:6: error: ...`，没有位置时 `error: ...`，《[检查与警告](errors_cn.md#positions)》 第 0 节）和 `print` 写出的写到 stderr。
+- 警告（`warning: ...`）、错误（`prog.tn:3:6: ...`，没有位置时只有消息，《[检查与警告](errors_cn.md#positions)》 第 0 节）和 `print` 写出的写到 stderr。
 - stdout 已经没有谁在读时（`tenon prog.tn | head -1`），值丢掉，不写任何消息，退出状态照旧。
-- 写 stdout 的别的失败（比如磁盘满）是 `error: cannot write to stdout: ` 加系统给的原因，退出状态 1。
+- 写 stdout 的别的失败（比如磁盘满）是 `cannot write to stdout: ` 加系统给的原因，退出状态 1。
 - 写不到 stderr 的就丢掉：程序继续运行，它的值和退出状态照旧。
 - `tenon repl` 在写 stdout 失败时结束，退出状态照这几条。
 
@@ -182,6 +182,6 @@ k                                    # 10
 **报错**
 
 - `cannot read no-such.tn: entity not found`、`cannot read stdin: invalid data`：源读不到，或不是 UTF-8 文本
-- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`：别的命令行；前面不写 `error: `
+- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`：别的命令行
 
 </details>

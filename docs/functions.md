@@ -676,6 +676,7 @@ Function names belong to modules; one source text defines a name once, and a `de
 - Nested calls are `def` calls, calls of function values, and builtin functions running their function parameters.
   - The depth is the run entry's setting `max_depth`, with the core default 2000 ([How a host registers](host.md) section 6).
   - The default 2000 levels do not overflow the stack.
+  - A program compiled to Rust does not count them: it has no limit and no such error, and goes on to new stack segments as deep as the recursion goes ([Checks and warnings](errors.md#runtime) section 2).
 - `f` in the message `recursion deeper than 2000 calls in f, the run's limit` is the function of the call at the level that went over:
 
   | the call is of | `f` is written as |

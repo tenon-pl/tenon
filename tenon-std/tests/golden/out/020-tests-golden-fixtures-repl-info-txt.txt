@@ -173,8 +173,8 @@ program.one is a @convert definition of module program
 # @convert (one x:a) [a]
 (def @convert (one x) (list.one x))
 ==== stderr
-error: unknown name [_]
+unknown name [_]
 lib runs
 warning: def (index l): parameter l is never used in the body
-error: num has no nosuch
-error: no module no
+num has no nosuch
+no module no

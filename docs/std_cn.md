@@ -226,9 +226,10 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 #### 属性
 
-`extern` 的属性有 `@pure`、`@prefix`（见下面的"运算符"）和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure`、`@mut`、`@rust RTYPE`、`@nonzero`、`@signed` 或 `@literal`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
+`extern` 的属性有 `@pure`、`@at`、`@prefix`（见下面的"运算符"）和 `@rust PATH`（上面）；参数可以带 `@tail`、`@closure`、`@mut`、`@rust RTYPE`、`@nonzero`、`@signed` 或 `@literal`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 
 - **`@pure`**：同样的参数和变量的值给出同样的值，此外什么也不做（不打印、不读时钟、不改状态）。宿主的库给自己的函数照同样的意思写 `@pure`。
+- **`@at`**：函数给出的错误在调用处，编译成 Rust 的程序里也是：每个调用的位置写进编译后的程序，而编译后的程序给出库函数别的失败时不带位置（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。在进程里运行时每个失败都带调用的位置，所以那里 `@at` 不改变什么。`(extern @at (assert c:num msg:text))`。实现的方法的 `extern` 不带它。
 - **参数前的 `@tail`**：内置函数的结果就是调用这个函数参数得到的值：`(extern (if c:a->num @tail p:a->b @tail q:a->b x:a) b)`。调用在尾位置时，选中的参数的实参也在尾位置，在那里调用自己的 `def` 不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - **函数参数前的 `@closure`**：Rust 函数收 Rust 闭包（`impl Fn`），编译后的代码和 `tenonc tenon` 交闭包而不交 `Step`（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 - **值参数前的 `@mut`**，几个都可以：Rust 函数收由每个实参做成的 Rust 值的 `&mut`，调用按参数的顺序给出调用之后的这些值：声明的结果就是 `(T1, ..., Tn)` 时（Rust 函数给出 `()`；只有一个参数时是 `T` 本身）作整个结果，否则排在 Rust 函数自己的结果 `R` 后面，作 `(R, T1, ..., Tn)`。实参本身不变（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
@@ -243,6 +244,10 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`plus`、`arith`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty length index distinct map flat_map filter_map one concat push`；`pipe` 的 `id union same`；`f64` 和 `text` 的全部。
 - `first`、`if`、`print`、`assert` 不带。
+
+**`@at`**
+
+- std 里只有 `assert` 带它。
 - 检查由它推出一个表达式是不是纯的（《[求值](evaluation_cn.md#model)》 第 0 节）：
   - 字面量、变量的读、元组、运算符、`@pure` 内置函数和函数体是纯的 `def` 的调用，参数也都是纯的时是纯的；
   - 赋值、函数值的应用不算；
@@ -250,7 +255,8 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **报错**
 
-- `unknown attribute @kept; known: @pure @prefix @rust`
+- `unknown attribute @kept; known: @at @pure @prefix @rust`
+- `show: the extern of a method takes the attributes @prefix, @pure and @rust; found @at`：实现的 `extern` 带了这几个以外的属性
 
 **`@tail`**
 

@@ -5,4 +5,4 @@ tenon tests/golden/fixtures/positions.tn
 ==== stdout
 ==== stderr
 1
-tests/golden/fixtures/positions.tn:2:20: error: 数 too big
+tests/golden/fixtures/positions.tn:2:20: 数 too big

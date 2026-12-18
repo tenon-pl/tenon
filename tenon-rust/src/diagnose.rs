@@ -1,5 +1,5 @@
 //! The errors of building a crate `tenonc` wrote, read from Cargo's `--message-format=json`: an
-//! error inside the call of a library's Rust function (`rt::wrap(..).ok("M.NAME")`) is written as
+//! error inside the call of a library's Rust function (`rt::wrap(..).ok("M.NAME")`, or `.named`) is written as
 //! the `extern` item whose Rust function does not fit its declaration and why, once per item and
 //! reason, without the errors that follow from one already written; an error in the check of a
 //! foreign type (`generate::CHECK`) as the `foreign` item whose Rust type does not fit and the
@@ -40,8 +40,8 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
         let call = at.and_then(|at| calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0));
         let text = match (check, call) {
             (Some(c), _) => match (unfit.iter().find(|(f, _)| *f == c.full), place(m, false).and_then(|at| checks.iter().find(|c| c.within(at)))) {
-                (Some((_, why)), _) => format!("error: {why}\n"),
-                (None, Some(first)) => format!("error: {}\n", one_type(first, c)),
+                (Some((_, why)), _) => format!("{why}\n"),
+                (None, Some(first)) => format!("{}\n", one_type(first, c)),
                 (None, None) => m["rendered"].as_str().unwrap_or_default().to_string(),
             },
             (None, Some(c)) if unfit.iter().any(|(f, _)| names_type(c.sig, *f)) => continue,
@@ -52,7 +52,7 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
                     continue;
                 }
                 named.push(&c.name);
-                format!("error: {why}\n")
+                format!("{why}\n")
             }
             _ if ours(v) && !unfit.is_empty() => continue,
             _ if error && m["spans"].as_array().is_some_and(|s| s.is_empty()) => continue,
@@ -187,7 +187,7 @@ struct Call {
     args: Vec<(usize, usize)>,
 }
 
-/// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")` of
+/// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")`, or `.named`, of
 /// `text`, string literals skipped, and every `rt::back_of("M.NAME", ..)`, which makes the
 /// result of such a call, without arguments.
 fn calls(text: &str) -> Vec<Call> {
@@ -216,10 +216,12 @@ fn calls(text: &str) -> Vec<Call> {
     for (start, _) in text.match_indices("rt::wrap(") {
         let o = start + "rt::wrap".len();
         let c = close[o];
-        let Some(rest) = text.get(c + 1..).and_then(|r| r.strip_prefix(".ok(\"")) else { continue };
+        let after = text.get(c + 1..).unwrap_or_default();
+        let Some(method) = [".ok(\"", ".named(\""].into_iter().find(|m| after.starts_with(m)) else { continue };
+        let rest = &after[method.len()..];
         let Some(n) = rest.find('"') else { continue };
         let name = rest[..n].to_string();
-        let end = c + 1 + ".ok(\"".len() + n + 2;
+        let end = c + 1 + method.len() + n + 2;
         let inner = o + 1;
         let args = match text[inner..].strip_prefix("rt::host(") {
             Some(_) => {

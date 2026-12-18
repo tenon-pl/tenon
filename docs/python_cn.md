@@ -58,7 +58,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 | `check(source)` | 读、查 `source`，不跑；给出警告的列表（`list[str]`） |
 | `Program(source)` | 读、查一次（模块 `program`），可以跑多次。`warnings`：警告的列表；`value_type`：程序的值的类型，照语言的写法（`"(num, num?, [num])"`），没有值时 `None`；`run(max_depth=None, output=None)`：跑一次，给出程序的值 |
 | `Session()` | 交互式会话（第 4 节） |
-| `Error` | 读、查、跑的错误（`tenon_lang::Error`），文本是命令行 `tenon` 为它写的那一行，带着位置：`<source>:1:1: error: no` |
+| `Error` | 读、查、跑的错误（`tenon_lang::Error`），文本是命令行 `tenon` 为它写的那一行，带着位置：`<source>:1:1: no` |
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
 
 - 没有给全局变量设值的参数。要设一个变量，在源里写 `NAME = VALUE`；别的模块的写全名（`toy.time_limit = 0`）。
@@ -78,7 +78,7 @@ p.value_type                           # 'num'
 out = []
 p.run(output=out.append)               # 5
 out                                    # ['a 1\n']
-tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 '<source>:1:1: error: no'
+tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 '<source>:1:1: no'
 ```
 
 </details>

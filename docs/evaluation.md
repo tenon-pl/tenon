@@ -79,7 +79,7 @@ Functions have only parameters; a pipeline handles only two things: the output o
 - Position, way of writing and number of arguments have no special cases: a bare function name (section 4) and a `TYPE...` with no arguments written (section 8) are both read by the fill rules and the types.
 - At runtime, only failures outside the language end a run ([Checks and warnings](errors.md)):
   - an `assert` that does not hold;
-  - recursion deeper than the run settings allow (2000 by default);
+  - recursion deeper than the run settings allow (2000 by default), in a run in process; a program compiled to Rust does not count calls;
   - a library function failing on its own, such as a host function that cannot read the text given to it.
 
 </details>

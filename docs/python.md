@@ -58,7 +58,7 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | `check(source)` | Reads and checks `source` without running it; gives the list of warnings (`list[str]`) |
 | `Program(source)` | Reads and checks once (module `program`); can run many times. `warnings`: the list of warnings; `value_type`: the type of the program's value, as the language writes it (`"(num, num?, [num])"`), `None` when there is no value; `run(max_depth=None, output=None)`: runs once and gives the program's value |
 | `Session()` | An interactive session (section 4) |
-| `Error` | An error from reading, checking or running (`tenon_lang::Error`); its text is the line the command `tenon` writes for it, with its position: `<source>:1:1: error: no` |
+| `Error` | An error from reading, checking or running (`tenon_lang::Error`); its text is the line the command `tenon` writes for it, with its position: `<source>:1:1: no` |
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
 
 - No parameter sets global variables. To set a variable, write `NAME = VALUE` in the source; for another module, write the full name (`toy.time_limit = 0`).
@@ -78,7 +78,7 @@ p.value_type                           # 'num'
 out = []
 p.run(output=out.append)               # 5
 out                                    # ['a 1\n']
-tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is '<source>:1:1: error: no'
+tenon.run('(assert 0 "no")')           # raises tenon.Error; str(e) is '<source>:1:1: no'
 ```
 
 </details>

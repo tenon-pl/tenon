@@ -29,7 +29,8 @@ fn examine(source: &str) -> Value {
     let bad = |status: &str, message: String| json!({ "status": status, "outcome": message });
     let ran = guard(|| {
         let c = tenon_rust::read(source.to_string())?;
-        let run = |c: &tenon_lang::Compiled| outcome::outcome(|o| execute(c, o).map(|r| r.written));
+        let placed = outcome::placed_calls(&c);
+        let run = |c: &tenon_lang::Compiled| outcome::outcome(Some(&placed), |o| execute(c, o).map(|r| r.written));
         let out = run(&c);
         let naive = naively(|| run(&c.clone()));
         assert!(out == naive, "differs from naive code: {out:?} and {naive:?}");

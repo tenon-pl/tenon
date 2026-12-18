@@ -277,7 +277,6 @@ impl<'p> Gen<'p> {
                 }
                 let f = f.ok_or_else(|| format!("no instance of {tr} for {}", ty_text(t)))?;
                 let g = self.p.function(f);
-                let short = tenon_lang::ir::short_name(g.name);
                 let args: Vec<&str> = match m {
                     Dm::Show => vec!["x"],
                     _ => vec!["a", "b"],
@@ -298,7 +297,7 @@ impl<'p> Gen<'p> {
                         _ => format!("{}.clone()", args[k]),
                     });
                 }
-                let call = format!("{}?", super::calls::entered("cx", &format!("{short:?}"), 1, format!("f{f}({CX_ARG}{f}{CX_ARG}{})", given.join(", ")), None));
+                let call = format!("f{f}({CX_ARG}{f}{CX_ARG}{})?", given.join(", "));
                 Ok(match m {
                     Dm::Show => format!("    Ok({call}.to_string())"),
                     _ => format!("    Ok({call} != 0)"),

@@ -24,7 +24,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
         [dash] if dash == "-" => {
             let mut t = String::new();
             if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut t) {
-                note(format_args!("error: cannot read stdin: {}\n", e.kind()));
+                note(format_args!("cannot read stdin: {}\n", e.kind()));
                 return ExitCode::from(1);
             }
             crate::Text::from(t).named("<stdin>")
@@ -34,7 +34,7 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
             let t = match std::fs::read_to_string(path) {
                 Ok(t) => t,
                 Err(e) => {
-                    note(format_args!("error: cannot read {}: {}\n", path.display(), e.kind()));
+                    note(format_args!("cannot read {}: {}\n", path.display(), e.kind()));
                     return ExitCode::from(1);
                 }
             };
@@ -85,7 +85,7 @@ pub fn put(text: &str) -> ExitCode {
 fn wrote(r: std::io::Result<()>) -> ExitCode {
     match r {
         Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
-            note(format_args!("error: cannot write to stdout: {e}\n"));
+            note(format_args!("cannot write to stdout: {e}\n"));
             ExitCode::from(1)
         }
         _ => ExitCode::SUCCESS,
@@ -193,7 +193,7 @@ impl Lines for Plain {
         match std::io::BufRead::read_line(&mut self.0, &mut line) {
             Ok(0) => Input::End,
             Err(e) => {
-                note(format_args!("error: cannot read stdin: {}\n", e.kind()));
+                note(format_args!("cannot read stdin: {}\n", e.kind()));
                 Input::End
             }
             Ok(_) => Input::Line(line.trim_end_matches(['\n', '\r']).to_string()),
@@ -362,7 +362,7 @@ fn run_lines(session: &mut Session, input: &mut dyn Lines, out: &mut dyn Write, 
             Asks::Quit => break,
             Asks::Save(f) => {
                 if let Err(e) = std::fs::write(f, session.history()) {
-                    let _ = writeln!(err, "error: cannot write {f}: {}", e.kind());
+                    let _ = writeln!(err, "cannot write {f}: {}", e.kind());
                 }
                 continue;
             }
@@ -484,13 +484,13 @@ fn replay(session: &mut Session, f: &str, out: &mut dyn Write, err: &mut dyn Wri
     let text = match std::fs::read_to_string(f) {
         Ok(t) => t,
         Err(e) => {
-            let _ = writeln!(err, "error: cannot read {f}: {}", e.kind());
+            let _ = writeln!(err, "cannot read {f}: {}", e.kind());
             return;
         }
     };
     let key = std::fs::canonicalize(f).unwrap_or_else(|_| f.into());
     if st.replaying.contains(&key) {
-        let _ = writeln!(err, "error: {f} is being replayed already");
+        let _ = writeln!(err, "{f} is being replayed already");
         return;
     }
     st.replaying.push(key);

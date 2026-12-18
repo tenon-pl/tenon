@@ -41,8 +41,8 @@ r = (compile "a+b")
 ```
 
 - `tenonc build prog.tn` writes the crate `prog` (depending on `regex = "1"`, `tenon-lang` and `tenon-std`), builds it, and writes the path of the executable to stdout.
-- Running it writes `1 0 1`, then ends with `prog.tn:6:16: error: regex.compile: regex parse error: ...` (at the call that failed, then the `Display` of `regex::Error`, several lines), exit code 1.
-- `tenonc tenon regex.tn` builds `tenon`, and `tenon prog.tn` writes the same thing in process.
+- Running it writes `1 0 1`, then ends with `regex parse error: ...` (the `Display` of `regex::Error`, several lines, with no place: [Checks and warnings](errors.md#runtime) section 2), exit code 1.
+- `tenonc tenon regex.tn` builds `tenon`, and `tenon prog.tn` writes the same thing in process, its error at the call that failed and naming the function: `prog.tn:6:16: regex.compile: regex parse error: ...`.
 
 <details>
 <summary>Details</summary>
@@ -155,13 +155,13 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
 
   ```text
-  error: M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
+  M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
   ```
 
   A type variable and a function without `@closure` take one of any length, held as `tenon_lang::rt::Long` ([How a host registers](host.md) section 10.3).
 - `@closure` is written before the parameter: `(extern (count_if @closure f:text->num xs:[text]) num)` for `fn count_if(f: impl Fn(&str) -> i64, xs: &[String]) -> i64`. A function of several parameters, `f:num->num->num`, is a closure of as many: `FnMut(i64, i64) -> i64`.
 - The closure is called as often and in the order the Rust function calls it; it may not be kept after the call (`'static`).
-- When the function value fails (an `assert`, the depth limit, a library error), the closure unwinds through the Rust function, and the call ends with that error; the Rust function's own state is left as unwinding leaves it.
+- When the function value fails (an `assert`, the depth limit in process, a library error), the closure unwinds through the Rust function, and the call ends with that error; the Rust function's own state is left as unwinding leaves it.
 - A parameter written `...` and a `@tail` one are not `@closure`.
 - `@rust TYPE` is written before a value parameter and names the Rust type its argument is converted to, so rustc needs to infer none: for `impl Trait` parameters and generic ones whose type arguments are not written on the path.
 
@@ -259,14 +259,14 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust signatur
 For an error rustc reports in the generated code that calls a library function, `tenonc` writes one line naming the `extern` and the reason:
 
 ```text
-error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: REASON
+M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: REASON
 ```
 
 - It is written once per item per reason, and rustc's own message is not written again. Errors that follow from another of the item (a `@mut` copy rustc takes for `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds and no function gives) are not written.
 - A foreign type whose Rust type does not fit is written the same way, as one line with the first reason:
 
   ```text
-  error: M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): REASON
+  M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): REASON
   ```
 
   The errors it causes elsewhere are not written: those of the generated code, and those of every `extern` whose declaration names the type, which are written once the type fits.
@@ -383,7 +383,7 @@ t = (tally 1)
 
 **Errors**
 
-- `M.NAME takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use` (at runtime)
+- `M.NAME takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use` (at runtime; a compiled program writes it with no place)
 
 </details>
 
@@ -413,7 +413,7 @@ Three commands build a program, a `tenon`, or a Python module with the libraries
 | `tenonc tenon FILE.tn ...` | a `tenon` that runs programs calling the libraries in process (section 6.2) |
 | `tenonc python FILE.tn ...` | a Python module, used like the module `tenon` (section 6.3) |
 
-- Wrong usage writes the usage of the commands to stderr and exits with code 2; every other error is written as `tenon` writes it, `PATH:LINE:COL: error: ...` where it has a place in a source, else `error: ...`, with exit code 1.
+- Wrong usage writes the usage of the commands to stderr and exits with code 2; every other error is written as `tenon` writes it, `PATH:LINE:COL: MESSAGE` where it has a place in a source, else the message alone, with exit code 1.
 
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
@@ -427,7 +427,7 @@ It compiles the program into a crate and builds it.
 - It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only under its path name, counted from the directory of `FILE` as every import is, together with std, then reads and checks the program.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
-- The executable runs the program, writes values to stdout by their `show`, and writes errors to stderr with exit code 1, as `tenon` does (`prog.tn:6:16: error: ...`, the place of the call that failed in the file `tenonc` was given), also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
+- The executable runs the program, writes values to stdout by their `show`, and writes errors to stderr with exit code 1, as `tenon` does where it succeeds and where an `assert` fails (`prog.tn:6:16: MESSAGE`, the place of the `assert` in the file `tenonc` was given); a library's own failure is its message alone ([Checks and warnings](errors.md#runtime) section 2). So it does also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
 
 <details>

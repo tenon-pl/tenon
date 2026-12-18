@@ -95,25 +95,25 @@ impl<'f> Fc<'f> {
                 _ => self.read(g, &c.input)?,
             });
         }
-        let e = format!("f{}({CX_ARG}{}{CX_ARG}{})", c.f, c.f, args.join(", "));
-        let short = tenon_lang::ir::short_name(h.name);
-        let cx = if c.depth > 0 { self.cx() } else { "cx" };
-        let here = here();
-        Ok(format!("{}?", placed(here.as_deref(), &entered(cx, &format!("{short:?}"), c.depth, e, here.as_deref()))))
+        // The caller holds the context wherever a function it calls may take it (`Gen::settle`).
+        self.cx();
+        Ok(format!("f{}({CX_ARG}{}{CX_ARG}{})?", c.f, c.f, args.join(", ")))
     }
 
     // Built-ins.
 
     pub(super) fn builtin(&mut self, g: &mut Gen, b: &BuiltinCall, ty: &Ty) -> R<String> {
-        self.host_call(g, b, &b.args, b.last.clone().map(HostLast::Atom), ty)
+        let site = self.site();
+        self.host_call(g, b, &b.args, b.last.clone().map(HostLast::Atom), ty, site)
     }
 
     /// A call of a host function, its declaration telling each argument's kind: `args` its
     /// arguments before the last, `last` the last's value, `ty` the type of its result (`Nothing`
-    /// where it is not read). The Rust code fits any Rust signature the language takes for the
-    /// declaration: the context first or not, a `Result` or not, a value as the Rust type the
+    /// where it is not read), `site` where the call is written, which the error of an `@at`
+    /// function takes (`rt::at`). The Rust code fits any Rust signature the language takes for
+    /// the declaration: the context first or not, a `Result` or not, a value as the Rust type the
     /// function takes (`rt::Pass`, `rt::Back`).
-    pub(super) fn host_call(&mut self, g: &mut Gen, b: &BuiltinCall, args: &[Atom], last: Option<HostLast>, ty: &Ty) -> R<String> {
+    pub(super) fn host_call(&mut self, g: &mut Gen, b: &BuiltinCall, args: &[Atom], last: Option<HostLast>, ty: &Ty, site: Option<String>) -> R<String> {
         let host = b.callee.host.as_ref().ok_or_else(|| format!("the built-in {} without a Rust function", b.callee.name))?;
         let sig = declared(&b.callee).ok_or_else(|| format!("the built-in {} without a declaration", b.callee.name))?;
         let own = of_host(b.callee.name);
@@ -206,9 +206,10 @@ impl<'f> Fc<'f> {
             };
             given.push(e);
         }
+        let site = site.filter(|_| sig.at);
         let call = match sig.params.iter().chain(&sig.last).any(|p| p.closure) {
-            true => closures_call(&path, b.callee.name, &given),
-            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given),
+            true => closures_call(&path, b.callee.name, &given, site.as_deref()),
+            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given, site.as_deref()),
         };
         if mutable {
             return Ok(mutable_call(sig, ty, &call, b.callee.name));
@@ -246,18 +247,19 @@ impl<'f> Fc<'f> {
     }
 
     /// The call of the host function `name` at `path` on the Rust expressions `args`: given the
-    /// context where it takes one or its signature is not known (`rt::host`), else called directly.
-    fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String]) -> String {
+    /// context where it takes one or its signature is not known (`rt::host`), else called directly;
+    /// its error at `site` where it has one (`placed`).
+    fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String], site: Option<&str>) -> String {
         let name = name.to_string();
         if sig.is_some_and(|s| !s.takes_cx) {
-            return format!("{}?", placed(here().as_deref(), &format!("rt::wrap({path}({})).ok({name:?})", args.join(", "))));
+            return format!("{}?", placed(site, &format!("rt::wrap({path}({})).ok({name:?})", args.join(", "))));
         }
         let cx = self.cx();
         let tuple = match args.len() {
             1 => format!("({},)", args[0]),
             _ => format!("({})", args.join(", ")),
         };
-        format!("{}?", placed(here().as_deref(), &format!("rt::wrap(rt::host({cx}, {path}, {tuple})).ok({name:?})")))
+        format!("{}?", placed(site, &format!("rt::wrap(rt::host({cx}, {path}, {tuple})).ok({name:?})")))
     }
 
     /// Argument `k` of the host function `b` declared `sig`, `a`, for its declared parameter `p`:
@@ -461,7 +463,7 @@ impl<'f> Fc<'f> {
                     None => pass_expr(&t, &t, &self.refer(g, a)?, *full, of_host(*full)),
                 });
             }
-            let call = self.host_expr(&path, *full, sig.as_ref(), &args);
+            let call = self.host_expr(&path, *full, sig.as_ref(), &args, None);
             return match (*ty == Ty::Nothing, &sig) {
                 (true, _) => Ok(call),
                 (false, None) => Ok(out_expr(ty, &call, *full)),
@@ -475,12 +477,9 @@ impl<'f> Fc<'f> {
         Ok(match r {
             Role::Eq | Role::Ord => {
                 let (a, b) = (self.refer(g, given[0])?, self.refer(g, given[1])?);
-                g.truth(ty, &format!("{}?", placed(here().as_deref(), &format!("{d}({cx}, {a}, {b})"))))?
+                g.truth(ty, &format!("{d}({cx}, {a}, {b})?"))?
             }
-            Role::Show => {
-                let a = self.refer(g, given[0])?;
-                format!("Arc::<str>::from({}?)", placed(here().as_deref(), &format!("{d}({cx}, {a})")))
-            }
+            Role::Show => format!("Arc::<str>::from({d}({cx}, {})?)", self.refer(g, given[0])?),
         })
     }
 }
@@ -533,9 +532,9 @@ fn given_ty(t: &Ty) -> Ty {
 /// The call of the Rust library function at `path` of the `extern` item `name` on the Rust
 /// expressions `args`, some of them Rust closures (`@closure`): called directly, so rustc reads
 /// the closures' types from the function's, inside `rt::caught`, which gives the error of a
-/// closure that failed.
-fn closures_call(path: &str, name: Full, args: &[String]) -> String {
-    format!("{}?", placed(here().as_deref(), &format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))", args.join(", "), name.to_string())))
+/// closure that failed; its error at `site` where it has one (`placed`).
+fn closures_call(path: &str, name: Full, args: &[String], site: Option<&str>) -> String {
+    format!("{}?", placed(site, &format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))", args.join(", "), name.to_string())))
 }
 
 /// The argument of the `@mut` parameter `j` (counted among them) of the Rust library function of
@@ -543,7 +542,7 @@ fn closures_call(path: &str, name: Full, args: &[String]) -> String {
 /// in `mut_argJ`, which `mutable_call` declares, so rustc reads its type from the function's
 /// parameter or its `@rust`.
 pub(super) fn mutable_arg(x: &str, j: usize, name: Full) -> String {
-    format!("{{ mut_arg{j} = {}?; &mut mut_arg{j} }}", placed(here().as_deref(), &format!("rt::Owned::owned({x}, {:?})", name.to_string())))
+    format!("{{ mut_arg{j} = rt::Owned::owned({x}, {:?})?; &mut mut_arg{j} }}", name.to_string())
 }
 
 /// The position of the `@mut` parameter `p` among those of `sig`.
@@ -648,7 +647,7 @@ pub(super) fn pass(r: &str) -> String {
 /// A host function's argument of a type holding one held in an `Rc` (`rt::Given`), `x` the value
 /// it is given, `name` the function's full name.
 pub(super) fn given(x: &str, name: Full) -> String {
-    format!("{}?", placed(here().as_deref(), &format!("rt::Given::given({x}, &mut Default::default(), {:?})", name.to_string())))
+    format!("rt::Given::given({x}, &mut Default::default(), {:?})?", name.to_string())
 }
 
 /// The compiled value of type `t` of the result `e` of the Rust library function of the `extern`
@@ -717,40 +716,10 @@ pub(super) fn declared(c: &Callee) -> Option<&'static tenon_lang::Sig> {
     c.id.map(|i| &tenon_lang::installed().builtins()[i].sig)
 }
 
-/// The call `call` of a def's function, `depth` calls of `name` deeper, as a Rust expression
-/// giving a `Result`, written at `here` (`placed`); the function switches to a new stack itself.
-pub(super) fn entered(cx: &str, name: &str, depth: u8, call: String, here: Option<&str>) -> String {
-    if depth == 0 {
-        return call;
-    }
-    let enter = placed(here, &format!("rt::enter({cx}, {name})"));
-    let guards: String = (0..depth).map(|_| format!("let _d = {enter}?; ")).collect();
-    format!("{{ {guards}let r = {call}; r }}")
-}
-
-thread_local! {
-    /// Where the call being written is, as the arguments of `rt::at` after the result: an error
-    /// it ends with takes this position where it has none.
-    static HERE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Where the call being written is (`HERE`).
-pub(super) fn here() -> Option<String> {
-    HERE.with_borrow(Clone::clone)
-}
-
-/// `f` writing the call at `here`.
-pub(super) fn with_here<T>(here: Option<String>, f: impl FnOnce() -> T) -> T {
-    let outer = HERE.replace(here);
-    let r = f();
-    HERE.set(outer);
-    r
-}
-
-/// The Rust expression `e`, which gives a `Result`, its error at the position `here` writes
+/// The Rust expression `e`, which gives a `Result`, its error at the position `site` writes
 /// (`rt::at`) where it has none.
-pub(super) fn placed(here: Option<&str>, e: &str) -> String {
-    match here {
+fn placed(site: Option<&str>, e: &str) -> String {
+    match site {
         Some(h) => format!("rt::at({e}, {h})"),
         None => e.to_string(),
     }

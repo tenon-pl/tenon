@@ -183,9 +183,9 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         });
     }
     let call = match (closures, fns) {
-        (true, _) => format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))?", args.join(", "), full.to_string()),
-        (false, true) => format!("rt::wrap(rt::host(cx, {path}, ({},))).ok({:?})?", args.join(", "), full.to_string()),
-        (false, false) => format!("rt::wrap({path}({})).ok({:?})?", args.join(", "), full.to_string()),
+        (true, _) => format!("rt::caught(|| rt::wrap({path}({})).named({:?}))?", args.join(", "), full.to_string()),
+        (false, true) => format!("rt::wrap(rt::host(cx, {path}, ({},))).named({:?})?", args.join(", "), full.to_string()),
+        (false, false) => format!("rt::wrap({path}({})).named({:?})?", args.join(", "), full.to_string()),
     };
     let (result, end) = match &sig.result {
         _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),

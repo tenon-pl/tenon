@@ -32,14 +32,14 @@ o = (list.index 5 l)                            # num?, none
 <a id="positions"></a>
 ## 0. Where an error is
 
-An error with a place in the source is written as one line, `PATH:LINE:COL: error: MESSAGE` (`prog.tn:3:6: error: unknown name sqrr; did you mean sqr?`), as rustc and gcc write theirs; one with no place, such as a file that cannot be read, an error of installing the libraries or a wrong command line, as `error: MESSAGE`.
+An error with a place in the source is written as one line, `PATH:LINE:COL: MESSAGE` (`prog.tn:3:6: unknown name sqrr; did you mean sqr?`); one with no place, such as a file that cannot be read, an error of installing the libraries or a wrong command line, as `MESSAGE` alone. No word such as `error:` comes before it.
 
-- Read errors, check errors and runtime failures (section 2) all have a place, in the program's own text, in a file it imports or in a library's registered source it imports. An error `install` finds in a registered source names its line in the message instead (`the source of w: line 2: ...`).
+- Read errors, check errors and runtime failures (section 2) all have a place, in the program's own text, in a file it imports or in a library's registered source it imports; a program compiled to Rust gives a place only to a failure of a function declared `@at`, such as `assert` (section 2). An error `install` finds in a registered source names its line in the message instead (`the source of w: line 2: ...`).
 - `LINE` and `COL` count from 1. `COL` counts characters, not bytes: `数` is one column.
 - The place is where the thing the message is about starts: the token where reading stops, the expression, step or item the check rejects, the call that failed.
 - `PATH` is the path of the file as given or found: the program's file as written on the command line, an imported file as the program's directory and the module's path give it (`lib/util.tn`), a library's registered source `MODULE.tn` (`list.tn`), or its file where the library registers it from one. A text that is no file is named by where it comes from: `<-e>` for `tenon -e SOURCE`, `<stdin>` for `tenon -`, `<repl>` for each item `tenon repl` reads, whose lines count from the item's first (a `:{` ... `:}` block is one item), and `<source>` for a text a host gives without a name ([How a host registers](host.md#running) section 6).
 - A message that names a second place writes it in full: `k is already defined at prog.tn:1:1: a source text defines a name once`, `f is defined at prog.tn:2:1 as (f x:num) num; a later definition replaces it only with the same signature, not ...`.
-- Quoted source in a message stays as written: `prog.tn:4:5: error: k = "five": k holds num, so it cannot be bound to text: "five" gives text`.
+- Quoted source in a message stays as written: `prog.tn:4:5: k = "five": k holds num, so it cannot be bound to text: "five" gives text`.
 
 <a id="check-errors"></a>
 ## 1. Check errors
@@ -422,13 +422,19 @@ An item that does not read as the grammar writes it ([Lexical structure and synt
 
 Evaluation of a program that passed the check does not fail ([Evaluation](evaluation.md#model) section 0); only failures outside the language end a run.
 
-- The error is at the call that failed, and only there (section 0): the `assert`, the call that went past the run's depth, the library function's call that gave the error; no calls that led to it are written. A program compiled to Rust gives the same place.
+- The error is at the call that failed, and only there (section 0): the `assert`, the call that went past the run's depth, the library function's call that gave the error; no calls that led to it are written.
 
 - An `assert` that does not hold: the error is its `msg`.
 - Recursion deeper than the run's set depth (default 2000): `recursion deeper than 2000 calls in f, the run's limit`
   - Recursion is not checked before the run; the error comes when nested calls at runtime exceed the depth set for this run.
   - A `def` calling itself in tail position does not count as a level ([Function definitions](functions.md#redefinition-recursion) section 6).
 - A library function's own failure, such as text that cannot be read.
+
+A program compiled to Rust ([Using Rust libraries: tenonc](tenonc.md)) gives what the run in process gives where it succeeds, and fails where that fails; it keeps no text of the language's own for its failures:
+
+- An `assert` that does not hold writes the same line, `msg` at the place of the `assert`: the place is written into the program when it is compiled. So does any function a library declares `@at` ([The standard library (std)](std.md#declarations) section 1).
+- A library function's own failure writes the library's message alone, with no place and no function name: `invalid digit found in string`.
+- Calls are not counted: recursion of any depth runs, on new stack segments where the stack runs low, and recursion without end runs until the system stops the process.
 
 <a id="warnings"></a>
 ## 3. Warnings

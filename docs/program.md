@@ -162,9 +162,9 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 | `tenon repl` | one that grows item by item ([Interactive sessions](repl.md)) |
 
 - The program's value is written to stdout, a text as it is; a program without a value writes nothing there.
-- Warnings (`warning: ...`), the error (`prog.tn:3:6: error: ...`, `error: ...` without a position, [Checks and warnings](errors.md#positions) section 0) and what `print` writes go to stderr.
+- Warnings (`warning: ...`), the error (`prog.tn:3:6: ...`, the message alone without a position, [Checks and warnings](errors.md#positions) section 0) and what `print` writes go to stderr.
 - Where nothing reads stdout any more (`tenon prog.tn | head -1`), the value is dropped without a message, and the exit status is what it is otherwise.
-- Any other failure to write to stdout (a full disk) is `error: cannot write to stdout: ` and the system's reason, with exit status 1.
+- Any other failure to write to stdout (a full disk) is `cannot write to stdout: ` and the system's reason, with exit status 1.
 - What cannot be written to stderr is dropped: the program goes on, and its value and exit status are what they are otherwise.
 - `tenon repl` ends at a failed write to stdout, with the exit status these rules give.
 
@@ -182,6 +182,6 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 **Errors**
 
 - `cannot read no-such.tn: entity not found`, `cannot read stdin: invalid data`: the source cannot be read, or is no UTF-8 text
-- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`: any other command line, written without `error: `
+- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`: any other command line
 
 </details>

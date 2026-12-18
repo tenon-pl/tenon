@@ -111,6 +111,12 @@ time_limit:num = unlimited
 # The symbol in capitals.
 (extern (upper s:sym) sym)
 
+# Nothing; the run ends with the error msg, at the call in compiled code too (@at).
+(extern @at (stop msg:text))
+
+# Nothing; the run ends with the error msg, which compiled code gives at no position.
+(extern (abort msg:text))
+
 # The symbol written twice; a Rust keyword names it, so its path is crate::toy::r#yield.
 (extern @pure (yield s:sym) sym)
 

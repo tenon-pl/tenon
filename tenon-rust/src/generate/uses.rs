@@ -278,6 +278,29 @@ fn calls_in(b: &Block, out: &mut FxHashSet<FnId>) {
     }
 }
 
+/// Whether `b`, a block of `p`, inside its blocks too, runs code that may call the function it
+/// is in again: a call of a function but a self tail call, a function value, a method but an
+/// `extern` one without constraints, a conversion, or a builtin given functions or dictionaries.
+pub(super) fn may_recurse(p: &Program, b: &Block) -> bool {
+    if tenon_lang::rt::stack_low() {
+        return tenon_lang::rt::on_new_stack(|| may_recurse(p, b));
+    }
+    b.stmts.iter().any(|s| match &s.kind {
+        StmtKind::Let(_, r) | StmtKind::Do(r) => reenters(p, r) || walk::blocks(r).any(|b| may_recurse(p, b)),
+        _ => false,
+    })
+}
+
+fn reenters(p: &Program, r: &Rhs) -> bool {
+    match r {
+        Rhs::Call(c) => !matches!(c.tail, Tail::Loop { .. }),
+        Rhs::Method(m) => !matches!(&m.dict, DictExpr::Impl { imp, subs, .. } if subs.is_empty() && matches!(p.impls.get(*imp as usize).and_then(|i| i.methods.get(m.index)), Some(MethodImpl::Extern(_)))),
+        Rhs::Apply(_) | Rhs::Convert(..) => true,
+        Rhs::Builtin(b) => !b.dicts.is_empty() || declared(&b.callee).is_none_or(|s| s.params.iter().chain(&s.last).any(|p| matches!(p.ty, Ty::Fn(..)))),
+        _ => false,
+    }
+}
+
 /// Notes in `new` which of the parameters `params` of the function `me` a call of it in tail position in
 /// `b` gives an argument other than the parameter itself.
 pub(super) fn given_new(b: &Block, me: FnId, params: &[Param], new: &mut [bool]) {

@@ -32,14 +32,14 @@ o = (list.index 5 l)                            # num?，none
 <a id="positions"></a>
 ## 0. 错误在哪里
 
-在源里有位置的错误写成一行 `PATH:LINE:COL: error: MESSAGE`（`prog.tn:3:6: error: unknown name sqrr; did you mean sqr?`），和 rustc、gcc 的写法一样；没有位置的错误，如读不了的文件、安装库的错误、用错的命令行，写成 `error: MESSAGE`。
+在源里有位置的错误写成一行 `PATH:LINE:COL: MESSAGE`（`prog.tn:3:6: unknown name sqrr; did you mean sqr?`）；没有位置的错误，如读不了的文件、安装库的错误、用错的命令行，只写 `MESSAGE`。前面不加 `error:` 这样的词。
 
-- 读错误、检查错误和运行时失败（第 2 节）都有位置：在程序自己的文本里、在它导入的文件里，或在它导入的库登记的源里。`install` 在登记的源里发现的错误则在消息里写出行号（`the source of w: line 2: ...`）。
+- 读错误、检查错误和运行时失败（第 2 节）都有位置：在程序自己的文本里、在它导入的文件里，或在它导入的库登记的源里；编译成 Rust 的程序只给声明为 `@at` 的函数（如 `assert`）的失败位置（第 2 节）。`install` 在登记的源里发现的错误则在消息里写出行号（`the source of w: line 2: ...`）。
 - `LINE` 和 `COL` 从 1 数起。`COL` 数字符，不数字节：`数` 占一列。
 - 位置是消息所说的东西开始的地方：读停下的那个记号，检查拒绝的表达式、步骤或项，失败的那个调用。
 - `PATH` 是文件给出或找到时的路径：程序的文件按命令行上写的，导入的文件按程序的目录和模块的路径（`lib/util.tn`），库登记的源是 `MODULE.tn`（`list.tn`），库从文件登记的是那个文件。不是文件的文本按它从哪里来命名：`tenon -e SOURCE` 是 `<-e>`，`tenon -` 是 `<stdin>`，`tenon repl` 读的每一项是 `<repl>`，行从这一项的第一行数起（一个 `:{` ... `:}` 块是一项），宿主不给名字的文本是 `<source>`（《[宿主怎样登记](host_cn.md#running)》 第 6 节）。
 - 消息里提到第二个位置时写全：`k is already defined at prog.tn:1:1: a source text defines a name once`、`f is defined at prog.tn:2:1 as (f x:num) num; a later definition replaces it only with the same signature, not ...`。
-- 消息里引用的源照原样：`prog.tn:4:5: error: k = "five": k holds num, so it cannot be bound to text: "five" gives text`。
+- 消息里引用的源照原样：`prog.tn:4:5: k = "five": k holds num, so it cannot be bound to text: "five" gives text`。
 
 <a id="check-errors"></a>
 ## 1. 检查错误
@@ -422,13 +422,19 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 
 检查通过的程序求值不出错（《[求值](evaluation_cn.md#model)》 第 0 节）；运行时结束一次运行的只有语言之外的失败。
 
-- 错误报在失败的那个调用上，也只报那里（第 0 节）：`assert`，超过运行层数的那个调用，给出错误的库函数的调用；不写出通向它的调用。编译成 Rust 的程序给出同一个位置。
+- 错误报在失败的那个调用上，也只报那里（第 0 节）：`assert`，超过运行层数的那个调用，给出错误的库函数的调用；不写出通向它的调用。
 
 - `assert` 不成立：错误是它的 `msg`。
 - 递归超过运行设定的层数（默认 2000）：`recursion deeper than 2000 calls in f, the run's limit`
   - 递归不在运行前检查；运行时嵌套的调用多于这次运行设定的层数时报。
   - `def` 在尾位置调用自己不算层（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
 - 库函数自己失败，如读不了的文本。
+
+编译成 Rust 的程序（《[用 Rust 库：tenonc](tenonc_cn.md)》）在进程里的运行成功的地方给出同样的结果，失败的地方也失败；它的失败不留语言自己的文字：
+
+- `assert` 不成立时写同一行，`msg` 在那个 `assert` 的位置：位置在编译时写进程序。库声明为 `@at` 的函数也这样（《[标准库（std）](std_cn.md#declarations)》 第 1 节）。
+- 库函数自己失败时只写库的消息，没有位置，也没有函数名：`invalid digit found in string`。
+- 调用不计层数：多深的递归都能运行，栈快用完时换到新的栈段；没有尽头的递归一直运行到系统停下进程。
 
 <a id="warnings"></a>
 ## 3. 警告

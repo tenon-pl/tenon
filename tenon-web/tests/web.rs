@@ -61,16 +61,16 @@ fn the_examples_write_what_the_document_says() {
 fn a_run_writes_warnings_output_and_the_value_or_error_as_tenon_does() {
     assert_eq!(run("(print \"hi\" 1)\n6 * 7"), "hi 1\n42\n");
     assert_eq!(run("x = 3"), "warning: x is defined and never read\n");
-    assert_eq!(run("1 +"), "<source>:1:4: error: expected an expression, found the end\n");
-    assert_eq!(run("(print \"before\")\n(assert 0 \"stop\")"), "before\n<source>:2:1: error: stop\n");
-    assert_eq!(run("(import geometry)"), "<source>:1:1: error: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
+    assert_eq!(run("1 +"), "<source>:1:4: expected an expression, found the end\n");
+    assert_eq!(run("(print \"before\")\n(assert 0 \"stop\")"), "before\n<source>:2:1: stop\n");
+    assert_eq!(run("(import geometry)"), "<source>:1:1: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
 }
 
 #[test]
 fn a_run_ends_with_an_error_past_the_depth_the_page_allows() {
     let down = "(def (down n:num) (if (n < 1) 0 (1 + (down (n - 1))) n))\n";
     assert_eq!(run(&format!("{down}(down {})", MAX_DEPTH - 10)), format!("{}\n", MAX_DEPTH - 10));
-    assert_eq!(run(&format!("{down}(down {})", MAX_DEPTH + 10)), format!("<source>:1:38: error: recursion deeper than {MAX_DEPTH} calls in down, the run's limit\n"));
+    assert_eq!(run(&format!("{down}(down {})", MAX_DEPTH + 10)), format!("<source>:1:38: recursion deeper than {MAX_DEPTH} calls in down, the run's limit\n"));
     let count = "(def (count n:num k:num) (if (n == 0) k (count (n - 1) (k + 1)) n))\n(count 100000 0)";
     assert_eq!(run(count), "100000\n", "a self tail call adds no level");
 }
@@ -109,16 +109,16 @@ fn a_session_replies_as_tenon_repl_does() {
         "> :t dbl\nnum->num\n",
         "> :t show\na->text where a: show\n",
         "> 21 |> dbl |> (print \"x\")\nx\n42\n",
-        "> nosuch\n<repl>:1:1: error: unknown name nosuch\n",
+        "> nosuch\n<repl>:1:1: unknown name nosuch\n",
         "> :{\n",
         "  .. 3\n",
         "  .. |> dbl\n",
         "  .. :}\n6\n",
-        "> :nosuch\nerror: unknown command or missing argument: :nosuch; :help lists the commands\n",
-        "> :save f.txt\nerror: :save is not available here; tenon repl has it\n",
-        "> :load f64\nerror: :load is not available here; tenon repl has it\n",
+        "> :nosuch\nunknown command or missing argument: :nosuch; :help lists the commands\n",
+        "> :save f.txt\n:save is not available here; tenon repl has it\n",
+        "> :load f64\n:load is not available here; tenon repl has it\n",
         "> (def (down n:num) (if (n < 1) 0 (1 + (down (n - 1))) n))\n",
-        &format!("> (down {})\n<repl>:1:38: error: recursion deeper than {MAX_DEPTH} calls in down, the run's limit\n", MAX_DEPTH + 10),
+        &format!("> (down {})\n<repl>:1:38: recursion deeper than {MAX_DEPTH} calls in down, the run's limit\n", MAX_DEPTH + 10),
         "> dbl\n12\n",
     ];
     assert_eq!(replies, want);
@@ -135,7 +135,7 @@ fn a_session_feeds_each_item_once_and_goes_on_after_an_error() {
         [
             (0..2, String::new(), true),
             (4..5, "6\n".to_string(), true),
-            (5..6, "<repl>:1:1: error: unknown name nosuch\n".to_string(), true),
+            (5..6, "<repl>:1:1: unknown name nosuch\n".to_string(), true),
             (6..7, "x\n4\n".to_string(), true),
             (7..8, "num->num\n".to_string(), true),
             (8..9, String::new(), false),

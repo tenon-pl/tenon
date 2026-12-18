@@ -40,6 +40,23 @@ k = 2
 # expect error: 2:20: too big
 
 # ---
+# A library function's failure is at its call, whether it is @at or not (std.md section 1).
+(import toy)
+(def (f n:num) (toy.stop "stopped") |> n)
+(f 1)
+
+# expect error: 3:16: stopped
+
+# ---
+(import toy)
+(def (f n:num) (toy.abort "aborted") |> n)
+(print "数")
+(f 1)
+
+# expect stderr: 数
+# expect error: 2:16: aborted
+
+# ---
 # Recursion past the run's depth is at the call that went past it.
 (def (down n:num) 1 + (down (n - 1)))
 (print "数")

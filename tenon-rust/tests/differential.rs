@@ -1,8 +1,11 @@
 //! Every program of `tests/lang` and `tests/bench` that passes the check,
 //! compiled to Rust in the workspace `target/tenon-rust-diff` (a module per program, a library
 //! crate or more per file, the toy host's code linked as `crate::toy`) and run there by one
-//! executable: what each prints, its value as its `show` writes it, its error and the toy's memo
-//! hits are those the closure compilation gives. All again with every function cut into
+//! executable: what each prints, its value as its `show` writes it and the toy's memo hits are
+//! those the closure compilation gives; where that fails, the compiled program fails with the
+//! same message, at the same position where it fails in a call of an `@at` function and at none
+//! elsewhere. A program the closure compilation stops at its depth of calls is left out, since
+//! compiled code does not count calls. All again with every function cut into
 //! parts as small as they go (`tenon_rust::Budget`), in `target/tenon-rust-diff-cut`, and into parts of
 //! 2 levels and 4 statements, in `target/tenon-rust-diff-cut24`; all again with every
 //! closure passed with its Rust type erased, in `target/tenon-rust-diff-erased`. No crate raises rustc's
@@ -43,8 +46,10 @@ fn programs(text: &str) -> Vec<String> {
     out
 }
 
-/// What a run gave: the lines printed, then the value or the error, then the memo hits.
-fn outcome(printed: &[String], r: Result<Option<String>, tenon_lang::Error>, hits: i64) -> String {
+/// What a run gave: the lines printed, then the value or the error, then the memo hits; the
+/// error with its position where it is at one of `placed`, else without (the compiled main's
+/// `ERROR` writes it the same way).
+fn outcome(printed: &[String], r: Result<Option<String>, tenon_lang::Error>, hits: i64, placed: &[String]) -> String {
     let mut s = String::new();
     for p in printed {
         writeln!(s, "print: {}", p.trim_end_matches('\n')).unwrap();
@@ -52,10 +57,32 @@ fn outcome(printed: &[String], r: Result<Option<String>, tenon_lang::Error>, hit
     match r {
         Ok(Some(v)) => writeln!(s, "value: {v}").unwrap(),
         Ok(None) => {}
-        Err(e) => writeln!(s, "{}", e.report()).unwrap(),
+        Err(e) if e.position().is_some_and(|p| placed.contains(&p.to_string())) => writeln!(s, "error: {}", e.report()).unwrap(),
+        Err(e) => writeln!(s, "error: {}", e.message()).unwrap(),
     }
     writeln!(s, "memo hits: {hits}").unwrap();
     s
+}
+
+/// The positions of the calls of `@at` functions in the IR of `c`.
+fn placed_calls(c: &tenon_lang::Compiled) -> Vec<String> {
+    use tenon_lang::ir::{Block, Rhs, StmtKind, walk};
+    fn each(b: &Block, out: &mut Vec<String>) {
+        for s in &b.stmts {
+            let (StmtKind::Let(_, r) | StmtKind::Do(r)) = &s.kind else { continue };
+            if let Rhs::Builtin(call) = r
+                && call.callee.id.is_some_and(|i| tenon_lang::installed().builtins()[i].sig.at)
+                && let Some(p) = s.span.as_ref().and_then(|s| s.text.position())
+            {
+                out.push(p.to_string());
+            }
+            walk::blocks(r).for_each(|b| each(b, out));
+        }
+    }
+    let Ok(p) = tenon_lang::ir::compile(c) else { return Vec::new() };
+    let mut out = Vec::new();
+    p.with_names(|| p.fns.iter().chain([&p.main]).for_each(|f| each(&f.body, &mut out)));
+    out
 }
 
 struct Case {
@@ -89,8 +116,8 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// The program `src`, named `name`; none where it does not pass the check, the error where it
-/// has no Rust.
+/// The program `src`, named `name`; none where it does not pass the check or its run goes past
+/// the depth of calls, the error where it has no Rust.
 fn case(name: String, src: &str, budget: tenon_rust::Budget) -> Option<Result<Case, String>> {
     let mut prog = Program::new();
     let (c, _) = tenon_lang::testing::read_texts(&mut prog, src).and_then(|_| prog.finish()).ok()?;
@@ -98,7 +125,10 @@ fn case(name: String, src: &str, budget: tenon_rust::Budget) -> Option<Result<Ca
     let sink = printed.clone();
     let options = Options { output: Some(Rc::new(move |s: &str| sink.borrow_mut().push(s.to_string()))), ..Options::default() };
     let r = execute(&c, &options).map(|ran| ran.written);
-    let expected = outcome(&printed.borrow(), r, toy::memo_hits());
+    if r.as_ref().is_err_and(|e| e.message().starts_with("recursion deeper than")) {
+        return None;
+    }
+    let expected = outcome(&printed.borrow(), r, toy::memo_hits(), &placed_calls(&c));
     Some(match tenon_rust::compile_with(&c, budget) {
         Ok(module) => Ok(Case { name, module, expected }),
         Err(e) => Err(format!("{name}: {}", e.message())),
@@ -182,7 +212,8 @@ fn main_source(parts: &[Part]) -> String {
         match r {
             Ok(Ok(Some(v))) => println!("value: {v}"),
             Ok(Ok(None)) => {}
-            Ok(Err(e)) => println!("{}", e.report()),
+            Ok(Err(e)) if e.position().is_some() => println!("error: {}", e.report()),
+            Ok(Err(e)) => println!("error: {}", e.message()),
             Err(_) => println!("panic"),
         }
         println!("memo hits: {}", toy::memo_hits());

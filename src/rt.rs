@@ -10,7 +10,7 @@ use super::sym::Sym;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub use crate::interp::eval::{on_new_stack, run_low, stack_low, Up};
+pub use crate::interp::eval::{on_new_stack, run_low, stack_low};
 
 /// A value of the tag `tag` as `show` writes it by the fields `fields`, which hold what `values` write.
 pub fn by_field(tag: &str, fields: &[&str], values: &[String]) -> String {
@@ -18,10 +18,10 @@ pub fn by_field(tag: &str, fields: &[&str], values: &[String]) -> String {
     format!("({tag} ({}))", each.join(", "))
 }
 
-/// `f` as a program's run: its output going where `options` say, the calls no deeper than
-/// its `max_depth`.
+/// `f` as a program's run, its output going where `options` say; its calls are not counted, so
+/// `max_depth` does not bound them.
 pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Result<R, Error> {
-    crate::interp::eval::with_output(options.output.clone(), || f(&Cx::new(options.max_depth)))
+    crate::interp::eval::with_output(options.output.clone(), || f(&Cx::new()))
 }
 
 /// `f` on a new stack, called through a pointer the optimizer does not follow, so a function
@@ -37,8 +37,8 @@ pub fn again<R>(f: impl FnOnce() -> R) -> R {
     r.expect("run once")
 }
 
-/// `r`, the result of a call written at `PATH:LINE:COL`, its error at that position where it has
-/// none (`Error::position`).
+/// `r`, the result of a call of an `@at` function written at `PATH:LINE:COL`, its error at that
+/// position where it has none (`Error::position`).
 #[inline(always)]
 pub fn at<T>(r: Result<T, Error>, path: &'static str, line: u32, column: u32) -> Result<T, Error> {
     match r {
@@ -53,13 +53,6 @@ pub fn at<T>(r: Result<T, Error>, path: &'static str, line: u32, column: u32) ->
 #[inline(never)]
 pub fn again_dyn<R>(f: &mut dyn FnMut() -> R) -> R {
     on_new_stack(f)
-}
-
-/// One call of `name` deeper until the result is dropped; past the run's limit the error that
-/// ends it. The function called switches to a new stack itself where this one runs low.
-#[inline(always)]
-pub fn enter<'c>(cx: &'c Cx, name: &str) -> Result<Up<'c>, Error> {
-    cx.shared.enter(|| name.to_string())
 }
 
 /// The `@tail` parameter at position `i` of a call.
@@ -173,8 +166,7 @@ impl Float for f32 {
 
 /// A function a compiled `def` takes or a function value is: called on `x` in the run of
 /// `cx`; `freeze` gives the function value of it, copying what it reads now; `name` is its
-/// term as written, which the error past the depth's limit names; `id` tells it apart in
-/// memo keys (`Step::id`).
+/// term as written (`Step::name`); `id` tells it apart in memo keys (`Step::id`).
 pub trait Func<A, B> {
     fn call(&self, cx: &Cx, x: A) -> Result<B, Error>;
     fn freeze(&self) -> FnVal<A, B>;
@@ -561,9 +553,11 @@ pub fn caught<T>(f: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
 }
 
 /// A host function's result, `wrap(r).ok(NAME)`: a `Result` with the language's `Error` as it
-/// is, with another error `E: Display` the error `NAME: E` (`NAME` the function's full name),
-/// any other value `Ok`. The three are told apart by method lookup (`Fallible` by value,
-/// `Plain` by `&mut`), so the value sits in an `Option` the last takes it out of.
+/// is, with another error `E: Display` the error `E` writes, any other value `Ok`; `NAME`, the
+/// function's full name, is only for the errors of a build (`tenon_rust::diagnose`).
+/// `wrap(r).named(NAME)` gives the error `NAME: E` in place of `E`. The three are told apart by
+/// method lookup (`Fallible` by value, `Plain` by `&mut`), so the value sits in an `Option` the
+/// last takes it out of.
 pub struct Wrap<T>(Option<T>);
 
 #[inline(always)]
@@ -576,38 +570,59 @@ impl<T> Wrap<Result<T, Error>> {
     pub fn ok(self, _: &str) -> Result<T, Error> {
         self.0.unwrap()
     }
+
+    #[inline(always)]
+    pub fn named(self, _: &str) -> Result<T, Error> {
+        self.0.unwrap()
+    }
 }
 
-/// `Wrap::ok` for a `Result` with an error of the library's own.
+/// `Wrap::ok` and `Wrap::named` for a `Result` with an error of the library's own.
 pub trait Fallible {
     type T;
     fn ok(self, name: &str) -> Result<Self::T, Error>;
+    fn named(self, name: &str) -> Result<Self::T, Error>;
 }
 
 impl<T, E: std::fmt::Display> Fallible for Wrap<Result<T, E>> {
     type T = T;
     #[inline(always)]
-    fn ok(self, name: &str) -> Result<T, Error> {
-        self.0.unwrap().map_err(|e| failed(name, &e))
+    fn ok(self, _: &str) -> Result<T, Error> {
+        self.0.unwrap().map_err(|e| failed(&e))
+    }
+    #[inline(always)]
+    fn named(self, name: &str) -> Result<T, Error> {
+        self.0.unwrap().map_err(|e| failed_in(name, &e))
     }
 }
 
 #[cold]
 #[inline(never)]
-fn failed(name: &str, e: &dyn std::fmt::Display) -> Error {
+fn failed(e: &dyn std::fmt::Display) -> Error {
+    Error::new(e.to_string())
+}
+
+#[cold]
+#[inline(never)]
+fn failed_in(name: &str, e: &dyn std::fmt::Display) -> Error {
     Error::new(format!("{name}: {e}"))
 }
 
-/// `Wrap::ok` for a result that is no `Result`.
+/// `Wrap::ok` and `Wrap::named` for a result that is no `Result`.
 pub trait Plain {
     type T;
     fn ok(self, name: &str) -> Result<Self::T, Error>;
+    fn named(self, name: &str) -> Result<Self::T, Error>;
 }
 
 impl<T> Plain for &mut Wrap<T> {
     type T = T;
     #[inline(always)]
     fn ok(self, _: &str) -> Result<T, Error> {
+        Ok(self.0.take().unwrap())
+    }
+    #[inline(always)]
+    fn named(self, _: &str) -> Result<T, Error> {
         Ok(self.0.take().unwrap())
     }
 }

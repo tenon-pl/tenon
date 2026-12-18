@@ -62,11 +62,11 @@ def plain():
 def test_programs_run_on_the_library(plain, monkeypatch):
     monkeypatch.chdir(PLAIN)
     out = []
-    with pytest.raises(plain.Error, match=": error: plain.parse: invalid digit found in string$"):
+    with pytest.raises(plain.Error, match=": plain.parse: invalid digit found in string$"):
         plain.run((PLAIN / "prog.tn").read_text(), output=out.append)
     assert "".join(out) == PROG
     out = []
-    with pytest.raises(plain.Error, match=": error: plain.sum_x takes its argument, which the program still holds"):
+    with pytest.raises(plain.Error, match=": plain.sum_x takes its argument, which the program still holds"):
         plain.run((PLAIN / "shared.tn").read_text(), output=out.append)
     assert "".join(out) == "1 [0, 1, 2] [0, 1, 2]\n"
 
@@ -97,7 +97,7 @@ def test_tuples_of_more_than_twelve_positions(monkeypatch):
     three = tuple(range(3, 16))
     assert long.run("(import long)\n((from 3), (both (5, (from 3))))") == (three, (three, 23))
     assert long.run('(import long)\n(pieces "3 up")') == ("3 up", "up", 4, 1, 1, 2, 3, 4, 5, 6, 7, 8, (["3", "up"], three))
-    with pytest.raises(long.Error, match=": error: long.pieces: invalid digit found in string$"):
+    with pytest.raises(long.Error, match=": long.pieces: invalid digit found in string$"):
         long.run('(import long)\n(pieces "up")')
 
 
@@ -140,11 +140,11 @@ def test_a_library_written_for_tenon_takes_steps(monkeypatch):
 def test_a_rust_function_that_does_not_fit_is_named():
     out = tenonc_python("unfit_generic.tn", "unfit_generic_py", "py-unfit-generic")
     assert out.returncode != 0
-    errors = [line for line in out.stderr.splitlines() if line.startswith("error")]
+    errors = [line for line in out.stderr.splitlines() if line[:1].islower() and line[:1].isascii() and not line.startswith("warning")]
     unfit = "the Rust function plain_lib::unfit"
     assert errors[:-1] == [
-        f"error: unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)",
-        "error: unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)",
-        f"error: unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)",
+        f"unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)",
+        "unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)",
+        f"unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)",
     ]
-    assert errors[-1].startswith("error: cargo build of ") and errors[-1].endswith("py-unfit-generic failed: 3 errors")
+    assert errors[-1].startswith("cargo build of ") and errors[-1].endswith("py-unfit-generic failed: 3 errors")

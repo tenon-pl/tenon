@@ -1119,6 +1119,8 @@ pub struct Sig {
     /// `@pure`: a call gives the same value for the same arguments and values of the variables,
     /// and does nothing else.
     pub pure: bool,
+    /// `@at`: an error the function gives is at the call, in compiled code too.
+    pub at: bool,
     /// The comment line before the declaration.
     pub doc: Arc<str>,
     /// The constraints on its type variables (`where a: pretty`).
@@ -1333,7 +1335,7 @@ impl Sig {
     /// The declaration named `name`, its types written as its installed source sees them, else
     /// as outside any program.
     fn decl_as(&self, name: &str) -> String {
-        let attrs = if self.pure { "@pure " } else { "" };
+        let attrs = format!("{}{}", if self.at { "@at " } else { "" }, if self.pure { "@pure " } else { "" });
         let w = match crate::host::registry::installed_now().and_then(|r| r.opens_of(self.module)) {
             Some(_) => declared::reading(self.module, None, || self.written_as(name, true)),
             None => self.written_as(name, true),

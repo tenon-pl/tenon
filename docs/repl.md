@@ -15,7 +15,7 @@ A session is one program in module `program`; each item you enter is its next it
 - Redefining a `def` replaces it in place, as in [Function definitions](functions.md#redefinition-recursion) section 6 (the signature must be the same); functions defined earlier call the new definition from then on.
 - `NAME = VALUE` or `NAME:TYPE = VALUE` with a new name defines a global variable ([Variables and scope](variables.md#top-level-definitions) section 7).
 - **Errors leave nothing behind**: after an item with a read or check error or a runtime failure (`assert`, recursion depth, a library function's failure), the program, the values of global variables and top-level local variables, and the previous statement's value all go back to what they were before the item.
-- An error is written with its position as in a file, the path `<repl>` and the lines counted from the item's first line: `<repl>:1:2: error: unknown name nosuch`; the expression of `:t EXPR` counts its columns from the start of the line, `:t` included. An item `:replay` reads is `<repl>` too, and a file `:load` reads is named by its path ([Checks and warnings](errors.md#positions) section 0).
+- An error is written with its position as in a file, the path `<repl>` and the lines counted from the item's first line: `<repl>:1:2: unknown name nosuch`; the expression of `:t EXPR` counts its columns from the start of the line, `:t` included. An item `:replay` reads is `<repl>` too, and a file `:load` reads is named by its path ([Checks and warnings](errors.md#positions) section 0).
 
 **How values are written**
 
@@ -202,7 +202,7 @@ The prompt is `> `; the session reads more lines while an item is unfinished, an
 | Output | Stream |
 |---|---|
 | values and command output | stdout |
-| warnings (`warning: `) and errors (`<repl>:LINE:COL: error: `, or `error: ` with no position) | stderr |
+| warnings (`warning: `) and errors (`<repl>:LINE:COL: MESSAGE`, or the message alone with no position) | stderr |
 | the program's output (what `print` writes) | stderr |
 
 <details>

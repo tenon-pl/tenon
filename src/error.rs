@@ -83,12 +83,12 @@ impl Error {
         self
     }
 
-    /// The line a command writes for it: `PATH:LINE:COL: error: MESSAGE`, or `error: MESSAGE`
-    /// without a position.
+    /// The line a command writes for it: `PATH:LINE:COL: MESSAGE`, or `MESSAGE` without a
+    /// position.
     pub fn report(&self) -> String {
         match &self.0.at {
-            Some(at) => format!("{at}: error: {}", self.0.text),
-            None => format!("error: {}", self.0.text),
+            Some(at) => format!("{at}: {}", self.0.text),
+            None => self.0.text.clone(),
         }
     }
 }

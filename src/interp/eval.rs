@@ -35,10 +35,16 @@ pub struct Cx<'a> {
 }
 
 impl Cx<'static> {
-    /// The context of a run of code compiled to Rust, no deeper than `max_depth` calls.
-    pub fn new(max_depth: u32) -> Cx<'static> {
-        let shared = Shared { depth: Cell::new(0), max_depth, compiled: true, literals: Rc::from([]) };
+    /// The context of a run of code compiled to Rust, which does not count its calls.
+    pub fn new() -> Cx<'static> {
+        let shared = Shared { depth: Cell::new(0), max_depth: u32::MAX, compiled: true, literals: Rc::from([]) };
         Cx { states: Default::default(), shared: Held::Own(Rc::new(shared)), passes: None, call: None }
+    }
+}
+
+impl Default for Cx<'static> {
+    fn default() -> Self {
+        Cx::new()
     }
 }
 

@@ -1,6 +1,7 @@
 //! A program run by `tenon` and as the executable of `tenonc --main` (`docs/tenonc.md`) gives the
 //! same: what it writes to stdout and stderr, in that order, and its exit code, also where
-//! nothing reads one of them or stdout cannot be written.
+//! nothing reads one of them or stdout cannot be written; the programs fail only by `assert`. A
+//! recursion deeper than `tenon` allows runs compiled.
 
 #![forbid(unsafe_code)]
 
@@ -13,25 +14,30 @@ const FILES: [(&str, &str); 2] = [
     ("second.tn", "(import first)\n(print \"second\" k)\nm = 5\n(def (up n:num) n + m)\n"),
 ];
 
-const PROGRAMS: [&str; 17] = [
-    "1 + 2",
-    "x = 1",
-    "(print 1)\nx = 2",
-    "(print \"a\")\n(print \"b\" 2)\n(\"c\", 3)",
-    "\"two lines ü\"",
-    "\"\"",
-    "(print \"before\")\n(assert 0 \"stopped\")\n(print \"after\")",
-    "(assert 0 \"two lines\")\n1",
-    "(def @junction (apply step x) (step x))\n(def (f n:num) (print \"f\" n) |> (assert (n < 3) \"n\") |> (if (n == 9) 0 (f (n + 1)) 0))\n(f 0)",
-    "(def (f n:num) (f (n + 1)) + 1)\n(print \"deep\")\n(f 0)",
-    "(import second)\n(print \"own\" m)\n(up 1)",
-    "(print \"own\")\n(import first)\n(import second)\nj = 9\n(print j k m)\n(up 1)",
-    "(import first)\n(assert 0 \"after the import\")\n(import second)",
-    "(case (some v:num) v none 7 (list.index 5 (list.one 1)))",
-    "k = ((print \"right\") |> 3)\n(print k)\nj = k + 1\n(print j)\nj",
-    "(list.concat (list.one 1) (list.one 2))",
-    "(def (f x:num) (print \"f\") |> 1)\n(print (f 2))\n3",
+/// The programs, and whether each fails.
+const PROGRAMS: [(&str, bool); 17] = [
+    ("1 + 2", false),
+    ("x = 1", false),
+    ("(print 1)\nx = 2", false),
+    ("(print \"a\")\n(print \"b\" 2)\n(\"c\", 3)", false),
+    ("\"two lines ü\"", false),
+    ("\"\"", false),
+    ("(print \"before\")\n(assert 0 \"stopped\")\n(print \"after\")", true),
+    ("(assert 0 \"two lines\")\n1", true),
+    ("(def @junction (apply step x) (step x))\n(def (f n:num) (print \"f\" n) |> (assert (n < 3) \"n\") |> (if (n == 9) 0 (f (n + 1)) 0))\n(f 0)", true),
+    ("(def (check n:num) (assert (n < 3) \"too big\") |> n)\n(list.map check (list.concat (list.one 1) (list.one 5)))", true),
+    ("(import second)\n(print \"own\" m)\n(up 1)", false),
+    ("(print \"own\")\n(import first)\n(import second)\nj = 9\n(print j k m)\n(up 1)", false),
+    ("(import first)\n(assert 0 \"after the import\")\n(import second)", true),
+    ("(case (some v:num) v none 7 (list.index 5 (list.one 1)))", false),
+    ("k = ((print \"right\") |> 3)\n(print k)\nj = k + 1\n(print j)\nj", false),
+    ("(list.concat (list.one 1) (list.one 2))", false),
+    ("(def (f x:num) (print \"f\") |> 1)\n(print (f 2))\n3", false),
 ];
+
+/// A recursion 20 times deeper than `tenon` allows by default (`Options::max_depth`), and the
+/// value it gives compiled.
+const DEEP: (&str, &str) = ("(def @junction (apply step x) (step x))\n(def (down n:num) (f (n - 1)) + 1)\n(def (f n:num) (if (n == 0) 0 (down n) 0))\n(print \"deep\")\n(f 20000)", "20000\n");
 
 /// What the stdout or stderr of a command is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,7 +60,7 @@ impl Sink {
     }
 }
 
-const FULL: &str = "error: cannot write to stdout: No space left on device (os error 28)\n";
+const FULL: &str = "cannot write to stdout: No space left on device (os error 28)\n";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -93,7 +99,7 @@ fn a_main_program_writes_and_exits_as_tenon_does() {
         path(root.join("tenon-std/src/bin/tenon.rs")),
     );
     let mut warnings = Vec::new();
-    for (k, source) in PROGRAMS.iter().enumerate() {
+    for (k, source) in PROGRAMS.iter().map(|p| p.0).chain([DEEP.0]).enumerate() {
         put(&files.join(format!("p{k}.tn")), source);
         let mut p = tenon_lang::Program::in_dir(&files);
         let named = tenon_lang::Text::from(source.to_string()).named(files.join(format!("p{k}.tn")).display().to_string());
@@ -109,13 +115,13 @@ fn a_main_program_writes_and_exits_as_tenon_does() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let exe = |name: &str| dir.join("target/debug").join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let full = cfg!(target_os = "linux");
-    for (k, source) in PROGRAMS.iter().enumerate() {
+    for (k, &(source, fails)) in PROGRAMS.iter().enumerate() {
         let tenon = |out, err| ran(Command::new(exe("tenon")).arg(files.join(format!("p{k}.tn"))), out, err);
         let made = |out, err| ran(&mut Command::new(exe(&format!("p{k}"))), out, err);
         let warned: String = warnings[k].iter().map(|w| format!("warning: {w}\n")).collect();
         let (code, value, err) = made(Sink::Read, Sink::Read);
         eprintln!("{source}\n=> {code:?} {value:?} {err:?}\n");
-        assert_eq!(code, Some(i32::from(err.contains("error: "))), "{source}");
+        assert_eq!(code, Some(i32::from(fails)), "{source}");
         // `tenonc` writes the warnings, not the program it makes.
         assert_eq!(tenon(Sink::Read, Sink::Read), (code, value.clone(), format!("{warned}{err}")), "{source}");
         let (gone, no_value) = (String::new(), value.is_empty());
@@ -132,6 +138,12 @@ fn a_main_program_writes_and_exits_as_tenon_does() {
             assert_eq!(made(Sink::Full, Sink::Full), (code, gone.clone(), gone.clone()), "{source}");
         }
     }
+    let k = PROGRAMS.len();
+    let deep = ran(&mut Command::new(exe(&format!("p{k}"))), Sink::Read, Sink::Read);
+    assert_eq!(deep, (Some(0), DEEP.1.to_string(), "deep\n".to_string()), "{}", DEEP.0);
+    let (code, _, err) = ran(Command::new(exe("tenon")).arg(files.join(format!("p{k}.tn"))), Sink::Read, Sink::Read);
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.starts_with("deep\n") && err.contains("recursion deeper than 2000 calls in"), "{err}");
     let lines = files.join("lines.txt");
     put(&lines, "1 + 2\n(print 4)\n5\n");
     let repl = |out, err| ran(Command::new(exe("tenon")).arg("repl").stdin(std::fs::File::open(&lines).unwrap()), out, err);

@@ -177,6 +177,14 @@ pub fn scaled(n: i8, x: f32) -> f32 {
     x * n as f32
 }
 
+pub fn stop(msg: &str) -> Result<(), Error> {
+    Err(Error::new(msg))
+}
+
+pub fn abort(msg: &str) -> Result<(), Error> {
+    Err(Error::new(msg))
+}
+
 pub fn r#yield(s: &Sym) -> Sym {
     Sym(format!("{0}{0}", s.0).into())
 }

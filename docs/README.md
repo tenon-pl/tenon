@@ -201,7 +201,7 @@ The file and section where each topic is written.
 | check errors | [errors.md #check-errors](errors.md#check-errors) |
 | runtime failures | [errors.md #runtime](errors.md#runtime) |
 | warnings | [errors.md #warnings](errors.md#warnings) |
-| how `extern` is written, `@pure`, operator declarations, dispatch of impls | [std.md #declarations](std.md#declarations) |
+| how `extern` is written, `@pure`, `@at`, operator declarations, dispatch of impls | [std.md #declarations](std.md#declarations) |
 | Rust paths `@rust PATH`, `(rust ...)` | [std.md #rust-paths](std.md#rust-paths) |
 | Rust packages `(crate ...)` | [std.md #crates](std.md#crates) |
 | parameter attributes `@tail`, `@closure`, `@mut`, `@rust RTYPE` | [std.md #declarations](std.md#declarations) |

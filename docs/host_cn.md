@@ -583,7 +583,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 **`Cx`**
 
 - 进程里派生的代码每次调用宿主函数给它一个。它借着所在运行的状态栈和层数，再记下这次调用；`RunStep`、`RunCond` 经它运行这次调用的函数参数。
-- 编译成 Rust 的程序的运行用 `Cx::new(max_depth)` 做一个（`rt::run` 做，第 10.2 节），宿主函数都收到它。
+- 编译成 Rust 的程序的运行用 `Cx::new()` 做一个（`rt::run` 做，第 10.2 节），宿主函数都收到它；它不数调用。
 - `Fun::call` 是自己的运行，从空的状态栈开始（`call_with` 放进一个）。
 
 运行号不在语言里：要按运行分开记录的宿主自己记号。
@@ -783,7 +783,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 **`Options { max_depth, output }`**
 
-- `max_depth` 是嵌套调用的最多层数，默认（`Options::default()`）2000（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
+- `max_depth` 是在进程里运行时嵌套调用的最多层数，默认（`Options::default()`）2000（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）；编译成 Rust 的程序不数调用，也不读它。
 - `output`（`Option<Rc<dyn Fn(&str)>>`）是这次运行的输出口。宿主函数每次 `Cx::output(text)` 调用它一次，给出 `text`（std 的 `print` 每次给出写的一行连同换行，`"a 1\n"`）。
 
 **`Error`**
@@ -791,7 +791,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 - 读、查、跑的错误都是 `Error`。`run`、`execute`、`install`、`check` 和原生代码都返回 `Result<_, tenon_lang::Error>`。
 - 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 只写出消息。
 - `position()` 给出错误在源里的位置，一个 `Position`（`path()`、`line()`、`column()`，列数字符，`Display` 写成 `PATH:LINE:COL`），没有位置的错误没有（《[检查与警告](errors_cn.md#positions)》 第 0 节）。`Error::new` 做的没有位置，`at(position)` 放上一个；读、查、跑给出的错误带着各自的位置，宿主函数给出的错误取它那次调用的位置。
-- `report()` 是命令为它写的那一行：`PATH:LINE:COL: error: MESSAGE`，没有位置时 `error: MESSAGE`；`tenon`、`tenon repl`、`tenonc`、编译后程序的 `main`、Python 模块和网站都写这一行。
+- `report()` 是命令为它写的那一行：`PATH:LINE:COL: MESSAGE`，没有位置时只有 `MESSAGE`；`tenon`、`tenon repl`、`tenonc`、编译后程序的 `main`、Python 模块和网站都写这一行。
 - 宿主函数的 panic 穿过这次运行，到启动它的地方。接住它的宿主看到的全局变量、输出去向和状态都和这次运行之前一样，`Session` 和送入这段文本之前一样；下一次运行不受影响。在进程里和编译后相同。
 
 **`Session`**：交互式会话（《[交互式会话](repl_cn.md)》），一个逐项增长的程序。
@@ -1219,8 +1219,8 @@ fn past() -> bool {
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - `--ir` 写出它的 IR（`ir::dump`）。
-- `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误写成 `error: ...` 到 stderr、退出码 1，和 `tenon` 用同一个 `shell::end`。
-- `tenonc` 自己出错时照 `tenon` 的写法写出错误（源里的写成 `PATH:LINE:COL: error: ...`，否则 `error: ...`），退出码 1；用法不对时 2。
+- `--main` 写出一个 crate 的 `main.rs`：运行程序，值照它的 `show` 写到 stdout，错误（`Error::report`）写到 stderr、退出码 1，和 `tenon` 用同一个 `shell::end`。
+- `tenonc` 自己出错时照 `tenon` 的写法写出错误（源里的写成 `PATH:LINE:COL: ...`，否则只写消息），退出码 1；用法不对时 2。
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
@@ -1244,7 +1244,7 @@ fn past() -> bool {
 - 每个库写一个 `pub fn library_K() -> tenon_lang::Library`，`K` 是它从 0 数起的位置（模块名可以含 `.`，不是 Rust 的名字）（`Library::new`、`source_file` 写进源的文本、每个外部类型、每个 `extern` 的代码），前面是它们用到的 `use`。
 - 每个 `extern` 项（`ir::module_externs`，`impl` 的方法也是）一个包装函数，按项声明的 Rust 路径登记（`Library::glue(full, Named { f, path })`，所以路径的核对照旧，项也可以带 `@rust TYPE` 参数）：
   - 参数是调用给的值（`rt::Taken`，签名上算拿走；方法是 `&Value`，字典比较、打印时借给它），经 `rt::Conv` 换成编译后的类型；
-  - 再照编译后的代码调用只有声明的库那样调用（`rt::Pass`、`rt::Deep`、`rt::Given`、`rt::wrap(..).ok("M.NAME")?`、`rt::Out`）；
+  - 再照编译后的代码调用只有声明的库那样调用（`rt::Pass`、`rt::Deep`、`rt::Given`、`rt::Out`），只是用 `rt::wrap(..).named("M.NAME")?`，所以在进程里库自己的错误是 `M.NAME: E`（第 10.6 节）；
   - 结果经 `rt::Conv::value` 换回 `Value`。
 - 外部类型（`ir::module_types`）：
   - `obj` 且没有 `@clone`、没有类型参数的登记成 `rt::Held<PATH>`（`carried`，路径是声明的）；
@@ -1391,7 +1391,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **运行它**
 
 - 输出口是 `options.output`（同 `Options`，第 6 节）。
-- 它用 `Cx::new(options.max_depth)` 做这次运行的上下文。
+- 它用 `Cx::new()` 做这次运行的上下文；不读 `options.max_depth`。
 - 没有装库的进程也这样跑编译好的程序；它的宿主先自己找到要用的变量，做 `on_start` 会做的事（第 8 节）。
 
 </details>
@@ -1498,11 +1498,9 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **层数**
 
-- IR 标出的每一层是一层 `rt::enter`：
-  - `def` 的调用，按它自己的名字，和经函数的转换：`{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`，守卫 `rt::Up` 丢掉时退回一层；
-  - 函数值的应用一层（写成 `(f x)` 的再加一层，名字照写）：`{ let _d = rt::enter(cx, NAME)?; if rt::run_low() { let mut a = Some(ARG); rt::again_dyn(&mut || f.call(cx, a.take().unwrap())) } else { f.call(cx, ARG) } }`；在造出的地方应用的函数值，它的体写在 `rt::enter` 之后的原处，用外面代码的栈，`def` 和段的检查限制它。
-- 每个取上下文的 `def` 的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，应用则在栈快用完时在调用前换栈。不取上下文的函数不做算层的调用，所以经过它的递归在下一个取上下文的函数里检查。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
-- 上限、超过时的错误和剩余栈不够时换栈段都和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）。
+- 调用不计层数，没有层数的上限，也没有这个错误（《[检查与警告](errors_cn.md#runtime)》 第 2 节）：`def` 的调用和经函数的转换是 `fN(..)?`；函数值的应用是 `{ if rt::run_low() { let mut a = Some(ARG); rt::again_dyn(&mut || f.call(cx, a.take().unwrap())) } else { f.call(cx, ARG) } }`；在造出的地方应用的函数值，它的体写在原处，用外面代码的栈，`def` 和段的检查限制它。
+- 函数体可能再调用到它自己的 `def`（调用自尾调用以外的 `def`、函数值、没有约束的 `extern` 以外的方法、转换，或交给内置函数函数或字典），它的函数开头是 `if rt::run_low() { return rt::again(|| fN(..)); }`，应用则在栈快用完时在调用前换栈。不做这些调用的函数不在任何递归里。所以从一个 `def` 的调用到下一个的路上没有泛型函数，rustc 对同一个函数嵌套实例的上限不限制调用链。
+- 剩余栈不够时换栈段和进程里的相同（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）：多深的递归都能运行，没有尽头的递归一直占内存，直到系统停下进程。
 
 **全局变量**
 
@@ -1513,7 +1511,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **层数**
 
-- `NAME` 和 `rt::FnVal::new`、`rt::Frozen` 的名字是闭包写在源文本里的那一段。
+- `rt::FnVal::new`、`rt::Frozen` 的名字（`Step::name`）是闭包写在源文本里的那一段。
   - 每个用到的源文本（程序、导入的文件、登记的源）在模块里写一次，`static S{k}: &str`，名字是它的切片 `&S{k}[a..b]`。所以输出的长度随嵌套的深度线性增长。
   - 两条路给出同样的名字。
 
@@ -1537,8 +1535,8 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **错误**
 
-- `assert`、层数和宿主函数自己的失败（`Error`，或库自己的错误类型，第 10.6 节）是 `Error`，`?` 一路传出，由 `run_with` 给出。
-- 失败的位置是失败的那个调用的位置，和在进程里一样（《[检查与警告](errors_cn.md#positions)》 第 0 节）：源里写的每个 `def`、内建函数、方法和函数值的调用，以及它各层的每个 `rt::enter`，都写成 `rt::at(CALL, "PATH", LINE, COL)?`。`rt::at` 原样传过成功的结果，给还没有位置的错误放上这个位置，所以错误离开的第一个调用给它位置，成功的调用什么也不做。语言写出的调用（转换、字典的代码）没有自己的位置：它的错误取外面那个调用的。
+- `assert` 和宿主函数自己的失败（`Error`，或库自己的错误类型，第 10.6 节）是 `Error`，`?` 一路传出，由 `run_with` 给出。
+- 只有源里写的、声明为 `@at` 的内置函数（《[标准库（std）](std_cn.md#declarations)》 第 1 节）的调用有位置，就是调用在源里的位置，和在进程里一样：`rt::at(CALL, "PATH", LINE, COL)?`。`rt::at` 原样传过成功的结果，在冷的路径上给还没有位置的错误放上这个位置，所以成功的调用只花 `?` 本来就做的那次判断。别的调用都不带位置，它们的错误没有位置（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。
 - `print` 经 `Cx::output` 写到 `rt::run` 给的输出口。
 
 </details>
@@ -1546,7 +1544,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 <a id="host-calls"></a>
 ### 10.6 宿主函数的调用和 Rust 路径
 
-每个内置函数（std 的和每个宿主的）都这样调用：`rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`，调用写在源里时套在 `rt::at(.., "PATH", LINE, COL)` 里（第 10.5 节）。
+每个内置函数（std 的和每个宿主的）都这样调用：`rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`，它声明为 `@at`、调用写在源里时套在 `rt::at(.., "PATH", LINE, COL)` 里（第 10.5 节）。
 
 - `PATH` 是项声明的 Rust 路径。有声明就能生成调用，所以只有声明的库（`build.rs`）也生成得出。
 - 在函数体里的调用处和字面量的转换里，进程里有它的 `Typed`、知道它不取 `&Cx` 时直接调用 `rt::wrap(PATH(args)).ok("M.NAME")?`，调用它的函数就不为它要 `cx`（std 的运算符的实现都是这样）。
@@ -1555,7 +1553,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **上下文和结果**
 
 - `rt::host` 按函数的 Rust 签名决定传不传 `&Cx`。
-- `rt::wrap(..).ok("M.NAME")` 收结果：
+- `rt::wrap(..).ok("M.NAME")` 收结果（`M.NAME` 只在构建的错误里指出这一项，《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节；编译后的程序不留这段文字）：
   - `Result<T, tenon_lang::Error>` 原样；
   - 别的 `Result<T, E>`（`E: Display`，库自己的错误，如 `ParseIntError`）：错误成为运行时错误（下面）；
   - 别的结果是值。
@@ -1615,7 +1613,7 @@ impl tenon_std::num::Eq<i64> for D3 {
         Ok((eq_2(cx, x0, x1)? as i64))
     }
 }
-let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct"), "prog.tn", 2, 8)?;
+let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
 ```
 
 - 嵌套的约束（`eq [a]` 要 `a: eq`）在字典函数里交内层的类型：`tenon_std::num::eq_list(cx, &D4, a, b)`。
@@ -1662,7 +1660,7 @@ let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::dis
 
 **报错**
 
-- `M.NAME: E`：运行时错误，函数给出 `tenon_lang::Error` 以外的 `Result<T, E>` 的 `Err(E)` 时。`M.NAME` 是内置函数的全名，`E` 按 `Display` 写。
+- `E`：运行时错误，函数给出 `tenon_lang::Error` 以外的 `Result<T, E>` 的 `Err(E)` 时，按 `Display` 写。在进程里（`rt::wrap(..).named`，第 10.1 节）是 `M.NAME: E`，`M.NAME` 是内置函数的全名。
 
 </details>
 
@@ -1684,7 +1682,7 @@ let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::dis
 **对比测试**
 
 - `tenon-rust/tests/differential.rs` 把 `tests/lang` 和 `tests/bench` 里检查通过的每段程序（std 和玩具宿主）编进一个 crate（`target/tenon-rust-diff`）运行。
-- 它和进程里运行的比较写出的行、值、错误和玩具宿主的缓存命中数。
+- 它和进程里运行的比较写出的行、值和玩具宿主的缓存命中数。进程里的运行失败时，编译后的程序也要失败，消息相同；失败的调用是 `@at` 函数的时位置也相同，别的都没有位置（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。进程里的运行因层数停下的程序不比较，因为编译后的代码不数调用；随机程序的测试（`scripts/random-tests`）也这样。
 - `toy-build` 的测试 `tests/compiled.rs` 用同样的比较检查 `build.rs` 的写法。
 
 </details>

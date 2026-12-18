@@ -115,20 +115,20 @@ f:num->num = inc
 > :}
 > :quit now
 ==== stderr
-error: x = 3 is an item, not an expression
-error: (x = 3) gives no value
-error: (def (f) 1) is an item, not an expression
-error: (print 1) gives no value
-<repl>:1:4: error: unexpected 2 after the pipeline
-<repl>:1:5: error: unexpected character ';' in pipeline
-error: expected one expression: # nothing
-error: unknown command or missing argument: :i; :help lists the commands
-error: unknown command or missing argument: :reload x; :help lists the commands
-error: unknown command or missing argument: :save; :help lists the commands
-error: cannot write no/such/dir/x: entity not found
-error: unknown command or missing argument: :replay; :help lists the commands
-error: cannot read no-such: entity not found
-error: unknown command or missing argument: :set; :help lists the commands
-error: unknown command or missing argument: :set time; :help lists the commands
-error: unknown command or missing argument: :{ x; :help lists the commands
-error: unknown command or missing argument: :}; :help lists the commands
+x = 3 is an item, not an expression
+(x = 3) gives no value
+(def (f) 1) is an item, not an expression
+(print 1) gives no value
+<repl>:1:4: unexpected 2 after the pipeline
+<repl>:1:5: unexpected character ';' in pipeline
+expected one expression: # nothing
+unknown command or missing argument: :i; :help lists the commands
+unknown command or missing argument: :reload x; :help lists the commands
+unknown command or missing argument: :save; :help lists the commands
+cannot write no/such/dir/x: entity not found
+unknown command or missing argument: :replay; :help lists the commands
+cannot read no-such: entity not found
+unknown command or missing argument: :set; :help lists the commands
+unknown command or missing argument: :set time; :help lists the commands
+unknown command or missing argument: :{ x; :help lists the commands
+unknown command or missing argument: :}; :help lists the commands

@@ -57,7 +57,8 @@ def batch(report, groups, choice, share, tool, seen, workers):
     changed, n = report.timed("write types", reduce.with_types, ps, tool, workers)
     report.failures += changed.values()
     checked, refused = report.timed("check", rust.check_new, ps, seen, workers)
-    good = {k for k, p in enumerate(ps) if p.items} - refused.keys()
+    # Compiled code does not count calls: a program the interpreter stops at its depth is not run.
+    good = {k for k, p in enumerate(ps) if p.items and "recursion deeper than" not in p.outcome} - refused.keys()
     sample = [k for k in sorted(good) if choice.random() < (share if k in checked else share / 5)]
     differ, not_built = report.timed("build and run", rust.run_compiled, ps, sample, workers)
     report.failures += [reduce.of_rust(ps[k], e) for k, e in (refused | not_built).items()]

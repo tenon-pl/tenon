@@ -303,8 +303,8 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (io.of_literal @literal s) text)
 # The values x written to stderr, each by its show, separated by spaces.
 (extern (io.print x:a...) where a: show)
-# Nothing when c is not 0; else the run ends with the error msg.
-(extern (io.assert c:num msg:text))
+# Nothing when c is not 0; else the run ends with the error msg, at the call (@at).
+(extern @at (io.assert c:num msg:text))
 (trait @display (show a) @pure (show x:a) text)
 (impl @structural (show num) (extern @pure (show x:num) text))
 (impl (show f64) (extern @pure (show x:f64) text))
@@ -335,4 +335,4 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 # The least integral f64 not below x; infinities and NaN as they are.
 (extern @pure (f64.ceil x:f64) f64)
 ==== stderr
-error: no module f64
+no module f64

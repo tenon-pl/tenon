@@ -104,11 +104,12 @@ const MAX_PARAMS: usize = 20;
 fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, declared: impl Fn(bool) -> bool) -> Result<Sig, String> {
     let name = e.name;
     let op = operator(&name, e.params.len(), module, declared).map_err(|e| format!("{name}: {e}"))?;
-    let mut pure = false;
+    let (mut pure, mut at) = (false, false);
     for a in &e.attrs {
         match a.as_str() {
             "pure" => pure = true,
-            _ => return Err(format!("unknown attribute @{a}; known: @pure @prefix @rust")),
+            "at" => at = true,
+            _ => return Err(format!("unknown attribute @{a}; known: @at @pure @prefix @rust")),
         }
     }
     let mut vars = Vec::new();
@@ -200,7 +201,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
             _ => return Err(format!("{name}: @tail {n}: only a function parameter is @tail, and {n} is a value")),
         }
     }
-    let sig = |params, last, result| Sig { name, params, last, result, pure, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), op };
+    let sig = |params, last, result| Sig { name, params, last, result, pure, at, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), op };
     let Some(result) = result else {
         let s = sig(params, None, Ty::Nothing);
         let each = s.each().map(|_| s.params.len() - 1);

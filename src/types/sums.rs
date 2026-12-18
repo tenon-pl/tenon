@@ -399,7 +399,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
             return Err(format!("{t} is defined in module {own} as a tag of {name} and as {kind}"));
         }
         let carries = ty.carried(t);
-        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
+        let sig = Sig { name: tag, module: own, params: Vec::new(), last: carries.clone().map(|ty| Param { name: Sym::V, ty, rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None }), result: ty.clone(), pure: true, at: false, doc: format!("The tag {t} of {written}.").into(), wheres: Vec::new(), settles: Default::default(), op: None };
         let id = tag;
         let (some, positions) = (carries.is_some(), matches!(carries, Some(Ty::Tuple(_))));
         let ctor = crate::host::builtins::made(crate::host::builtins::Maker::Tag(tag), sig, || match some {
@@ -501,7 +501,7 @@ impl OpenField {
         let params = if change { fields.iter().enumerate().map(|(k, f)| param(*f, k + 1)).collect() } else { Vec::new() };
         let sig = Sig {
             name: Sym::of_fmt(format_args!(".{}", fields[0])), module: Sym::EMPTY, params, last: Some(param(Sym::X, 0)), result: Ty::Var(if change { 0 } else { 1 }),
-            pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None,
+            pure: true, at: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None,
         };
         let maker = crate::host::builtins::Maker::OpenField(change, aliases.iter().map(|a| a.seq).collect());
         crate::host::builtins::made(maker, sig, || {
@@ -929,7 +929,7 @@ impl Alias {
         }
         let ty = self.field_type(f, "read")?.clone();
         let last = Some(Param { name: Sym::X, ty: self.ty.clone(), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
-        let sig = Sig { name: self.getter_name(f), module: self.module, params: Vec::new(), last, result: ty, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
+        let sig = Sig { name: self.getter_name(f), module: self.module, params: Vec::new(), last, result: ty, pure: true, at: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
         let places: Places = self.tags.iter().map(|t| t.place_of(f).expect("a field of every tag")).collect();
         let b = crate::host::builtins::made(crate::host::builtins::Maker::Field(places.clone()), sig, || Impl::Field(places), false);
         self.getters.lock().unwrap_or_else(|e| e.into_inner()).insert(f, b.clone());
@@ -1039,7 +1039,7 @@ fn change_of(alias: Arc<Alias>, fields: Vec<Sym>) -> Result<crate::host::builtin
     let places = fields.iter().map(|f| alias.tags.iter().map(|t| t.place_of(*f).expect("a field of every tag")).collect()).collect();
     let last = Some(Param { name: Sym::X, ty: alias.ty.clone(), rep: Rep::One, tail: false, literal: None, closure: false, mutable: false, rust: None });
     let name = alias.getter_name(Sym::UNDERSCORE);
-    let sig = Sig { name, module: alias.module, params, last, result: alias.ty.clone(), pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
+    let sig = Sig { name, module: alias.module, params, last, result: alias.ty.clone(), pure: true, at: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
     let maker = crate::host::builtins::Maker::Change(alias.seq, fields.clone());
     Ok(crate::host::builtins::made(maker, sig, move || Impl::Change(Arc::new(Changes { fields, of: Some(Changed { alias, places }) })), false))
 }
@@ -1433,7 +1433,7 @@ fn case_on(of: Ty, vars: u32, branches: Vec<(Branch, Option<Ty>, Pipe)>, nothing
         }
         false => (Some(x), r),
     };
-    let sig = Sig { name: Sym::CASE, module: Sym::EMPTY, params, last, result, pure: true, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
+    let sig = Sig { name: Sym::CASE, module: Sym::EMPTY, params, last, result, pure: true, at: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
     let maker = crate::host::builtins::Maker::Case(shape.clone(), idle);
     let cases = Arc::new(Cases { branches: shape, nothing, idle });
     let b = crate::host::builtins::made(maker, sig, move || Impl::Case(cases), false);

@@ -51,7 +51,6 @@ fn functions_take_their_parameters_as_ownership_marks_them() {
             "continue 'top",
             "rt::tail_param::<i64>(1), rt::tail_param::<i64>(2)",
             "rt::tail_parts(",
-            "{ let _d = rt::at(rt::enter(cx, \"deep\"), \"<source>\", 5, 40)?; let r = f",
             "if rt::run_low() {\nreturn rt::again(|| f",
         ],
     );
@@ -89,9 +88,9 @@ fn host_functions_are_called_by_their_paths() {
         "s = (sym \"ab\")\n(print (list.distinct (list.one 1)) (s |> upper) (1 + 2) ((1, s) == (1, s)))\n(print (list.one s |> (best 1)) (list.one s |> (best 1 id)) (list.one s |> (best 1 id rewrite)) (list.filter (id > 0) (list.one 1)))".replace("(list.one s |>", "((list.one s) |>").as_str(),
         &[
             "rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D",
-            ".ok(\"list.distinct\"), \"<source>\", 4, 8)?",
+            ".ok(\"list.distinct\")?",
             "rt::wrap(crate::toy::upper(",
-            "rt::at(rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"num.(plus num).+\"), \"<source>\", 4, ",
+            "rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"num.(plus num).+\")?",
             "impl tenon_std::num::Eq<i64> for D",
             "Ok((eq_",
             "rt::Same::same(",
@@ -101,6 +100,17 @@ fn host_functions_are_called_by_their_paths() {
             " as &dyn tenon_lang::Step<tenon_std::List<crate::toy::Sym>, tenon_std::List<crate::toy::Sym>>",
         ],
     );
+}
+
+#[test]
+fn only_a_call_of_an_at_function_has_a_position() {
+    let m = module("(def (f n:num) (toy.stop \"stopped\") |> (toy.abort \"aborted\") |> (assert n \"zero\") |> n)\n(def (g n:num) (f n) + 1)\n(g 1)");
+    for at in ["rt::at(rt::wrap(crate::toy::stop(", ").ok(\"toy.stop\"), \"<source>\", 3, 16)?", ").ok(\"io.assert\"), \"<source>\", 3, "] {
+        assert!(m.contains(at), "no {at:?} in\n{m}");
+    }
+    assert_eq!(m.matches("rt::at(").count(), 2, "only toy.stop and assert are @at: {m}");
+    assert!(!m.contains("rt::enter"), "calls are not counted: {m}");
+    assert!(m.contains("rt::wrap(crate::toy::abort(") && m.contains("= f1(l0)?;"), "f takes no context: {m}");
 }
 
 #[test]

@@ -583,7 +583,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 **`Cx`**
 
 - In process, the derived code gives one to each host function call. It borrows the state stack and depth of the run it is in and records this call; `RunStep` and `RunCond` run this call's function parameters through it.
-- A run of a program compiled to Rust makes one with `Cx::new(max_depth)` (done by `rt::run`, section 10.2), and host functions all receive it.
+- A run of a program compiled to Rust makes one with `Cx::new()` (done by `rt::run`, section 10.2), and host functions all receive it; it counts no calls.
 - `Fun::call` is its own run and starts from an empty state stack (`call_with` puts one in).
 
 Run numbers are not part of the language: a host that needs to keep records per run numbers them itself.
@@ -783,7 +783,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 
 **`Options { max_depth, output }`**
 
-- `max_depth` is the most levels of nested calls, 2000 by default (`Options::default()`) ([Function definitions](functions.md#redefinition-recursion) section 6).
+- `max_depth` is the most levels of nested calls, 2000 by default (`Options::default()`) ([Function definitions](functions.md#redefinition-recursion) section 6), of a run in process; a program compiled to Rust does not count calls and does not read it.
 - `output` (`Option<Rc<dyn Fn(&str)>>`) is this run's output sink. Each `Cx::output(text)` in a host function calls it once, giving `text` (std's `print` gives each written line with its newline, `"a 1\n"`).
 
 **`Error`**
@@ -791,7 +791,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 - Errors from reading, checking and running are all `Error`. `run`, `execute`, `install`, `check` and native code all return `Result<_, tenon_lang::Error>`.
 - The message is private: `Error::new(msg)` makes one, `message()` reads it, and `Display` writes it, the message alone.
 - `position()` gives where in source the error is, a `Position` (`path()`, `line()`, `column()`, the column in characters, `Display` `PATH:LINE:COL`), none where it has no place ([Checks and warnings](errors.md#positions) section 0). `Error::new` makes one at no position and `at(position)` puts one; reading, checking and running put theirs, and an error a host function gives takes the position of its call.
-- `report()` is the line a command writes for it, `PATH:LINE:COL: error: MESSAGE`, or `error: MESSAGE` without a position; `tenon`, `tenon repl`, `tenonc`, a compiled program's `main`, the Python module and the site all write that line.
+- `report()` is the line a command writes for it, `PATH:LINE:COL: MESSAGE`, or `MESSAGE` alone without a position; `tenon`, `tenon repl`, `tenonc`, a compiled program's `main`, the Python module and the site all write that line.
 - A panic of a host function goes through the run to whoever started it. A host that catches it finds the global variables, the output sink and the states as they were before the run, and a `Session` as it was before the text fed; the next run is not affected. This is the same in process and compiled.
 
 **`Session`**: an interactive session ([Interactive sessions](repl.md)), a program that grows item by item.
@@ -1219,8 +1219,8 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **`tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`**
 
 - `--ir` writes its IR (`ir::dump`).
-- `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes errors as `error: ...` to stderr with exit code 1, by the same `shell::end` as `tenon`.
-- When `tenonc` itself fails it writes the error as `tenon` does (`PATH:LINE:COL: error: ...` for one in a source, else `error: ...`) with exit code 1; on wrong usage, 2.
+- `--main` writes a crate's `main.rs`: it runs the program, writes the value to stdout by its `show`, and writes its error (`Error::report`) to stderr with exit code 1, by the same `shell::end` as `tenon`.
+- When `tenonc` itself fails it writes the error as `tenon` does (`PATH:LINE:COL: ...` for one in a source, else the message alone) with exit code 1; on wrong usage, 2.
 
 **`tenonc build FILE.tn [-o DIR] [--debug]`**
 
@@ -1244,7 +1244,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - It writes one `pub fn library_K() -> tenon_lang::Library` per library, `K` its place from 0 (a module's name, which may hold `.`, is no Rust name) (`Library::new`, `source_file` with the source text written in, each foreign type, the code of each `extern`), preceded by the `use`s they need.
 - One wrapper function per `extern` item (`ir::module_externs`, methods of an `impl` too), registered by the Rust path its item declares (`Library::glue(full, Named { f, path })`, so the path check works as before and the items may have `@rust TYPE` parameters):
   - its parameters are the values the call gives (`rt::Taken`, counted as taken in the signature; methods take `&Value`, lent to them for dictionary comparison and printing), converted to the compiled types through `rt::Conv`;
-  - it then calls the way compiled code calls a declaration-only library (`rt::Pass`, `rt::Deep`, `rt::Given`, `rt::wrap(..).ok("M.NAME")?`, `rt::Out`);
+  - it then calls the way compiled code calls a declaration-only library (`rt::Pass`, `rt::Deep`, `rt::Given`, `rt::Out`), but with `rt::wrap(..).named("M.NAME")?`, so that a library's own error is `M.NAME: E` in process (section 10.6);
   - the result is converted back to `Value` through `rt::Conv::value`.
 - Foreign types (`ir::module_types`):
   - `obj` types without `@clone` and without type parameters are registered as `rt::Held<PATH>` (`carried`, with the declared path);
@@ -1391,7 +1391,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **Running it**
 
 - The output sink is `options.output` (as in `Options`, section 6).
-- It makes this run's context with `Cx::new(options.max_depth)`.
+- It makes this run's context with `Cx::new()`; `options.max_depth` is not read.
 - A process that has not installed the libraries runs a compiled program the same way; its host first finds the variables it needs, as `on_start` would (section 8).
 
 </details>
@@ -1498,11 +1498,9 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **Depth**
 
-- Each level the IR marks is one level of `rt::enter`:
-  - a call of a `def`, by its own name, and a conversion through a function: `{ let _d = rt::enter(cx, NAME)?; let r = fN(..); r }`, the guard `rt::Up` stepping back when dropped;
-  - applying a function value, one level (one more for one written `(f x)`, with the name as written): `{ let _d = rt::enter(cx, NAME)?; if rt::run_low() { let mut a = Some(ARG); rt::again_dyn(&mut || f.call(cx, a.take().unwrap())) } else { f.call(cx, ARG) } }`; a function value applied where it is made has its body written in place after the `rt::enter`, on the stack of the code around it, which the checks of `def`s and parts bound.
-- The function of each `def` that takes the context starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, and an application switches stacks before the call where the stack runs low. One without the context makes no call that counts a level, so a recursion through it is checked in the next function that does. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
-- The limit, the error when it is exceeded, and switching stack segments when the remaining stack is too small are the same as in process ([Function definitions](functions.md#redefinition-recursion) section 6).
+- Calls are not counted, and there is no limit of depth and no error for it ([Checks and warnings](errors.md#runtime) section 2): a call of a `def` and a conversion through a function are `fN(..)?`; applying a function value is `{ if rt::run_low() { let mut a = Some(ARG); rt::again_dyn(&mut || f.call(cx, a.take().unwrap())) } else { f.call(cx, ARG) } }`; a function value applied where it is made has its body written in place, on the stack of the code around it, which the checks of `def`s and parts bound.
+- The function of each `def` whose body may call it again (a call of a `def` other than a self tail call, a function value, a method other than an `extern` one without constraints, a conversion, or a builtin given functions or dictionaries) starts with `if rt::run_low() { return rt::again(|| fN(..)); }`, and an application switches stacks before the call where the stack runs low. A function that makes no such call is no part of a recursion. So no generic function lies on the path from a call of a `def` to the next, and rustc's limit on nested instances of one function does not bound a chain of calls.
+- Switching stack segments when the remaining stack is too small is the same as in process ([Function definitions](functions.md#redefinition-recursion) section 6): a recursion of any depth runs, and one without end takes memory until the system stops the process.
 
 **Global variables**
 
@@ -1513,7 +1511,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **Depth**
 
-- `NAME`, and the names of `rt::FnVal::new` and `rt::Frozen`, are the span the closure is written as in the source text.
+- The names of `rt::FnVal::new` and `rt::Frozen` (`Step::name`) are the span the closure is written as in the source text.
   - Each source text used (program, imported files, registered sources) is written once in the module, `static S{k}: &str`, and a name is a slice of it, `&S{k}[a..b]`. So the output's length grows linearly with nesting depth.
   - Both paths give the same names.
 
@@ -1537,8 +1535,8 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **Errors**
 
-- `assert`, depth and host functions' own failures (`Error`, or the library's own error type, section 10.6) are `Error`, passed out all the way by `?` and given by `run_with`.
-- The position of a failure is that of the call that failed, as in process ([Checks and warnings](errors.md#positions) section 0): each call of a `def`, a builtin, a method or a function value written in the source, and each `rt::enter` of its levels, is written `rt::at(CALL, "PATH", LINE, COL)?`. `rt::at` passes a success on as it is and gives the error that position where it has none, so the first call an error leaves takes it, and nothing is done for a call that succeeds. A call the language writes (a conversion, a dictionary's code) has no position of its own: its error takes that of the call around it.
+- `assert` and host functions' own failures (`Error`, or the library's own error type, section 10.6) are `Error`, passed out all the way by `?` and given by `run_with`.
+- Only a call of a builtin declared `@at` ([The standard library (std)](std.md#declarations) section 1), written in the source, has a position, the place of the call in the source as in process: `rt::at(CALL, "PATH", LINE, COL)?`. `rt::at` passes a success on as it is and gives the error that position where it has none, on a cold path, so a call that succeeds pays only for the test `?` makes anyway. Every other call is written without one, and its error has no position ([Checks and warnings](errors.md#runtime) section 2).
 - `print` writes through `Cx::output` to the output sink `rt::run` gives.
 
 </details>
@@ -1546,7 +1544,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 <a id="host-calls"></a>
 ### 10.6 Host function calls and Rust paths
 
-Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`, inside `rt::at(.., "PATH", LINE, COL)` where the call is written in a source (section 10.5).
+Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(cx, PATH, (args,))).ok("M.NAME")?`, inside `rt::at(.., "PATH", LINE, COL)` where it is declared `@at` and the call is written in a source (section 10.5).
 
 - `PATH` is the Rust path the item declares. A declaration is enough to generate the call, so a declaration-only library (`build.rs`) can generate it too.
 - At a call in a function's body and in the conversion of a literal, when the process has its `Typed` and knows it does not take `&Cx`, it is called directly as `rt::wrap(PATH(args)).ok("M.NAME")?`, and the function that calls it does not need `cx` for it (std's operator implementations are like this).
@@ -1555,7 +1553,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 **Context and result**
 
 - `rt::host` decides whether to pass `&Cx` by the function's Rust signature.
-- `rt::wrap(..).ok("M.NAME")` takes the result:
+- `rt::wrap(..).ok("M.NAME")` takes the result (`M.NAME` names the item in the errors of a build only, [Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3; the compiled program keeps no such text):
   - `Result<T, tenon_lang::Error>` as is;
   - other `Result<T, E>` (`E: Display`, the library's own error, such as `ParseIntError`): the error becomes a runtime error (below);
   - any other result is the value.
@@ -1615,7 +1613,7 @@ impl tenon_std::num::Eq<i64> for D3 {
         Ok((eq_2(cx, x0, x1)? as i64))
     }
 }
-let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct"), "prog.tn", 2, 8)?;
+let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D3, l6))).ok("list.distinct")?;
 ```
 
 - Nested constraints (`eq [a]` needs `a: eq`) pass the inner type in the dictionary function: `tenon_std::num::eq_list(cx, &D4, a, b)`.
@@ -1662,7 +1660,7 @@ let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::dis
 
 **Errors**
 
-- `M.NAME: E`: a runtime error, when a function's result is `Err(E)` of a `Result<T, E>` other than `tenon_lang::Error`. `M.NAME` is the builtin function's full name, and `E` is written by `Display`.
+- `E`: a runtime error, when a function's result is `Err(E)` of a `Result<T, E>` other than `tenon_lang::Error`, written by `Display`. In process (`rt::wrap(..).named`, section 10.1) it is `M.NAME: E`, `M.NAME` the builtin function's full name.
 
 </details>
 
@@ -1684,7 +1682,7 @@ let l7: tenon_std::List<i64> = rt::at(rt::wrap(rt::host(cx, tenon_std::list::dis
 **Differential test**
 
 - `tenon-rust/tests/differential.rs` compiles every program in `tests/lang` and `tests/bench` that passes the check (std and the toy host) into one crate (`target/tenon-rust-diff`) and runs it.
-- It compares the written lines, values, errors and the toy host's cache hit counts with the in-process run.
+- It compares the written lines, values and the toy host's cache hit counts with the in-process run. Where that fails, the compiled program must fail with the same message, at the same position where the call that failed is of an `@at` function and at none elsewhere ([Checks and warnings](errors.md#runtime) section 2). A program the in-process run stops at its depth is left out, since compiled code does not count calls; so does the random program test (`scripts/random-tests`).
 - The test `tests/compiled.rs` of `toy-build` uses the same comparison to check the `build.rs` setup.
 
 </details>

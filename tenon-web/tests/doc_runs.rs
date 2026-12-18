@@ -22,9 +22,9 @@
 //! other lines explain). The words below are those of `NAME.md`; `NAME_cn.md` uses the Chinese
 //! ones in brackets. "Boundary" means: the comment ends there, or goes on with `:`, `,` or `;`
 //! (or `：`, `，`, `；`) and an explanation.
-//! - `error: PATTERN` [`错误：`]: the item fails, and its error message (after its position and
-//!   `error: `, lines joined by a space) is PATTERN, where each `...` stands for any text. Nothing
-//!   follows the pattern.
+//! - `error: PATTERN` [`错误：`]: the item fails, and its error message (after its position,
+//!   lines joined by a space) is PATTERN, where each `...` stands for any text. Nothing follows
+//!   the pattern.
 //! - `warning: PATTERN` [`警告：`]: the item writes a warning that PATTERN matches, as above.
 //!   Nothing else of the item is checked.
 //! - Any other comment, where the item writes something: the comment starts with what it writes,
@@ -156,29 +156,27 @@ fn starts(comment: &str, expected: &str) -> bool {
     comment.strip_prefix(expected).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', ',', ';', '：', '，', '；']))
 }
 
-/// The message of the error line `l` written `PATH:LINE:COL: error: MESSAGE`.
+/// The message of the error line `l` written `PATH:LINE:COL: MESSAGE`.
 fn after_position(l: &str) -> Option<&str> {
-    let (at, e) = l.split_once(": error: ")?;
+    let mut parts = l.splitn(2, ": ");
+    let (at, e) = (parts.next()?, parts.next()?);
     let mut parts = at.rsplitn(3, ':');
     let numbers = parts.next()?.parse::<u32>().is_ok() && parts.next()?.parse::<u32>().is_ok();
     numbers.then_some(e)
 }
 
-/// The warnings and errors of a reply, each without its `warning: ` or its position and
-/// `error: `, its lines joined by a space.
+/// The warnings and errors of a reply, each without its `warning: ` or its position, its lines
+/// joined by a space: a warning is one line, and the first line after the warnings starts the
+/// error, which a line with a position starts too.
 fn notes(r: &Reply) -> (Vec<String>, Vec<String>) {
     let (mut warnings, mut errors): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-    let mut last_error = false;
     for l in r.notes.lines() {
         if let Some(w) = l.strip_prefix("warning: ") {
             warnings.push(w.to_string());
-            last_error = false;
-        } else if let Some(e) = l.strip_prefix("error: ").or_else(|| after_position(l)) {
+        } else if let Some(e) = after_position(l) {
             errors.push(e.to_string());
-            last_error = true;
         } else {
-            let to = if last_error { errors.last_mut() } else { warnings.last_mut() };
-            match to {
+            match errors.last_mut() {
                 Some(t) => *t = format!("{t} {}", l.trim()),
                 None => errors.push(l.to_string()),
             }
@@ -361,7 +359,7 @@ fn a_comment_is_checked_by_its_result_part() {
     assert_eq!(signature(show, "one").as_deref(), Some("(one x:a) [a]"));
     let item = |notes: &str, value: &str| Item { lines: 0..1, reply: Reply { printed: String::new(), notes: notes.to_string(), value: value.to_string() }, finished: true };
     let mut none = |_: &str| None;
-    let failed = item("error: add takes n:num; here it gets a text: (add k:num n:num) num\n", "");
+    let failed = item("<repl>:1:2: add takes n:num; here it gets a text: (add k:num n:num) num\n", "");
     assert_eq!(check(&failed, "x", Some("error: add takes n:num; here it gets a text: ..."), &EN, &mut none), None);
     assert_eq!(check(&failed, "x", Some("错误：add takes n:num; ..."), &CN, &mut none), None);
     assert!(check(&failed, "x", Some("error: add takes n:num; here it gets a num: ..."), &EN, &mut none).is_some());
@@ -372,6 +370,8 @@ fn a_comment_is_checked_by_its_result_part() {
     assert_eq!(check(&three, "x", Some("warning: 5 is ..."), &EN, &mut none), None);
     assert!(check(&three, "x", Some("error: ..."), &EN, &mut none).is_some());
     assert!(check(&three, "x", Some("4"), &EN, &mut none).is_some());
+    let unplaced = item("warning: 5 is dropped\nunknown name nosuch\n", "");
+    assert_eq!(check(&unplaced, "x", Some("error: unknown name nosuch"), &EN, &mut none), None, "an error without a position after a warning");
     let def = item("", "");
     let mut sig = |n: &str| (n == "twin").then(|| "(twin n:num) (num, num)".to_string());
     assert_eq!(check(&def, "(def (twin n) (n, n + 1))", Some("(twin n:num) (num, num)"), &EN, &mut sig), None);

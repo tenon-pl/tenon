@@ -84,7 +84,7 @@ fn main() -> ExitCode {
             Some(o) => match std::fs::write(&o, text) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => {
-                    note(format_args!("error: cannot write {o}: {}\n", e.kind()));
+                    note(format_args!("cannot write {o}: {}\n", e.kind()));
                     ExitCode::from(1)
                 }
             },

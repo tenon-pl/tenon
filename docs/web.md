@@ -54,7 +54,7 @@ s.close();
 | `repl()` | a new session of `tenon repl` (`Repl`); several may be open at once, each with its own definitions |
 | `session(setup, text)` | the block `text` fed a line at a time to a new session after the lines of `setup`, as the documents' site runs a block: `{setup, items}`, what the setup wrote and, for each item of the block, `{lines: [first, end], text}`, its lines (counted from 0, the end not included) and what it wrote |
 
-- A program's error is text in what `run` gives, as `tenon` writes it, not a JavaScript error: `<source>:1:4: error: expected an expression, found the end`. The text `run` is given is named `<source>`, and each item a session reads `<repl>`, as in `tenon repl` ([Checks and warnings](errors.md#positions) section 0).
+- A program's error is text in what `run` gives, as `tenon` writes it, not a JavaScript error: `<source>:1:4: expected an expression, found the end`. The text `run` is given is named `<source>`, and each item a session reads `<repl>`, as in `tenon repl` ([Checks and warnings](errors.md#positions) section 0).
 
 **A `Repl`**
 
@@ -105,7 +105,7 @@ w.terminate();
 
 - Only std is installed; a program cannot read files: `(import NAME)` finds only std's modules, and the error says there is no file `NAME.tn`.
 - The program `run` is given has no file: the positions of its errors are written `<source>:LINE:COL`, not with the file's path.
-- A session refuses the commands that use files, time items or end the session (`:load`, `:reload`, `:save`, `:replay`, `:set time`, `:q`): the line writes `error: :save is not available here; tenon repl has it`. The other commands answer as in `tenon repl` ([Interactive sessions](repl.md#commands)).
+- A session refuses the commands that use files, time items or end the session (`:load`, `:reload`, `:save`, `:replay`, `:set time`, `:q`): the line writes `:save is not available here; tenon repl has it`. The other commands answer as in `tenon repl` ([Interactive sessions](repl.md#commands)).
 - The deepest nesting of calls is 500, not the default 2000 ([Function definitions](functions.md#redefinition-recursion)): past it, the run ends with the language's error `recursion deeper than 500 calls in NAME, the run's limit`. A browser or Node gives WebAssembly a stack of about a megabyte, which about 1000 nested calls fill; a self tail call adds no level.
 - Recursion the depth limit does not count, such as reading an expression nested thousands of levels deep, can still fill the stack: the call then throws `TenonError` (`Maximum call stack size exceeded` or the like).
 - `load` runs in the calling thread: in a page, a long run holds up the page until it ends, and it cannot be stopped. `loadWorker` runs in another thread and can be stopped; values cross between the threads as text.

@@ -237,12 +237,6 @@ impl<'f> Fc<'f> {
         Some(format!("{:?}, {}, {}", p.path(), p.line(), p.column()))
     }
 
-    /// `f` writing a call of the statement being written (`calls::here`).
-    pub(super) fn at_here(&mut self, f: impl FnOnce(&mut Self) -> R<String>) -> R<String> {
-        let site = self.site();
-        super::calls::with_here(site, || f(self))
-    }
-
     /// Whether the closure bound to `l` takes its parameter by reference (`Closure::own`); one
     /// written in place where a `@tail` parameter takes it binds the value itself.
     pub(super) fn lends_param(&self, l: LocalId) -> bool {
@@ -911,14 +905,14 @@ impl<'f> Fc<'f> {
                 a => self.read(g, a)?,
             },
             Rhs::Global(i) => format!("g{i}()"),
-            Rhs::Call(c) => self.at_here(|fc| fc.call(g, c))?,
-            Rhs::Builtin(b) => self.at_here(|fc| fc.builtin(g, b, ty))?,
+            Rhs::Call(c) => self.call(g, c)?,
+            Rhs::Builtin(b) => self.builtin(g, b, ty)?,
             Rhs::Same(a, b) => {
                 let a = self.refer(g, a)?;
                 let b = self.refer(g, b)?;
                 g.truth(ty, &format!("rt::Same::same({a}, {b})"))?
             }
-            Rhs::Method(m) => self.at_here(|fc| fc.method(g, m, ty))?,
+            Rhs::Method(m) => self.method(g, m, ty)?,
             Rhs::Case(c) => self.case(g, c)?,
             Rhs::Tag(t) => {
                 let tt = ty.clone();
@@ -951,7 +945,7 @@ impl<'f> Fc<'f> {
                 tuple_of(&xs, spaced)
             }
             Rhs::Closure(c) => self.copy_closure(g, c, ty)?,
-            Rhs::Apply(a) => self.at_here(|fc| fc.apply(g, a))?,
+            Rhs::Apply(a) => self.apply(g, a)?,
             Rhs::Freeze(a) => match a {
                 Atom::Local(l) => self.frozen(*l),
                 _ => return Err("a freeze of no local".into()),
@@ -973,7 +967,6 @@ impl<'f> Fc<'f> {
         match c {
             Conv::Fn { f, .. } => {
                 let h = g.p.function(*f);
-                let short = tenon_lang::ir::short_name(h.name);
                 let mut args = Vec::new();
                 for q in &h.params {
                     args.push(match pass_of(q) {
@@ -988,8 +981,8 @@ impl<'f> Fc<'f> {
                         _ => v.to_string(),
                     });
                 }
-                let cx = self.cx();
-                Ok(format!("{}?", super::calls::entered(cx, &format!("{short:?}"), 1, format!("f{f}({CX_ARG}{f}{CX_ARG}{})", args.join(", ")), None)))
+                self.cx();
+                Ok(format!("f{f}({CX_ARG}{f}{CX_ARG}{})?", args.join(", ")))
             }
             Conv::Builtin { callee, .. } if callee.host.is_none() => {
                 let tag = callee.name.name();
@@ -1005,7 +998,7 @@ impl<'f> Fc<'f> {
             }
             Conv::Builtin { callee, .. } => {
                 let b = BuiltinCall { callee: callee.clone(), types: Vec::new(), dicts: Vec::new(), args: Vec::new(), last: None, tail: false };
-                let r = super::calls::with_here(None, || self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out))?;
+                let r = self.host_call(g, &b, &[], Some(HostLast::Expr(v.to_string(), in_ty.clone())), out, None)?;
                 let whole = declared(callee).and_then(|s| s.param(0)).is_some_and(|p| matches!(p.ty, Ty::Var(_)));
                 // What the call borrows of `v` ends with the statement, before `v` is dropped.
                 Ok(if whole { r } else { format!("{{ let r = {r}; r }}") })

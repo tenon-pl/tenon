@@ -201,7 +201,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 检查错误 | [errors_cn.md #check-errors](errors_cn.md#check-errors) |
 | 运行时失败 | [errors_cn.md #runtime](errors_cn.md#runtime) |
 | 警告 | [errors_cn.md #warnings](errors_cn.md#warnings) |
-| `extern` 的写法、`@pure`、运算符的声明、实现的分派 | [std_cn.md #declarations](std_cn.md#declarations) |
+| `extern` 的写法、`@pure`、`@at`、运算符的声明、实现的分派 | [std_cn.md #declarations](std_cn.md#declarations) |
 | Rust 路径 `@rust PATH`、`(rust ...)` | [std_cn.md #rust-paths](std_cn.md#rust-paths) |
 | Rust 包 `(crate ...)` | [std_cn.md #crates](std_cn.md#crates) |
 | 参数的属性 `@tail`、`@closure`、`@mut`、`@rust RTYPE` | [std_cn.md #declarations](std_cn.md#declarations) |

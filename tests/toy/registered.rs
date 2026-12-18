@@ -53,6 +53,12 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
     if !l.has_code("toy.upper") {
         l.typed("toy.upper", tenon_lang::Named { f: crate::toy::upper, path: "crate::toy::upper" });
     }
+    if !l.has_code("toy.stop") {
+        l.typed("toy.stop", tenon_lang::Named { f: crate::toy::stop, path: "crate::toy::stop" });
+    }
+    if !l.has_code("toy.abort") {
+        l.typed("toy.abort", tenon_lang::Named { f: crate::toy::abort, path: "crate::toy::abort" });
+    }
     if !l.has_code("toy.yield") {
         l.typed("toy.yield", tenon_lang::Named { f: crate::toy::r#yield, path: "crate::toy::r#yield" });
     }

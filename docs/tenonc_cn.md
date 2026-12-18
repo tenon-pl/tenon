@@ -41,8 +41,8 @@ r = (compile "a+b")
 ```
 
 - `tenonc build prog.tn` 写出 crate `prog`（依赖 `regex = "1"`、`tenon-lang` 和 `tenon-std`），构建它，把可执行文件的路径写到 stdout。
-- 运行它写出 `1 0 1`，然后以 `prog.tn:6:16: error: regex.compile: regex parse error: ...`（在失败的那个调用上，然后是 `regex::Error` 的 `Display`，几行）结束，退出码 1。
-- `tenonc tenon regex.tn` 构建 `tenon`，`tenon prog.tn` 在进程里写出同样的东西。
+- 运行它写出 `1 0 1`，然后以 `regex parse error: ...`（`regex::Error` 的 `Display`，几行，没有位置：《[检查与警告](errors_cn.md#runtime)》 第 2 节）结束，退出码 1。
+- `tenonc tenon regex.tn` 构建 `tenon`，`tenon prog.tn` 在进程里写出同样的东西，错误在失败的那个调用上，写出函数名：`prog.tn:6:16: regex.compile: regex parse error: ...`。
 
 <details>
 <summary>细节</summary>
@@ -155,13 +155,13 @@ r = (compile "a+b")
 - 元组就是参数、或是别的元组的一个位置时，多长都行：Rust 函数收位置一样多的 Rust 元组。Rust 只为至多 12 个位置的元组实现它的 trait，所以在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，声明的元组至多 12 个位置；更多时 `tenonc` 指出是哪个参数或结果：
 
   ```text
-  error: M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
+  M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
   ```
 
   类型变量和不带 `@closure` 的函数收任意长的，存成 `tenon_lang::rt::Long`（《[宿主怎样登记](host_cn.md)》 第 10.3 节）。
 - `@closure` 写在参数前：`fn count_if(f: impl Fn(&str) -> i64, xs: &[String]) -> i64` 声明成 `(extern (count_if @closure f:text->num xs:[text]) num)`。几个参数的函数 `f:num->num->num` 是同样多参数的闭包：`FnMut(i64, i64) -> i64`。
 - 闭包被调用的次数和顺序由 Rust 函数决定；调用之后不能留着它（`'static`）。
-- 函数值失败时（`assert`、层数上限、库的错误），闭包展开穿过 Rust 函数，调用以那个错误结束；Rust 函数自己的状态是展开留下的样子。
+- 函数值失败时（`assert`、在进程里的层数上限、库的错误），闭包展开穿过 Rust 函数，调用以那个错误结束；Rust 函数自己的状态是展开留下的样子。
 - 写成 `...` 的参数和 `@tail` 的参数不能是 `@closure`。
 - `@rust TYPE` 写在值参数前，给出实参转换成的 Rust 类型，rustc 就不用推断：用于 `impl Trait` 参数和路径上没写类型实参的泛型参数。
 
@@ -259,14 +259,14 @@ r = (compile "a+b")
 rustc 在生成的调用库函数的代码里报的错误，`tenonc` 写成一行，指出 `extern` 和原因：
 
 ```text
-error: M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: 原因
+M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...) RESULT: 原因
 ```
 
 - 同一项同一原因只写一次，rustc 自己的消息不再写出。由这一项别的错误引起的错误（rustc 从 `&mut [T]` 或 `&mut str` 参数把 `@mut` 副本推成 `[T]` 或 `str`，没有变量放得下、没有函数给得出）不写出。
 - Rust 类型接不上的外部类型也这样报，写成一行，给出第一个原因：
 
   ```text
-  error: M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): 原因
+  M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): 原因
   ```
 
   它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型的每个 `extern` 的；后者在类型接上以后再报。
@@ -383,7 +383,7 @@ t = (tally 1)
 
 **报错**
 
-- `M.NAME takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use`（运行时）
+- `M.NAME takes its argument, which the program still holds: a value of a type held in an Rc is taken only at its last use`（运行时；编译后的程序写出时没有位置）
 
 </details>
 
@@ -413,7 +413,7 @@ t = (tally 1)
 | `tenonc tenon FILE.tn ...` | 在进程里运行调用这些库的程序的 `tenon`（第 6.2 节） |
 | `tenonc python FILE.tn ...` | Python 模块，用法同模块 `tenon`（第 6.3 节） |
 
-- 用法不对时把各命令的用法写到 stderr，退出码 2；别的错误照 `tenon` 的写法写，在源里有位置的写成 `PATH:LINE:COL: error: ...`，否则 `error: ...`，退出码 1。
+- 用法不对时把各命令的用法写到 stderr，退出码 2；别的错误照 `tenon` 的写法写，在源里有位置的写成 `PATH:LINE:COL: MESSAGE`，否则只写消息，退出码 1。
 
 <a id="tenonc-build"></a>
 ### 6.1 `tenonc build`
@@ -427,7 +427,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个按它的路径名装成一个只有声明的库（同所有 import 一样从 `FILE` 的目录数起），和 std 一起装上，再读、查程序。
 - 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
 - `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
-- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写到 stderr、退出码 1，同 `tenon`（`prog.tn:6:16: error: ...`，失败的那个调用在给 `tenonc` 的文件里的位置），流关闭了或写不进去时也一样（《[程序](program_cn.md#command)》第 4 节）。
+- 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写到 stderr、退出码 1，成功时和 `assert` 失败时同 `tenon`（`prog.tn:6:16: MESSAGE`，那个 `assert` 在给 `tenonc` 的文件里的位置）；库自己的失败只写它的消息（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。流关闭了或写不进去时也这样（《[程序](program_cn.md#command)》第 4 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#tenonc)》 第 10.1 节）。
 
 <details>

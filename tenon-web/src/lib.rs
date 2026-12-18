@@ -143,7 +143,7 @@ impl Repl {
             Asks::Time(_) => Some(":set time"),
         };
         if let Some(c) = refused {
-            err.put(&format!("error: {c} is not available here; tenon repl has it\n"));
+            err.put(&format!("{c} is not available here; tenon repl has it\n"));
         }
         Reply { printed: self.printed.take(), notes: err.take(), value: out.take() }
     }
@@ -297,7 +297,7 @@ pub mod wasm {
     pub extern "C" fn repl_line(id: u32) {
         keep_panics();
         let line = input_text();
-        let out = SESSIONS.with_borrow_mut(|(_, all)| all.get_mut(&id).map_or_else(|| "error: no session\n".to_string(), |r| r.line(&line)));
+        let out = SESSIONS.with_borrow_mut(|(_, all)| all.get_mut(&id).map_or_else(|| "no session\n".to_string(), |r| r.line(&line)));
         OUTPUT.set(out);
     }
 

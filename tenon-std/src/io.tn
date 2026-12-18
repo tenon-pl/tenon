@@ -72,5 +72,5 @@
 # The values x written to stderr, each by its show, separated by spaces.
 (extern (print x:a...) where a: show)
 
-# Nothing when c is not 0; else the run ends with the error msg.
-(extern (assert c:num msg:text))
+# Nothing when c is not 0; else the run ends with the error msg, at the call (@at).
+(extern @at (assert c:num msg:text))

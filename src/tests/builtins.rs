@@ -41,6 +41,9 @@ fn declarations() {
     assert_eq!(sigs[1].decl(), "(extern (y n:text t:text) text?)");
     let pure = parse("# Pure.\n(extern @pure (z l:[a]) [a] where a: eq)", "").unwrap();
     assert_eq!(pure[0].decl(), "(extern @pure (z l:[a]) [a] where a: eq)");
+    let at = parse("# At the call.\n(extern @at @pure (z n:num) num)", "").unwrap();
+    assert!(at[0].at && at[0].pure && !pure[0].at, "@at is read with @pure");
+    assert_eq!(at[0].decl(), "(extern @at @pure (z n:num) num)");
     let named = parse("# Any names.\n(extern @pure (z n:key m:(table.table key elem) l:[elem]) [key] where elem: eq)", "").unwrap();
     assert_eq!(named[0].decl(), "(extern @pure (z n:a m:(table a b) l:[b]) [a] where b: eq)", "a name that names no type is a type variable; outside a program every type name is short");
     let e = parse("# Not seen.\n(extern (z m:(table key elem)) num)", "").unwrap_err();
@@ -56,11 +59,11 @@ fn declarations() {
         ("# a\n(extern (x n:num... g:[text]) [text])", "only function parameters take ..."),
         ("# a\n(extern (x g:[text]) [text] where a: eq)", "x: a in where is no type variable of its signature"),
         ("# a\n(extern (x n:num.int g:[text]) [text])", "unknown type num.int"),
-        ("# a\n(extern @kept (x g:[text]) [text])", "unknown attribute @kept; known: @pure @prefix @rust"),
+        ("# a\n(extern @kept (x g:[text]) [text])", "unknown attribute @kept; known: @at @pure @prefix @rust"),
         ("# a\n(extern @uncounted (x g:[text]) [text])", "unknown attribute @uncounted"),
         ("# a\n(extern @switch (x g:[text]) [text])", "unknown attribute @switch"),
         ("# a\n(extern (x g:[text]) [text]", "unclosed"),
-        ("(infix left 5 +)\n# a\n(extern @timed (+ a:num b:num) num)", "unknown attribute @timed; known: @pure @prefix @rust"),
+        ("(infix left 5 +)\n# a\n(extern @timed (+ a:num b:num) num)", "unknown attribute @timed; known: @at @pure @prefix @rust"),
         ("# a\n(extern @pipe (x g:[text]) [text])", "unknown attribute"),
         ("# a\n(extern (x f:text->num))", "a function without a result takes values and a last x:a..."),
         ("(infix left 5 +)\n# a\n(extern (+ a:num b:num...) num)", "+: an operator declared extern takes values, each written once"),
@@ -99,7 +102,7 @@ fn condition_signatures() {
     assert!(!fits("text->text", "[text]->[text]") && !fits("text->num", "[text]->num") && !fits("[text]->[text]", "text->text"));
     for (bad, msg) in [
         ("# a\n(extern (x g:[text]) num.any)", "unknown type num.any"),
-        ("# a\n(extern @eq (x g:[a]) [a])", "unknown attribute @eq; known: @pure @prefix @rust"),
+        ("# a\n(extern @eq (x g:[a]) [a])", "unknown attribute @eq; known: @at @pure @prefix @rust"),
         ("# a\n(extern (x g:[a]) [a] where a: eqq)", "x: unknown trait eqq"),
         ("# a\n(extern (x y:a... n:num))", "a function without a result takes values and a last x:a... of a type of its own"),
     ] {

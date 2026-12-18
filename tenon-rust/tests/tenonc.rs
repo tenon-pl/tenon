@@ -137,9 +137,9 @@ fn a_program_is_written_as_a_module_a_main_or_its_ir() {
     let ir = made(&d, &["prog.tn", "--ir"], &[]);
     assert!(ir.starts_with("program owned\n") && ir.contains("builtin lib.add declared"), "{ir}");
     assert!(!d.join("prog").exists() && !d.join("args").exists(), "no crate is made");
-    assert_eq!(error(&d, &["gone.tn"], &[]), "error: cannot read gone.tn: entity not found\n");
-    assert!(error(&d, &["bad.tn"], &[]).starts_with("bad.tn:1:2: error: unknown name nope"));
-    assert_eq!(error(&d, &["prog.tn", "-o", "no/out.rs"], &[]), "error: cannot write no/out.rs: entity not found\n");
+    assert_eq!(error(&d, &["gone.tn"], &[]), "cannot read gone.tn: entity not found\n");
+    assert!(error(&d, &["bad.tn"], &[]).starts_with("bad.tn:1:2: unknown name nope"));
+    assert_eq!(error(&d, &["prog.tn", "-o", "no/out.rs"], &[]), "cannot write no/out.rs: entity not found\n");
 }
 
 #[test]
@@ -253,13 +253,13 @@ fn what_cannot_be_built_is_told() {
         (&["tenon", "plain.tn", "1st.tn"], "plain.tn 1st.tn declare and import no library source (a file with (crate ...) or (rust ...))".into()),
     ];
     for (args, e) in cases {
-        assert_eq!(error(&d, args, &[]), format!("error: {e}\n"), "{args:?}");
+        assert_eq!(error(&d, args, &[]), format!("{e}\n"), "{args:?}");
     }
     let wrong = error(&d, &["tenon", "wrong.tn"], &[]).replace(&*std::fs::canonicalize(&d).unwrap().to_string_lossy(), "DIR").replace('\\', "/");
-    assert_eq!(wrong, "DIR/wrong.tn:6:13: error: unknown name nope; did you mean none?\n", "at the file the library source is read from");
+    assert_eq!(wrong, "DIR/wrong.tn:6:13: unknown name nope; did you mean none?\n", "at the file the library source is read from");
     let gone = error(&d, &["build", "uses_gone.tn"], &[]);
-    assert!(gone.starts_with("error: crate \"gone\" of gone: @path ") && gone.ends_with("no-such-dir: entity not found\n"), "{gone}");
-    assert_eq!(error(&d, &["build", "prog.tn"], &[("CARGO", "no-such-cargo")]), "error: cannot run no-such-cargo: entity not found\n");
+    assert!(gone.starts_with("crate \"gone\" of gone: @path ") && gone.ends_with("no-such-dir: entity not found\n"), "{gone}");
+    assert_eq!(error(&d, &["build", "prog.tn"], &[("CARGO", "no-such-cargo")]), "cannot run no-such-cargo: entity not found\n");
 }
 
 /// Errors elsewhere than in the calls of library functions are written as rustc gives them, once
@@ -268,11 +268,11 @@ fn what_cannot_be_built_is_told() {
 fn errors_elsewhere_are_written_as_rustc_gives_them() {
     let d = dir("elsewhere", &[("prog.tn", "(import lib)\n(add 1 2)\n"), ("lib.tn", LIB)]);
     let failed = |json: &str| error(&d, &["build", "prog.tn", "-o", "out"], &[("FAKE_FAIL", "1"), ("FAKE_JSON", json)]);
-    assert_eq!(failed(""), "   Compiling prog\nerror: cargo build of out failed\n");
+    assert_eq!(failed(""), "   Compiling prog\ncargo build of out failed\n");
     let message = |text: &str| format!(r#"{{"reason":"compiler-message","target":{{"src_path":"/lib.rs"}},"message":{{"level":"error","message":"m","rendered":"{text}\n","spans":[{{"is_primary":true,"byte_start":0}}]}}}}"#);
     let aborting = r#"{"reason":"compiler-message","target":{"src_path":"/lib.rs"},"message":{"level":"error","message":"aborting","rendered":"aborting\n","spans":[]}}"#;
-    assert_eq!(failed(&format!("{}\n{aborting}", message("error: one"))), "   Compiling prog\nerror: one\nerror: cargo build of out failed: 1 error\n");
-    assert_eq!(failed(&[message("error: one"), message("error: two"), message("error: one")].join("\n")), "   Compiling prog\nerror: one\nerror: two\nerror: cargo build of out failed: 2 errors\n");
+    assert_eq!(failed(&format!("{}\n{aborting}", message("error: one"))), "   Compiling prog\nerror: one\ncargo build of out failed: 1 error\n");
+    assert_eq!(failed(&[message("error: one"), message("error: two"), message("error: one")].join("\n")), "   Compiling prog\nerror: one\nerror: two\ncargo build of out failed: 2 errors\n");
 }
 
 /// The fenced blocks of `docs/NAME.md`, each its lines, without the line ends' comments.
@@ -302,7 +302,7 @@ fn the_examples_of_the_document_are_those_tested() {
         let file = |i: usize| found[i].join("\n").replace("# regex.tn", "#").replace("# prog.tn", "#");
         let d = dir(&format!("example-{name}"), &[("regex.tn", &file(0)), ("prog.tn", &file(1))]);
         let module = made(&d, &["prog.tn"], &[]);
-        assert!(module.contains("rt::at(rt::wrap(rt::host(cx, regex::Regex::new, (rt::Pass::pass(&lit0(), &mut Default::default()),))).ok(\"regex.compile\"), \"prog.tn\", 4, 5)?"), "{module}");
+        assert!(module.contains("rt::wrap(rt::host(cx, regex::Regex::new, (rt::Pass::pass(&lit0(), &mut Default::default()),))).ok(\"regex.compile\")?"), "{module}");
         let plain = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/plain");
         let tested: Vec<String> = std::fs::read_dir(plain).unwrap().flat_map(|f| read(f.unwrap().path()).lines().map(|l| l.trim().to_string()).collect::<Vec<_>>()).collect();
         let quoted: Vec<&String> = found[2..].iter().flatten().filter(|l| ["(extern", "(foreign", "(impl", "(crate", "(def"].iter().any(|w| l.starts_with(w))).collect();

@@ -4,4 +4,4 @@ tenon -e "(assert (1 == 2) (show 5))"
 1
 ==== stdout
 ==== stderr
-<-e>:1:1: error: 5
+<-e>:1:1: 5

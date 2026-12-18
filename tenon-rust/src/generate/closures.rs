@@ -5,7 +5,6 @@ use super::{R, Gen, Repr};
 use super::tuples::{bare, joined, tuple_of};
 use super::types::{copy, sum_of, word};
 use super::body::{Fc, borrowed, local};
-use super::calls::placed;
 
 impl<'f> Fc<'f> {
     pub(super) fn bodies(&self) -> &walk::Closures {
@@ -340,24 +339,14 @@ impl<'f> Fc<'f> {
             _ => a,
         };
         let fl = local(&a.f)?;
-        let here = super::calls::here();
-        let inner = self.application(g, a, fl, here.as_deref())?;
-        Ok(match &a.written {
-            Some(w) => {
-                let cx = self.cx();
-                let w = g.text(w);
-                let enter = placed(here.as_deref(), &format!("rt::enter({cx}, {w})"));
-                format!("{}?", placed(here.as_deref(), &format!("{{ let _w = {enter}?; {inner} }}")))
-            }
-            None => format!("{}?", placed(here.as_deref(), &inner)),
-        })
+        Ok(format!("{}?", self.application(g, a, fl)?))
     }
 
-    /// The application `a` of the function `fl`, one call deeper unless it is a part of the code, as a Rust expression giving a
-    /// `Result`.
-    fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId, here: Option<&str>) -> R<String> {
+    /// The application `a` of the function `fl` as a Rust expression giving a `Result`, on a new
+    /// stack where this one runs low unless it is a part of the code.
+    fn application(&mut self, g: &mut Gen, a: &Apply, fl: LocalId) -> R<String> {
         if let Some(c) = self.inline_apply.get(&fl).copied() {
-            return self.applied(g, a, c, here);
+            return self.applied(g, a, c);
         }
         let lent = self.repr[fl as usize] == Repr::ByRef && self.lends_param(fl);
         let mut xs = Vec::new();
@@ -379,17 +368,11 @@ impl<'f> Fc<'f> {
             }
         };
         let (now, low) = (call(&arg)?, call("a.take().unwrap()")?);
-        let name = match self.repr[fl as usize] {
-            Repr::ByRef => self.closure_name(g, fl),
-            Repr::RefCell => format!("{}.borrow().name()", self.name(fl)),
-            _ => format!("{}.name()", self.name(fl)),
-        };
-        let enter = placed(here, &format!("rt::enter({cx}, {name})"));
-        Ok(format!("{{ let _d = {enter}?; if rt::run_low() {{ let mut a = Some({arg}); rt::again_dyn(&mut || {low}) }} else {{ {now} }} }}"))
+        Ok(format!("{{ if rt::run_low() {{ let mut a = Some({arg}); rt::again_dyn(&mut || {low}) }} else {{ {now} }} }}"))
     }
 
-    /// The function value `c` applied by `a` where it is made: its body in place, one call deeper.
-    fn applied(&mut self, g: &mut Gen, a: &Apply, c: &'f Closure, here: Option<&str>) -> R<String> {
+    /// The function value `c` applied by `a` where it is made: its body in place.
+    fn applied(&mut self, g: &mut Gen, a: &Apply, c: &'f Closure) -> R<String> {
         let mut pre = String::new();
         let lent = c.own == Own::Borrow;
         let mut vals = Vec::new();
@@ -438,10 +421,7 @@ impl<'f> Fc<'f> {
         self.declared.pop();
         self.unhide(hidden);
         let (stmts, ret) = r?;
-        let cx = self.cx();
-        let name = g.text(&c.name);
-        let enter = placed(here, &format!("rt::enter({cx}, {name})"));
-        Ok(format!("{{ let _d = {enter}?;\n{pre}{head}{stmts}Ok::<_, Error>({ret})\n}}"))
+        Ok(format!("{{\n{pre}{head}{stmts}Ok::<_, Error>({ret})\n}}"))
     }
 
     /// Takes out of the declared locals those the body of the function value `c` binds before

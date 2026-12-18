@@ -37,8 +37,8 @@ fn files(name: &str) -> std::path::PathBuf {
 fn a_program_is_read_from_stdin() {
     let dir = files("stdin");
     assert_eq!(tenon(&["-"], &dir, b"(print \"a\" 1)\n2 + 3\n"), gives(0, "5\n", "a 1\n"));
-    assert_eq!(tenon(&["-"], &dir, b"(nosuch 1)"), gives(1, "", "<stdin>:1:2: error: unknown name nosuch\n"));
-    assert_eq!(tenon(&["-"], &dir, b"\xff"), gives(1, "", "error: cannot read stdin: invalid data\n"));
+    assert_eq!(tenon(&["-"], &dir, b"(nosuch 1)"), gives(1, "", "<stdin>:1:2: unknown name nosuch\n"));
+    assert_eq!(tenon(&["-"], &dir, b"\xff"), gives(1, "", "cannot read stdin: invalid data\n"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -46,7 +46,7 @@ fn a_program_is_read_from_stdin() {
 fn imports_are_counted_from_the_file_or_the_current_directory() {
     let dir = files("imports");
     assert_eq!(tenon(&["sub/main.tn"], &dir, b""), gives(0, "8\n", ""));
-    let none = "1:1: error: import lib: no source is registered as lib, and there is no file lib.tn\n";
+    let none = "1:1: import lib: no source is registered as lib, and there is no file lib.tn\n";
     for (args, input, name) in [(["-e", IMPORTS_LIB].as_slice(), "", "<-e>"), (["-"].as_slice(), IMPORTS_LIB, "<stdin>")] {
         assert_eq!(tenon(args, &dir, input.as_bytes()), gives(1, "", &format!("{name}:{none}")));
         assert_eq!(tenon(args, &dir.join("sub"), input.as_bytes()), gives(0, "8\n", ""));
@@ -58,14 +58,14 @@ fn imports_are_counted_from_the_file_or_the_current_directory() {
 fn a_file_that_is_no_text_is_an_error() {
     let dir = files("text");
     std::fs::write(dir.join("bad.tn"), b"\xff").unwrap();
-    assert_eq!(tenon(&["bad.tn"], &dir, b""), gives(1, "", "error: cannot read bad.tn: invalid data\n"));
+    assert_eq!(tenon(&["bad.tn"], &dir, b""), gives(1, "", "cannot read bad.tn: invalid data\n"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn a_session_ends_where_stdin_is_no_text() {
     let here = Path::new(".");
-    assert_eq!(tenon(&["repl"], here, b"1\n\xff\n2\n"), gives(0, "> 1\n1\n", "error: cannot read stdin: invalid data\n"));
+    assert_eq!(tenon(&["repl"], here, b"1\n\xff\n2\n"), gives(0, "> 1\n1\n", "cannot read stdin: invalid data\n"));
     assert_eq!(tenon(&["repl"], here, b"(inc"), gives(0, "> (inc\n", ""), "an unfinished item is dropped");
 }
 
