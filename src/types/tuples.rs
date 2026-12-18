@@ -112,21 +112,23 @@ impl<'a> Elab<'a> {
                 return Err(self.about(rhs, format!("{lhs} = ... takes a tuple, as in {lhs} = (1, t), a variable that holds one or a call of a function that gives one; found {}", self.tok(rhs.at))));
             }
         };
-        let (slots, written) = self.places(names, types, &e, "", names).map_err(|(n, e)| e.at(n.and_then(|n| self.name_before(x, rhs, n, 0)).as_ref()))?;
+        let (slots, written) = self.places(names, types, &e, &mut Vec::new(), names).map_err(|(n, e)| e.at(n.and_then(|n| self.name_before(x, rhs, n, 0)).as_ref()))?;
         Ok(Pipe::Unpack(slots, e.into(), written))
     }
 
-    /// The places `names` of the tuple that is `at` of `e`, in `all`, with the types written for them.
-    /// An error comes with the name it is about.
-    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &str, all: &[Bound]) -> Result<Unpacked, (Option<Sym>, CheckError)> {
+    /// The places `names` of the tuple that is `at` of `e`, the positions from the outermost, in `all`,
+    /// with the types written for them. An error comes with the name it is about.
+    fn places(&mut self, names: &[Bound], types: Vec<Types>, e: &Pipe, at: &mut Vec<usize>, all: &[Bound]) -> Result<Unpacked, (Option<Sym>, CheckError)> {
         let mut slots = Vec::with_capacity(names.len());
         let mut written = Vec::with_capacity(names.len());
         for (i, (b, mut t)) in names.iter().zip(types).enumerate() {
             let (n, ty) = match (b, &mut t) {
                 (Bound::Names(bs), Types::Names(ts)) => {
-                    let at = format!("position {i} of {at}");
                     let ts = std::mem::take(ts);
-                    let (xs, w) = crate::interp::eval::deep(|| self.places(bs, ts, e, &at, all))?;
+                    at.push(i);
+                    let inner = crate::interp::eval::deep(|| self.places(bs, ts, e, at, all));
+                    at.pop();
+                    let (xs, w) = inner?;
                     slots.push(Slot::Names(xs, w));
                     written.push(None);
                     continue;
@@ -145,7 +147,7 @@ impl<'a> Elab<'a> {
             };
             let kind = if matches!(holds, Holds::Fn(..)) { "function" } else { "value" };
             if let Some(k) = self.local_kind(n).filter(|k| *k != kind) {
-                return Err((Some(n), format!("{n} is a {k} variable, so it cannot hold position {i} of {at}{}", show_tuple_taken(e)).into()));
+                return Err((Some(n), format!("{n} is a {k} variable, so it cannot hold position {i} of {}{}", positions(at), show_tuple_taken(e)).into()));
             }
             if var_index(n).is_some() {
                 return Err((Some(n), format!("{n} is a global variable; {} = ... binds local variables", Bound::all(all)).into()));
@@ -161,6 +163,11 @@ impl<'a> Elab<'a> {
         }
         Ok((slots.into(), crate::sema::ast::names_written(written)))
     }
+}
+
+/// `position i of ` for each position of `at`, the innermost first.
+fn positions(at: &[usize]) -> String {
+    at.iter().rev().map(|i| format!("position {i} of ")).collect()
 }
 
 /// The slots of the names of `(a, b, ...) = ...` and the types written for them.
