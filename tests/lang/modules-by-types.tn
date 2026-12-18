@@ -103,6 +103,114 @@ names |> length |> print
 # expect value: 23
 
 # ---
+# Where the function chosen takes all its parameters, the expression reads the value before it as
+# where that function is written: with no junction where nothing else in it reads the value.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+[1, 2] |> ((pair "x") == "x") |> print
+[1, 2] |> ((pair "x") == "x" && (size > 11)) |> print
+
+# expect stderr: 1
+# expect stderr: 1
+# expect warning: (imports.pick_b.pair "x") == "x" does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+[1, 2] |> ((imports.pick_b.pair "x") == "x") |> print
+[1, 2] |> ((imports.pick_b.pair "x") == "x" && (imports.pick_a.size > 11)) |> print
+
+# expect stderr: 1
+# expect stderr: 1
+# expect warning: (imports.pick_b.pair "x") == "x" does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# The value before that the function chosen does not read is dropped, with the warning of writing it.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+5 |> (pair "x") |> print
+3 |> (lead [5, 6]) |> print
+(def (f y:num) y |> (pair "z"))
+(print (f 1))
+
+# expect stderr: x
+# expect stderr: 5
+# expect stderr: z
+# expect warning: (imports.pick_b.pair "x") does not read the previous step's output, which is dropped
+# expect warning: (imports.pick_a.lead [5, 6]) does not read the previous step's output, which is dropped
+# expect warning: f: (imports.pick_b.pair "z") does not read the previous step's output, which is dropped
+# expect value: 5
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+5 |> (imports.pick_b.pair "x") |> print
+3 |> (imports.pick_a.lead [5, 6]) |> print
+(def (f y:num) y |> (imports.pick_b.pair "z"))
+(print (f 1))
+
+# expect stderr: x
+# expect stderr: 5
+# expect stderr: z
+# expect warning: (imports.pick_b.pair "x") does not read the previous step's output, which is dropped
+# expect warning: (imports.pick_a.lead [5, 6]) does not read the previous step's output, which is dropped
+# expect warning: f: (imports.pick_b.pair "z") does not read the previous step's output, which is dropped
+# expect value: 5
+
+# ---
+# Where a function is taken, the call is read as the function chosen would be: the function of the
+# tuple or of the first of several parameters it lacks, the body of a function of the value given,
+# or a value.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (c) (list.map (mix 1) [2, 3]))
+(def (k xs:[(num, num)]) (list.map (mix 1) xs))
+(print (list.map (join3 1) [(2, 3), (4, 5)]) (list.map (join3 "a") [("b", "c")]))
+(print (k [(4, 5)]) (list.map (mix "a") ["b", "c"]) (list.map (pair "x") [1, 2]))
+
+# expect stderr: [123, 145] [bac]
+# expect stderr: [145] [b, c] [x, x]
+# expect signature c: (c) [num->num]
+# expect warning: (def (c) ...) is never used: it runs only where a later item calls it
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (c) (list.map (imports.pick_a.mix 1) [2, 3]))
+(def (k xs:[(num, num)]) (list.map (imports.pick_a.mix 1) xs))
+(print (list.map (imports.pick_a.join3 1) [(2, 3), (4, 5)]) (list.map (imports.pick_b.join3 "a") [("b", "c")]))
+(print (k [(4, 5)]) (list.map (imports.pick_b.mix "a") ["b", "c"]) (list.map (imports.pick_b.pair "x") [1, 2]))
+
+# expect stderr: [123, 145] [bac]
+# expect stderr: [145] [b, c] [x, x]
+# expect signature c: (c) [num->num]
+# expect warning: (def (c) ...) is never used: it runs only where a later item calls it
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (h xs) (list.map (join3 1) xs))
+
+# expect error: 4:23: def (h xs): map takes f:a->b; (imports.pick_a.join3 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write xs:TYPE
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (h xs) (list.map (imports.pick_a.join3 1) xs))
+
+# expect error: 4:23: def (h xs): map takes f:a->b; (imports.pick_a.join3 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write xs:TYPE
+
+# ---
 # What the rest of the function tells decides, in whatever order it is written.
 (import imports.flow)
 (import imports.pick_a)

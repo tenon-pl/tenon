@@ -60,6 +60,18 @@ fn open_instance(s: &mut Solver, f: &crate::types::sums::OpenField) -> Inst {
     Inst { params, result, vars, needs: Vec::new(), nothing: false, of: Of::Field }
 }
 
+/// What the call of a name the check chooses the function of is read as where a function is taken, as the
+/// function chosen would be (`Judge::place_function`).
+#[derive(Clone, Copy, PartialEq)]
+enum As {
+    /// The function of what it lacks, several parameters, by a `Lacks` constraint.
+    Lacks,
+    /// The body of a function of the value given.
+    Body,
+    /// A value given there.
+    Value,
+}
+
 /// The types of `f` that a `Pick` chooses by, where a use of it lacks `left` parameters.
 fn choice(f: &Fun, left: usize) -> crate::sema::solve::Choice {
     let s = sig(f);
@@ -881,20 +893,23 @@ impl<'a> Judge<'a> {
         let all = o.all.iter().zip(&left).map(|(f, l)| choice(f, *l)).collect();
         let before = fed.as_ref().map(|(.., from)| *from).or(v.map(|v| v.ty));
         let fed = fed.map(|(y, takes, _)| (y, takes));
-        let id = s.pick(self.after(i), all, types, before, used, told);
+        let function = self.function_at.take_if(|(j, _)| *j == i).map(|(_, f)| f);
+        let curried = function.filter(|_| !self.mark(i).inner.any()).map(|f| f.to.ty);
+        let id = s.pick(self.after(i), all, types, before, used, told, curried);
         let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), used);
         let open = self.open.len() as u32 - 1;
-        self.picks.insert(id, OpenPick { o, p, args, i, v, on, terms, places, fed, used, body: self.body, scope: self.scope, open, binds });
+        self.picks.insert(id, OpenPick { o, p, args, i, v, on, terms, places, fed, used, body: self.body, scope: self.scope, open, binds, function });
         gives(t, o.gives_nothing(), out)
     }
 
     /// The call of the name that `id` asked which function it is, now chosen: as if that was written.
     #[cold]
     pub(super) fn read_pick(&mut self, s: &mut Solver, id: Id) {
-        let Some(OpenPick { o, p, args, i, v, on, terms, places, fed, used, body, scope, open, binds }) = self.picks.remove(&id) else { return };
+        let Some(OpenPick { o, p, args, i, v, on, terms, places, fed, used, body, scope, open, binds, function }) = self.picks.remove(&id) else { return };
         let crate::sema::solve::Outcome::Picked(k) = *s.outcome(id) else { return };
         (self.body, self.scope) = (body, scope);
         o.choose(k);
+        self.picked.push(i);
         let f: &'a Fun = &o.all[k];
         let sig: &'a Sig = sig(f);
         let mut inst = self.instance(s, f, args);
@@ -918,17 +933,31 @@ impl<'a> Judge<'a> {
                 }
             }
         }
+        let reading = function.map(|_| {
+            let m = Marks::picked(self, s, i, p);
+            match (self.several(f, n) && !m.inner.any(), m.reads.any() || !m.gives) {
+                (true, _) => As::Lacks,
+                (false, true) => As::Body,
+                (false, false) => As::Value,
+            }
+        });
+        if reading == Some(As::Lacks)
+            && let (Some(v), Some(on)) = (v, on.filter(|on| v.is_some_and(|v| v.var != on.var)))
+        {
+            s.equal(at, on.ty, v.ty);
+            self.codes[self.body].vars[on.var as usize].same = v.var;
+        }
         let mut out = Vec::new();
         let mut all = terms;
         let first = inst.params.len() - left;
-        let t = match (left, v, fed) {
+        let t = match (left, v.filter(|_| reading != Some(As::Lacks)), fed) {
             (0, v, fed) => {
                 if let (Some(v), Some(on)) = (v, on.filter(|on| v.is_some_and(|v| v.var != on.var))) {
                     s.equal(at, on.ty, v.ty);
                     self.codes[self.body].vars[on.var as usize].same = v.var;
                 }
-                if let (Some(v), Some((_, takes))) = (v, fed) {
-                    s.equal(at, takes, v.ty);
+                if let Some((y, _)) = fed {
+                    self.withdraw(s, y);
                 }
                 let nothing = inst.nothing;
                 gives(self.filled(i, f, &mut inst, all, None), nothing, &mut out)
@@ -970,7 +999,70 @@ impl<'a> Judge<'a> {
         if let Some(t) = &t {
             s.equal(at, used, type_of(t));
         }
-        self.open[open as usize] = Open::Is(close(out, t));
+        let t = close(out, t);
+        let (Some(fp), Some(reading)) = (function, reading) else {
+            self.open[open as usize] = Open::Is(t);
+            return;
+        };
+        let Open::Is(body) = std::mem::replace(&mut self.open[fp.whole as usize], Open::Is(Term::new(Kind::Global(0), Ty::Nothing))) else { unreachable!("the body of a function") };
+        let whole = match reading {
+            As::Body => {
+                self.open[open as usize] = Open::Is(t);
+                self.as_body(s, p, i, fp, body)
+            }
+            As::Lacks => match s.types.function(type_of(&t)).map(|(ps, r)| (ps.to_vec(), r)) {
+                Some((ps, gives)) => {
+                    let takes = s.types.tuple(&ps);
+                    let id = s.lacks(self.after(i), &ps, gives, fp.to.ty);
+                    let t = self.later(Open::Is(t), fp.to.ty);
+                    self.wait(id, p, i, None, fp.to, Is::Lacks { takes, gives });
+                    t
+                }
+                None => self.given(s, i, t, fp.to, false, p),
+            },
+            As::Value => self.given(s, i, t, fp.to, false, p),
+        };
+        self.open[fp.whole as usize] = Open::Is(whole);
+    }
+
+    /// The call `p` of a name the check chooses the function of, the node at `i`, where a function of `a`
+    /// giving `r` is taken, read as what writing the function chosen is read as there: the body of a function
+    /// of the value given, or a function value itself.
+    pub(super) fn open_function(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, to: Place<'a>, a: T, r: T) -> Term {
+        let decl = to.decl.and_then(|t| t.one_param()).map(|(_, r)| r);
+        let x = self.made(self.body, a);
+        let body = Place { ty: r, decl, body: true, scope: false, holds: Kept::Copies, tail: false, ..to };
+        let whole = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), to.ty);
+        let fp = FnPlace { to, body, x, whole: self.open.len() as u32 - 1 };
+        self.function_at = Some((i, fp));
+        let t = self.copied(to.holds, |j| j.value_at(s, p, i, Before::of(x, a), true));
+        self.open[fp.whole as usize] = match self.function_at.take() {
+            Some(_) => Open::Is(self.as_body(s, p, i, fp, t)),
+            None => Open::Is(t),
+        };
+        whole
+    }
+
+    /// `t`, read from `p` with the value given, as the body of the function at `fp`.
+    fn as_body(&mut self, s: &mut Solver, p: &'a Pipe, i: u32, fp: FnPlace<'a>, t: Term) -> Term {
+        self.places.push((i, fp.to.ty));
+        let t = self.goes(s, i, t, fp.body, false, p);
+        self.how(p, i, &fp.to).on(function(fp.to.holds, vec![fp.x], t, ty(fp.to.ty)))
+    }
+
+    /// The reader of the value an expression around hands on, `y`, reads nothing.
+    fn withdraw(&mut self, s: &mut Solver, y: Term) {
+        let Kind::Later(j) = y.kind else { unreachable!("a value fed") };
+        let Open::Fed { join, reader, .. } = self.open[j as usize] else { unreachable!("a value fed") };
+        s.withdraw(join, reader);
+        for o in &mut self.open {
+            if let Open::Fed { join: id, reader: k, .. } = o
+                && *id == join
+                && *k > reader
+            {
+                *k -= 1;
+            }
+        }
     }
 
     /// What the arguments of a step read, the value `v` before it: what the step is handed, where a

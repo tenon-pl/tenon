@@ -204,6 +204,19 @@ struct OpenPick<'a> {
     scope: usize,
     open: u32,
     binds: bool,
+    function: Option<FnPlace<'a>>,
+}
+
+/// The place `to` where a function is taken and the call of a name the check chooses the function of is
+/// written: read as the body of a function of `x` until it is known what the call is read as there
+/// (`Judge::open_function`).
+#[derive(Clone, Copy)]
+struct FnPlace<'a> {
+    to: Place<'a>,
+    body: Place<'a>,
+    x: VarId,
+    /// The term open until then, holding what the body is read as.
+    whole: u32,
 }
 
 /// What is read later.
@@ -284,6 +297,10 @@ struct Judge<'a> {
     later: FastMap<Id, Later<'a>>,
     fields: FastMap<Id, OpenCall<'a>>,
     picks: FastMap<Id, OpenPick<'a>>,
+    /// The nodes of the names whose function is chosen, in the order chosen.
+    picked: Vec<u32>,
+    /// The node of a name the check chooses the function of, read next where a function is taken.
+    function_at: Option<(u32, FnPlace<'a>)>,
     /// Those whose arguments are read and whose term is not made yet, the last one last.
     unfilled: Vec<Id>,
     /// What the definition of its type, once told, says that a field takes, by the term of what it is given.
@@ -731,6 +748,11 @@ impl<'a> Judge<'a> {
             self.wait(id, p, i, None, to, Is::Lacks { takes, gives });
             return t;
         }
+        if let Pipe::App(Fun::Open(_), _) = p
+            && self.is_body(p, i, several)
+        {
+            return self.open_function(s, p, i, to, a, r);
+        }
         if self.is_body(p, i, several) {
             let m = self.mark(i);
             let reads = m.reads.any() || !m.gives;
@@ -824,16 +846,17 @@ impl<'a> Judge<'a> {
 
     /// Whether `p` is a call with arguments written that lacks several parameters.
     fn lacks_several(&self, p: &Pipe) -> bool {
-        let (f, n) = match p {
-            Pipe::App(f, args) => (f, args.len()),
-            Pipe::Apply(x, args) => return fn_type(self.own.get(self.body).map(|o| o.def), x).is_some_and(|t| t.params_of().0.len() > args.len() + 1),
-            _ => return false,
-        };
-        if let Fun::Open(_) = f {
-            return false;
+        match p {
+            Pipe::App(Fun::Open(_), _) => false,
+            Pipe::App(f, args) => self.several(f, args.len()),
+            Pipe::Apply(x, args) => fn_type(self.own.get(self.body).map(|o| o.def), x).is_some_and(|t| t.params_of().0.len() > args.len() + 1),
+            _ => false,
         }
-        let sig = marks::sig(f);
-        self.lacking(f, n) > 1 && n > 0 && sig.params.last().is_none_or(|p| p.rep == Rep::One)
+    }
+
+    /// Whether a call of `f` with `n` arguments written lacks several parameters.
+    fn several(&self, f: &Fun, n: usize) -> bool {
+        self.lacking(f, n) > 1 && n > 0 && marks::sig(f).params.last().is_none_or(|p| p.rep == Rep::One)
     }
 
     /// How many parameters a call of `f` with `n` arguments lacks.

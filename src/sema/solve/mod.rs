@@ -72,6 +72,10 @@ pub(crate) struct Pick {
     pub(crate) used: T,
     /// The types that only the choice tells.
     pub(crate) gives: Vec<T>,
+    /// Where the use is written where a function of one parameter is taken and its arguments read no
+    /// value: that function type, which one that lacks several parameters fits as the function of the
+    /// first of them.
+    pub(crate) curried: Option<T>,
     /// Of each function, why it was ruled out; none while it is not.
     pub(crate) out: std::cell::RefCell<Vec<Option<Why>>>,
 }
@@ -386,9 +390,10 @@ impl Solver {
     /// Which of the functions `all` a use is, the types of its arguments `args`, after the value `before`,
     /// where `used` is taken; what asks is read (`Reads::read`) once it is known. The types `gives` are
     /// only the choice's to tell.
-    pub(crate) fn pick(&mut self, at: At, all: Vec<Choice>, args: Vec<Option<T>>, before: Option<T>, used: T, gives: Vec<T>) -> Id {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn pick(&mut self, at: At, all: Vec<Choice>, args: Vec<Option<T>>, before: Option<T>, used: T, gives: Vec<T>, curried: Option<T>) -> Id {
         let out = std::cell::RefCell::new(vec![None; all.len()]);
-        self.add(at, Kind::Pick(Rc::new(Pick { all, args, before, used, gives, out })))
+        self.add(at, Kind::Pick(Rc::new(Pick { all, args, before, used, gives, curried, out })))
     }
 
     /// The place that `id` takes a value to turned out to be declared a type variable (`equal`).
@@ -396,6 +401,15 @@ impl Solver {
         let c = &mut self.all[id.0 as usize];
         if let (Kind::Put { from, to } | Kind::Give { from, to, .. }, None) = (&c.kind, &c.outcome) {
             c.kind = Kind::Equal { have: *from, want: *to };
+            self.look_again([id]);
+        }
+    }
+
+    /// The reader `k` of the junction `id` turned out to read nothing.
+    pub(crate) fn withdraw(&mut self, id: Id, k: usize) {
+        let c = &mut self.all[id.0 as usize];
+        if let (Kind::Join { readers, .. }, None) = (&mut c.kind, &c.outcome) {
+            *readers = readers.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, r)| *r).collect();
             self.look_again([id]);
         }
     }

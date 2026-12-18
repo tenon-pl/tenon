@@ -288,7 +288,15 @@ impl Solver {
                         false => !roles.junctions(t, &Site { from: before, readers: &[Reader { takes, equal }], gives: result }, false).is_empty(),
                     };
                     if !fits {
-                        return Err(Why::Before);
+                        let several = c.left > 1 && c.many.is_none() && !p.args.is_empty();
+                        return match p.curried.filter(|_| several) {
+                            Some(to) => {
+                                let rest = t.func(&lacked[1..], result);
+                                let first = t.func(&lacked[..1], rest);
+                                t.unify(first, to).map_err(|_| Why::Before)
+                            }
+                            None => Err(Why::Before),
+                        };
                     }
                     if joined {
                         return Ok(());
@@ -397,6 +405,12 @@ impl Solver {
                 let _ = self.types.unify(t, wrong);
             }
             return Look::Done(Outcome::Failed);
+        }
+        if readers.is_empty() {
+            return match self.types.unify(fills, from).and_then(|()| self.types.unify(out, gives)) {
+                Ok(()) => Look::Done(Outcome::Equal),
+                Err(clash) => Look::Fail(Fault::Differ { have: from, want: fills, clash }),
+            };
         }
         let s = Site { from, readers, gives };
         let found = self.roles.clone().junctions(&mut self.types, &s, false);

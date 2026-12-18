@@ -253,7 +253,7 @@ fn chain_of_names_chosen_by_types() {
         for i in 0..n {
             let (place, used) = (s.types.unknown(), if i + 1 == n { end } else { s.types.unknown() });
             s.put(i as u64, v, place);
-            let id = s.pick(i as u64, two_functions(), vec![Some(v)], None, used, vec![place]);
+            let id = s.pick(i as u64, two_functions(), vec![Some(v)], None, used, vec![place], None);
             uses.push((id, place, used));
             v = used;
         }

@@ -211,13 +211,15 @@ pub(super) struct Marks<'o> {
     /// The types known so far and the body read, and the open ones that a reading hangs on.
     found: Option<(&'o Judge<'o>, &'o Solver, usize)>,
     on: Vec<T>,
+    /// A name whose function is chosen is marked as that function.
+    chosen: bool,
 }
 
 impl<'o> Marks<'o> {
     /// The marks of `p`, the calls of the functions `own` of the group read by what is said so far of
     /// each giving a value; `def`, the one whose body `p` is.
     pub(super) fn of(own: &'o Owns<'o>, def: Option<&'o DefCheck<'o>>, before: Before, all: Vec<Mark>, p: &Pipe) -> (Mark, Vec<Mark>) {
-        let mut m = Marks { own, def, before, all, first: 0, functions: &[], found: None, on: Vec::new() };
+        let mut m = Marks { own, def, before, all, first: 0, functions: &[], found: None, on: Vec::new(), chosen: false };
         let r = m.mark(p, To::Value);
         (r, m.all)
     }
@@ -225,7 +227,7 @@ impl<'o> Marks<'o> {
     /// Those of `p`, a part of the text of the body `k` after the nodes `all` from the node `first` on, by
     /// the types `s` knows, once it is known which nodes are `functions`.
     pub(super) fn solved(j: &'o Judge<'o>, s: &'o Solver, k: usize, functions: &'o [u32], before: Before, (first, all): (u32, Vec<Mark>), p: &Pipe) -> Vec<Mark> {
-        let mut m = Marks { own: &j.own, def: j.own.get(k).map(|o| o.def), before, all, first, functions, found: Some((j, s, k)), on: Vec::new() };
+        let mut m = Marks { own: &j.own, def: j.own.get(k).map(|o| o.def), before, all, first, functions, found: Some((j, s, k)), on: Vec::new(), chosen: true };
         m.mark(p, To::Value);
         m.all
     }
@@ -235,9 +237,16 @@ impl<'o> Marks<'o> {
     /// the value before it. As for every argument, what a signature declares is taken, not what the call
     /// makes of its type variables.
     pub(super) fn again(j: &'o Judge<'o>, s: &'o Solver, first: u32, before: Before, to: Option<&Place>, p: &Pipe) -> (Vec<Mark>, Vec<T>) {
-        let mut m = Marks { own: &j.own, def: j.def(), before, all: Vec::new(), first, functions: &[], found: Some((j, s, j.body)), on: Vec::new() };
+        let mut m = Marks { own: &j.own, def: j.def(), before, all: Vec::new(), first, functions: &[], found: Some((j, s, j.body)), on: Vec::new(), chosen: false };
         m.value(p, to.map_or(To::Value, |to| to.decl.map_or_else(|| To::found(&s.types, to.ty), |t| To::of(t, true))));
         (m.all, m.on)
+    }
+
+    /// The mark of `p`, the node `first`, the body of a function of the value given, a name whose function is
+    /// chosen marked as that function.
+    pub(super) fn picked(j: &'o Judge<'o>, s: &'o Solver, first: u32, p: &Pipe) -> Mark {
+        let mut m = Marks { own: &j.own, def: j.def(), before: Before::Value, all: Vec::new(), first, functions: &[], found: Some((j, s, j.body)), on: Vec::new(), chosen: true };
+        m.mark(p, To::Value)
     }
 
     /// The marks of `p`, at the place `to`.
@@ -380,7 +389,10 @@ impl<'o> Marks<'o> {
 
     fn call(&mut self, f: &Fun, args: &Args) -> (Depends, Depends, bool) {
         if let Fun::Open(o) = f {
-            return self.open_call(o, args);
+            return match self.chosen && o.chosen().is_some() {
+                true => self.call(o.callee(), args),
+                false => self.open_call(o, args),
+            };
         }
         let s = sig(f);
         let branches = cases(f).map_or(0, |c| c.branches.len());

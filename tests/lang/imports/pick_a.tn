@@ -11,3 +11,5 @@
 (def (mark x:num) x)
 (def (twin l:[_]) (list.index 0 l))
 (def (desc l:[_]) (list.map show l))
+(def (join3 x:num y:num z:num) x * 100 + y * 10 + z)
+(def (mix x:num y:num z:num) x * 100 + y * 10 + z)

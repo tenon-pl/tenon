@@ -352,7 +352,14 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 let mut x = Term::new(Kind::Var(of), ty(self.j.codes[self.body].vars[of as usize].ty));
                 self.term(&mut x);
                 self.term(&mut step);
-                let Outcome::Join(u, _) = self.s.outcome(id) else { return x };
+                let u = match self.s.outcome(id) {
+                    Outcome::Join(u, _) => u,
+                    Outcome::Equal => {
+                        let Kind::Fn(f) = &mut step.kind else { unreachable!("a step") };
+                        return close(vec![Stmt::Let(f.params[0], x)], Some(take(&mut f.body)));
+                    }
+                    _ => return x,
+                };
                 let Kind::Fn(f) = &step.kind else { unreachable!("a step") };
                 let (gives, at) = (f.body.ty.clone(), self.roles.junctions[u.def]);
                 let takes = self.at(self.j.codes[self.body].vars[f.params[0] as usize].ty);

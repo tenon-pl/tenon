@@ -151,7 +151,7 @@ impl Judge<'_> {
         let mut marks = Cow::Borrowed(&self.marks[first as usize..]);
         let end = texts.last().map_or(0, |(i, _)| self.mark(*i).end);
         let functions = &functions[functions.partition_point(|i| *i < first)..functions.partition_point(|i| *i < end)];
-        if !functions.is_empty() {
+        if !functions.is_empty() || self.picked.iter().any(|i| (first..end).contains(i)) {
             let mut all = Vec::new();
             let mut before = match def {
                 Some(d) => d.stands(),

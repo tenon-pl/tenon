@@ -10,3 +10,5 @@
 shared = 2
 (def (none x:num) x)
 (def (desc x:num) (show x))
+(def (join3 x:text y:text z:text) (text.join x [y, z]))
+(def (mix x:text y:text) (text.join x [y]))
