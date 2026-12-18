@@ -1002,11 +1002,18 @@ pub(crate) struct Written<'s> {
     done: FastMap<T, Ty>,
     /// Unknowns written as another type.
     as_of: FastMap<T, T>,
+    /// What `vars_of` finds, from no variable known, for a sum of a pattern, by its place, at a type.
+    bound: FastMap<(usize, T), (Arc<Sum>, Vars)>,
+    /// What `sum` made with each set of variables: sums nested deep share their parts.
+    mapped: FastMap<Vars, crate::types::Mapped>,
 }
+
+/// The types of the variables of a pattern, in the order met.
+type Vars = Vec<(u32, Ty)>;
 
 impl<'s> Written<'s> {
     pub(super) fn new(types: &'s Types, first: u32) -> Written<'s> {
-        Written { types, first, vars: FastMap::default(), done: FastMap::default(), as_of: FastMap::default() }
+        Written { types, first, vars: FastMap::default(), done: FastMap::default(), as_of: FastMap::default(), bound: FastMap::default(), mapped: FastMap::default() }
     }
 
     /// Writes `t`, while it is not known, as `u`.
@@ -1071,9 +1078,11 @@ impl<'s> Written<'s> {
 
     /// The sum `whole`, read with the arguments `args`, given the arguments `parts`.
     fn sum(&mut self, whole: &Ty, args: &[Ty], parts: &[T]) -> Ty {
-        let mut vars: Vec<(u32, Ty)> = Vec::new();
+        let mut vars: Vars = Vec::new();
         args.iter().zip(parts).for_each(|(a, t)| self.vars_of(a, *t, &mut vars));
-        whole.map_vars(&mut |k| vars.iter().find(|(j, _)| *j == k).map_or(Ty::Nothing, |(_, t)| t.clone()))
+        let f = vars.clone();
+        let done = self.mapped.entry(vars).or_default();
+        whole.map_shared(done, &mut |k| f.iter().find(|(j, _)| *j == k).map_or(Ty::Nothing, |(_, t)| t.clone()))
     }
 
     /// Puts in `vars` what each variable of `pattern` is where the whole is `t`.
@@ -1094,6 +1103,16 @@ impl<'s> Written<'s> {
             }
             Ty::Fn(ps, r) => ps.iter().chain([&**r]).collect(),
             Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().collect(),
+            Ty::Sum(s) | Ty::Rec(s) if vars.is_empty() => {
+                let at = (Arc::as_ptr(s) as usize, types.root(t));
+                if let Some((_, found)) = self.bound.get(&at) {
+                    vars.clone_from(found);
+                    return;
+                }
+                s.args.iter().zip(types.parts(t)).for_each(|(p, t)| self.vars_of(p, *t, vars));
+                self.bound.insert(at, (s.clone(), vars.clone()));
+                return;
+            }
             Ty::Sum(s) | Ty::Rec(s) => s.args.iter().collect(),
             Ty::Nothing | Ty::RecVar(_) => return,
         };
