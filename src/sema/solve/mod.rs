@@ -57,6 +57,47 @@ pub(crate) enum Kind {
     Read { on: Rc<[T]>, untold: Untold },
     Lacks { lacks: T, first: T, gives: T, to: T },
     Field(Rc<Field>),
+    Pick(Rc<Pick>),
+}
+
+/// What `Solver::pick` asks: which of the functions of one name a use is (`docs/evaluation.md` section 3.7).
+#[derive(Debug)]
+pub(crate) struct Pick {
+    pub(crate) all: Vec<Choice>,
+    /// The type of each argument written, where it is read as a value whichever function it goes to.
+    pub(crate) args: Vec<Option<T>>,
+    /// The value before the use, or before the expression it is a call of that reads it.
+    pub(crate) before: Option<T>,
+    /// What the use is.
+    pub(crate) used: T,
+    /// The types that only the choice tells.
+    pub(crate) gives: Vec<T>,
+    /// Of each function, why it was ruled out; none while it is not.
+    pub(crate) out: std::cell::RefCell<Vec<Option<Why>>>,
+}
+
+/// The types of one of the functions a `Pick` chooses among, as its signature declares them.
+#[derive(Clone, Debug)]
+pub(crate) struct Choice {
+    /// Its parameters, the last one last, then its result, in one tuple.
+    pub(crate) types: Ty,
+    /// How many parameters the use lacks.
+    pub(crate) left: usize,
+    /// From this argument on, each goes to its `TYPE...` parameter, which is not looked at.
+    pub(crate) many: Option<usize>,
+    /// The parameters declared a type variable, which take a value as it is.
+    pub(crate) plain: Vec<bool>,
+}
+
+/// What rules out a function of a `Pick`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Why {
+    /// The argument at this place fits no parameter there.
+    Arg(usize),
+    /// The value before fits not what it lacks.
+    Before,
+    /// What it gives, or the function of what it lacks, fits not where the use goes.
+    Used,
 }
 
 /// What `Solver::field` asks.
@@ -148,6 +189,8 @@ pub(crate) enum Outcome {
     /// of the others.
     Curried,
     Read(Reading),
+    /// The function of a `Pick` at this place.
+    Picked(usize),
     Failed,
 }
 
@@ -176,6 +219,10 @@ pub(crate) enum Fault {
     UntoldPlace { place: T },
     /// Nothing tells which of several types with the field is `of`, or the uses of the field fit `none`.
     UntoldField { of: T, none: bool },
+    /// None of the functions of a name fits its use.
+    NoneFits,
+    /// Several of them still do once nothing tells more.
+    UntoldName,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -334,6 +381,14 @@ impl Solver {
     /// is read (`Reads::read`) once it is known.
     pub(crate) fn field(&mut self, at: At, of: T, owners: &Owners, types: &[T]) -> Id {
         self.add(at, Kind::Field(Rc::new(Field { of, owners: owners.clone(), types: types.into(), by_uses: Cell::new(false) })))
+    }
+
+    /// Which of the functions `all` a use is, the types of its arguments `args`, after the value `before`,
+    /// where `used` is taken; what asks is read (`Reads::read`) once it is known. The types `gives` are
+    /// only the choice's to tell.
+    pub(crate) fn pick(&mut self, at: At, all: Vec<Choice>, args: Vec<Option<T>>, before: Option<T>, used: T, gives: Vec<T>) -> Id {
+        let out = std::cell::RefCell::new(vec![None; all.len()]);
+        self.add(at, Kind::Pick(Rc::new(Pick { all, args, before, used, gives, out })))
     }
 
     /// The place that `id` takes a value to turned out to be declared a type variable (`equal`).

@@ -649,6 +649,13 @@ impl<'a> Elab<'a> {
         if self.fn_var(n).is_some() {
             return Ok(self.fn_read(n));
         }
+        if !self.values.has(&n) {
+            match self.by_types(n, 0)? {
+                Some(Ok(w)) => return self.name_step(w),
+                Some(Err(all)) => return self.open_call(n, all, &[]),
+                None => {}
+            }
+        }
         if self.value_var(n) || self.unknown(n) && self.assigned_here(n) {
             return Ok(self.name_read(n));
         }
@@ -677,6 +684,14 @@ impl<'a> Elab<'a> {
             _ => return self.paren_pipe(x.paren().unwrap()),
         };
         self.no_dotted(n).map_err(|e| self.about(head, e))?;
+        let n = match self.param(n).is_some() || self.fn_var(n).is_some() || self.values.has(&n) {
+            true => n,
+            false => match self.by_types(n, args.len()).map_err(|e| self.about(head, e))? {
+                Some(Ok(w)) => w,
+                Some(Err(all)) => return self.open_call(n, all, args),
+                None => n,
+            },
+        };
         if !crate::parse::names::lookup_failed()
             && resolve(n).is_none()
             && let Some(e) = crate::parse::names::take_lookup_failure()
@@ -707,6 +722,61 @@ impl<'a> Elab<'a> {
             },
         };
         Ok(p)
+    }
+
+    /// Where several opened modules have the name `n`, written without a module, and this module and the
+    /// local names do not, and all of them are functions: the full name of the one that takes `k`
+    /// arguments, or all those that do, which the check chooses among (`docs/evaluation.md` section 3.7).
+    fn by_types(&self, n: Sym, k: usize) -> Result<Option<Result<Sym, Vec<Fun>>>, CheckError> {
+        let Some(all) = crate::parse::names::several(n) else { return Ok(None) };
+        let Some(funs) = all.iter().map(|f| self.function_named(*f)).collect::<Option<Vec<Fun>>>() else { return Ok(None) };
+        if let Some((f, x)) = all.iter().zip(&funs).find_map(|(f, g)| untyped(g).map(|x| (f, x))) {
+            let names = all.iter().map(Full::to_string).collect();
+            return Err(format!("{n} is {}; {f} has a parameter with no written type ({x}), so the types do not choose between them: write the full name, or the type of {x} in {}", super::ast::listed(names, " and "), f.module).into());
+        }
+        let (fit, out): (Vec<usize>, Vec<usize>) = (0..funs.len()).partition(|i| takes(funs[*i].sig(), k));
+        match fit[..] {
+            [] => {
+                let why = out.iter().map(|i| format!("{} takes {}, and it gets {k}", super::ast::candidate(&funs[*i]), count(funs[*i].sig())));
+                Err(super::ast::fits_none(n, why.collect()).into())
+            }
+            [i] => Ok(Some(Ok(Sym::of(&all[i].to_string())))),
+            _ => Ok(Some(Err(fit.into_iter().map(|i| funs[i].clone()).collect()))),
+        }
+    }
+
+    /// The function the full name `f` names, where it is a `def` or an `extern` declaration: not a global
+    /// variable, a tag, a method of a trait or an operator.
+    fn function_named(&self, f: Full) -> Option<Fun> {
+        if crate::interp::vars::position(f).is_some_and(crate::interp::vars::is_defined) {
+            return None;
+        }
+        if let Some(d) = self.defs.get_full(f) {
+            let def = d.def.as_ref()?;
+            return (def.sig.op.is_none() && def.role.is_none() && !def.method).then(|| Fun::Def(Arc::new(Call::new(def))));
+        }
+        if crate::types::sums::ctor_of(f).is_some() || crate::parse::names::with(|s| s.methods.contains_key(&f)) || crate::host::builtins::converts_literals(f) {
+            return None;
+        }
+        let b = crate::host::builtins::index(f).and_then(|_| crate::host::builtins::builtin(f))?;
+        (!b.sig.is_op() && !matches!(b.imp, crate::host::builtins::Impl::Missing)).then_some(Fun::Builtin(b))
+    }
+
+    /// The call of the name `n`, one of the functions `all`, with the arguments `xs`, which the check
+    /// chooses among.
+    fn open_call(&mut self, n: Sym, all: Vec<Fun>, xs: &[Syn]) -> Result<Pipe, CheckError> {
+        let mut args = Vec::with_capacity(xs.len());
+        for (k, x) in xs.iter().enumerate() {
+            let step = all.iter().all(|f| f.sig().param(k).is_some_and(|p| matches!(p.ty, Ty::Fn(..))));
+            if matches!(&x.node, Node::Assign(lhs, _) if !matches!(lhs, Lhs::Field(_))) && !step {
+                return Err(self.about(x, NO_ASSIGN));
+            }
+            args.push(self.stage(x)?);
+        }
+        for f in &all {
+            no_zero(&Pipe::App(f.clone(), args.clone().into()))?;
+        }
+        Ok(Pipe::App(Fun::Open(Arc::new(super::ast::OpenName::new(n, all))), args.into()))
     }
 
     /// The signature of the function `n` defined as errors write it, with its constraints.
@@ -802,6 +872,7 @@ impl<'a> Elab<'a> {
         let (name, sig) = match &f {
             Fun::Def(c) => (Sym::of(&c.def.shown()), &c.def.sig),
             Fun::Builtin(b) => (Sym::of(&b.shown()), &b.sig),
+            Fun::Open(_) => unreachable!("a field is no name of a module"),
         };
         let args = self.args(name, sig, sig, xs)?;
         Ok(Pipe::App(f, args.into()))
@@ -879,6 +950,28 @@ impl<'a> Elab<'a> {
         }
         let args = self.args(n, sig, &*shown, xs)?;
         Ok(self.call_of(n, args))
+    }
+}
+
+/// The name of the first parameter of `f` with no type written, all of them where `f` is a `def`.
+fn untyped(f: &Fun) -> Option<Sym> {
+    let Fun::Def(c) = f else { return None };
+    let d = &c.def;
+    let all = d.sig.params.iter().chain(&d.sig.last);
+    let mut written = d.written.iter();
+    all.map(|p| (p.name, written.next().cloned().flatten())).find(|(_, t)| t.as_ref().is_none_or(Ty::is_hole)).map(|(n, _)| n)
+}
+
+/// Whether a call of the signature `s` takes `k` arguments: it has as many parameters, or a `TYPE...` one.
+fn takes(s: &Sig, k: usize) -> bool {
+    s.params.len() + usize::from(s.last.is_some()) >= k || s.params.last().is_some_and(|p| p.rep == Rep::Many)
+}
+
+/// How many arguments a call of the signature `s` takes at most.
+fn count(s: &Sig) -> String {
+    match s.params.len() + usize::from(s.last.is_some()) {
+        1 => "1 argument".into(),
+        n => format!("{n} arguments"),
     }
 }
 

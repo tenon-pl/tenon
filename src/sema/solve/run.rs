@@ -4,7 +4,7 @@
 
 use super::roles::{Candidate, Site, one_param, ways, wraps};
 use super::stuck::Rank;
-use super::{Error, Fault, Field, Id, Kind, Outcome, Owner, Reader, Reading, Reads, Solver, T, Untold};
+use super::{Choice, Error, Fault, Field, Id, Kind, Outcome, Owner, Pick, Reader, Reading, Reads, Solver, T, Untold, Why};
 use crate::types::Ty;
 use std::cmp::Reverse;
 use std::rc::Rc;
@@ -61,7 +61,7 @@ impl Solver {
             Kind::Put { from, to } | Kind::Give { from, to, .. } => self.types.note_closed([*from, *to]),
             Kind::Join { from, readers, gives, .. } => self.types.note_closed([*from, *gives].into_iter().chain(readers.iter().map(|r| r.takes))),
             Kind::Lacks { lacks, first, gives, to } => self.types.note_closed([*lacks, *first, *gives, *to]),
-            Kind::Equal { .. } | Kind::Read { .. } | Kind::Field(_) => {}
+            Kind::Equal { .. } | Kind::Read { .. } | Kind::Field(_) | Kind::Pick(_) => {}
         }
         let m = self.types.mark();
         let found = match &kind {
@@ -82,6 +82,7 @@ impl Solver {
             },
             Kind::Lacks { lacks, first, gives, to } => self.look_lacks(*lacks, *first, *gives, *to),
             Kind::Field(f) => self.look_field(id, f),
+            Kind::Pick(p) => self.look_pick(p),
         };
         match found {
             Look::Wait { rank, on, gives } => {
@@ -215,6 +216,100 @@ impl Solver {
             }
         }
         Look::Done(Outcome::Read(Reading::Told))
+    }
+
+    /// Which function of `p` its use is: the one left that fits with no `@convert` and no `@junction`, else
+    /// the one left that fits with them; those that fit neither way are out for good.
+    #[cold]
+    fn look_pick(&mut self, p: &Pick) -> Look {
+        let mut out = p.out.borrow().clone();
+        let (mut plain, mut joined) = (Vec::new(), Vec::new());
+        for k in (0..p.all.len()).filter(|k| out[*k].is_none()).collect::<Vec<_>>() {
+            let c = &p.all[k];
+            match self.fits(p, c, false) {
+                Ok(()) => plain.push(k),
+                Err(_) => match self.fits(p, c, true) {
+                    Ok(()) => joined.push(k),
+                    Err(why) => out[k] = Some(why),
+                },
+            }
+        }
+        *p.out.borrow_mut() = out;
+        match (&plain[..], &joined[..]) {
+            ([k], _) | ([], [k]) => Look::Done(Outcome::Picked(*k)),
+            ([], []) => Look::Fail(Fault::NoneFits),
+            _ => {
+                let mut on = Vec::new();
+                self.types.unknowns(&pick_types(p), &mut on);
+                Look::Wait { rank: Rank::Pick, on, gives: p.gives.clone() }
+            }
+        }
+    }
+
+    /// Whether the function `c` of `p` fits its use with the types known, through `@convert`s and a
+    /// `@junction` where `joined`; else what does not fit.
+    fn fits(&mut self, p: &Pick, c: &Choice, joined: bool) -> Result<(), Why> {
+        let roles = self.roles.clone();
+        let value = self.no_function(p.used);
+        self.types.trial(|t| {
+            let all = t.fresh(&c.types);
+            let parts = t.parts(all).to_vec();
+            let (params, result) = parts.split_at(parts.len() - 1);
+            let result = result[0];
+            let goes = |t: &mut super::Types, from: T, to: T, plain: bool| {
+                if t.trial(|t| t.unify(from, to).is_ok()) {
+                    return t.unify(from, to).is_ok();
+                }
+                joined && !plain && !roles.converts(t, from, to).is_empty()
+            };
+            for (k, a) in p.args.iter().enumerate() {
+                if c.many.is_some_and(|m| k >= m) {
+                    continue;
+                }
+                if let Some(a) = a
+                    && !goes(t, *a, params[k], c.plain[k])
+                {
+                    return Err(Why::Arg(k));
+                }
+            }
+            let first = params.len().saturating_sub(c.left);
+            let lacked = &params[first..];
+            let whole = match (c.left, p.before) {
+                (0, _) => result,
+                (_, Some(before)) => {
+                    let takes = match lacked {
+                        [one] => *one,
+                        all => t.tuple(all),
+                    };
+                    let equal = c.left == 1 && c.plain[first];
+                    let fits = match t.trial(|t| t.unify(before, takes).is_ok()) {
+                        true => t.unify(before, takes).is_ok(),
+                        false if !joined => false,
+                        false => !roles.junctions(t, &Site { from: before, readers: &[Reader { takes, equal }], gives: result }, false).is_empty(),
+                    };
+                    if !fits {
+                        return Err(Why::Before);
+                    }
+                    if joined {
+                        return Ok(());
+                    }
+                    result
+                }
+                (_, None) => {
+                    let f = t.func(lacked, result);
+                    let tupled = t.tuple(lacked);
+                    let tupled = t.func(&[tupled], result);
+                    match lacked.len() > 1 && t.trial(|t| t.unify(f, p.used).is_err()) {
+                        true => tupled,
+                        false => f,
+                    }
+                }
+            };
+            if value && t.function(whole).is_some() || t.unify(whole, p.used).is_err() {
+                return Err(Why::Used);
+            }
+            Ok(())
+        })
     }
 
     fn look_give(&mut self, id: Id, from: T, to: T, equal: bool, alone: bool) -> Look {
@@ -394,6 +489,7 @@ impl Solver {
                     self.types.unknowns(&f.types, &mut open);
                 }
             }
+            Kind::Pick(p) => self.types.unknowns(&pick_types(p), &mut open),
             _ if rank < Rank::Free => open.extend(on.iter().map(|t| self.types.root(*t))),
             Kind::Give { from, to, .. } | Kind::Put { from, to } => self.types.unknowns(&[*from, *to], &mut open),
             Kind::Lacks { lacks, gives, to, .. } => self.types.unknowns(&[*lacks, *gives, *to], &mut open),
@@ -424,7 +520,11 @@ impl Solver {
     }
 
     pub(super) fn done(&mut self, id: Id, o: Outcome, reads: &mut dyn Reads) {
-        let read = if let Outcome::Read(how) = o { Some(how) } else { None };
+        let read = match o {
+            Outcome::Read(how) => Some(how),
+            Outcome::Picked(_) => Some(Reading::Told),
+            _ => None,
+        };
         let was = (self.all[id.0 as usize].turn > 0 && !self.blocked.is_empty()).then(|| self.gives(id));
         self.all[id.0 as usize].outcome = Some(o);
         self.wake();
@@ -447,6 +547,7 @@ impl Solver {
             Kind::Give { to, .. } | Kind::Lacks { to, .. } if self.types.among(*to).is_none() => one_param(&self.types, *to).map(|(_, r)| r).into_iter().collect(),
             Kind::Put { to, .. } | Kind::Give { to, .. } => self.told(&[*to]),
             Kind::Field(f) => f.types.clone(),
+            Kind::Pick(p) => p.gives.clone(),
             _ => Vec::new(),
         }
     }
@@ -605,6 +706,11 @@ impl Solver {
         }
         l.iter().rev().any(|g| Some(*g) != but && all[g.0 as usize].outcome.is_none())
     }
+}
+
+/// The types a `Pick` is chosen by.
+fn pick_types(p: &Pick) -> Vec<T> {
+    p.args.iter().flatten().copied().chain(p.before).chain([p.used]).collect()
 }
 
 /// The arguments of the type `t` of a `Owner`.

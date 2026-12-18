@@ -231,3 +231,42 @@ fn deep_types_that_differ_inside() {
     }
     assert!(fits(&mut s, ends[0], ends[1]) && fits(&mut s, ends[2], ends[0]) && !fits(&mut s, ends[1], ends[2]));
 }
+
+/// The functions `(x:num) num` and `(x:text) text` of one name.
+fn two_functions() -> Vec<super::super::Choice> {
+    ["(num, num)", "(text, text)"].iter().map(|t| super::super::Choice { types: ty(t, &mut Vec::new()), left: 0, many: None, plain: vec![false] }).collect()
+}
+
+/// A use of a name of two functions on each step of a chain, each taking what the one before gives,
+/// the type of its start or of its end known: each is looked at a few times, and the choice made from
+/// either end.
+#[test]
+fn chain_of_names_chosen_by_types() {
+    for from_end in [false, true] {
+        crate::tests::install();
+        let n = size();
+        let mut s = Solver::new(FLOW.roles());
+        let ends = [of(&mut s, "num"), s.types.unknown()];
+        let (start, end) = if from_end { (ends[1], ends[0]) } else { (ends[0], ends[1]) };
+        let mut uses = Vec::with_capacity(n);
+        let mut v = start;
+        for i in 0..n {
+            let (place, used) = (s.types.unknown(), if i + 1 == n { end } else { s.types.unknown() });
+            s.put(i as u64, v, place);
+            let id = s.pick(i as u64, two_functions(), vec![Some(v)], None, used, vec![place]);
+            uses.push((id, place, used));
+            v = used;
+        }
+        let mut chosen = 0;
+        s.solve(&mut |s: &mut Solver, id: Id, _: Reading| {
+            let Outcome::Picked(k) = *s.outcome(id) else { panic!("no reading") };
+            let (_, place, used) = uses[id.0 as usize / 2];
+            let t = of(s, ["num", "text"][k]);
+            s.equal(0, place, t);
+            s.equal(0, used, t);
+            chosen += 1;
+        }).unwrap_or_else(|e| panic!("{:?}", fault(&s, &e[0])));
+        assert_eq!(chosen, n);
+        assert!(s.looks <= 4 * s.all.len(), "{} looks at {} constraints", s.looks, s.all.len());
+    }
+}

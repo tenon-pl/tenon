@@ -136,6 +136,10 @@ pub fn first_of_two<A, B>(t: (A, B)) -> A {
     t.0
 }
 
+pub fn twin<A>(x: A, _: A) -> A {
+    x
+}
+
 pub fn turned<A>(mut l: List<A>) -> List<A> {
     l.reverse();
     l
@@ -517,6 +521,7 @@ pub fn library() -> Library {
     l.typed("toy.or_long", typed!(or::<Value>));
     l.typed("toy.keep_long", typed!(skip::<Value>));
     l.typed("toy.first_of_two", typed!(first_of_two::<Value, Value>));
+    l.typed("toy.twin", typed!(twin::<Value>));
     l.typed("toy.alt", typed!(alt::<Value>));
     l.typed("toy.through", typed!(through::<Value, Value, Value, RunStep<Value, Value>, RunStep<Value, Value>>));
     l.typed("toy.ask", typed!(ask::<RunStep<Sym, Option<i64>>>));

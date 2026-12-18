@@ -64,6 +64,31 @@ const SHAPES: &str = "\
 (def (area n:num) n * n)
 ";
 
+const HALF_NUM: &str = "\
+# The module ka: half of a number, beside kb's half of a list.
+
+(import num)
+
+# n halved.
+(def (half n:num) n / 2)
+
+# n as it is, its type not written.
+(def (loose n) n)
+";
+
+const HALF_LIST: &str = "\
+# The module kb: half of a list.
+
+(import num)
+(import list)
+
+# The number of elements of l.
+(def (half l:[num]) (list.length l))
+
+# n as it is.
+(def (loose n:num) n)
+";
+
 mod lib {
     pub fn twice(n: i64) -> i64 {
         n * 2
@@ -72,7 +97,7 @@ mod lib {
 
 fn install() {
     let mut l = Library::new("opens");
-    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("geo.shapes", SHAPES)] {
+    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("geo.shapes", SHAPES), ("ka", HALF_NUM), ("kb", HALF_LIST)] {
         l.source(m, text, "a test");
     }
     l.opens("j");
@@ -147,6 +172,15 @@ fn a_registered_name_may_hold_a_dot() {
     assert_eq!(run("(import geo.shapes)\n((area 3), (twice 4), (geo.shapes.area 2), (geo.shapes.twice 1))"), Ok("(9, 8, 4, 2)".into()));
     let e = run("(import @qualified geo.shapes)\n(area 3)").unwrap_err();
     assert_eq!(e, "unknown name area; area is not opened: write geo.shapes.area");
+}
+
+/// Registered sources with functions of one name install; the types choose among them at each use
+/// (docs/evaluation.md section 3.7), and one with a parameter of no written type is an error at a use.
+#[test]
+fn functions_of_one_name_in_registered_sources_are_chosen_at_each_use() {
+    assert_eq!(run("(import ka)\n(import kb)\n((half 8), (half [1, 2, 3]))"), Ok("(4, 3)".into()));
+    let e = run("(import ka)\n(import kb)\n(loose 1)").unwrap_err();
+    assert_eq!(e, "loose is ka.loose and kb.loose; ka.loose has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in ka");
 }
 
 /// What `check` reports on a library whose source `m` is `source`, the code of `m.one` the

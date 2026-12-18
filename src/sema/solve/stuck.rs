@@ -34,6 +34,8 @@ pub(super) enum Rank {
     Field,
     /// They have told all they do.
     Which,
+    /// Nothing tells which function of one name a use is.
+    Pick,
     /// Nothing tells, and the answers differ.
     Untold,
 }
@@ -54,7 +56,7 @@ impl Solver {
         if let Some(rank) = rank.filter(|r| *r < Rank::Field) {
             return cycles.into_iter().filter(|id| self.all[id.0 as usize].rank == rank).collect();
         }
-        for rank in [Rank::Field, Rank::Which, Rank::Untold].into_iter().skip(if self.types.any_among() { 0 } else { 2 }) {
+        for rank in [Rank::Field, Rank::Which, Rank::Pick, Rank::Untold].into_iter().skip(if self.types.any_among() { 0 } else { 2 }) {
             let mut ids = self.of_rank(rank);
             ids.extend(cycles.iter().filter(|id| self.all[id.0 as usize].rank == rank && self.all[id.0 as usize].blocked));
             if ids.is_empty() {
@@ -219,6 +221,7 @@ impl Solver {
                     self.fail(id, Fault::UntoldField { of: f.of, none: false });
                 }
             }
+            Rank::Pick => batch.into_iter().for_each(|id| self.fail(id, Fault::UntoldName)),
             Rank::Constant => self.constants(batch, reads),
             Rank::Untold => {
                 let mut found: Vec<(Id, usize)> = batch.iter().flat_map(|id| self.by_place(*id)).collect();

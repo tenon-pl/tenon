@@ -57,11 +57,12 @@
 # expect value: value
 
 # ---
-# Opened, its length stands beside list's.
+# Opened, its length stands beside list's, and the types choose between them (docs/evaluation.md
+# section 3.7): here text.length.
 (import text)
 (length "abc")
 
-# expect error: 3:2: length is ambiguous: list.length and text.length are both visible; write one of them
+# expect value: 3
 
 # ---
 (print (split "," "a,b"))

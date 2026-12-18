@@ -1,0 +1,280 @@
+# docs/evaluation.md section 3.7: where several opened modules have a function of one name, each
+# with the types of all its parameters written, the types choose among them. sym, which every
+# program of the toy host opens, has size too.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (size [1, 2]) (size "ab") (size (sym "abc")))
+
+# expect stderr: 12 22 3
+
+# ---
+# A function with fewer parameters than the arguments written is not one.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (pair 1 2) (pair "x"))
+
+# expect stderr: 3 x
+
+# ---
+# The value before a step fills what a function lacks, as it is or the tuple of the values.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+[1, 2] |> size |> print
+"ab" |> size |> print
+(3, 4) |> lead |> print
+[5, 6] |> lead |> (else 0) |> print
+
+# expect stderr: 12
+# expect stderr: 22
+# expect stderr: 7
+# expect stderr: 5
+# expect value: 5
+
+# ---
+# With no value before, a function that lacks parameters is the function of them: print takes no
+# function, so lead is pick_a's.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (else 0 (lead [5, 6])))
+(print (list.map (pair 1) [1, 2]))
+
+# expect stderr: 5
+# expect stderr: [2, 3]
+
+# ---
+# One that fits with no @convert and no @junction goes first: names is handed to list.length as it
+# is, not to text.length element by element.
+(import imports.flow)
+(import text)
+names = ["ab", "c"]
+names |> length |> print
+"abc" |> length |> print
+(print (length names) (length "xy"))
+
+# expect stderr: 2
+# expect stderr: 3
+# expect stderr: 2 2
+# expect value: 3
+
+# ---
+# Where none fits so, one that fits through a @convert or a @junction does.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (size 3))
+["ab", "c"] |> wide |> print
+
+# expect stderr: 11
+# expect stderr: [ab, c]
+# expect value: [ab, c]
+
+# ---
+# A name alone where a function is taken.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (list.map size ["a", "bc"]) (list.map size [[1], [2, 3]]))
+
+# expect stderr: [21, 22] [11, 12]
+
+# ---
+# An argument where some of them take a function and some a value waits for the choice.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (app inc1 3) (app "a" "b"))
+
+# expect stderr: 4 b
+
+# ---
+# A call of an expression that reads the value before it.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+[1, 2] |> (size + 1) |> print
+"ab" |> (size + 1) |> print
+
+# expect stderr: 13
+# expect stderr: 23
+# expect value: 23
+
+# ---
+# What the rest of the function tells decides, in whatever order it is written.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (g x) (size x) + (list.length x))
+(def (h x) (list.length x) + (size x))
+(def (k x) (size x) + (text.length x))
+(print (g [1]) (h [1]) (k "a"))
+
+# expect stderr: 12 12 22
+# expect signature g: (g x:[a]) num
+# expect signature h: (h x:[a]) num
+# expect signature k: (k x:text) num
+
+# ---
+# Within a group of functions that call each other too.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (f x n) n |> (if (id > 0) (g x) (size x)))
+(def (g y n) (f y (n - 1)) + (text.length y))
+(print (g "ab" 2))
+
+# expect stderr: 26
+# expect signature f: (f x:text n:num) num
+# expect signature g: (g y:text n:num) num
+
+# ---
+# Nothing tells which: the types of the function's uses elsewhere do not count.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (f x) (size x))
+(print (f "a"))
+
+# expect error: 5:13: def (f x): size is sym.size (s:sym) num, imports.pick_a.size (l:[a]) num or imports.pick_b.size (t:text) num here, and the types do not tell which: write one of them, or x:TYPE
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (h y) y |> pair)
+
+# expect error: 4:17: def (h y): pair is imports.pick_a.pair (x:num y:num) num or imports.pick_b.pair (x:text) text here, and the types do not tell which: write one of them, or y:TYPE
+
+# ---
+# None fits.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (wide [1]))
+
+# expect error: 5:9: wide fits none of its functions here: imports.pick_a.wide (x:num) [num] takes x:num, and it gets [num]; imports.pick_b.wide (x:text) [text] takes x:text, and it gets [num]
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (pair 1 2 3))
+
+# expect error: 4:9: pair fits none of its functions here: imports.pick_a.pair (x:num y:num) num takes 2 arguments, and it gets 3; imports.pick_b.pair (x:text) text takes 1 argument, and it gets 3
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(sym "a") |> wide
+
+# expect error: 4:14: wide fits none of its functions here: imports.pick_a.wide (x:num) [num] lacks x:num, and the value before is sym; imports.pick_b.wide (x:text) [text] lacks x:text, and the value before is sym
+
+# ---
+# Where one of them has a parameter with no type written, the types do not choose.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (loose 3))
+
+# expect error: 5:9: loose is imports.pick_a.loose and imports.pick_b.loose; imports.pick_b.loose has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in imports.pick_b
+
+# ---
+# A global variable, a tag or a function of the program's own module takes no part.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (shared 1))
+
+# expect error: 5:9: shared is ambiguous: imports.pick_a.shared and imports.pick_b.shared are both visible; write one of them
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (mark 1))
+
+# expect error: 4:9: mark is ambiguous: imports.pick_a.mark and imports.pick_b.mark are both visible; write one of them
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (size x:num) x)
+(print (size 3) (imports.pick_b.size "ab"))
+
+# expect stderr: 3 22
+
+# ---
+# A local name hides them all; a full name never chooses: "ab" goes to pick_a's size through one.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (f size:num) size + 1)
+(print (f 1) (imports.pick_a.size "ab"))
+
+# expect stderr: 2 11
+
+# ---
+# A module read in by @qualified is not opened: pick_a's size is chosen beside sym's alone.
+(import imports.flow)
+(import imports.pick_a)
+(import @qualified imports.pick_b)
+(print (size [1]) (size (sym "ab")))
+
+# expect stderr: 11 2
+
+# ---
+# A function chosen prints in full.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(def (f x:text) (size x) |> (list.one))
+
+# expect signature f: (f x:text) [num]
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# toy.twin (x:a y:a) a beside pick_a's (l:[a]) a?: the count, the value before and the place of
+# the use choose.
+(import toy)
+(import imports.pick_a)
+(print (twin 3 5))
+[4, 5] |> twin |> (else 0) |> print
+(3, 4) |> twin |> print
+(print (else 0 (twin [6])))
+
+# expect stderr: 3
+# expect stderr: 4
+# expect stderr: 3
+# expect stderr: 6
+# expect value: 3
+
+# ---
+# What a function needs of the implementations rules it out nowhere: once chosen it is looked up
+# as for any call.
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+(print (desc [1, 2]) (desc 3))
+(print (desc [inc1]))
+
+# expect error: 7:9: imports.pick_a.desc: num->num has no show: function values have no impls
+
+# ---
+# The example of docs/evaluation.md section 3.7.
+(import imports.flow)
+(import text)
+names = ["ab", "c"]
+(print (length names) (length "xyz"))
+names |> length |> print
+(def (f x) (length x) + (list.length x))
+
+# expect stderr: 2 3
+# expect stderr: 2
+# expect signature f: (f x:[a]) num
+# expect warning: (def (f x) ...) is never used: it runs only where a later item calls it
+# expect value: 2

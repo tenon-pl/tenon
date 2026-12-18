@@ -236,6 +236,7 @@ keep = 2
   3. 打开的模块。
 - 所以本模块的名字盖过打开的模块的同名名字，局部名字也盖过打开的模块的同名名字。每种名字都这样：函数、全局变量、标签、类型定义、trait 和外部类型。被盖过的写全名。
 - 本模块没有这个名字、几个打开的模块有时报错，要写全名。冲突在用到时才报；打开两个有同名成员的模块没有错。
+- 唯一的例外：这些定义全是函数（`def` 或 `extern`），而且每个参数都写了类型时，由每处用法的类型在它们中选一个（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。本模块从不加入其中；`@qualified` 读入的模块没有打开。其中有函数的某个参数没写类型时，在用到的地方报错并指出它；别的名字（全局变量、标签、类型、trait、trait 的方法、运算符）仍然有歧义。
 - 全名 `M.n` 只在 `M` 里找。`M` 要已读入，不用打开。
 - 参数和局部变量不能和本模块的函数、全局变量、标签同名。可以和打开的模块的同名，在看得见它的地方盖过那个名字。
 - 不带模块的赋值，名字照上面找到的是全局变量时就给那个变量赋值，打开的模块的也一样。否则绑定一个局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：所以函数体里的 `map = 3` 是盖过 `list.map` 的局部变量。
@@ -267,7 +268,8 @@ keep = 2
 
 **报错**
 
-- `shared is ambiguous: a.shared and b.shared are both visible; write one of them`：程序打开了都有 `shared` 的 `a` 和 `b`，自己没有定义，又不带模块写 `shared`
+- `shared is ambiguous: a.shared and b.shared are both visible; write one of them`：程序打开了都有 `shared` 的 `a` 和 `b`，自己没有定义，又不带模块写 `shared`；其中有一个不是函数
+- `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`：两个都是函数，`m` 定义的是 `(def (length n) ...)`
 - `def (f index): parameter index is the name of a variable, function or definition`：程序定义了自己的 `index`
 - `index is a function and cannot be assigned: (index n:num) num`：程序定义了自己的 `index`，函数体里又写 `index = 3`
 - `a local name has no '.': a.b`
@@ -330,7 +332,7 @@ m.keep = 5
 
 **打印**用读得回同一个东西的最短写法。
 
-- 不带模块的名字照第 4 节找到的就是它时写短名，否则写全名。所以写 `index`；程序定义了自己的 `index` 时，它写 `index`，std 的写 `list.index`。`@junction` 和 `@convert` 定义不按名字查找，所以它们的签名写短名：有 std 的 `list.one` 时也写 `@convert (one x:a) [a]`。
+- 不带模块的名字照第 4 节找到的就是它时写短名，否则写全名。所以写 `index`；程序定义了自己的 `index` 时，它写 `index`，std 的写 `list.index`。`@junction` 和 `@convert` 定义不按名字查找，所以它们的签名写短名：有 std 的 `list.one` 时也写 `@convert (one x:a) [a]`。类型从同名的几个函数里选出的那个（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）写全名，因为单独的名字不指其中任何一个：`(text.length x)`。
 - 类型定义的名字同样：只有类型定义的模块看得见（本模块或打开的模块）、照第 4 节又没有留下别的模块的同名类型定义时写短名，否则写全名。程序从没读入的模块的类型（打开的模块的 `extern` 可能给出，`signs.sign`），只由 `@qualified` 或别的模块读入的模块的类型，也是这样。外部类型的名字也照这条规则，类型定义、trait 和外部类型一起算：`tally`，toy 由 `@qualified` 读入时写 `toy.tally`，程序定义了自己的 `num` 时，它写 `num`，std 的写 `num.num`。不在任何程序里时（不读程序的工具的消息），类型名都写短名。
 - 取字段或换字段写 `.FIELD`；写在一起的字段照第 4 节查找，留下的类型不止它的类型这一个时，前面带上类型名，类型名的写法如上，不管类型是写出的还是检查找到的：`.person.name`、`.zoo.dog.name`（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。
 - 运算符名同样：`a + b`，`ops` 是用 `@qualified` 读入的时候 `a ops.<+> b`。

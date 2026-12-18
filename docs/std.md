@@ -989,7 +989,7 @@ Rounding floats to integer values.
 Taking texts apart and joining them.
 
 - The type `text`, its literals, `+`, `==`, `<` and `show` are in `io` (section 6), visible to every program.
-- This module is opened by no library, as `f64` (section 7): a program writes `(import text)`, or `(import @qualified text)` and then full names. With `(import text)`, `length` alone is ambiguous, since `list.length` is visible too: write `text.length`.
+- This module is opened by no library, as `f64` (section 7): a program writes `(import text)`, or `(import @qualified text)` and then full names. With `(import text)`, `list.length` is visible too, and the types choose which `length` alone is ([Evaluation](evaluation.md#by-types) section 3.7): `(length "abc")` is `text.length`, `(length [1])` is `list.length`.
 - A position counts characters (Unicode scalar values) from 0, not bytes.
 
 ```text
@@ -1027,7 +1027,7 @@ s = "name: 中文"
 **Errors**
 
 - `unknown name split; split is text.split, which this program does not import: (import text)`: `split` written with neither import
-- `length is ambiguous: list.length and text.length are both visible; write one of them`: `length` after `(import text)`
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import text)`
 - `import text: the source registered as text and the file text.tn are both module text`: in a directory with a file `text.tn` of its own
 
 </details>

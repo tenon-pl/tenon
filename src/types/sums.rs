@@ -602,7 +602,7 @@ pub(crate) fn not_in_every_tag(f: &Fun, t: &Ty) -> Option<String> {
             (Some(c), _) => (c.fields.clone(), "change"),
             (None, o) => (o?.fields.clone(), "read"),
         },
-        Fun::Def(_) => return None,
+        Fun::Def(_) | Fun::Open(_) => return None,
     };
     fields.into_iter().filter(|f| a.has_field(*f)).find_map(|f| a.field_type(f, verb).err())
 }

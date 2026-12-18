@@ -989,7 +989,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 拆开文本、把文本接起来。
 
 - 类型 `text`、它的字面量、`+`、`==`、`<` 和 `show` 在 `io` 里（第 6 节），每个程序都看得见。
-- 这个模块和 `f64` 一样没有库打开（第 7 节）：程序写 `(import text)`，或写 `(import @qualified text)` 后用全名。写 `(import text)` 时单独的 `length` 有歧义，因为也看得见 `list.length`：写 `text.length`。
+- 这个模块和 `f64` 一样没有库打开（第 7 节）：程序写 `(import text)`，或写 `(import @qualified text)` 后用全名。写 `(import text)` 时也看得见 `list.length`，单独的 `length` 是哪个由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(length "abc")` 是 `text.length`，`(length [1])` 是 `list.length`。
 - 位置从 0 起数字符（Unicode 标量值），不数字节。
 
 ```text
@@ -1027,7 +1027,7 @@ s = "name: 中文"
 **报错**
 
 - `unknown name split; split is text.split, which this program does not import: (import text)`：两种导入都不写时写 `split`
-- `length is ambiguous: list.length and text.length are both visible; write one of them`：写了 `(import text)` 后写 `length`
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import text)` 后写 `(def (f x) (length x))`
 - `import text: the source registered as text and the file text.tn are both module text`：目录里有自己的文件 `text.tn`
 
 </details>

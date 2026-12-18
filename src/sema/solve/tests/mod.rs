@@ -238,5 +238,7 @@ fn fault(s: &Solver, e: &Error) -> String {
         Fault::Untold { .. } => "write the type of the value given".into(),
         Fault::UntoldPlace { .. } => "write the type of the place".into(),
         Fault::UntoldField { .. } => "write the type that has the field".into(),
+        Fault::NoneFits => "no function fits".into(),
+        Fault::UntoldName => "write which function".into(),
     }
 }

@@ -503,7 +503,7 @@ l |> (double + 1)          # [11, 15]: map
 <a id="pending-types"></a>
 ### 3.5 Waiting for undecided types
 
-When a choice depends on a type not yet decided (which junction, which conversion, whether an argument is read as a function, which of several types a field is of), it waits until other uses in the same item, or in the same group of `def`s that call each other, decide the type.
+When a choice depends on a type not yet decided (which junction, which conversion, whether an argument is read as a function, which of several types a field is of, which of several functions a name is), it waits until other uses in the same item, or in the same group of `def`s that call each other, decide the type.
 
 - Every choice is decided before the run, regardless of the order of writing; the runtime does not look up types by value.
 - What nothing decides is an error that asks for a type to be written. So is a choice that does not stay the only one once all types are known.
@@ -581,6 +581,55 @@ A junction or conversion body is checked once and, at runtime, called at each ju
 
 - A pipeline is a chain of such compositions, and the definition at each junction site can differ; it is decided by the types before the run, not written out by the program.
 - So `a |> (b |> c)` and `(a |> b) |> c` are not guaranteed to be the same; how each step reads is given by section 2.
+
+</details>
+
+<a id="by-types"></a>
+### 3.7 Choosing among functions of one name
+
+Where a name written without a module is a function of several opened modules, the types of each use of it choose one of them.
+
+- This is where neither the local names nor this module have the name and more than one opened module does ([Names and modules](modules.md#lookup) section 4), and every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written: a type variable (`a` of an `extern`) or a type with `_` in it (`l:[_]`) counts, `x:_` does not; the result type need not be written. A global variable, a tag, a type, a trait, a method of a trait, an operator, a `@junction` or a `@convert` definition never takes part.
+- At a use with `n` arguments written:
+  1. A function with fewer than `n` parameters is not one; a `TYPE...` parameter takes any number. Where only one is left, the use is that one, as if its full name were written.
+  2. Each one left is tried with the types known so far, as if it alone were written: its parameters take the written arguments; where it lacks parameters and a value comes before the step, that value fills them as a written last argument would, as it is or the tuple of them; its result goes where the use goes. Where no value comes before, one that lacks parameters gives the function of them (section 8).
+  3. First count those that fit with no `@convert` and no `@junction`. Where none does, count those that fit with at most one `@convert` for each argument and the value before handed on by a `@junction` (sections 3.2 and 3.3).
+  4. The use is the one left among the first of these that has any. It is decided as soon as only one is left; one that does not fit stays out.
+- `where` rules nothing out: what a function needs of the implementations is looked up once the types are decided, as for any call.
+- Several still left once all the types are known is an error that names them: nothing is chosen by the order of the modules, by the module or by which is more specific.
+- It is decided within the item, or the group of `def`s that call each other (section 3.5), by the types of all of it. A `def` that uses such a name is never itself one of several: what nothing in its group tells is an error that asks for a type or a full name.
+- While it waits, a value of unknown type does not take the type of a parameter of one of these functions (section 3.5): only the types decide.
+- A name alone where a function is taken, a call that lacks arguments, a step of a pipeline and a reading call of an expression (section 3.4) all choose so. A full name (`list.length`, `program.x`) names its function and never chooses.
+- Each use is decided on its own, by eliminating those that do not fit: no combination of the choices at several uses is tried. Where the choice at one use waits for that at another and no type tells either, it is an error.
+
+<details>
+<summary>Examples</summary>
+
+`text` is opened by no library; with `(import text)`, `length` is `list.length (l:[a]) num` or `text.length (s:text) num`:
+
+```tenon
+(import text)
+names = ["ab", "c"]
+(print (length names) (length "xyz"))   # 2 3
+names |> length |> print                # 2: list.length takes names as it is, so text.length through map does not count
+(def (f x) (length x) + (list.length x))   # (f x:[a]) num: list.length tells the type of x
+```
+
+With two opened modules, one with `(min l:[a]) a?` and one with `(min x:a y:a) a`:
+
+```text
+(min 3 5)              # the second: the first takes 1 argument
+xs |> min              # the first: a list is no tuple (a, a)
+(print (min xs))       # the first: with no value before, the second is a function, and print takes none
+```
+
+**Errors**
+
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import text)`; the uses of `f` do not count.
+- `wide fits none of its functions here: m.wide (x:num) [num] takes x:num, and it gets [num]; n.wide (x:text) [text] takes x:text, and it gets [num]`: `(wide [1])`; one reason for each, four at most, then how many others.
+- `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
+- `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`: `(sym "a") |> wide`
+- `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m` ([Names and modules](modules.md#lookup) section 4).
 
 </details>
 

@@ -39,7 +39,7 @@ enum Of {
 pub(super) fn open_field(f: &Fun) -> Option<&crate::types::sums::OpenField> {
     match f {
         Fun::Builtin(b) => crate::types::sums::open_field(b),
-        Fun::Def(_) => None,
+        Fun::Def(_) | Fun::Open(_) => None,
     }
 }
 
@@ -58,6 +58,16 @@ fn open_instance(s: &mut Solver, f: &crate::types::sums::OpenField) -> Inst {
     let (of, fields) = (vars[0], &vars[1..]);
     let (params, result) = if f.reads() { (vec![of], fields[0]) } else { (fields.iter().copied().chain([of]).collect(), of) };
     Inst { params, result, vars, needs: Vec::new(), nothing: false, of: Of::Field }
+}
+
+/// The types of `f` that a `Pick` chooses by, where a use of it lacks `left` parameters.
+fn choice(f: &Fun, left: usize) -> crate::sema::solve::Choice {
+    let s = sig(f);
+    let params: Vec<Ty> = s.params.iter().chain(&s.last).map(|p| p.ty.clone()).collect();
+    let plain = params.iter().map(|t| matches!(t, Ty::Var(_))).collect();
+    let many = s.params.iter().position(|p| p.rep == Rep::Many);
+    let types = Ty::Tuple(params.into_iter().chain([s.result.clone()]).collect());
+    crate::sema::solve::Choice { types, left, many, plain }
 }
 
 /// The type a place of a binding takes, and those of the places in it.
@@ -605,6 +615,7 @@ impl<'a> Judge<'a> {
                     self.need(cell, args.at.get(), Need::Trait(t.clone(), vars[*k as usize], Full::new(b.module, b.name)));
                 }
             }
+            Fun::Open(_) => unreachable!("a name chosen"),
         }
         let needs = (at..self.needs.len() as u32).map(DictSrc::Slot).collect();
         Inst { params, result, vars, needs, nothing: sig.gives_nothing(), of: Of::Declared }
@@ -655,6 +666,7 @@ impl<'a> Judge<'a> {
                 Callee::Builtin(b.clone())
             }
             Fun::Def(c) => Callee::Def(c.def.clone()),
+            Fun::Open(_) => unreachable!("a name chosen"),
         };
         let gives = if inst.nothing { Ty::Nothing } else { ty(inst.result) };
         let needs = std::mem::take(&mut inst.needs);
@@ -687,15 +699,18 @@ impl<'a> Judge<'a> {
         let operator = match f {
             Fun::Builtin(b) => b.sig.is_op(),
             Fun::Def(c) => infix(&c.def),
+            Fun::Open(o) => return self.open_call(s, p, o, args, i, v, out),
         };
         let Some(v) = v.filter(|v| operator && v.expr.is_none()) else { return self.call_on(s, p, f, args, i, v, out) };
         let fills = s.types.unknown();
         let x = self.made(self.body, fills);
         self.exprs.push(Vec::new());
+        self.expr_from.push(v.ty);
         let expr = Some(self.exprs.len() - 1);
         let mut inner = Vec::new();
         let t = self.call_on(s, p, f, args, i, Some(Before { ty: fills, var: x, expr, at_call: v.at_call }), &mut inner);
         let all = self.exprs.pop().expect("an expression");
+        self.expr_from.pop();
         if all.is_empty() {
             s.equal(at(i), fills, v.ty);
             self.codes[self.body].vars[x as usize].same = v.var;
@@ -776,6 +791,7 @@ impl<'a> Judge<'a> {
                 Some(k) => Some(self.own[k].params.len()),
                 None => Some(c.def.params.len()),
             },
+            Fun::Open(_) => unreachable!("a name chosen"),
         };
         let mut ts = Vec::with_capacity(inst.params.len());
         let mut k = i + 1;
@@ -814,6 +830,147 @@ impl<'a> Judge<'a> {
             self.ask_field(s, f, args, i, inst);
         }
         (ts, arms)
+    }
+
+    /// The call `p` of the name `o`, one of several functions that the types choose among
+    /// (`docs/evaluation.md` section 3.7): its arguments are read once, each where every one of them takes a
+    /// value as a value, else as the place it goes to tells once it is known; its term is made once one is
+    /// chosen (`read_pick`).
+    #[cold]
+    #[allow(clippy::too_many_arguments)]
+    fn open_call(&mut self, s: &mut Solver, p: &'a Pipe, o: &'a crate::sema::ast::OpenName, args: &'a Args, i: u32, v: Option<Before>, out: &mut Vec<Stmt>) -> Option<Term> {
+        let n = args.len();
+        let left: Vec<usize> = o.all.iter().map(|f| lacks(sig(f), n)).collect();
+        let reads = left.iter().any(|l| *l > 0);
+        let on = if reads { self.handed(s, v, true) } else { v };
+        let binds = self.binds;
+        let (mut terms, mut places, mut types) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
+        let mut k = i + 1;
+        for (m, a) in args.iter().enumerate() {
+            let to = s.types.unknown();
+            let place = Place { at: Some((&args.cell, m)), ..Place::of(to) };
+            terms.push(match marks::values_at(o, m) {
+                true => {
+                    let t = self.value_at(s, a, k, on, false);
+                    types.push(Some(type_of(&t)));
+                    self.goes(s, k, t, place, false, a)
+                }
+                false => {
+                    types.push(None);
+                    self.place(s, a, k, on, place)
+                }
+            });
+            places.push(to);
+            k = self.mark(k).end;
+        }
+        let binds = self.binds != binds;
+        let used = s.types.unknown();
+        let mut told = places.clone();
+        told.extend(on.filter(|on| v.is_some_and(|v| v.var != on.var)).map(|on| on.ty));
+        let fed = match v.and_then(|v| v.expr.filter(|e| reads && *e < self.exprs.len()).map(|e| (v, e))) {
+            Some((v, e)) => {
+                let takes = s.types.unknown();
+                let y = self.later(Open::Fed { join: Id(0), reader: 0, of: v.var, have: v.ty, takes }, takes);
+                let open = self.open.len() as u32 - 1;
+                self.exprs[e].push(Read { reader: Reader { takes, equal: false }, cell: feed_cell(p), open });
+                told.push(takes);
+                Some((y, takes, self.expr_from[e]))
+            }
+            None => None,
+        };
+        let all = o.all.iter().zip(&left).map(|(f, l)| choice(f, *l)).collect();
+        let before = fed.as_ref().map(|(.., from)| *from).or(v.map(|v| v.ty));
+        let fed = fed.map(|(y, takes, _)| (y, takes));
+        let id = s.pick(self.after(i), all, types, before, used, told);
+        let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), used);
+        let open = self.open.len() as u32 - 1;
+        self.picks.insert(id, OpenPick { o, p, args, i, v, on, terms, places, fed, used, body: self.body, scope: self.scope, open, binds });
+        gives(t, o.gives_nothing(), out)
+    }
+
+    /// The call of the name that `id` asked which function it is, now chosen: as if that was written.
+    #[cold]
+    pub(super) fn read_pick(&mut self, s: &mut Solver, id: Id) {
+        let Some(OpenPick { o, p, args, i, v, on, terms, places, fed, used, body, scope, open, binds }) = self.picks.remove(&id) else { return };
+        let crate::sema::solve::Outcome::Picked(k) = *s.outcome(id) else { return };
+        (self.body, self.scope) = (body, scope);
+        o.choose(k);
+        let f: &'a Fun = &o.all[k];
+        let sig: &'a Sig = sig(f);
+        let mut inst = self.instance(s, f, args);
+        let (n, at) = (args.len(), self.after(i));
+        let left = lacks(sig, n);
+        let many = sig.params.last().is_some_and(|q| q.rep == Rep::Many);
+        let each = sig.each().map(|_| sig.params.len() - 1);
+        for (m, (t, to)) in terms.iter().zip(&places).enumerate() {
+            if let (Fun::Builtin(b), Some(e)) = (f, each)
+                && m >= e
+            {
+                self.each(s, b, args, *to, &mut inst.needs);
+                continue;
+            }
+            let declared = &sig.param(m).expect("a parameter for each argument").ty;
+            s.equal(at, *to, inst.params[if many { m.min(sig.params.len() - 1) } else { m }]);
+            if let Kind::Later(j) = t.kind {
+                self.declared.insert(j, declared);
+                if let (Open::Goes(g), Ty::Var(_)) = (&self.open[j as usize], declared) {
+                    s.as_it_is(g.id);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        let mut all = terms;
+        let first = inst.params.len() - left;
+        let t = match (left, v, fed) {
+            (0, v, fed) => {
+                if let (Some(v), Some(on)) = (v, on.filter(|on| v.is_some_and(|v| v.var != on.var))) {
+                    s.equal(at, on.ty, v.ty);
+                    self.codes[self.body].vars[on.var as usize].same = v.var;
+                }
+                if let (Some(v), Some((_, takes))) = (v, fed) {
+                    s.equal(at, takes, v.ty);
+                }
+                let nothing = inst.nothing;
+                gives(self.filled(i, f, &mut inst, all, None), nothing, &mut out)
+            }
+            (_, Some(_), Some((y, takes))) => {
+                let lacking = inst.params[first..].to_vec();
+                let whole = match &lacking[..] {
+                    [t] => *t,
+                    ts => s.types.tuple(ts),
+                };
+                s.equal(at, takes, whole);
+                let (y, _) = self.hold(y, &mut out);
+                match &lacking[..] {
+                    [t] => all.push(read(y, *t)),
+                    ts => {
+                        let vs: Vec<VarId> = ts.iter().map(|t| self.made(self.body, *t)).collect();
+                        out.push(Stmt::Unpack(vs.iter().map(|v| Some(*v)).collect(), read(y, takes)));
+                        all.extend(vs.into_iter().zip(ts).map(|(v, t)| read(v, *t)));
+                    }
+                }
+                let nothing = inst.nothing;
+                gives(self.filled(i, f, &mut inst, all, None), nothing, &mut out)
+            }
+            (_, Some(v), None) => {
+                let equal = left == 1 && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
+                let nothing = inst.nothing;
+                let result = if nothing { s.types.own() } else { inst.result };
+                let params = std::mem::take(&mut inst.params);
+                self.feed(s, i, v, &params[first..], equal, (result, nothing), on, feed_cell(p), &mut out, all, |j, all| j.filled(i, f, &mut inst, all, None))
+            }
+            (_, None, _) => {
+                let t = self.function_of(s, i, f, inst, all, None, left);
+                if let (true, Kind::Fn(g)) = (binds, &t.kind) {
+                    self.apart.insert((self.body, g.params[0]));
+                }
+                Some(t)
+            }
+        };
+        if let Some(t) = &t {
+            s.equal(at, used, type_of(t));
+        }
+        self.open[open as usize] = Open::Is(close(out, t));
     }
 
     /// What the arguments of a step read, the value `v` before it: what the step is handed, where a

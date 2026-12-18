@@ -163,7 +163,10 @@ impl<'t, 'a> Faults<'t, 'a> {
         }
         self.by_text = self.by_text(i, whole(String::new()));
         let n = self.text.node(i);
-        let at = n.p.at().or_else(|| n.up.iter().rev().find_map(|(_, p, _)| p.at()));
+        // Which function a name is, is said at the name.
+        let picks = matches!(what, Found::Fault(k) if matches!(all[k].fault, Fault::NoneFits | Fault::UntoldName));
+        let name = picks.then(|| n.p.at().and_then(|w| w.group_part(&[0]))).flatten();
+        let at = name.as_ref().or(n.p.at()).or_else(|| n.up.iter().rev().find_map(|(_, p, _)| p.at()));
         Some(e.map(whole).at(at))
     }
 
@@ -377,6 +380,10 @@ impl<'t, 'a> Faults<'t, 'a> {
                 }
                 return format!("@convert {} each turn {} into {}: keep one", by.join(" and "), self.ty(*have), self.ty(*want)).into();
             }
+            Fault::NoneFits | Fault::UntoldName => {
+                let Asks::Pick(p) = asks else { return format!("internal error: {} chooses no function", stage(n.p)).into() };
+                return self.pick(&n, p, e.fault == Fault::NoneFits).into();
+            }
             Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
         }
         match asks {
@@ -403,8 +410,47 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let Asks::Equal { have, want } = self.s.asks(e.id) else { return format!("internal error: {} has no field", stage(n.p)).into() };
                 format!("{} gives {}, where {} is taken", self.step_name(&n), self.ty(*have), self.ty(*want)).into()
             }
-            Asks::Read { .. } | Asks::Lacks { .. } => format!("internal error: {} has no reading", stage(n.p)).into(),
+            Asks::Read { .. } | Asks::Lacks { .. } | Asks::Pick(_) => format!("internal error: {} has no reading", stage(n.p)).into(),
         }
+    }
+
+    /// The name at `n` is none of its functions where `none`, else several of them: each with what rules it
+    /// out, or those left and the type to write.
+    fn pick(&mut self, n: &Node<'a>, p: &crate::sema::solve::Pick, none: bool) -> String {
+        use crate::sema::solve::Why;
+        let Some((Fun::Open(o), _)) = call(n.p) else { return format!("internal error: {} chooses no function", stage(n.p)) };
+        let out = p.out.borrow().clone();
+        if !none {
+            let left = o.all.iter().zip(&out).filter(|(_, w)| w.is_none()).map(|(f, _)| ast::candidate(f)).collect();
+            let own = self.text.own(n.i).and_then(|d| self.j.own.iter().position(|q| std::ptr::eq(d, q)));
+            let all: Vec<T> = p.args.iter().flatten().copied().chain(p.before).chain([p.used]).collect();
+            let write = match all.into_iter().find_map(|t| self.holder(t, own)) {
+                Some((x, Some(k))) if own.is_some_and(|o| o != k) => format!(", or {}:TYPE in {}", x.written(), self.j.own[k].def.what),
+                Some((x, _)) => format!(", or {}:TYPE", x.written()),
+                None => String::new(),
+            };
+            return format!("{} is {} here, and the types do not tell which: write one of them{write}", o.name, ast::listed(left, " or "));
+        }
+        let used = match self.s.types.untold(p.used) {
+            true => "a value".to_string(),
+            false => self.ty(p.used).to_string(),
+        };
+        let mut why = Vec::with_capacity(o.all.len());
+        for (f, w) in o.all.iter().zip(&out) {
+            let (c, s) = (ast::candidate(f), f.sig());
+            let params: Vec<&Param> = s.params.iter().chain(&s.last).collect();
+            let left = super::marks::lacks(s, p.args.len());
+            why.push(match w {
+                Some(Why::Arg(k)) if let Some(a) = p.args[*k] => format!("{c} takes {}:{}, and it gets {}", params[*k].name, params[*k].ty, self.ty(a)),
+                Some(Why::Before) if let Some(b) = p.before => {
+                    let lacked: Vec<String> = params[params.len() - left..].iter().map(|q| format!("{}:{}", q.name, q.ty)).collect();
+                    format!("{c} lacks {}, and the value before is {}", lacked.join(" "), self.ty(b))
+                }
+                _ if left > 0 && p.before.is_none() => format!("{c} is a function here, where {used} is taken"),
+                _ => format!("{c} gives {}, where {used} is taken", s.result),
+            });
+        }
+        ast::fits_none(o.name, why)
     }
 
     /// What lacks several parameters goes where a function of one is taken, and nothing tells what that
@@ -426,7 +472,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let to = self.ty(*to);
                 (all, stage(e.p), self.takes(at, Some(&to)))
             }
-            Asks::Read { .. } | Asks::Field { .. } => unreachable!("what is read later"),
+            Asks::Read { .. } | Asks::Field { .. } | Asks::Pick(_) => unreachable!("what is read later"),
         };
         let all: Vec<Ty> = all.into_iter().map(|t| self.ty(t)).collect();
         let write = self.write_type(n.i, given);

@@ -1,0 +1,4 @@
+# Functions of names that imports/rnd_b.tn has too, which the random programs of
+# scripts/random-tests use: the types choose among them.
+(def (sz l:[_]) (list.length l))
+(def (tw2 x:num y:num) x + y * 2)

@@ -107,7 +107,8 @@ o = (list.index 5 l)                            # num?，none
 
 **模块**（《[名字和模块](modules_cn.md#import)》 第 3、4、5 节）
 
-- 名字有歧义：本模块没有它，几个打开的模块有它。
+- 名字有歧义：本模块没有它，几个打开的模块有它，而且它们不全是由类型选的函数（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。
+- 几个同名函数类型选不出：一个都不合适（`fits none of its functions here`），几个都合适（`the types do not tell which`），或有一个的某个参数没写类型。
 - 全名的模块没读入，或没有这个名字。
 - 给别的模块新建名字。
 - 局部名字带 `.`。

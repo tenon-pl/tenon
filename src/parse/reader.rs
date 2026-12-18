@@ -2490,6 +2490,7 @@ mod tests {
             }
             Pipe::App(Fun::Builtin(b), args) => applied(&b.sig.full(), args),
             Pipe::App(Fun::Def(c), args) => applied(&c.def.full().to_string(), args),
+            Pipe::App(Fun::Open(o), args) => applied(&o.name, args),
             Pipe::Seq(ps) => steps(ps.iter().map(built).collect::<Vec<_>>()),
             Pipe::Bind(s, rhs, ..) => Shape::Assign(slot(s), Box::new(built(rhs))),
             Pipe::Tuple(ps, _, Some(fields)) => {

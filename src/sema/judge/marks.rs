@@ -39,10 +39,7 @@ pub(super) struct Mark {
 }
 
 pub(super) fn sig(f: &Fun) -> &Sig {
-    match f {
-        Fun::Builtin(b) => &b.sig,
-        Fun::Def(c) => &c.def.sig,
-    }
+    f.sig()
 }
 
 /// What stands before a node.
@@ -61,7 +58,7 @@ pub(crate) enum Before {
 pub(crate) fn gives(p: &Pipe, before: bool) -> bool {
     deep(|| match p {
         Pipe::Bind(..) | Pipe::Unpack(..) | Pipe::Name(_) => false,
-        Pipe::App(f, args) => !sig(f).gives_nothing() || !before && lacks(sig(f), args.len()) > 0,
+        Pipe::App(f, args) => !gives_nothing(f) || !before && lacking(f, args.len()) > 0,
         Pipe::Seq(ps) => ps.iter().any(|q| gives(q, before)),
         _ => true,
     })
@@ -75,13 +72,13 @@ pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) 
         Pipe::Bind(..) | Pipe::Unpack(..) | Pipe::Name(_) => false,
         Pipe::Apply(x, _) => super::fn_type(Some(def), x).is_none_or(|t| *t.params_of().1 != Ty::Nothing),
         // No step before it gives a value, so it is the function where it lacks arguments.
-        Pipe::App(f, args) if def.stands() == Before::Nothing && lacks(sig(f), args.len()) > 0 => true,
+        Pipe::App(f, args) if def.stands() == Before::Nothing && lacking(f, args.len()) > 0 => true,
         Pipe::App(f, _) => match own.at(f) {
             Some(k) => {
                 on.push(k);
                 false
             }
-            None => !sig(f).gives_nothing(),
+            None => !gives_nothing(f),
         },
         Pipe::Tuple(..) | Pipe::Bracket(..) | Pipe::Var(_, _) | Pipe::Lit(_) => true,
     })
@@ -90,6 +87,27 @@ pub(super) fn giving(own: &Owns, def: &DefCheck, p: &Pipe, on: &mut Vec<usize>) 
 /// Whether the step `p`, of no function of a group being checked, reads the value before it.
 pub(crate) fn reads(p: &Pipe) -> bool {
     Marks::of(&Owns::default(), None, Before::Value, Vec::new(), p).0.reads.any()
+}
+
+/// Whether a call of `f` gives no value; of a name the check chooses the function of, whether none does.
+fn gives_nothing(f: &Fun) -> bool {
+    match f {
+        Fun::Open(o) => o.gives_nothing(),
+        f => sig(f).gives_nothing(),
+    }
+}
+
+/// How many parameters a call of `f` with `n` arguments lacks; of a name the check chooses the function
+/// of, the most any of them lacks.
+pub(super) fn lacking(f: &Fun, n: usize) -> usize {
+    match f {
+        Fun::Open(o) => open_lacking(o, n),
+        f => lacks(sig(f), n),
+    }
+}
+
+fn open_lacking(o: &crate::sema::ast::OpenName, n: usize) -> usize {
+    o.all.iter().map(|g| lacks(sig(g), n)).max().unwrap_or(0)
 }
 
 /// How many parameters a call of the signature `s` with `n` arguments lacks.
@@ -106,7 +124,7 @@ pub(super) fn lacks(s: &Sig, n: usize) -> usize {
 pub(super) fn cases(f: &Fun) -> Option<&crate::types::sums::Cases> {
     match f {
         Fun::Builtin(b) => crate::types::sums::cases(b),
-        Fun::Def(_) => None,
+        Fun::Def(_) | Fun::Open(_) => None,
     }
 }
 
@@ -114,7 +132,7 @@ pub(super) fn cases(f: &Fun) -> Option<&crate::types::sums::Cases> {
 pub(super) fn changes(f: &Fun) -> Option<&crate::types::sums::Changes> {
     match f {
         Fun::Builtin(b) => crate::types::sums::changes(b),
-        Fun::Def(_) => None,
+        Fun::Def(_) | Fun::Open(_) => None,
     }
 }
 
@@ -361,6 +379,9 @@ impl<'o> Marks<'o> {
     }
 
     fn call(&mut self, f: &Fun, args: &Args) -> (Depends, Depends, bool) {
+        if let Fun::Open(o) = f {
+            return self.open_call(o, args);
+        }
         let s = sig(f);
         let branches = cases(f).map_or(0, |c| c.branches.len());
         let operands = matches!(f, Fun::Def(c) if crate::interp::eval::infix(&c.def));
@@ -389,6 +410,25 @@ impl<'o> Marks<'o> {
         let lacks = lacks(s, args.len()) > 0;
         (if lacks { Depends::Yes } else { reads }, reads, own.map_or(!s.gives_nothing(), |o| self.own[o].gives) || lacks && self.before == Before::Nothing)
     }
+}
+
+impl Marks<'_> {
+    /// `call` of a name the check chooses the function of: an argument is a value where every one of them
+    /// takes a value there, and it reads the value before where one of them lacks a parameter.
+    fn open_call(&mut self, o: &crate::sema::ast::OpenName, args: &Args) -> (Depends, Depends, bool) {
+        let mut reads = Depends::No;
+        for (k, a) in args.iter().enumerate() {
+            let to = if values_at(o, k) { To::Value } else { To::Open(None) };
+            reads = reads.max(self.placed(a, to));
+        }
+        let lacks = open_lacking(o, args.len()) > 0;
+        (if lacks { Depends::Yes } else { reads }, reads, !o.gives_nothing() || lacks && self.before == Before::Nothing)
+    }
+}
+
+/// Whether every function the name `o` may be takes a value, not a function, as its argument `k`.
+pub(super) fn values_at(o: &crate::sema::ast::OpenName, k: usize) -> bool {
+    o.all.iter().all(|f| sig(f).param(k).is_some_and(|p| !matches!(p.ty, Ty::Fn(..))))
 }
 
 /// The position of the part written as the `n`th of a tuple of `fields`.

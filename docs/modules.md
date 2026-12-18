@@ -236,6 +236,7 @@ A name without a module is looked up among the local names, then in this module,
   3. the open modules.
 - So a name of this module hides the same name of an open module, and a local name hides the same name of an open module. This holds for every kind of name: functions, global variables, tags, type definitions, traits and foreign types. The hidden one is written with its full name.
 - When this module does not have the name and several open modules do, it is an error, and the full name must be written. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
+- The one exception: where every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written, the types at each use choose among them ([Evaluation](evaluation.md#by-types) section 3.7). This module never joins them, and a module read in by `@qualified` is not open. Where one of them is a function with a parameter of no written type, it is an error at the use that names it; any other kind of name (a global variable, a tag, a type, a trait, a method of a trait, an operator) stays ambiguous.
 - A full name `M.n` is looked up only in `M`. `M` must have been read in, but need not be open.
 - A parameter or a local variable cannot have the name of a function, global variable or tag of this module. It may have the name of one of an open module, which it hides where it is visible.
 - An assignment without a module whose name is a global variable, by the lookup above, assigns that variable, also one of an open module. Otherwise it binds a local variable ([Variables and scope](variables.md#locals) section 5): so `map = 3` in a body is a local variable that hides `list.map`.
@@ -267,7 +268,8 @@ With the `m.tn` of section 3:
 
 **Errors**
 
-- `shared is ambiguous: a.shared and b.shared are both visible; write one of them`: the program opens `a` and `b`, which both have `shared`, does not define its own, and writes `shared` without a module
+- `shared is ambiguous: a.shared and b.shared are both visible; write one of them`: the program opens `a` and `b`, which both have `shared`, does not define its own, and writes `shared` without a module; one of them is not a function
+- `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`: both are functions, and `m` defines `(def (length n) ...)`
 - `def (f index): parameter index is the name of a variable, function or definition`: the program defines its own `index`
 - `index is a function and cannot be assigned: (index n:num) num`: `index = 3` in a body, the program defining its own `index`
 - `a local name has no '.': a.b`
@@ -330,7 +332,7 @@ m.keep = 5
 
 **Printing** uses the shortest form of a name that reads back as the same thing.
 
-- The short name when the name written without a module names it by section 4; otherwise the full name. So `index`, and when the program defines its own `index`, `index` for it and `list.index` for std's. A `@junction` or `@convert` definition is not looked up by name, so its signature writes its short name: `@convert (one x:a) [a]` beside std's `list.one`.
+- The short name when the name written without a module names it by section 4; otherwise the full name. So `index`, and when the program defines its own `index`, `index` for it and `list.index` for std's. A `@junction` or `@convert` definition is not looked up by name, so its signature writes its short name: `@convert (one x:a) [a]` beside std's `list.one`. A function the types chose among several of one name ([Evaluation](evaluation.md#by-types) section 3.7) is written in full, as the name alone names none of them: `(text.length x)`.
 - Type definition names are the same: the short name only where the type definition's module is visible (this module or an opened one) and section 4 leaves no other module with a type definition of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names follow the same rule, counting type definitions, traits and foreign types alike: `tally`, but `toy.tally` where toy is read in by `@qualified`, and `num` for the program's own and `num.num` for std's where the program defines its own `num`. Outside any program (a message of a tool that reads none), every type name is short.
 - A field read or changed is written `.FIELD`; where the fields written together there, looked up as in section 4, do not leave its type alone, with the type's name as above, whether the type was written or the check found it: `.person.name`, `.zoo.dog.name` ([Sum types, case and type definitions](sums.md#fields) section 8).
 - Operator names are the same: `a + b`, and `a ops.<+> b` where `ops` is read in by `@qualified`.

@@ -17,6 +17,8 @@ pub(super) fn name(f: &Fun) -> String {
         Fun::Builtin(b) => b.shown(),
         Fun::Def(c) if operator(f) => op(&c.def.name),
         Fun::Def(c) => c.def.shown(),
+        Fun::Open(o) if o.chosen().is_some() => name(o.callee()),
+        Fun::Open(o) => o.name.to_string(),
     }
 }
 

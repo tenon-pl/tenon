@@ -1,0 +1,3 @@
+# See imports/rnd_a.tn.
+(def (sz p:(num, num)) (a, b) = p |> a * 10 + b)
+(def (tw2 f:num->num x:num) (f (f x)))

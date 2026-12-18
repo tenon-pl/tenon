@@ -503,7 +503,7 @@ l |> (double + 1)          # [11, 15]：map
 <a id="pending-types"></a>
 ### 3.5 等还没定的类型
 
-一个选择取决于还没定的类型时（用哪个接点、用哪个转换、实参是不是当函数读、几个类型都有的字段属于哪个），它等同一项里、或同一组互相调用的 `def` 里的别的用法定下这个类型。
+一个选择取决于还没定的类型时（用哪个接点、用哪个转换、实参是不是当函数读、几个类型都有的字段属于哪个、名字是几个函数里的哪个），它等同一项里、或同一组互相调用的 `def` 里的别的用法定下这个类型。
 
 - 每个选择都在运行前定下，和写的先后无关，运行时不按值查类型。
 - 什么都定不下的是错误，要写出类型。类型都知道以后不再是唯一的选择，也是错误。
@@ -581,6 +581,55 @@ l |> (double + 1)          # [11, 15]：map
 
 - 管线是一串这样的组合，各个接点处的定义可以不同，由类型在运行前定下，不由程序写出。
 - 所以 `a |> (b |> c)` 和 `(a |> b) |> c` 不保证一样，各步怎么读按第 2 节。
+
+</details>
+
+<a id="by-types"></a>
+### 3.7 在同名的几个函数里选
+
+不带模块写的名字是几个打开的模块的函数时，由每处用法的类型在它们中选一个。
+
+- 条件是：局部名字和本模块都没有这个名字，不止一个打开的模块有（《[名字和模块](modules_cn.md#lookup)》 第 4 节），而且这些定义全是函数（`def` 或 `extern`），每个参数都写了类型：类型变量（`extern` 的 `a`）或带 `_` 的类型（`l:[_]`）算写了，`x:_` 不算；结果类型可以不写。全局变量、标签、类型、trait、trait 的方法、运算符、`@junction` 和 `@convert` 定义都不参加。
+- 在写了 `n` 个实参的用法处：
+  1. 参数少于 `n` 个的函数不算；`TYPE...` 参数收任意多个。只剩一个时，这处用法就是它，和写了它的全名一样。
+  2. 剩下的每个都用目前知道的类型试一遍，就像只写了它：它的参数收写出的实参；它缺参数、这一步前面有值时，这个值像写出的最后一个实参那样填入缺的参数，原样或作为它们的元组；它的结果去用法所去的地方。前面没有值时，缺参数的函数给出这些参数的函数（第 8 节）。
+  3. 先算不经 `@convert`、不经 `@junction` 就合适的那些。一个都没有时，再算每个实参至多经一个 `@convert`、前面的值经 `@junction` 交过去就合适的那些（第 3.2、3.3 节）。
+  4. 这处用法是第一个非空的那一层里剩下的那一个。只剩一个时立刻定下；不合适的一直排除在外。
+- `where` 不排除任何一个：函数要的实现在类型定下后才找，和任何调用一样。
+- 类型都知道以后还剩几个，是错误，报错列出它们：不按模块的先后、不按模块、也不按哪个更具体来选。
+- 在一项里、或一组互相调用的 `def` 里（第 3.5 节），按其中全部的类型定下。用到这种名字的 `def` 本身不会成为几个之一：组里什么都说不出的，报错要写类型或全名。
+- 等着的时候，类型未知的值不取这些函数的参数的类型（第 3.5 节）：只由类型来定。
+- 在要函数的地方单独写的名字、缺参数的调用、管线的一步、表达式里读值的调用（第 3.4 节）都这样选。全名（`list.length`、`program.x`）指它的函数，从不选。
+- 每处用法各自定下，只排除不合适的：从不试几处选择的组合。一处的选择等另一处的选择、又没有类型说出哪个时，是错误。
+
+<details>
+<summary>例子</summary>
+
+`text` 不由任何库打开；写了 `(import text)` 时，`length` 是 `list.length (l:[a]) num` 或 `text.length (s:text) num`：
+
+```tenon
+(import text)
+names = ["ab", "c"]
+(print (length names) (length "xyz"))   # 2 3
+names |> length |> print                # 2：list.length 原样收 names，所以经 map 的 text.length 不算
+(def (f x) (length x) + (list.length x))   # (f x:[a]) num：list.length 说出 x 的类型
+```
+
+打开两个模块，一个有 `(min l:[a]) a?`，一个有 `(min x:a y:a) a` 时：
+
+```text
+(min 3 5)              # 第二个：第一个只收 1 个实参
+xs |> min              # 第一个：列表不是元组 (a, a)
+(print (min xs))       # 第一个：前面没有值，第二个是函数，而 print 不收函数
+```
+
+**报错**
+
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：`(import text)` 后的 `(def (f x) (length x))`；`f` 的用法不算。
+- `wide fits none of its functions here: m.wide (x:num) [num] takes x:num, and it gets [num]; n.wide (x:text) [text] takes x:text, and it gets [num]`：`(wide [1])`；每个一条原因，至多四个，再写还有几个。
+- `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
+- `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`：`(sym "a") |> wide`
+- `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 
 </details>
 

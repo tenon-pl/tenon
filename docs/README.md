@@ -135,6 +135,7 @@ The file and section where each topic is written.
 | `import`, `@qualified`, opening, module names and file paths | [modules.md #import](modules.md#import) |
 | statements in imported modules | [modules.md #module-statements](modules.md#module-statements) |
 | name lookup, ambiguity (`is ambiguous`) | [modules.md #lookup](modules.md#lookup) |
+| functions of one name in several opened modules, chosen by the types (`fits none`, `do not tell which`) | [evaluation.md #by-types](evaluation.md#by-types) |
 | defining a name once in a source text | [program.md #define-once](program.md#define-once) |
 | redefining names of other modules (`M.NAME`) | [modules.md #define-in-module](modules.md#define-in-module) |
 | printing names (shortest form) | [modules.md #printing-names](modules.md#printing-names) |

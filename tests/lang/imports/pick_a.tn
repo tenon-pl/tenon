@@ -1,0 +1,13 @@
+# Functions of names that imports/pick_b.tn, and some sym, have too: the types choose among them
+# (tests/lang/modules-by-types.tn).
+(def (size l:[_]) (list.length l) + 10)
+(def (pair x:num y:num) x + y)
+(def (lead l:[_]) (list.index 0 l))
+(def (loose n:num) n)
+(def (app f:num->num x:num) (f x))
+(def (wide x:num) [x, x])
+(def (inc1 n:num) n + 1)
+(def (shared x:num) x)
+(def (mark x:num) x)
+(def (twin l:[_]) (list.index 0 l))
+(def (desc l:[_]) (list.map show l))

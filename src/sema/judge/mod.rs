@@ -185,6 +185,27 @@ struct OpenCall<'a> {
     filled: Option<(Vec<Term>, u32)>,
 }
 
+/// The call of a name the check chooses the function of (`Fun::Open`), the node at `i`, whose arguments are
+/// read: the term each is and the type it goes to.
+struct OpenPick<'a> {
+    o: &'a crate::sema::ast::OpenName,
+    p: &'a Pipe,
+    args: &'a Args,
+    i: u32,
+    v: Option<Before>,
+    /// What the arguments read: `v`, or what a junction hands on.
+    on: Option<Before>,
+    terms: Vec<Term>,
+    places: Vec<T>,
+    /// The value an expression around hands it, where it reads one, and the type that reader takes.
+    fed: Option<(Term, T)>,
+    used: T,
+    body: usize,
+    scope: usize,
+    open: u32,
+    binds: bool,
+}
+
 /// What is read later.
 #[derive(Clone, Copy)]
 enum Is {
@@ -258,8 +279,11 @@ struct Judge<'a> {
     scope: usize,
     /// The readers of each expression under way, with the cell of each.
     exprs: Vec<Vec<Read<'a>>>,
+    /// The type of the value before each of `exprs`.
+    expr_from: Vec<T>,
     later: FastMap<Id, Later<'a>>,
     fields: FastMap<Id, OpenCall<'a>>,
+    picks: FastMap<Id, OpenPick<'a>>,
     /// Those whose arguments are read and whose term is not made yet, the last one last.
     unfilled: Vec<Id>,
     /// What the definition of its type, once told, says that a field takes, by the term of what it is given.
@@ -358,7 +382,12 @@ impl Place<'_> {
 
 impl<'a> Reads for Judge<'a> {
     fn read(&mut self, s: &mut Solver, id: Id, how: Reading) {
-        let Some(mut l) = self.later.get(&id).copied() else { return self.read_field(s, id) };
+        let Some(mut l) = self.later.get(&id).copied() else {
+            return match self.picks.contains_key(&id) {
+                true => self.read_pick(s, id),
+                false => self.read_field(s, id),
+            };
+        };
         if !self.declared.is_empty() {
             l.to.decl = l.to.decl.or(self.declared.get(&l.open).copied());
         }
@@ -800,6 +829,9 @@ impl<'a> Judge<'a> {
             Pipe::Apply(x, args) => return fn_type(self.own.get(self.body).map(|o| o.def), x).is_some_and(|t| t.params_of().0.len() > args.len() + 1),
             _ => return false,
         };
+        if let Fun::Open(_) = f {
+            return false;
+        }
         let sig = marks::sig(f);
         self.lacking(f, n) > 1 && n > 0 && sig.params.last().is_none_or(|p| p.rep == Rep::One)
     }
@@ -808,7 +840,7 @@ impl<'a> Judge<'a> {
     fn lacking(&self, f: &Fun, n: usize) -> usize {
         match self.own.at(f).map(|k| &self.own[k]) {
             Some(o) => (o.params.len() + usize::from(o.last.is_some())).saturating_sub(n),
-            None => lacks(marks::sig(f), n),
+            None => marks::lacking(f, n),
         }
     }
 

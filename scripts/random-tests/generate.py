@@ -16,6 +16,8 @@ import re
 
 PRELUDE = """\
 (import imports.flow)
+(import imports.rnd_a)
+(import imports.rnd_b)
 (infix left 5 ~~)
 (infix left 5 ^^)
 (infix left 4 <+>)
@@ -130,8 +132,14 @@ fl = (list.concat (list.one inc) (list.one (add 3)))
 NAME = re.compile(r"[A-Za-z_]\w*|~~|\^\^|<\+>|~!")
 
 
+# The functions of one name in imports/rnd_a.tn and imports/rnd_b.tn, which the types choose among.
+CHOSEN = ["sz", "tw2"]
+
+
 def prelude_names(line):
-    """The names the prelude line `line` defines or gives a precedence."""
+    """The names the prelude line `line` defines or gives a precedence, or opens."""
+    if line.startswith("(import imports.rnd_"):
+        return CHOSEN
     if line.startswith("(type"):
         return re.findall(r"(\w+)(?=:| *>\))", line[line.index("<"):])
     if line.startswith("(def"):
@@ -286,6 +294,17 @@ BY_TYPE = {
 (c1:num = <num> |> (list.map (v1:num = id |> c1 = c1 + v1 |> <num^ v1:num>) <list>) |> c1)
 (l1:[num] = <list> |> l2:[num] = l1 |> (list.map (v2:num = id |> l1 = (list.concat l2 l1) |> <num^ v2:num>) l2) |> l3 = (list.concat l1 l2) |> (else 7 (list.index <num-> (list.concat l3 l1))))
 (distinct <list> |> (else <num-> (list.index 0)))
+(sz <list>)
+(sz <pair>)
+(sz <num>)
+(<list> |> sz)
+(<pair> |> sz)
+(tw2 <num> <num>)
+(tw2 <f> <num>)
+(<num> |> (tw2 <num>))
+(<num> |> (tw2 <f>))
+(ap sz <list>)
+(<list> |> (sz + 1))
 """,
     "fn": """
 (hu <f2> <num>)

@@ -104,3 +104,23 @@ fn a_definition_of_another_module_shows_in_full_where_it_is_written() {
         assert_eq!(again.show(), shown, "it reads back");
     }
 }
+
+/// Calls of a name the types choose the function of, each the argument of the next: the work of the
+/// check grows with their number.
+#[test]
+fn names_chosen_by_types_nested_take_work_in_proportion() {
+    super::install();
+    let looks = |k: usize| {
+        let mut e = "\"a\"".to_string();
+        for _ in 0..k {
+            e = format!("(size {e})");
+        }
+        let src = format!("(import tests.lang.imports.flow)\n(import tests.lang.imports.pick_a)\n(import tests.lang.imports.pick_b)\n{e}\n");
+        let before = crate::sema::solve::LOOKED.with(std::cell::Cell::get);
+        crate::interp::run::run(src, &Default::default()).unwrap_or_else(|e| panic!("{e}"));
+        crate::sema::solve::LOOKED.with(std::cell::Cell::get) - before
+    };
+    let start = looks(0);
+    let (one, two) = (looks(100) - start, looks(200) - start);
+    assert!(two <= 2 * one + one / 4, "{one} looks for 100 calls, {two} for 200");
+}

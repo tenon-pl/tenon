@@ -135,6 +135,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `import`、`@qualified`、打开、模块名和文件路径 | [modules_cn.md #import](modules_cn.md#import) |
 | 导入的模块里的语句 | [modules_cn.md #module-statements](modules_cn.md#module-statements) |
 | 名字解析、歧义（`is ambiguous`） | [modules_cn.md #lookup](modules_cn.md#lookup) |
+| 几个打开的模块里的同名函数，由类型选（`fits none`、`do not tell which`） | [evaluation_cn.md #by-types](evaluation_cn.md#by-types) |
 | 一个源文本里一个名字只定义一次 | [program_cn.md #define-once](program_cn.md#define-once) |
 | 重新定义别的模块的名字（`M.NAME`） | [modules_cn.md #define-in-module](modules_cn.md#define-in-module) |
 | 名字的打印（最短写法） | [modules_cn.md #printing-names](modules_cn.md#printing-names) |

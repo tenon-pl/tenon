@@ -1,0 +1,12 @@
+# See imports/pick_a.tn.
+(import @qualified text)
+(type mark <mark>)
+(def (size t:text) (text.length t) + 20)
+(def (pair x:text) x)
+(def (lead x:num y:num) x + y)
+(def (loose n) n)
+(def (app x:text y:text) (text.join x [y]))
+(def (wide x:text) [x])
+shared = 2
+(def (none x:num) x)
+(def (desc x:num) (show x))

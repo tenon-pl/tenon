@@ -287,7 +287,7 @@ fn globals_read(p: &Pipe, defs: &[std::sync::Arc<super::defs::Def>], site: Optio
         }
         Pipe::App(f, ps) => {
             all(ps, read, bound, seen);
-            if let Fun::Def(c) = f
+            if let Fun::Def(c) = f.callee()
                 && seen.insert(c.def.name)
             {
                 let d = c.latest_def(defs);
@@ -415,6 +415,7 @@ impl Uses {
 
     fn walk_in(&mut self, p: &Pipe) {
         match p {
+            Pipe::App(Fun::Open(_), _) => self.walk_in(&super::ast::chosen(p).expect("a name chosen")),
             Pipe::App(Fun::Builtin(b), args) => self.app(b, args),
             Pipe::Bind(Slot::Local(r, Holds::Value), p, ..) => {
                 self.walk(p);
@@ -703,6 +704,7 @@ fn reads_var(e: &Pipe, i: usize) -> bool {
     let list = |p: &Pipe| matches!(p, Pipe::Var(Slot::Local(_, Holds::Value) | Slot::Param(..), _));
     match e {
         Pipe::Var(Slot::Global(j), _) => *j == i,
+        Pipe::App(Fun::Open(_), _) => reads_var(&super::ast::chosen(e).expect("a name chosen"), i),
         Pipe::App(Fun::Builtin(b), cs) => match b.last_at(cs) {
             Some(k) => !list(&cs[k]) && (!cs[k].picks() || reads_var(&cs[k], i)) || cs[..k].iter().any(|c| reads_var(c, i)),
             None => cs.iter().any(|c| reads_var(c, i)),
@@ -764,6 +766,7 @@ impl Pure {
             Pipe::Var(_, _) => false,
             Pipe::Seq(ps) | Pipe::Tuple(ps, ..) => ps.iter().all(|q| self.pure_in(q, defs, seen, run)),
             Pipe::Bracket(ps, _, b) => b.empty.sig.pure && b.push.sig.pure && ps.iter().all(|q| self.pure_in(q, defs, seen, run)),
+            Pipe::App(Fun::Open(_), _) => self.pure_in(&super::ast::chosen(e).expect("a name chosen"), defs, seen, run),
             Pipe::App(Fun::Builtin(b), args) => b.sig.pure && args.iter().all(|q| self.pure_in(q, defs, seen, run)),
             Pipe::App(Fun::Def(c), args) => {
                 let d = c.latest_def(defs);

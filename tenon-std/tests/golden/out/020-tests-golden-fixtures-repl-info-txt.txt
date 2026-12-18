@@ -172,9 +172,28 @@ program.one is a @convert definition of module program
 (def (index l:[num]) 1)
 # @convert (one x:a) [a]
 (def @convert (one x) (list.one x))
+> (import text)
+> :i length
+length is a built-in function of module list
+# The number of elements of l.
+(extern @pure (list.length l:[a]) num)
+length is a built-in function of module text
+# The number of characters of s.
+(extern @pure (text.length s:text) num)
+> (length "abc")
+3
+> (def (f x:text) (length x) + 1)
+> :i f
+f is a function of module program
+# (f x:text) num
+(def (f x:text) (text.length x) + 1)
+> (f "ab")
+3
+> (def (g x) (length x))
 ==== stderr
 unknown name [_]
 lib runs
 warning: def (index l): parameter l is never used in the body
 num has no nosuch
 no module no
+<repl>:1:13: def (g x): length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE

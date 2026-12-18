@@ -107,7 +107,8 @@ Unknown or ambiguous names, names written with symbols, and operators without a 
 
 **Modules** ([Names and modules](modules.md#import) sections 3, 4 and 5)
 
-- An ambiguous name: this module does not have it, and several open modules do.
+- An ambiguous name: this module does not have it, and several open modules do, not all of them functions the types choose among ([Evaluation](evaluation.md#by-types) section 3.7).
+- A name of several functions that the types do not choose among: none fits (`fits none of its functions here`), several do (`the types do not tell which`), or one has a parameter with no written type.
 - A full name whose module is not read in, or has no such name.
 - Creating a new name in another module.
 - A local name with `.`.

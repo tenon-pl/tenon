@@ -942,6 +942,16 @@ pub(crate) fn keep_field(ws: &[Sym], change: bool, b: &crate::host::builtins::Bu
     RESOLVED.with(|m| m.borrow_mut().fields.insert((ws.into(), change), b.clone()));
 }
 
+/// The full names `w`, written without a module, stands for where several opened modules have it and
+/// this module does not; none where one module has it, as a name looked up before tells.
+pub(crate) fn several(w: Sym) -> Option<Vec<Full>> {
+    if split_sym(w).is_some() || RESOLVED.with(|m| m.borrow().found.contains_key(&w)) {
+        return None;
+    }
+    let all = with(|s| s.candidates(w));
+    (all.len() > 1).then_some(all)
+}
+
 /// Whether the module of the text being read has the name `n`: a function, variable or tag of its
 /// own, which no local name may take.
 pub(crate) fn own_has(n: Sym) -> bool {

@@ -189,6 +189,9 @@ time_limit:num = unlimited
 # The first of t.
 (extern (first_of_two t:(a, b)) a)
 
+# The first of x and y; tests/lang/imports/pick_a.tn has a twin of a list too.
+(extern @pure (twin x:a y:a) a)
+
 # x once f gave a number for it, by a host function of any type.
 (extern @rust crate::toy::held_for (held_num f:num->num x:num) num)
 

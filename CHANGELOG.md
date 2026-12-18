@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Where a name written without a module is a function of several opened modules, each a `def` or an `extern`
+  with the types of all its parameters written, the types of each use choose one (`docs/evaluation.md` section
+  3.7): by the count of the arguments, then by those that fit with no `@convert` and no `@junction`, then by
+  those that fit through them; the arguments, the value before a step and where the use goes count. With
+  `(import text)`, `(length "abc")` is `text.length` and `names |> length` is `list.length`. Nothing is chosen by
+  order or specificity: where the types of the item or group do not tell, it is an error that lists the
+  functions (`the types do not tell which`), and where none fits, one that gives each one's reason
+  (`fits none of its functions here`). A function with a parameter of no written type among them is an error
+  that names it; other names of several modules stay ambiguous.
 - A name written without a module is looked up among the local names, then in its own module, then in the
   opened modules, and the first that has it decides: a program's own `index`, `none`, `opt` or `num` hides
   std's, which are written in full (`list.index`), and prints short. Where its own module does not have it and

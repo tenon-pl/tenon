@@ -37,3 +37,10 @@
 :i one
 :i program.one
 :show
+(import text)
+:i length
+(length "abc")
+(def (f x:text) (length x) + 1)
+:i f
+(f "ab")
+(def (g x) (length x))

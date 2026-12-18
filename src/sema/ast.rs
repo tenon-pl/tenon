@@ -631,11 +631,13 @@ impl Holds {
     }
 }
 
-/// The function an `App` applies: a built-in or a `def`.
+/// The function an `App` applies: a built-in or a `def`, or one of several of one name that the
+/// check chooses.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fun {
     Builtin(crate::host::builtins::BuiltinRef),
     Def(std::sync::Arc<Call>),
+    Open(std::sync::Arc<OpenName>),
 }
 
 impl Fun {
@@ -644,7 +646,114 @@ impl Fun {
         match self {
             Fun::Builtin(b) => &**b as *const crate::host::builtins::Builtin as usize,
             Fun::Def(c) => Arc::as_ptr(c) as usize,
+            Fun::Open(o) => o.callee().addr(),
         }
+    }
+
+    /// The function called: for a name the check chooses, the one chosen.
+    pub fn callee(&self) -> &Fun {
+        match self {
+            Fun::Open(o) => o.callee(),
+            f => f,
+        }
+    }
+}
+
+/// A name written without a module where several opened modules have functions of that name, each
+/// with the types of all its parameters written: the check chooses one by the types
+/// (`docs/evaluation.md` section 3.7). Shared by the copies of the node.
+pub struct OpenName {
+    /// As written.
+    pub name: Sym,
+    /// The functions it may be, those that take as many arguments as are written.
+    pub all: Vec<Fun>,
+    chosen: std::sync::atomic::AtomicUsize,
+}
+
+impl OpenName {
+    pub fn new(name: Sym, all: Vec<Fun>) -> OpenName {
+        OpenName { name, all, chosen: std::sync::atomic::AtomicUsize::new(usize::MAX) }
+    }
+
+    /// The one the check chose, by its place in `all`.
+    pub fn chosen(&self) -> Option<usize> {
+        Some(self.chosen.load(std::sync::atomic::Ordering::Relaxed)).filter(|k| *k < self.all.len())
+    }
+
+    pub(crate) fn choose(&self, k: usize) {
+        self.chosen.store(k, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The function chosen; the first while none is.
+    pub fn callee(&self) -> &Fun {
+        &self.all[self.chosen().unwrap_or(0)]
+    }
+
+    /// Whether none of them gives a value.
+    pub fn gives_nothing(&self) -> bool {
+        self.all.iter().all(|f| f.sig().gives_nothing())
+    }
+}
+
+impl PartialEq for OpenName {
+    fn eq(&self, o: &OpenName) -> bool {
+        std::ptr::eq(self, o)
+    }
+}
+
+impl fmt::Debug for OpenName {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{} of {:?}", self.name, self.all)
+    }
+}
+
+impl Fun {
+    /// Its signature; of a name the check chooses, that of the one chosen or else of the first.
+    pub fn sig(&self) -> &crate::types::Sig {
+        match self.callee() {
+            Fun::Builtin(b) => &b.sig,
+            Fun::Def(c) => &c.def.sig,
+            Fun::Open(_) => unreachable!("a function chosen"),
+        }
+    }
+}
+
+/// The function `f`, one a name may stand for, as messages list it: `list.min (l:[a]) a?`.
+pub(crate) fn candidate(f: &Fun) -> String {
+    let s = f.sig();
+    let head = s.written("#");
+    let rest = head.strip_prefix("(#").unwrap_or(&head);
+    let rest = rest.strip_prefix(' ').unwrap_or(rest);
+    format!("{} ({rest}", s.full_name())
+}
+
+/// `all` joined: `a`, `a and b`, `a, b and c`; `and` as `last`.
+pub(crate) fn listed(all: Vec<String>, last: &str) -> String {
+    match all.split_last() {
+        None => String::new(),
+        Some((one, [])) => one.clone(),
+        Some((l, rest)) => format!("{}{last}{l}", rest.join(", ")),
+    }
+}
+
+/// The error that the name `n` fits none of the functions it may be, one reason for each, four at most.
+pub(crate) fn fits_none(n: Sym, why: Vec<String>) -> String {
+    const MOST: usize = 4;
+    let others = why.len().saturating_sub(MOST);
+    let mut said: Vec<String> = why.into_iter().take(MOST).collect();
+    match others {
+        0 => {}
+        1 => said.push("1 other".into()),
+        k => said.push(format!("{k} others")),
+    }
+    format!("{n} fits none of its functions here: {}", said.join("; "))
+}
+
+/// `p` as the call of the function a name the check chose stands for; none for any other node.
+pub(crate) fn chosen(p: &Pipe) -> Option<Pipe> {
+    match p {
+        Pipe::App(Fun::Open(o), args) => Some(Pipe::App(o.callee().clone(), args.clone())),
+        _ => None,
     }
 }
 
@@ -659,6 +768,7 @@ impl Pipe {
             Pipe::App(Fun::Builtin(b), _) => b.sig.pure && !b.sig.params.iter().chain(&b.sig.last).any(|p| p.ty.is_step()),
             Pipe::Seq(ps) => ps.last().is_some_and(Pipe::picks),
             Pipe::App(Fun::Def(c), _) => c.def.picks(),
+            Pipe::App(Fun::Open(o), _) => o.chosen().is_some() && chosen(self).is_some_and(|p| p.picks()),
             _ => false,
         }
     }
@@ -774,6 +884,7 @@ pub(crate) fn no_value_of(p: &Pipe) -> Option<String> {
     match p {
         Pipe::App(Fun::Builtin(b), _) if b.sig.gives_nothing() => Some(b.shown()),
         Pipe::App(Fun::Def(c), _) if c.def.sig.gives_nothing() => Some(c.def.shown()),
+        Pipe::App(Fun::Open(_), _) => no_value_of(&chosen(p)?),
         Pipe::Seq(ps) if !super::judge::gives(p, true) => ps.iter().rev().find_map(no_value_of),
         _ => None,
     }
@@ -1153,6 +1264,11 @@ fn w_show(o: &mut Out, p: &Pipe) {
     }
     match p {
         p if is_op(p) => w_expr(o, p, 0),
+        Pipe::App(Fun::Open(f), args) => match f.chosen() {
+            Some(_) => w_show(o, &chosen(p).expect("a name chosen")),
+            None if args.is_empty() => o.s.push_str(&f.name),
+            None => w_form(o, &f.name, args, |o, _, a| w_expr(o, a, ATOM)),
+        },
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::cases(b) => w_cases(o, c, args),
         Pipe::App(Fun::Builtin(b), args) if let Some(c) = crate::types::sums::changes(b) => w_change(o, c, args),
         Pipe::App(Fun::Builtin(b), args) if carries_change(b, args) => w_carried(o, b, &args[0]),
@@ -1388,6 +1504,7 @@ pub(crate) fn pretty_at(p: &Pipe, indent: usize) -> String {
             lines.join(&format!("\n{}|> ", " ".repeat(indent)))
         }
         Pipe::Seq(ps) => format!("({})", pretty_at(&ps[0], indent + 1)),
+        Pipe::App(Fun::Open(f), _) if f.chosen().is_some() => pretty_at(&chosen(p).expect("a name chosen"), indent),
         Pipe::App(Fun::Builtin(b), _) if crate::types::sums::cases(b).is_some() || crate::types::sums::changes(b).is_some() => one,
         Pipe::App(Fun::Builtin(b), args) if b.sig.params.iter().any(|q| nests(&q.ty)) => {
             let step = |i: usize| b.sig.param(i).is_some_and(|p| nests(&p.ty));
