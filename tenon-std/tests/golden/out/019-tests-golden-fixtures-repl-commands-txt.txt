@@ -25,11 +25,11 @@ f:num->num
 > :i some
 some is a tag of module opt
 # The tag some of (opt a).
-# (opt.some v:a) a?
+# (some v:a) a?
 > :i show
 show is a method of module io
 # A method of show.
-# (io.show x:a) text where a: show
+# (show x:a) text where a: show
 show is a trait of module io
 # Values that print writes: show x is the text of x. A tuple has it where the type of each
 # position has it, written (a, b, ...).
@@ -73,11 +73,11 @@ text is a type of module io
 > :i green
 green is a tag of module program
 # The tag green of color.
-# (program.green v:num) color
+# (green v:num) color
 > :i area
 area is a method of module program
 # A method of area.
-# (program.area x:a) num where a: area
+# (area x:a) num where a: area
 area is a trait of module program
 (trait (area a) (area x:a) num)
 > :i color

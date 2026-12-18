@@ -285,7 +285,7 @@ impl Session {
                 _ => "built-in function",
             };
             let b = crate::parse::names::builtin_of(full)?;
-            let decl = if kind == "built-in function" { b.sig.decl_full() } else { format!("# {}", b.sig.full_written()) };
+            let decl = if kind == "built-in function" { b.sig.decl_full() } else { format!("# {}", b.sig) };
             Some(format!("{name} is a {kind} of module {m}\n# {}\n{decl}\n", b.sig.doc))
         });
         if let Some(b) = builtin {

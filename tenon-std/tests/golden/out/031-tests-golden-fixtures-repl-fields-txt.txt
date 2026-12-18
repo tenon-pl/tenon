@@ -22,7 +22,7 @@ account is a type of module program
 > :i acc
 acc is a tag of module program
 # The tag acc of account.
-# (program.acc v:(text, num)) account
+# (acc v:(text, num)) account
 > :i balance
 balance is a function of module program
 # (balance x:account) num

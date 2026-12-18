@@ -48,7 +48,7 @@ eq is a trait of module num
 > :i show
 show is a method of module io
 # A method of show.
-# (io.show x:a) text where a: show
+# (show x:a) text where a: show
 show is a trait of module io
 # Values that print writes: show x is the text of x. A tuple has it where the type of each
 # position has it, written (a, b, ...).
@@ -110,14 +110,14 @@ program.color is a type of module program
 > :i size
 size is a method of module program
 # A method of size.
-# (program.size x:a) num where a: size
+# (size x:a) num where a: size
 size is a trait of module program
 # What has a size.
 (trait (size a) (size x:a) num)
 > :i blue
 blue is a tag of module program
 # The tag blue of color.
-# (program.blue) color
+# (blue) color
 > (def (index l:[num]) 1)
 > :i index
 index is a function of module program
