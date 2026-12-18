@@ -231,4 +231,12 @@ mod tests {
         let copy: Written = "x".into();
         assert_eq!(CheckError::about(Some(&copy), "m").error().report(), "m", "a copy of a source's text is no part");
     }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_path_is_written_with_slashes_on_windows() {
+        let text = Text::from("x\n").named(r"C:\work\lib/util.tn");
+        let x = Written::part(&text, 0, 1);
+        assert_eq!(CheckError::about(Some(&x), "m").error().report(), "C:/work/lib/util.tn:1:1: m");
+    }
 }

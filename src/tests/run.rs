@@ -31,7 +31,7 @@ fn imports() {
     let e = read_in(&dir, "(import sub.c)").err().unwrap();
     let full = |f: &str| std::fs::canonicalize(dir.join("sub").join(f)).unwrap().display().to_string();
     let (c, d) = (full("c.tn"), full("d.tn"));
-    let at = dir.join("sub").join("d.tn").display().to_string();
+    let at = dir.join("sub").join("d.tn").display().to_string().replace('\\', "/");
     assert_eq!(e, format!("{at}:1:9: import cycle: {c} -> {d} -> {c}"), "the files on the cycle in full, at the import that closes it");
     std::fs::remove_dir_all(&dir).unwrap();
 }

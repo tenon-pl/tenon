@@ -1050,10 +1050,15 @@ impl Text {
         Text(std::sync::Arc::new(Source { text: std::borrow::Cow::Owned(text), name: None, copy: true }))
     }
 
-    /// The text named `name`, as its positions are written.
+    /// The text named `name`, as its positions are written; a path's separators are `/` on every
+    /// platform.
     pub fn named(self, name: impl Into<std::sync::Arc<str>>) -> Text {
         let mut s = std::sync::Arc::unwrap_or_clone(self.0);
-        s.name = Some(name.into());
+        let name = name.into();
+        s.name = Some(match cfg!(windows) && name.contains('\\') {
+            true => name.replace('\\', "/").into(),
+            false => name,
+        });
         Text(std::sync::Arc::new(s))
     }
 
