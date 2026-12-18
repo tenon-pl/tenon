@@ -450,15 +450,20 @@ impl<'a> Judge<'a> {
     /// Binds the places `xs` to the positions of the tuple `t`.
     #[allow(clippy::too_many_arguments)]
     fn take_apart(&mut self, s: &mut Solver, xs: &'a [Slot], w: &'a Written, parts: Vec<PlaceTy>, t: Term, q: (&'a Pipe, u32), i: u32, out: &mut Vec<Stmt>) {
-        let (mut vars, mut after) = (Vec::with_capacity(xs.len()), Vec::new());
+        // What takes the places further follows the `Unpack`, written into `out` at once: nested deep,
+        // statements moved from level to level would be moved once for each level.
+        let at = out.len();
+        out.push(Stmt::Unpack(Vec::new(), t));
+        let mut vars = Vec::with_capacity(xs.len());
         for (k, (x, p)) in xs.iter().zip(parts).enumerate() {
             vars.push(match x {
                 Slot::Blank => None,
-                x => Some(self.take_place(s, x, written_at(w, k), p, q, i, &mut after)),
+                x => Some(self.take_place(s, x, written_at(w, k), p, q, i, out)),
             });
         }
-        out.push(Stmt::Unpack(vars, t));
-        out.append(&mut after);
+        if let Stmt::Unpack(all, _) = &mut out[at] {
+            *all = vars;
+        }
     }
 
     /// The variable the value of the place `x`, a part of what the node `q` gives, is bound to before `after`
@@ -477,10 +482,12 @@ impl<'a> Judge<'a> {
                 let c = inner.pop().expect("what the tag carries");
                 let (z, v) = (c.ty, self.made(self.body, c.ty));
                 let arm = Arm { shape: Shape::Tag(b.name, Arc::new(Shape::Name)), bind: Some(v), body: read(v, z) };
-                let mut then = Vec::new();
-                let x = deep(|| self.take_place(s, x, w.as_deref(), c, q, i, &mut then));
-                after.push(Stmt::Let(x, Term::new(Kind::Case(Box::new(Case { of: read(y, t), arms: vec![arm], known: true })), ty(z))));
-                after.append(&mut then);
+                let at = after.len();
+                after.push(Stmt::Let(v, Term::new(Kind::Case(Box::new(Case { of: read(y, t), arms: vec![arm], known: true })), ty(z))));
+                let x = deep(|| self.take_place(s, x, w.as_deref(), c, q, i, after));
+                if let Stmt::Let(bound, _) = &mut after[at] {
+                    *bound = x;
+                }
                 y
             }
             Slot::Local(n, _) if typed(x, w) => self.bound_as(s, *n, t, i),
@@ -506,11 +513,11 @@ impl<'a> Judge<'a> {
             let had = if let Slot::Local(x, _) = x { self.had(*x) } else { None };
             let (var, t) = match (x, had, p) {
                 (Slot::Names(xs, _), _, Pipe::Tuple(ps, at, _)) if xs.len() == ps.len() => {
-                    let mut inner = Vec::new();
-                    let (vars, t) = deep(|| self.unpack_tuple(s, xs, ps, at, k, v, &mut inner));
+                    let first = after.len();
+                    after.push(Stmt::Do(Term::new(Kind::Global(0), Ty::Nothing)));
+                    let (vars, t) = deep(|| self.unpack_tuple(s, xs, ps, at, k, v, after));
                     let y = self.made(self.body, type_of(&t));
-                    after.push(Stmt::Unpack(vars, read(y, type_of(&t))));
-                    after.append(&mut inner);
+                    after[first] = Stmt::Unpack(vars, read(y, type_of(&t)));
                     (Taker::Inner(y), t)
                 }
                 (_, Some((x, had)), _) => (Taker::Had(x), self.place(s, p, k, v, Place { at: Some((at, n)), ..Place::of(had) })),
