@@ -774,7 +774,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
     if function.is_some() {
         return Err(CheckError::about(named_at, format!("{what}: {full} is a built-in function")));
     }
-    if crate::interp::vars::position(full).is_some_and(crate::interp::vars::is_defined) {
+    if crate::interp::vars::defined_at(full).is_some() {
         return Err(CheckError::about(named_at, variable_name(&item.head)));
     }
     let had = match role {

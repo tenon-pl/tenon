@@ -696,7 +696,11 @@ impl Compiled {
                 super::names::forget_all();
                 let (at, next_text) = super::names::with(|s| (s.at, s.next_text));
                 PARSED.with(|g| *g.borrow_mut() = Some(l.5.clone()));
-                super::names::parsed_mut(|p| (p.space.at, p.space.next_text) = (at, next_text.max(p.space.next_text)));
+                super::names::parsed_mut(|p| {
+                    (p.space.at, p.space.next_text) = (at, next_text.max(p.space.next_text));
+                    // The program it was kept from may import it at another place.
+                    p.space.opened_at.iter_mut().filter(|(by, ..)| *by == own).for_each(|(.., place)| *place = at);
+                });
                 return Ok(());
             }
         }

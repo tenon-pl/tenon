@@ -1582,13 +1582,13 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     }
     for m in &methods {
         let mf = Full::new(own, m.name);
-        let taken = crate::parse::names::with(|s| s.has(own, mf.name)) || crate::interp::vars::position(mf).is_some();
+        let taken = crate::parse::names::with(|s| s.has(own, mf.name));
         if taken {
             let kind = match () {
                 _ if super::sums::ctor_of(mf).is_some() => "a tag".to_string(),
                 _ if defs.get_full(mf).is_some() => "a def".to_string(),
                 _ if let Some(b) = method(mf) => format!("a method of {}", b.sig.wheres.first().map_or("", |(_, t)| t.name.as_str())),
-                _ if crate::interp::vars::position(mf).is_some() => "a variable".to_string(),
+                _ if crate::interp::vars::defined_at(mf).is_some() => "a variable".to_string(),
                 _ => "a function".to_string(),
             };
             return Err(CheckError::about(Some(&m.name_at), format!("{} is defined in module {own} as a method of {name} and as {kind}", m.name)));

@@ -26,7 +26,8 @@ impl Var {
 }
 
 /// The modules and names of the variables, in the order the source files first defined them in
-/// this process; each keeps its position.
+/// this process; each keeps its position. Programs share it, so that a name has one says nothing
+/// of the program read (`defined_at`).
 static GLOBALS: std::sync::RwLock<Vec<Full>> = std::sync::RwLock::new(Vec::new());
 
 /// The position in `GLOBALS` of each full name.
@@ -82,12 +83,16 @@ thread_local! {
 /// files of the parse under way, else the prelude, define it.
 pub fn var_index(w: Sym) -> Option<usize> {
     defaults_read();
-    let i = position(crate::parse::names::resolve(w)?)?;
-    is_defined(i).then_some(i)
+    defined_at(crate::parse::names::resolve(w)?)
+}
+
+/// The position of the variable of the full name `f` where the parse under way, else the prelude, defines it.
+pub(crate) fn defined_at(f: Full) -> Option<usize> {
+    position(f).filter(|i| is_defined(*i))
 }
 
 /// Whether the parse under way, else the prelude, defines the variable at `i`.
-pub(crate) fn is_defined(i: usize) -> bool {
+fn is_defined(i: usize) -> bool {
     match PARSED.with(|p| p.borrow().as_ref().map(|g| g.vars.has(&i))) {
         Some(found) => found,
         None => prelude_names().vars.has(&i),
@@ -113,9 +118,8 @@ pub(crate) fn set_type(i: usize, t: Ty) {
     });
 }
 
-/// The position of the variable of the full name `f`, defined or not, whichever source file
-/// defined it.
-pub(crate) fn position(f: Full) -> Option<usize> {
+/// The position of the variable of the full name `f`, whichever program defined it.
+fn position(f: Full) -> Option<usize> {
     GLOBAL_INDEX.read().unwrap().get(&f).copied()
 }
 
@@ -188,19 +192,11 @@ pub fn var_names() -> Vec<&'static str> {
     defined_vars().into_iter().map(|v| v.name.as_str()).collect()
 }
 
-/// The variables the parse under way, else the prelude, defines, in the order of their
-/// positions.
+/// The variables the parse under way, else the prelude, defines, in the order defined.
 pub(crate) fn defined_vars() -> Vec<Var> {
     defaults_read();
-    let globals = GLOBALS.read().unwrap();
-    let mut defined = vec![false; globals.len()];
-    let mut mark = |g: &[usize]| g.iter().for_each(|i| defined[*i] = true);
-    PARSED.with(|p| match p.borrow().as_ref() {
-        Some(g) => mark(g.vars.as_slice()),
-        None => mark(prelude_names().vars.as_slice()),
-    });
-    let at = globals.iter().zip(defined).filter(|(_, d)| *d);
-    at.map(|(f, _)| Var { name: f.name, module: f.module }).collect()
+    let all = |g: &Parsed| g.vars.iter().map(|i| var(*i)).collect();
+    PARSED.with(|p| p.borrow().as_ref().map(all)).unwrap_or_else(|| all(prelude_names()))
 }
 
 thread_local! {

@@ -362,7 +362,7 @@ impl Session {
         let vars = p.variables(m);
         if !vars.is_empty() {
             out += "# variables:\n";
-            let ty = |full: &str| crate::sym::Full::find(full).and_then(crate::interp::vars::position).and_then(crate::interp::vars::type_of).map(|t| t.to_string()).unwrap_or_default();
+            let ty = |full: &str| crate::sym::Full::find(full).and_then(crate::interp::vars::defined_at).and_then(crate::interp::vars::type_of).map(|t| t.to_string()).unwrap_or_default();
             for v in vars {
                 let full = crate::parse::names::full_text(m, v);
                 out += &format!("{full}:{}\n", p.in_names(|| ty(&full)));

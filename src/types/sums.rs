@@ -400,7 +400,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
                 _ if let Some((a, _)) = tag_of(tag_full) => format!("a tag of {}", a.name),
                 _ if defs.get_full(tag_full).is_some() => "a def".to_string(),
                 _ if let Some(b) = super::traits::method(tag_full) => format!("a method of {}", b.sig.wheres.first().map_or("", |(_, w)| w.name.as_str())),
-                _ if crate::interp::vars::position(tag_full).is_some() => "a variable".to_string(),
+                _ if crate::interp::vars::defined_at(tag_full).is_some() => "a variable".to_string(),
                 _ => "a function".to_string(),
             };
             // The tag as its body writes it.

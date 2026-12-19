@@ -15,11 +15,15 @@ thread_local! {
 /// `f` with the definitions of `defs` that apply in the module of the text read
 /// (`Space::read_by`) those its checks choose from.
 pub(crate) fn scope<'d, R>(defs: impl Iterator<Item = &'d Arc<Def>>, f: impl FnOnce() -> R) -> R {
+    struct Back(Arc<[Arc<Def>]>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ROLES.with(|r| std::mem::swap(&mut *r.borrow_mut(), &mut self.0));
+        }
+    }
     let roles = apply_in(defs, None);
-    let outer = ROLES.with(|r| std::mem::replace(&mut *r.borrow_mut(), roles));
-    let out = f();
-    ROLES.with(|r| *r.borrow_mut() = outer);
-    out
+    let _back = Back(ROLES.replace(roles));
+    f()
 }
 
 /// The definitions of `defs` that apply in `module`.

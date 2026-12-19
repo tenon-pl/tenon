@@ -771,3 +771,46 @@ fn the_order_of_items_goes_by_each_use_a_bounded_number_of_times() {
     let (one, two) = (uses(50), uses(100));
     assert!(two * 10 <= one * 21, "{one} then {two}");
 }
+
+/// What reading `source` gives, its warnings and the names it defines, or its error.
+fn read_alone(source: &str) -> String {
+    let mut p = crate::parse::source::Program::new();
+    match p.read(source.to_string()).and_then(|_| p.finish()) {
+        Ok((c, warnings)) => format!("{warnings:?} {:?}", c.variables("program")),
+        Err(e) => e.to_string(),
+    }
+}
+
+#[test]
+fn a_program_is_read_as_if_no_other_was() {
+    super::install();
+    let dir = std::env::current_dir().unwrap().join(format!("tenon_read_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("signal.tn"), "(type signal <halt | go: num>)\n(def (start) (go 1))\n").unwrap();
+    let signal = format!("{}.signal", dir.file_name().unwrap().to_str().unwrap());
+    let (apple, berry) = ("berried = 1\napplied = 2", "applied = 2\nberried = 1");
+    let after = format!("(def (f o) (case (some halt) (one halt) none 0 o))\n(import {signal})\n(def (one n:num) n)\n(print (f (some 3)))");
+    let programs = [
+        // The name of a variable, then of a method, a tag and a function.
+        ("y_first = 1\n(print y_first)".to_string(), r#"[] ["y_first"]"#),
+        ("(trait (u a) (y_first x:a) num)".into(), "[] []"),
+        ("(type t <y_first | z_first>)\n(type s <y_first>)".into(), "y_first is defined in module program as a tag of s and as a tag of t"),
+        // Two variables, in the order of each.
+        (format!("{apple}\n(def (f) applies = 1 |> applies)\n(print f (applied + berried))"), r#"["f: variable applies is a new local variable; did you mean applied?"] ["berried", "applied"]"#),
+        (format!("{berry}\n(print (applied + berried))"), r#"[] ["applied", "berried"]"#),
+        ("xab = 1\nxac = 1\n2 |> xad = 3\n(print xab xac xad)".into(), r#"["variable xad is a new local variable; did you mean xab?"] ["xab", "xac"]"#),
+        ("xac = 1\nxab = 1\n2 |> xad = 3\n(print xab xac xad)".into(), r#"["variable xad is a new local variable; did you mean xac?"] ["xac", "xab"]"#),
+        // A module imported at another place of the text.
+        (format!("(import {signal})\n(print 1)"), "[] []"),
+        (after, "[] []"),
+        // An error in the middle of each step.
+        ("(def (g x) (nosuch x))".into(), "unknown name nosuch"),
+        ("(def @junction (apply step x) (step x))\n(def (g x:num) x)\n(print (\"a\" |> g))".into(), "g takes x:num"),
+    ];
+    for k in (0..programs.len()).chain((0..programs.len()).rev()) {
+        let (source, want) = &programs[k];
+        let got = read_alone(source);
+        assert!(got == *want || !want.starts_with('[') && got.contains(want), "{source}:\n{got}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

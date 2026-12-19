@@ -85,35 +85,140 @@ pub fn expected_error(e: &Error) -> String {
 /// Runs program `section` of the file `path`, without its `# expect` lines, and writes its
 /// warnings, value and error to stdout, one per line, tagged `warning: `, `value: ` and `error: `.
 fn run_child(files: &LangFiles, path: &Path, section: usize) {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).replace("\r\n", "\n");
+    let text = read_file(path);
     let parts = sections(&text);
     let (source, block) = split_block(&parts[section]);
-    std::thread::spawn(|| {
-        std::thread::sleep(LIMIT);
-        eprintln!("ended after {LIMIT:?}");
+    limited(LIMIT);
+    install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
+    let (out, program) = given(source, &block, true);
+    print!("{out}");
+    let Some((p, ran)) = program else { return };
+    let naive = naively(|| self::ran(&p.clone(), false));
+    if ran != naive {
+        naive.iter().for_each(|(tag, text)| text.lines().for_each(|l| println!("naively: {tag}: {l}")));
+    }
+}
+
+fn read_file(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).replace("\r\n", "\n")
+}
+
+/// Ends the process after `limit`.
+fn limited(limit: Duration) {
+    std::thread::spawn(move || {
+        std::thread::sleep(limit);
+        eprintln!("ended after {limit:?}");
         std::process::exit(1);
     });
-    install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// What the program `source` gives, as the lines that follow `# expect ` after those of its output, which is
+/// written to stderr too where `write`; `block` is what is expected of it. Then the program and what it gave
+/// when run, where it could be.
+fn given(source: &str, block: &str, write: bool) -> (String, Option<Kept>) {
+    let mut out = String::new();
+    let mut tagged = |tag: &str, text: &str| text.lines().for_each(|l| out += &format!("{tag}: {l}\n"));
     let mut program = Program::new();
     let read = read_texts(&mut program, source).and_then(|_| program.finish());
-    for name in signature_names(&block) {
+    for name in signature_names(block) {
         let sig = read.as_ref().ok().and_then(|(c, _)| c.signature(name));
-        println!("{SIGNATURE}{name}: {}", sig.as_deref().unwrap_or("(none)"));
+        tagged(&format!("{SIGNATURE}{name}"), sig.as_deref().unwrap_or("(none)"));
     }
     let (compiled, warnings) = match read {
         Ok(r) => r,
         Err(e) => {
-            return tagged("error", &expected_error(&e));
+            tagged("error", &expected_error(&e));
+            return (out, None);
         }
     };
     warnings.iter().for_each(|w| tagged("warning", w));
-    let (ran, naive) = (ran(&compiled, true), naively(|| ran(&compiled.clone(), false)));
+    let ran = ran(&compiled, write);
     for (tag, text) in &ran[1..] {
         tagged(tag, text);
     }
-    if ran != naive {
-        naive.iter().for_each(|(tag, text)| tagged(&format!("naively: {tag}"), text));
+    (out, Some((compiled, ran)))
+}
+
+/// A program and what it gave when run.
+type Kept = (Compiled, Vec<(&'static str, String)>);
+
+/// Runs the language files of `files` in one process, whose `main` calls `lang_files` too, once in their order
+/// and once from the last to the first, each time on several threads: a program gives what its `# expect` lines say
+/// whatever other programs the process reads. Nothing where arguments choose some of the files.
+pub fn lang_files_together(files: &LangFiles) -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if updating() || args.iter().any(|a| !a.starts_with('-') && a.parse::<usize>().is_err()) {
+        return ExitCode::SUCCESS;
     }
+    let mut result = ExitCode::SUCCESS;
+    for order in ["on", "back"] {
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--together", &threads(&args).to_string(), order])
+            .current_dir(&files.dir)
+            .output()
+            .unwrap_or_else(|e| panic!("cannot run the child: {e}"));
+        print!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+        if !child.status.success() {
+            result = ExitCode::FAILURE;
+        }
+    }
+    result
+}
+
+/// The programs of the language files read and run in this process on `threads` threads, the last first where
+/// `back`: each gives what it does in a process of its own, also where it runs again after later ones are read.
+fn run_together(files: &LangFiles, threads: usize, back: bool) -> ExitCode {
+    const KEPT: usize = 50;
+    limited(Duration::from_secs(280));
+    install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(".").unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "tn")).collect();
+    paths.sort();
+    let mut jobs: Vec<(String, String, String)> = Vec::new();
+    for p in &paths {
+        for (k, part) in sections(&read_file(p)).iter().enumerate() {
+            let (source, want) = split_block(part);
+            let want: String = want.lines().filter(|l| !l.starts_with(&format!("{EXPECT}naively: "))).map(|l| format!("{l}\n")).collect();
+            if !want.contains(&format!("{EXPECT}crash: ")) {
+                jobs.push((format!("{} [{}]", p.display(), k + 1), source.to_string(), want));
+            }
+        }
+    }
+    if back {
+        jobs.reverse();
+    }
+    let failed = Mutex::new(Vec::new());
+    run_all(threads, threads, |t| {
+        let mut session = crate::Session::new((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
+        let mut kept: std::collections::VecDeque<(&str, Kept)> = Default::default();
+        let again = |(name, (p, ran)): (&str, Kept)| {
+            if self::ran(&p, false) != ran {
+                failed.lock().unwrap().push(format!("{name}: run again it gives something else"));
+            }
+        };
+        for (k, (name, source, want)) in jobs.iter().enumerate().skip(t).step_by(threads) {
+            let (got, program) = given(source, want, false);
+            let ran = program.as_ref().map_or("", |(_, ran)| &ran[0].1);
+            let lines: String = ran.lines().map(|l| format!("{EXPECT}stderr: {l}\n")).chain(got.lines().map(|l| format!("{EXPECT}{l}\n"))).collect();
+            if lines != *want {
+                failed.lock().unwrap().push(format!("{name}:\n  alone:\n{}  here:\n{}", indent(want), indent(&lines)));
+            }
+            kept.extend(program.map(|p| (name.as_str(), p)));
+            if kept.len() > KEPT {
+                kept.pop_front().map(again);
+            }
+            if k % KEPT < threads {
+                let fed = session.feed(format!("z = {k}\n(def (f n:num) n + z)\n(f 1)")).map(|f| f.shown);
+                if !matches!(&fed, Ok(Some(n)) if *n == (k + 1).to_string()) {
+                    failed.lock().unwrap().push(format!("{name}: after it a session gives {fed:?}"));
+                }
+            }
+        }
+        kept.into_iter().for_each(again);
+    });
+    let failed = failed.into_inner().unwrap();
+    failed.iter().for_each(|f| println!("{f}"));
+    println!("{} programs together on {threads} threads, {} failed", jobs.len(), failed.len());
+    if failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// What running `p` gives: its output, written to stderr too where `write`, then its value or its
@@ -133,10 +238,6 @@ fn ran(p: &Compiled, write: bool) -> Vec<(&'static str, String)> {
         Err(e) => Some(("error", expected_error(&e))),
     };
     [("stderr", out.take())].into_iter().chain(last).collect()
-}
-
-fn tagged(tag: &str, text: &str) {
-    text.lines().for_each(|l| println!("{tag}: {l}"));
 }
 
 /// The names of the `# expect signature NAME: ...` lines of `block`, in order.
@@ -226,6 +327,9 @@ pub fn lang_files(files: &LangFiles) -> ExitCode {
     if let Some(i) = args.iter().position(|a| a == "--run-file") {
         run_child(files, Path::new(&args[i + 1]), args[i + 2].parse().unwrap());
         return ExitCode::SUCCESS;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--together") {
+        return run_together(files, args[i + 1].parse().unwrap(), args[i + 2] == "back");
     }
     let filters: Vec<&String> = args.iter().enumerate().filter(|(i, a)| !a.starts_with('-') && !(*i > 0 && args[i - 1] == "--test-threads")).map(|(_, a)| a).collect();
     let mut paths: Vec<PathBuf> = std::fs::read_dir(&files.dir)

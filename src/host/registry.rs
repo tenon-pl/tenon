@@ -1550,7 +1550,7 @@ impl Start {
     /// program, one whose type holds no function value.
     pub fn global(&self, full: Full) -> Option<Global> {
         match self.0 {
-            None => crate::interp::vars::position(full).filter(|i| crate::interp::vars::is_defined(*i)).map(|i| Global(GlobalAt::Var(i))),
+            None => crate::interp::vars::defined_at(full).map(|i| Global(GlobalAt::Var(i))),
             Some(gs) => gs.iter().find(|(n, _)| *n == full).map(|(_, g)| *g),
         }
         .map(Global::handed)

@@ -140,7 +140,7 @@ fn locals<'a>(uses: &super::check::Uses, params: &[Sym], unread: bool, prefixes:
     let params: rustc_hash::FxHashSet<Name> = params.iter().map(|p| (*p).into()).collect();
     let named = bound.iter().filter(|r| !params.contains(r) && !earlier.contains(r));
     let mut named: Vec<(std::borrow::Cow<str>, &Name)> = named.map(|r| (r.written(), r)).collect();
-    named.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.to_string().cmp(&b.1.to_string())));
+    named.sort_by(|a, b| a.0.cmp(&b.0));
     named.dedup_by(|a, b| a.0 == b.0);
     for (r, bound) in named {
         if let Some(g) = prefixes.get_or_init(|| Prefixes::of(globals.iter().copied())).first(&r) {

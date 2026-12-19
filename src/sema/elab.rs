@@ -430,7 +430,7 @@ impl<'a> Elab<'a> {
         if self.own_local(n) || self.values.has(&n) {
             return None;
         }
-        let global = |f: crate::sym::Full| crate::interp::vars::position(f).is_some_and(crate::interp::vars::is_defined);
+        let global = |f: crate::sym::Full| crate::interp::vars::defined_at(f).is_some();
         let named = crate::parse::names::with(|s| s.named(n));
         named.into_iter().any(global).then(|| var_index(n)).flatten()
     }
@@ -762,7 +762,7 @@ impl<'a> Elab<'a> {
     /// The function the full name `f` names, where it is a `def` or an `extern` declaration: not a global
     /// variable, a tag, a method of a trait or an operator.
     fn function_named(&self, f: Full) -> Option<Fun> {
-        if crate::interp::vars::position(f).is_some_and(crate::interp::vars::is_defined) {
+        if crate::interp::vars::defined_at(f).is_some() {
             return None;
         }
         if let Some(d) = self.defs.get_full(f) {
