@@ -94,6 +94,9 @@
 - Python gets `num` values from -2^63 to 2^63 - 1.
 - An operator declared `extern` that is no method of a trait runs in process on operands of every kind: one whose
   operands and result were not all numbers of the host's own code panicked, or was given none for an `X?`.
+- `tenonc tenon` and `tenonc python` take a library function that takes the run's context (`&Cx`) whatever its
+  parameters, as `tenonc build` does; before, only one that also had a function parameter. Where rustc cannot infer a generic function's type
+  arguments, `tenonc` says so with both ways to write them.
 
 ## 0.1.0
 

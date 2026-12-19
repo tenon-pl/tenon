@@ -255,11 +255,7 @@ impl<'f> Fc<'f> {
             return format!("{}?", placed(site, &format!("rt::wrap({path}({})).ok({name:?})", args.join(", "))));
         }
         let cx = self.cx();
-        let tuple = match args.len() {
-            1 => format!("({},)", args[0]),
-            _ => format!("({})", args.join(", ")),
-        };
-        format!("{}?", placed(site, &format!("rt::wrap(rt::host({cx}, {path}, {tuple})).ok({name:?})")))
+        format!("{}?", placed(site, &format!("rt::wrap({}).ok({name:?})", on_host(cx, path, args))))
     }
 
     /// Argument `k` of the host function `b` declared `sig`, `a`, for its declared parameter `p`:
@@ -527,6 +523,16 @@ fn given_ty(t: &Ty) -> Ty {
         Ty::Fn(ps, _) if ps.len() > 1 => Ty::Tuple(ps.clone()),
         t => t.params_of().0[0].clone(),
     }
+}
+
+/// The call of the Rust function at `path` on the Rust expressions `args`, given the context `cx`
+/// first where it takes one, which rustc reads from its signature.
+pub(super) fn on_host(cx: &str, path: &str, args: &[String]) -> String {
+    let tuple = match args {
+        [one] => format!("({one},)"),
+        _ => format!("({})", args.join(", ")),
+    };
+    format!("rt::host({cx}, {path}, {tuple})")
 }
 
 /// The call of the Rust library function at `path` of the `extern` item `name` on the Rust

@@ -107,6 +107,10 @@ r = (compile "a+b")
 
 - 它的 features：`@feature`、`@no_default_features`。
 
+**运行的上下文**
+
+- 为 Tenon 写的库可以收这次运行的上下文 `&tenon_lang::Cx`，作为声明里不写的第一个参数（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节）：具名函数和运算符都行，有什么参数或没有参数都行，只有带 `@closure` 参数的函数不行。`tenonc build`、`tenonc tenon`、`tenonc python` 从函数的 Rust 签名读出它收不收。
+
 **Rust 路径**
 
 - 方法和关联函数的写法：
@@ -299,10 +303,11 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | 闭包的参数类型按第 3.2 节取不成声明的那个 |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | 闭包给出的类型是声明的结果交不成的（第 3.1 节） |
-| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | 泛型或参数位置的 `impl Trait`，参数上没写 `@rust TYPE`，路径上也没写类型实参，rustc 从实参推不出这个参数的 Rust 类型 |
+| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | 有 `@closure` 参数的函数：泛型或参数位置的 `impl Trait`，参数上没写 `@rust TYPE`，路径上也没写类型实参，rustc 从实参推不出这个参数的 Rust 类型 |
+| `` it is generic, and rustc cannot infer its type arguments: write them on the path (...), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1) `` | 别的、有没写 `@rust TYPE` 的值参数的函数，同上 |
 | `` its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` 给出的类型不是这个值能交成的（第 3.1 节） |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | 收的类型不是参数的 `@rust TYPE` |
-| `` it is generic: write its type arguments on the path ... `` | 泛型，路径上没写类型实参，这个类型不是哪个参数的类型（`fn width<T>() -> i64`） |
+| `` it is generic: write its type arguments on the path ... `` | 泛型，路径上没写类型实参，也没有可以写 `@rust TYPE` 的参数（`fn width<T>() -> i64`） |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | 第 3.1 节的表以外的参数 |

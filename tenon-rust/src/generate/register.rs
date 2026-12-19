@@ -9,7 +9,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Budget, Gen, R};
-use super::calls::{check_library, given, holds_long, mut_index, mutable_arg, mutable_call, out_expr, pass_expr};
+use super::calls::{check_library, given, holds_long, mut_index, mutable_arg, mutable_call, on_host, out_expr, pass_expr};
 use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
 
@@ -73,15 +73,16 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
             writeln!(lib, "    lib.glue({:?}, tenon_lang::Named {{ f: w{n}, path: {:?} }});", full.to_string(), path.as_str()).unwrap();
             wrappers.push((full, n));
         }
-        let method = |role: Role, name: Sym| -> String {
+        // The language compares and writes such a value outside any run too (Python's `==` and `str`).
+        let method = |role: Role, name: Sym, xs: &str| -> String {
             let found = role_trait(role).into_iter().flat_map(|t| extern_methods(t, 0)).find(|(_, t)| t.foreign_name() == Some(Full::new(module, name)));
             match found.and_then(|(full, _)| wrappers.iter().find(|(f, _)| *f == full)) {
-                Some((_, n)) => format!("Some(w{n})"),
+                Some((_, n)) => format!("Some(|{xs}| w{n}(&tenon_lang::Cx::new(), {xs}))"),
                 None => "None".into(),
             }
         };
         for (name, path) in held {
-            let (show, eq) = (method(Role::Show, name), method(Role::Eq, name));
+            let (show, eq) = (method(Role::Show, name, "x"), method(Role::Eq, name, "x, y"));
             writeln!(lib, "    rt::held::<{path}>(rt::HeldType {{ name: {:?}, show: {show}, eq: {eq} }});", name.as_str()).unwrap();
         }
         lib += "    lib\n}\n\n";
@@ -91,10 +92,11 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
     Ok(format!("use tenon_lang::rt::{{self, Fallible, Plain}};\n#[allow(unused_imports)]\nuse std::rc::Rc;\n\ntrait OneType {{}}\n{checks}\n{}{out}", g.enums.concat()))
 }
 
-/// The function `w{n}` running the `extern` item `full` declared `sig` at the Rust path `path`:
-/// an item's arguments given (`rt::Taken`), a method's borrowed; a function argument run in
-/// process (`RunStep`), passed as an `rt::StepFn` or, `@closure`, as a Rust closure, those of a
-/// parameter written `...` as a slice of `Step`s; a `@tail` parameter as the library function's own
+/// The function `w{n}` running the `extern` item `full` declared `sig` at the Rust path `path`,
+/// given the run's context, which it hands on as compiled code does (`on_host`): an item's
+/// arguments given (`rt::Taken`), a method's borrowed; a function argument run in process
+/// (`RunStep`), passed as an `rt::StepFn` or, `@closure`, as a Rust closure, those of a parameter
+/// written `...` as a slice of `Step`s; a `@tail` parameter as the library function's own
 /// `TailParam`, its `Tail` made the language's.
 fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> {
     let unsupported = |what: &str| Err(format!("{full}: {what} does not run in process"));
@@ -105,13 +107,9 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     let params: Vec<&tenon_lang::Param> = sig.params.iter().chain(&sig.last).collect();
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
-    let fns = params.iter().any(|p| (matches!(p.ty, Ty::Fn(..)) && !p.tail) || p.rep == ParamRep::Many);
     let tails = params.iter().any(|p| p.tail);
     let mut rust_type = |t: &Ty| rust_type(g, t).map_err(|e| format!("{full}: {e}"));
-    let mut head = Vec::new();
-    if fns {
-        head.push("cx: &tenon_lang::Cx".to_string());
-    }
+    let mut head = vec!["cx: &tenon_lang::Cx".to_string()];
     let mut body = String::new();
     let mut args = Vec::new();
     let mut closures = false;
@@ -182,10 +180,9 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             _ => e,
         });
     }
-    let call = match (closures, fns) {
-        (true, _) => format!("rt::caught(|| rt::wrap({path}({})).named({:?}))?", args.join(", "), full.to_string()),
-        (false, true) => format!("rt::wrap(rt::host(cx, {path}, ({},))).named({:?})?", args.join(", "), full.to_string()),
-        (false, false) => format!("rt::wrap({path}({})).named({:?})?", args.join(", "), full.to_string()),
+    let call = match closures {
+        true => format!("rt::caught(|| rt::wrap({path}({})).named({:?}))?", args.join(", "), full.to_string()),
+        false => format!("rt::wrap({}).named({:?})?", on_host("cx", &path, &args), full.to_string()),
     };
     let (result, end) = match &sig.result {
         _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),

@@ -1,0 +1,73 @@
+# The module context of aware-lib (tests/aware-lib): functions that take the run's context, and
+# functions that take none.
+
+(import num)
+(import io)
+(import list)
+(import opt)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::context)
+
+(infix left 5 <+> <->)
+(prefix 7 <+>)
+
+# How many calls of deeper the call is in.
+(extern (depth) num)
+# 7.
+(extern (seven) num)
+# depth as a text.
+(extern (depth_told) text)
+# Nothing; writes the depth.
+(extern (mark))
+# Nothing.
+(extern (unmarked))
+# a + b, and 100 for each deeper.
+(extern (added a:num b:num) num)
+# a + b.
+(extern (added_plain a:num b:num) num)
+# n and the depth; an error where n is odd.
+(extern (even n:num) num)
+# n; an error where it is odd.
+(extern (even_plain n:num) num)
+# Nothing; writes s and the depth.
+(extern (say s:text))
+# Nothing; writes s and ns by Debug.
+(extern (say_some s:text? ns:[num]))
+# The first word of s.
+(extern (first_word s:text) text?)
+# The last of l and the depth, and l without it.
+(extern (popped @mut l:[num]) (num, [num]))
+# The characters of s and the depth, s passed as the Rust type written.
+(extern (chars_of @rust &str s:text) num)
+# f of x one deeper.
+(extern (deeper f:num->num x:num) num)
+# x.
+(extern (unused f:num->num x:num) num)
+# f of x, and 1.
+(extern (applied @closure f:num->num x:num) num)
+# p of x inside deeper, else q of x.
+(extern (chosen @tail p:num->num @tail q:num->num x:num) num)
+# p of x where c holds for it, else q of x.
+(extern (chosen_by c:num->num @tail p:num->num @tail q:num->num x:num) num)
+# a, b and the depth.
+(extern @rust aware_lib::context::joined (<+> a:text b:text) text)
+# a, then b.
+(extern @rust aware_lib::context::joined_plain (<-> a:text b:text) text)
+# n, and 10 for each deeper.
+(extern @prefix @rust aware_lib::context::lifted (<+> n:num) num)
+# The sum of all and the depth.
+(extern (sum20 p0:num p1:num p2:num p3:num p4:num p5:num p6:num p7:num p8:num p9:num p10:num p11:num p12:num p13:num p14:num p15:num p16:num p17:num p18:num p19:num) num)
+
+# A length.
+(foreign @rust aware_lib::context::Length length obj)
+# A length of n and the depth.
+(extern @rust aware_lib::context::length (long n:num) length)
+(impl (show length) (extern @rust aware_lib::context::show_length @pure (show l:length) text))
+(impl (eq length) (extern @rust aware_lib::context::eq_length @pure (== a:length b:length) num))
+# A weight.
+(foreign @rust aware_lib::context::Weight weight obj)
+# A weight of n.
+(extern @rust aware_lib::context::weight (heavy n:num) weight)
+(impl (show weight) (extern @rust aware_lib::context::show_weight @pure (show w:weight) text))
+(impl (eq weight) (extern @rust aware_lib::context::eq_weight @pure (== a:weight b:weight) num))

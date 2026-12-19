@@ -107,6 +107,10 @@ Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function
 
 - Its features: `@feature`, `@no_default_features`.
 
+**The run's context**
+
+- A library written for Tenon may take the context of the run, `&tenon_lang::Cx`, as a first parameter that the declaration does not write ([How a host registers](host.md#host-calls) section 10.6): a named function or an operator, with any parameters or none, except a function with a `@closure` parameter. `tenonc build`, `tenonc tenon` and `tenonc python` read it from the function's Rust signature.
+
 **Rust paths**
 
 - The forms of methods and associated functions:
@@ -299,10 +303,11 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | takes a closure of another parameter type than section 3.2 takes as the declared one |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | takes a closure giving a type the declared result is not passed as (section 3.1) |
-| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | generic or `impl Trait` in parameter position, with no `@rust TYPE` on the parameter and no type arguments written on the path, and rustc cannot infer the Rust type of that parameter from the argument |
+| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | of a function with a `@closure` parameter: generic or `impl Trait` in parameter position, with no `@rust TYPE` on the parameter and no type arguments written on the path, and rustc cannot infer the Rust type of that parameter from the argument |
+| `` it is generic, and rustc cannot infer its type arguments: write them on the path (...), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1) `` | the same of any other function with a value parameter not written `@rust TYPE` |
 | `` its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | takes another type than the `@rust TYPE` of the parameter |
-| `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and the type is not one of a parameter (`fn width<T>() -> i64`) |
+| `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and no parameter `@rust TYPE` could be written on (`fn width<T>() -> i64`) |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |

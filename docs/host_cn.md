@@ -1248,12 +1248,13 @@ fn past() -> bool {
   - 结果经 `rt::Conv::value` 换回 `Value`。
 - 外部类型（`ir::module_types`）：
   - `obj` 且没有 `@clone`、没有类型参数的登记成 `rt::Held<PATH>`（`carried`，路径是声明的）；
-  - 再由 `rt::held::<PATH>(rt::HeldType { name, show, eq })` 登记它的类型名，以及源里写了 `impl (show T)`、`impl (eq T)` 的 `extern` 时它们的包装函数（按角色 `ir::role_trait` 找）；
+  - 再由 `rt::held::<PATH>(rt::HeldType { name, show, eq })` 登记它的类型名，以及源里写了 `impl (show T)`、`impl (eq T)` 的 `extern` 时它们的包装函数，各交给 `Cx::new()`（按角色 `ir::role_trait` 找）；
   - `Held` 的 `type_name`、`show`、`same` 用它们（Python 的 `Foreign` 的 `type_name`、`str`、`==` 也是，《[Python 绑定](python_cn.md#values)》 第 3 节）；没写 `show` 时写类型名，没写 `eq` 时只有同一个 `Rc` 相等；
   - `@clone` 的登记成 `PATH` 本身（`carried`），它的 `Foreign` 由库实现；带类型参数的登记成 `Value`，因为包装函数收、给的都是 `Value`，没有函数写出它的哪一个 Rust 类型。
 - 每个外部类型一个检查，构建的报错靠它写出是哪个类型（《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节）：常量 `const _: () = { type T = PATH; ... };`，里面调用 `rt::declared_word`、`declared_float`、`declared_str`、`declared_clone` 或 `declared_obj`（类型参数带着载体要的约束）。没有 `@clone` 的 `obj` 类型还为 `T` 实现生成的代码里的一个 trait，两个类型是同一个 Rust 类型时就冲突；`@clone` 的由 `rt::declared_name` 比较 `T::NAME`。带类型参数的按包装函数用到的每个 Rust 类型检查。
 - `generate` 为程序用到的、只有声明的库的每个外部类型写同样的检查，没有上面这两项。
-- 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片），包装函数先收上下文：交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
+- 每个包装函数先收这次运行的上下文，同编译后的代码一样经 `rt::host` 调用 Rust 函数，所以函数按自己的签名收或不收 `&Cx`；有 `@closure` 参数的直接调用，不收上下文（第 10.6 节）。不在任何运行里时（上面 `Held` 的 `show` 和 `==`）上下文是新的，状态栈是空的。
+- 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片）：包装函数交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
 - `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as(p)`，作它自己的 `TailParam`，位置相同；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
 - `X?` 以外的和类型是编译后的代码按它的形状写的 `enum`（第 10.3 节），在包装函数前写一次，带 `rt::Conv`；包装函数读上面那段 `(import @qualified M)` 的程序编译成的 IR，所以写出的 Rust 类型和编译后的代码相同。
 - 载体不是 `obj` 的外部类型、带类型参数又没有 `@clone` 的 `obj` 类型、类型变量、有约束、带函数或存在 `Rc` 里的外部值的和类型（它的 `enum` 没有 `rt::Conv`）是错误（下面）。

@@ -210,6 +210,18 @@ fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
     assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), AWARE);
 }
 
+/// Functions that take the run's context and functions that do not, compiled and in process.
+#[test]
+fn functions_take_the_context_or_not_compiled_and_in_process() {
+    const CONTEXT: &str = "0 7 depth 0\nmark 0\ntop 0\nSome(\"s\") [1, 2]\n3 3 2 2 one (2, [1]) 3\n\
+        mark 1\nin 1\n1 depth 1 103 4 ab1 11 2m at 1\n6\nmark 2\nin 2\n2 depth 2 203 5 ab2 21 3m at 2\n7\n\
+        1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n";
+    let (_, exe) = build("context_prog");
+    assert_eq!(failing(&exe, &[]), format!("{CONTEXT}3 is odd at depth 1\n"));
+    let (_, tenon) = tenonc("tenon", "tests/plain/context_prog.tn", &["--name", "tenon-context"], "tenon-context", "tenon-context");
+    assert_eq!(failing(&tenon, &["tests/plain/context_prog.tn"]), format!("{CONTEXT}context_prog.tn:21:16: context.even: 3 is odd at depth 1\n"));
+}
+
 #[test]
 fn tenon_with_the_library_runs_the_programs_in_process() {
     let (_, exe) = tenonc("tenon", "tests/plain/forms_prog.tn", &[], "tenon", "tenon");
@@ -363,7 +375,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
         tenonc_errors("tenon", "tests/plain/unfit_generic.tn", "unfit_generic"),
         [
             format!("unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)"),
-            "unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)".to_string(),
+            "unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1)".to_string(),
             format!("unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)"),
         ]
     );
@@ -381,7 +393,7 @@ fn a_rust_type_that_does_not_fit_its_declaration_is_named() {
             unfit("unfit_path.lent", "plain_lib::kinds::Borrowed<'a>", "lent obj", &format!("{none} (use of undeclared lifetime name `'a`)")),
             unfit("unfit_path.nope", "plain_lib::kinds::Nope", "nope obj", "there is no such Rust type (cannot find type `Nope` in module `plain_lib::kinds`)"),
             unfit("unfit_path.tallied", "plain_lib::tally", "tallied obj", "it is no type (cannot find type `tally` in crate `plain_lib`)"),
-            "unfit_path.missing: the Rust function plain_lib::kinds::missing does not fit the declaration (missing n:num) num: there is no such Rust function (cannot find function `missing` in module `plain_lib::kinds`)".to_string(),
+            "unfit_path.missing: the Rust function plain_lib::kinds::missing does not fit the declaration (missing n:num) num: there is no such Rust function (cannot find value `missing` in module `plain_lib::kinds`)".to_string(),
             unfit("unfit_path.hidden", "plain_lib::kinds::Hidden", "hidden obj", "it is private (struct `Hidden` is private)"),
         ]
     );

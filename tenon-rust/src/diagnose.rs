@@ -483,6 +483,8 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         }
     } else if let (true, Some(_)) = (matches!(code, "E0282" | "E0283" | "E0284"), at_param) {
         format!("it is generic, and rustc cannot infer the Rust type of {param}: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)")
+    } else if matches!(code, "E0282" | "E0283" | "E0284") && params().any(|p| p.rust.is_none() && !matches!(p.ty, tenon_lang::Ty::Fn(..))) {
+        String::from("it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1)")
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
         String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`)")
     } else if matches!(code, "E0515" | "E0597" | "E0716" | "E0505" | "E0499" | "E0502") {

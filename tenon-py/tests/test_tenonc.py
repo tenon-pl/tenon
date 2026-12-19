@@ -137,6 +137,20 @@ def test_a_library_written_for_tenon_takes_steps(monkeypatch):
     assert [(x.type_name, str(x)) for x in (c, d, t)] == [("coin", "5c"), ("coin", "5c"), ("twin", "twin")]
 
 
+def test_functions_take_the_context_or_not(monkeypatch):
+    context = module_of("context_prog.tn", "context_py", "py-context")
+    monkeypatch.chdir(PLAIN)
+    out = []
+    with pytest.raises(context.Error, match="context.even: 3 is odd at depth 1"):
+        context.run((PLAIN / "context_prog.tn").read_text(), output=out.append)
+    assert "".join(out).startswith("0 7 depth 0\nmark 0\ntop 0\n")
+    s = context.Session()
+    s.feed("(import context)")
+    a, b, c, w = s.feed("((long 3), (long 3), (long 4), (heavy 2))")
+    assert (str(a), str(w)) == ("3m at 0", "2kg")
+    assert a == b and a != c
+
+
 def test_a_rust_function_that_does_not_fit_is_named():
     out = tenonc_python("unfit_generic.tn", "unfit_generic_py", "py-unfit-generic")
     assert out.returncode != 0
@@ -144,7 +158,7 @@ def test_a_rust_function_that_does_not_fit_is_named():
     unfit = "the Rust function plain_lib::unfit"
     assert errors[:-1] == [
         f"unfit_generic.bump: {unfit}::bump does not fit the declaration (bump x:num) num: its parameter for x:num is `&mut i64`: write @mut before it (tenonc.md 3.1)",
-        "unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)",
+        "unfit_generic.chars: the Rust function plain_lib::impls::chars does not fit the declaration (chars s:text) num: it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1)",
         f"unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)",
     ]
     assert errors[-1].startswith("cargo build of ") and errors[-1].endswith("py-unfit-generic failed: 3 errors")
