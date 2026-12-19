@@ -30,7 +30,7 @@ c:<ok: num>->num = (case (ok v) v)
 # ---
 c:nope->num = (case (ok v) v)
 
-# expect error: 1:3: c:nope->num = ...: unknown type nope; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:3: c:nope->num = ...: unknown type nope; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Nor inside the sum of a type definition, nor with a notation after it.
@@ -97,13 +97,13 @@ c:nope->num = (case (ok v) v)
 # Only the parameters are type variables in the body.
 (type (t a) <x: b>)
 
-# expect error: 2:17: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:17: unknown type b in (type (t a) <x: b>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A type of no name.
 (type t <x: bogus>)
 
-# expect error: 2:13: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:13: unknown type bogus in (type t <x: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Type definition parameters by count.
@@ -150,7 +150,7 @@ c:nope->num = (case (ok v) v)
 (type t <x: u>)
 (type u <y>)
 
-# expect error: 2:13: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:13: unknown type u in (type t <x: u>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A type definition is defined once in a module; it is not a foreign type or a word of the language.

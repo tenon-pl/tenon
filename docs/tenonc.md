@@ -141,28 +141,29 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `[text]` | `Vec<&str>`, `Vec<String>`, `Vec<PathBuf>`, `&[&str]`, `&[String]`, `Vec<Arc<str>>`, `&[Arc<str>]` |
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
 | library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<T>`, `&[T]`, and `Vec<&T>` of a `T` held in an `Rc`, `&Vec<T>` of another; `T?`: `Option<&T>`, `Option<T>`; `T` declared `Box<dyn Trait>` also `&dyn Trait` |
+| `(result X Y)` | `Result<X', Y'>`, `&Result<X', Y'>`, `X'` and `Y'` each as the row of nested types below has it; a library type held in an `Rc` also by value, `T` |
 | numbers, `text`, a library type with `@clone` | also `&dyn Display` (std's `std::fmt::Display`), where the Rust type of the value implements it |
-| those, `X?` and `[X]` | also `&dyn Debug`, where the Rust type of the value implements it: a text is written in quotes (`"a"`), `X?` as `Some(..)` and `None`, `[X]` as `[..]` |
+| those, `X?`, `(result X Y)` and `[X]` | also `&dyn Debug`, where the Rust type of the value implements it: a text is written in quotes (`"a"`), `X?` as `Some(..)` and `None`, a `result` as `Ok(..)` and `Err(..)`, `[X]` as `[..]` |
 | tuple | a tuple, each position as in this table |
-| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) or carried by `word`, `float` or `str` as `T` or `&T` |
+| a list, option or result of lists, options, results or tuples (`[(text, num)]`, `[text]?`, `[[num]]`, `[(result num text)]`) | a `Vec`, `Option`, `Result` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) or carried by `word`, `float` or `str` as `T` or `&T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
 | function `f:A->B` without `@closure` | `&S` where `S: Step<A', B'>` or `S: Cond<A'>`, or `&dyn Step<A', B'>`, `&dyn Cond<A'>`, of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6); `A'` and `B'` are what compiled code holds the values as |
 | function parameter written `f:A->B...` | `&[&dyn Step<A', B'>]`, or `&[S]` where `S: Step<A', B'>`, of any number of functions, none included |
-| `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as the Rust type of its type (above), a text as `String`, `PathBuf` or `Arc<str>`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
+| `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as the Rust type of its type (above), a text as `String`, `PathBuf` or `Arc<str>`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, `(result X Y)` as `Result<X', Y'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
 | `@literal s`, the text of a literal ([Lexical structure and syntax](syntax.md#literals) section 8) | `&str`; the result is taken as any function's (section 3.2) |
 | function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md) section 3) |
-| a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter `A` of a generic Rust function, by value (`&A` where the parameter itself is the sum); in another type (`[light]`, `light?`, `[(light, num)]`) as `a` in the next row; the generated code holds the sum as an `enum` of its own, which the library cannot name |
-| a type variable `a`: a name that names no type the source sees, however it is spelled ([Lexical structure and syntax](syntax.md#types) section 4) | a type parameter `A`, by value, as compiled code holds the value (std's `List<T>` for a list, an `Rc` for a library type held in one); in another type (`[a]`, `a?`, `[(a, text)]`, a `@mut` parameter, what a `@closure` function takes or gives) each shape of this table with `A` for `a`: `&[A]`, `Vec<A>`, `Option<A>`, `Option<&A>`, `&[Vec<A>]`, `Vec<(A, String)>`, `&mut Vec<A>` |
+| a sum other than `X?` and `result` (`light`, of `(type light <red \| green: num>)`) | a type parameter `A` of a generic Rust function, by value (`&A` where the parameter itself is the sum); in another type (`[light]`, `light?`, `[(light, num)]`) as `a` in the next row; the generated code holds the sum as an `enum` of its own, which the library cannot name |
+| a type variable `a`: a name that names no type the source sees, however it is spelled ([Lexical structure and syntax](syntax.md#types) section 4) | a type parameter `A`, by value, as compiled code holds the value (std's `List<T>` for a list, an `Rc` for a library type held in one); in another type (`[a]`, `a?`, `[(a, text)]`, a `@mut` parameter, what a `@closure` function takes or gives) each shape of this table with `A` for `a`: `&[A]`, `Vec<A>`, `Option<A>`, `Option<&A>`, `&[Vec<A>]`, `Vec<(A, String)>`, `&mut Vec<A>`; in a `result` `Result<A, E>`, or with each type variable by reference `Result<&A, &E>`; beside a library type held in an `Rc` by value alone, `Result<&T, A>` |
 
 <details>
 <summary>Details</summary>
 
 - Each number type is one Rust type, in parameters, results and every part of them: `num` is `i64`, and each other number type the Rust type of its name. A function that takes or gives another Rust type for it (`usize`, `isize`, `bool`, `u32` for a `num`, `f32` for an `f64`) does not fit, and `tenonc` names the parameter or result (section [3.3](#unfit)); nothing is converted. Such a function is called through one written on the declared type, which converts as it chooses: `fn at(i: i64, xs: &[u8]) -> Option<u8> { usize::try_from(i).ok().and_then(|i| xs.get(i)).copied() }`.
-- A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
+- A tuple is of any length where it is the parameter, or a position of another tuple: the Rust function takes the Rust tuple of as many positions. Rust implements its traits only for tuples of at most 12 positions, so inside a list, an option, a result, a library type, a `@mut` parameter, or what a `@closure` function takes or gives, a declared tuple has at most 12; `tenonc` names the parameter or the result that has more:
 
   ```text
-  M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
+  M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option, a result or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
   ```
 
   A type variable and a function without `@closure` take one of any length, held as `tenon_lang::rt::Long` ([How a host registers](host.md) section 10.3).
@@ -225,8 +226,9 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | library type `T` | `T`; `T` declared `Box<dyn Trait>`: `Box<dyn Trait>` |
 | `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
 | `X?` | an `Option` of what `X` is given as |
-| a sum other than `X?` | the type parameter of a generic Rust function that the parameters fix (`fn last<A: Clone>(xs: &[A]) -> Option<A>`) |
-| a type with a type variable | what compiled code holds: `A` for `a`, `Option<A>` for `a?`, `tenon_std::List<A>` for `[a]`; nothing is converted |
+| `(result X Y)` | `Result<T, E>`: `T` what `X` is given as, `E` what `Y` is given as, and for `text` any `E: Display`, whose text is what `Display` writes ([below](#errors)) |
+| a sum other than `X?` and `result` | the type parameter of a generic Rust function that the parameters fix (`fn last<A: Clone>(xs: &[A]) -> Option<A>`) |
+| a type with a type variable | what compiled code holds: `A` for `a`, `Option<A>` for `a?`, `tenon_std::List<A>` for `[a]`; nothing is converted. Each of the two types of a `result` is taken by itself: `Result<A, ParseIntError>` for `(result a text)` |
 | tuple | a tuple, each position as in this table |
 | no declared result | `()` |
 
@@ -239,8 +241,32 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 <a id="errors"></a>
 **Library errors and several fits**
 
-- When the library function gives `Result<T, E>` (`E: Display`, the library's own error type), the `extern` declares its result as `T`; `Result<(), E>` declares no result.
-- `Err(e)` is a runtime error. Its message is the full name of the `extern` plus the `Display` of `e`: `plain.parse: invalid digit found in string` ([The standard library (std)](std.md#crates) section 1).
+- When the library function gives `Result<T, E>`, the declaration says what an `Err` does:
+
+| The `extern` declares | `Ok(v)` | `Err(e)` |
+|---|---|---|
+| `T`'s type; for `Result<(), E>` no result | gives `v` | ends the run (`E: Display`) |
+| `(result T's type, E's type)` | gives `ok` of `v` | gives `err` of `e` |
+
+```text
+(extern @rust plain_lib::results::parse (parsed s:text) num)                        # fn parse(s: &str) -> Result<i64, ParseIntError>
+(extern (parse s:text) (result num text))                                           # the same function
+(foreign @rust std::num::ParseIntError parse_error obj)
+(extern @rust plain_lib::results::parse (parse_e s:text) (result num parse_error))  # the same function
+```
+
+  `(parsed "x")` ends the run; `(parse "x")` gives `(err "invalid digit found in string")`, so the program decides:
+
+```text
+(def (number_of s:text) (case (ok n) n (err _) 0 (parse s)))
+(print (number_of "12") (number_of "x"))      # writes 12 0
+```
+
+- The error of the run says the full name of the `extern` and the `Display` of `e`: `plain.parse: invalid digit found in string` ([The standard library (std)](std.md#crates) section 1).
+- The `E` of a `result`: declared `text`, what `Display` writes of it, so a text type is that text (a `PathBuf` too, as in the table); declared another type, what the table takes for that type: a library type, a number, a tuple, `X?`.
+- A `Result` inside another type is a `result` too: `Vec<Result<T, E>>` is `[(result t e)]`, `Option<Result<T, E>>` is `(result t e)?`. In the place of the whole result, a `Result<Result<T, E1>, E2>` declared `(result t e1)` ends the run on the outer `Err`, and declared `(result (result t e1) e2)` gives both.
+- `tenon_lang::Error` is an `E` as any other: declared `text`, its message. That of a function value that failed is the error of the run, which in process starts with the name of the library function that failed.
+- `Result<(), E>` is not a `result`, since `ok` has no value to carry: leave the result out.
 - The declaration does not name the Rust types, so one Tenon type can fit several.
 
 <details>
@@ -338,6 +364,9 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` unfit.tn:12:16: ... its parameter for t:tallly takes `&Tally` for tallly, and no type of that name is known here, so it is a type variable, whose values go by value (tenonc.md 3.1); did you mean tally? `` | the declaration names a type that its source does not see, also in a list, an option, a tuple or a function, and the function takes or gives a type there that the variable does not stand for; the line starts with the place of the name |
 | `` its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1) `` | generic, and takes a reference to the value of a type variable |
 | `` it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2) `` | gives a type with a type variable as another than compiled code holds |
+| `` it gives `std::result::Result<(), Refused>`, whose `Ok` holds no value for (result num text): leave the result out (tenonc.md 3.2) `` | gives `Result<(), E>`, and the declared result is a `result` |
+| `` it gives `i64` where (result num text) takes a `Result` (tenonc.md 3.2) `` | gives no `Result` where the declaration says `result`, or one fewer than declared inside another |
+| `` it gives an error `Job`, which is not taken as text: it does not implement `Display` (tenonc.md 3.2) `` | gives a `Result<T, E>` declared `(result t text)`, and nothing writes the `E`; for what a closure takes, `` its parameter for f:(result num text)->num is a Rust closure taking an error `Job`, ... `` |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
 | rustc's message | anything else |
 

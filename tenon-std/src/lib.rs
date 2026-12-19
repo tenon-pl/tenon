@@ -20,6 +20,7 @@ pub mod list;
 pub mod num;
 pub mod opt;
 pub mod pipe;
+pub mod result;
 pub mod sys;
 pub mod text;
 
@@ -37,10 +38,11 @@ pub use list::List;
 /// read: `opt` first, since `X?` is written in the others; a source settles the constraints of
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
 /// come next; `f64`, `text` and `dict`, which no library opens, last.
-pub(crate) const SOURCES: [(&str, &str); 8] = [
+pub(crate) const SOURCES: [(&str, &str); 9] = [
     ("opt", include_str!("opt.tn")),
     ("num", include_str!("num.tn")),
     ("io", include_str!("io.tn")),
+    ("result", include_str!("result.tn")),
     ("list", include_str!("list.tn")),
     ("pipe", include_str!("pipe.tn")),
     ("f64", include_str!("f64.tn")),
@@ -52,7 +54,7 @@ pub(crate) const SOURCES: [(&str, &str); 8] = [
 pub(crate) const SYS: (&str, &str) = ("sys", "files, standard input and arguments");
 
 /// The language's modules every program opens.
-const OPENED: [&str; 5] = ["opt", "list", "pipe", "num", "io"];
+const OPENED: [&str; 6] = ["opt", "list", "pipe", "num", "io", "result"];
 
 tenon_lang::run_dict! {
     impl<A> num::Eq<A> {
@@ -232,6 +234,8 @@ pub fn library() -> Library {
     l.typed("io.of_literal", named!(io::of_literal));
     l.typed("io.print", named!(io::print));
     l.typed("io.assert", named!(io::assert));
+    l.typed("result.must", named!(result::must::<Value, Value, RunDict>));
+    l.typed("result.check", named!(result::check::<Value, Value, RunDict>));
     l.typed("list.filter", named!(list::filter::<Value, RunCond<Value>>));
     l.typed("list.any", named!(list::any::<Value, RunCond<Value>>));
     l.typed("list.all", named!(list::all::<Value, RunCond<Value>>));

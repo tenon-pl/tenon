@@ -1,0 +1,44 @@
+# Functions of plain-lib (tests/plain-lib, module unfit_results) whose Result does not fit the declaration.
+
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
+(import std.result)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::unfit_results)
+
+# A job.
+(foreign @rust plain_lib::results::Job job obj)
+
+# A Result of ().
+(extern (checked n:num) (result num text))
+# Results of () in a list.
+(extern (all_checked n:num) [(result num text)])
+# No Result.
+(extern (plain n:num) (result num text))
+# An Option.
+(extern (perhaps n:num) (result num text))
+# One Result, declared as two.
+(extern @rust plain_lib::unfit_results::coded (two n:num) (result (result num u8) text))
+# A usize.
+(extern (size n:num) (result num text))
+# An error of another type.
+(extern (coded n:num) (result num num))
+# An error that no text is made of.
+(extern (silent n:num) (result num text))
+# Results in a list, declared as numbers.
+(extern (inside n:num) [num])
+# A Result of another error.
+(extern (takes r:(result num text)) num)
+# No Result.
+(extern (takes_plain r:(result num text)) num)
+# A Result of another error, of a job.
+(extern (takes_jobs r:(result job text)) num)
+# A &mut Result of another error.
+(extern (changes @mut r:(result num text)) (result num text))
+# A closure giving another error.
+(extern (giving @closure f:num->(result num text) n:num) num)
+# A closure taking an error that no text is made of.
+(extern (taking @closure f:(result num text)->num n:num) num)

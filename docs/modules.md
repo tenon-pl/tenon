@@ -66,10 +66,11 @@ Each function and each global variable belongs to a **module**, and its full nam
 | `std.pipe` | `id`, `union`, `first`, `same` | std (`tenon-std/src/pipe.tn`) |
 | `std.num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, the trait `bitwise` and its methods `& \| ^ << >>` and prefix `~`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, `div`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | std (`tenon-std/src/num.tn`) |
 | `std.io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | std (`tenon-std/src/io.tn`) |
+| `std.result` | the type definition `(type @rust Result (result a e) <ok: a \| err: e>)` and its tags `ok` and `err`, `must`, `check` | std (`tenon-std/src/result.tn`) |
 | `std.f64` | `round`, `floor`, `ceil` | std (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
 | `std.text` | `length`, `split`, `join`, `find`, `slice` | std (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
 | `std.dict` | the foreign type `dict`, `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | std (`tenon-std/src/dict.tn`); not opened in every program: read in by `import` |
-| `std.sys` | the type `(result a e)` and its tags `ok` and `err`, `read`, `write`, `append`, `stdin`, `args`, `must`, `check` | the library `std.sys` (`tenon-std/src/sys.tn`), where the host installs it; read in by `import` |
+| `std.sys` | `read`, `write`, `append`, `stdin`, `args` | the library `std.sys` (`tenon-std/src/sys.tn`), where the host installs it; read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>
@@ -83,7 +84,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 - The items of the imported source are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a source is imported only once; writing the import again only opens it here as well. Where it is open already, the import changes nothing, in a registered source too: a source sees the names of every module one of its imports opens, each once, with `@qualified` imports of it before or after.
 - An import reads the source in and opens it; with `@qualified` (`(import @qualified M)`) it only reads it in, and its names are then written with their module.
 - One source is one module, and the statement that defines a module's name decides it: a file's module is its path (`dir/io.tn` is module `dir.io`, and names itself `dir.io` too); a registered source's module is the name of its library and then its own (`std.text`, `toy.sym`), and the library's name alone for the source named as the library (`toy`); the program being run is module `program`.
-- Every program opens `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
+- Every program opens `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
 - A registered source opens nothing it does not import: it sees only the modules it imports itself.
 - Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
 - A `@junction` or a `@convert` definition counts only in the module it stands in. With `@export` it counts also in every module that opens that one: by an `(import M)` of its own, or because every program opens it.

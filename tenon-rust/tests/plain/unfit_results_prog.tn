@@ -1,0 +1,7 @@
+(import unfit_results)
+(def (said r) (case (ok _) 1 (err _) 0 r))
+one:(result num text) = (ok 1)
+(print (said (checked 1)) (length (all_checked 1)) (said (plain 1)) (said (perhaps 1)) (said (two 1)) (said (size 1)) (said (coded 1)) (said (silent 1)) (inside 1))
+kept:(result job text) = (err "a")
+(print (takes one) (takes_plain one) (takes_jobs kept) (said (changes one)) (giving half 1) (taking said 1))
+(def (half n:num) (if (n > 0) (ok n) (err "low") 0))

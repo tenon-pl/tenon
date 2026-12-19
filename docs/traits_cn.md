@@ -580,7 +580,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 **写法**
 
 - 报错列出看得见的能 derive 的 trait。
-- 类型定义的别的属性报错（`@written`、`@rust Option` 见《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
+- 类型定义的别的属性报错（`@written`、`@rust` 见《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 
 **生成什么**
 

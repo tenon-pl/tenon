@@ -2,11 +2,11 @@
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
-- 这些模块是 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.f64`、`std.text`、`std.dict`，合称 **std**。程序用这些名字导入它们，写它们的函数时省去 `std.`：`list.map`、`text.trim`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
-- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64,text,dict}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
+- 这些模块是 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.result`、`std.f64`、`std.text`、`std.dict`，合称 **std**。程序用这些名字导入它们，写它们的函数时省去 `std.`：`list.map`、`text.trim`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
+- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,result,f64,text,dict}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 它们的每个源都导入自己用到的模块（`(import std.num)`），同所有登记的源一样，互相导入不成环：`std.num` 什么都不导入，别的导入 `std.num`，`std.text`、`std.dict` 还导入 `std.io` 和 `std.list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`std.f64`、`std.text`、`std.dict` 不打开：程序要写 `(import std.f64)` 或 `(import @qualified std.f64)`（第 7 到 9 节）。
+- 它们的每个源都导入自己用到的模块（`(import std.num)`），同所有登记的源一样，互相导入不成环：`std.num` 什么都不导入，别的导入 `std.num`，`std.result` 还导入 `std.io`，`std.text`、`std.dict` 还导入 `std.io` 和 `std.list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`std.f64`、`std.text`、`std.dict` 不打开：程序要写 `(import std.f64)` 或 `(import @qualified std.f64)`（第 7 到 9 节）。
 - crate `tenon-std` 里还有模块 `std.sys`（文件、标准输入、参数），它是单独的一个库，宿主可以装上，也可以不装（第 10 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
@@ -30,7 +30,7 @@ l = [1, 2]                                      # [1, 2]
 
 内置函数的签名用 `extern` 声明在登记的源里，函数体在 Rust 里实现。
 
-- 这些源是 std 的八个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
+- 这些源是 std 的九个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
 - 宿主用 `Library::opens` 列出每个程序都打开的模块，别的模块的函数要在程序 `import` 它之后才看得见。
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
@@ -112,7 +112,7 @@ l = [1, 2]                                      # [1, 2]
 | 一个 git 仓库 | `@git "URL"`，取 `@branch "NAME"`、`@tag "NAME"`、`@rev "COMMIT"` 中的一个选定的提交，都不写时取默认分支的最新提交：`(crate "regex" @git "https://github.com/rust-lang/regex" @tag "1.10.0")` |
 
 - 包的 features：每个 `@feature "F"` 打开一个，`@no_default_features` 关掉默认的 features：`(crate "serde" "1" @feature "derive" @no_default_features)`。
-- 库的函数可以给出 `Result<T, E>`（`E: Display`，库自己的错误类型）。`extern` 照 `T` 声明结果；`Result<(), E>` 不声明结果。`Err(e)` 是运行时错误。
+- 库的函数可以给出 `Result<T, E>`（`E: Display`，库自己的错误类型）。`extern` 照 `T` 声明结果时，`Err(e)` 是运行时错误；声明成 `result` 时，`Err(e)` 给出 `err`；`Result<(), E>` 不声明结果（《[用 Rust 库：tenonc](tenonc_cn.md#errors)》 第 3.2 节）。
 
 <details>
 <summary>细节</summary>
@@ -1274,20 +1274,17 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 <a id="sys"></a>
 ## 10. 模块 std.sys
 
-文件、标准输入和程序的参数；会失败的都给出 `result`，由程序决定怎么办。
+文件、标准输入和程序的参数。会失败的都给出 `result`（第 [11](#result) 节），它的 `err` 带着一段文本，由程序决定怎么办。
 
 - 这个模块是单独的一个库 `tenon_std::sys::library()`，宿主可以装上，也可以不装。命令 `tenon`、`tenonc build` 做出的程序、`tenonc tenon` 做出的命令都有它。Rust 宿主把它同 `tenon_std::library()` 一起装上，Python 程序自己打开它（《[Python 绑定](python_cn.md#sys)》 第 2 节），网页里没有。
 - 没有程序默认打开它：程序写 `(import std.sys)`，或写 `(import @qualified std.sys)` 再用全名。
 
 ```text
-(type (result a e) <ok: a | err: e>)
 (sys.read path:text) (result text text)
 (sys.write path:text s:text) (result num text)
 (sys.append path:text s:text) (result num text)
 (sys.stdin) (result text text)
 (sys.args) [text]
-(sys.must r:(result a e)) a where e: show
-(sys.check r:(result a e)) where e: show
 ```
 
 | 函数 | 意义 |
@@ -1297,14 +1294,10 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 | `(append PATH S)` | 把 `S` 加在 `PATH` 的末尾，文件不在就新建；`ok` 带着加上的字节数 |
 | `stdin` | 标准输入剩下的内容，读到结尾，它是 UTF-8；已经到结尾时是 `""` |
 | `args` | 给程序的参数，按次序，不含程序名（《[程序](program_cn.md#command)》 第 4 节） |
-| `(must R)` | `ok` 的值；是 `err` 时运行结束，错误是 `show` 写出的它带的值，文本照原样 |
-| `(check R)` | 没有值；是 `err` 时同 `must` 一样结束运行 |
 
 - **失败只经过 `must` 和 `check` 才结束运行。** 文件不在、是目录、磁盘满、内容不是 UTF-8，都给出 `err` 和一段文本，写着操作和路径，如 `cannot read data.txt: not found`。
-- **`result` 不会悄悄漏掉。** 它没有 `show`，所以程序的值是它，或者 `print` 它，都是检查错误；丢掉它的步骤有警告（《[求值](evaluation_cn.md#passing)》 第 2 节）。用 `case` 拆开它，或交给 `must`、`check`。
 - 内容照原样读写，不改换行。`text.lines` 去掉换行前的回车，所以内容是 `a`、回车、换行、`b`、回车、换行的文件，各行是 `[a, b]`。
 - 路径从当前目录数起。
-- `err` 带的值可以是任何类型，所以程序自己的函数也能给出 `result`，带自己的原因。`must`、`check` 要求它有 `show`；没有时是检查错误，说出那个类型：`must: stop has no show: write (impl (show stop) ...)`。
 
 下面的程序 `prog.tn` 用到处理 `result` 的每种写法：
 
@@ -1347,10 +1340,76 @@ sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
 4 bytes to notes.txt
 ```
 
+<details>
+<summary>细节</summary>
+
+**原因**
+
+- Rust 代码在 `tenon_std::sys` 里。
+- `err` 的文本是操作（`cannot read`、`cannot write`、`cannot append to`）、照写的路径（标准输入是 `stdin`）和原因。下面这些原因在各平台上相同，别的照系统自己的文字：
+
+| 原因 | 什么时候 |
+|---|---|
+| `not found` | 没有这个文件，或路径上没有这个目录，`write`、`append` 也一样 |
+| `permission denied` | 系统不让程序这样做 |
+| `is a directory` | 路径是目录 |
+| `not UTF-8` | 读到的内容不是 UTF-8 文本 |
+
+- `write`、`append` 失败之后，文件里有什么没有保证。
+
+**标准输入**
+
+- `stdin` 每次求值都读：第二次给出 `""`。`tenon -` 已经从标准输入把程序读到结尾，所以在那里一开始就是 `""`。`tenon repl` 的输入来自文件或管道时，它拿走剩下的各行。
+
+**报错**
+
+- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`：宿主没有装它
+- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`：没有导入就写 `read`
+- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`：没有谁拆开的 `result`
+
+</details>
+
+<a id="result"></a>
+## 11. 模块 std.result
+
+会失败的给出 `result`：得到的值，或者为什么没有值。每个程序都打开这个模块。
+
+```text
+(type @rust Result (result a e) <ok: a | err: e>)
+(result.must r:(result a e)) a where e: show
+(result.check r:(result a e)) where e: show
+```
+
+| 函数 | 意义 |
+|---|---|
+| `(must R)` | `ok` 的值；是 `err` 时运行结束，错误是 `show` 写出的它带的值，文本照原样 |
+| `(check R)` | 没有值；是 `err` 时同 `must` 一样结束运行 |
+
+```tenon
+(def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))   # (half n:num) (result num text)
+(case (ok n) n (err _) (-1) (half 8))     # 4
+(case (ok n) n (err _) (-1) (half 7))     # -1
+(case (ok n) (show n) (err why) why (half 7))   # "odd"
+(must (half 8))                           # 4
+(must (half 7))                           # 错误：odd
+(check (half 8))
+(check (half 7))                          # 错误：odd
+(half 8)                                  # 错误：... (result num text) has no show: ...
+```
+
+- **`err` 只经过 `must` 和 `check` 才结束运行。**
+- **`result` 不会悄悄漏掉。** 它没有 `show`，所以程序的值是它，或者 `print` 它，都是检查错误；丢掉它的步骤有警告（《[求值](evaluation_cn.md#passing)》 第 2 节）。用 `case` 拆开它，或交给 `must`、`check`。
+- `err` 带的值可以是任何类型，所以程序自己的函数也能给出 `result`，带自己的原因。`must`、`check` 要求它有 `show`；没有时是检查错误，说出那个类型：`must: stop has no show: write (impl (show stop) ...)`。
+- `std.sys` 的函数给出 `result`（第 [10](#sys) 节）。Rust 库里给出 `Result` 的函数，`extern` 声明成 `result` 时也给出它（《[用 Rust 库：tenonc](tenonc_cn.md#errors)》 第 3.2 节）：
+
+```text
+(extern (parse s:text) (result num text))   # fn parse(s: &str) -> Result<i64, ParseIntError>
+```
+
 <a id="stop-at-err"></a>
 #### 管线在第一个 `err` 处停下
 
-程序自己写两个接点，管线就会跳过第一个 `err` 之后的步骤。`sys` 不定义它们，因为它们改变 `|>` 的意思。
+程序自己写两个接点，管线就会跳过第一个 `err` 之后的步骤。std 的模块都不定义它们，因为它们改变 `|>` 的意思。
 
 `lift` 用于给出普通值的步骤，`pass` 用于给出 `result` 的步骤。这里的 `go` 是 `(go p:text) (result num text)`：
 
@@ -1399,7 +1458,6 @@ cannot read nosuch.txt: not found
 
 ```text
 # stops.tn
-(import std.sys)
 (def @export @junction (apply step x) (step x))
 (def @export @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @export @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
@@ -1493,37 +1551,12 @@ close a.txt
 <details>
 <summary>细节</summary>
 
-**原因**
-
-- `err` 的文本是操作（`cannot read`、`cannot write`、`cannot append to`）、照写的路径（标准输入是 `stdin`）和原因。下面这些原因在各平台上相同，别的照系统自己的文字：
-
-| 原因 | 什么时候 |
-|---|---|
-| `not found` | 没有这个文件，或路径上没有这个目录，`write`、`append` 也一样 |
-| `permission denied` | 系统不让程序这样做 |
-| `is a directory` | 路径是目录 |
-| `not UTF-8` | 读到的内容不是 UTF-8 文本 |
-
-- `write`、`append` 失败之后，文件里有什么没有保证。
+- `@rust Result` 让编译后的代码和宿主函数把 `result` 存成 Rust 的 `Result`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
+- 程序自己的 `result`、`ok`、`err`、`must`、`check` 盖住这个模块的；全名 `std.result.ok` 或 `result.ok` 仍然是这里的（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 
 **`must` 和 `check`**
 
 - 在进程里运行时，错误在 `must` 或 `check` 的那个调用处；编译后的程序只写文本，同别的库函数的失败一样（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。
 - `check` 没有值，所以作为一步时把收到的 `result` 接着传下去（《[求值](evaluation_cn.md#passing)》 第 2 节）。后面没有语句再给出值时，`(write p s) |> check` 就让这个 `result` 成为程序的值，这是检查错误。写成 `(check (write p s))`。
-
-**标准输入**
-
-- `stdin` 每次求值都读：第二次给出 `""`。`tenon -` 已经从标准输入把程序读到结尾，所以在那里一开始就是 `""`。`tenon repl` 的输入来自文件或管道时，它拿走剩下的各行。
-
-**别的名字**
-
-- 模块还声明了组成上面这些的函数，程序不需要用。`read_with`、`write_with`、`append_with`、`stdin_with` 还要给出怎样处理得到的值和失败的文本：`(read_with ok err path)` 就是 `(read path)`。`fail_with` 以一段文本结束运行。
-- Rust 代码在 `tenon_std::sys` 里。
-
-**报错**
-
-- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`：宿主没有装它
-- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`：没有导入就写 `read`
-- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`：没有谁拆开的 `result`
 
 </details>

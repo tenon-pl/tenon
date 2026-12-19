@@ -179,7 +179,7 @@ fn a_host_gives_the_arguments() {
 /// Files by name.
 type Files = Vec<(String, String)>;
 
-/// Of the section on `sys` of `docs/NAME`: the files, blocks that start with `# NAME.tn`; and the programs
+/// Of the sections on `sys` and `result` of `docs/NAME`: the files, blocks that start with `# NAME.tn`; and the programs
 /// without their comments, each with what it writes: a block that starts with `(import std.sys)`, and the block after it.
 fn examples(name: &str) -> (Files, Vec<(String, String)>) {
     let doc = text(&repository().join("docs").join(name));

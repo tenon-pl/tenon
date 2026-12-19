@@ -250,7 +250,7 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 - `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1). `@export` only with `@junction` or `@convert` ([Function definitions](functions.md#junction-defs) section 10).
 - `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is no Rust name, as an operator name is. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The standard library (std)](std.md#declarations) section 1, [The standard library (std)](std.md#rust-paths)).
 - `foreign` may also write `@rust PATH`, and a registered source may also write one item `(rust MODULE)`.
-- `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
+- `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4), `@rust Option` and `@rust Result` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - `foreign`: `@written "PATTERN"` (section 4) and `@clone`.
 
 **No limit on nesting**

@@ -121,6 +121,58 @@ impl<A, F: MakesOwned<A>> MakesOwned<Option<A>> for Option<F> {
     }
 }
 
+impl<'a, A, B, F: Makes<'a, A>, G: Makes<'a, B>> Makes<'a, Result<A, B>> for Result<F, G>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    #[inline(always)]
+    fn make(x: &'a Result<F::Held, G::Held>) -> Result<A, B> {
+        x.as_ref().map(F::make).map_err(G::make)
+    }
+}
+
+impl<'a, A: 'a, B: 'a, F: Makes<'a, A>, G: Makes<'a, B>> MakesDeep<'a, &'a Result<A, B>> for Result<F, G>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    type Store = Option<Result<A, B>>;
+    #[inline(always)]
+    fn make_deep(x: &'a Result<F::Held, G::Held>, s: &'a mut Option<Result<A, B>>) -> &'a Result<A, B> {
+        s.insert(x.as_ref().map(F::make).map_err(G::make))
+    }
+}
+
+impl<A, B, F: MakesOwned<A>, G: MakesOwned<B>> MakesOwned<Result<A, B>> for Result<F, G> {
+    #[inline(always)]
+    fn make_owned(x: Result<F::Held, G::Held>, name: &str) -> Result<Result<A, B>, Error> {
+        Ok(match x {
+            Ok(x) => Ok(F::make_owned(x, name)?),
+            Err(e) => Err(G::make_owned(e, name)?),
+        })
+    }
+}
+
+/// `Makes` of a part of a result that the function borrows: of a type variable a reference to the value.
+pub trait Lends<'a, A>: Form {
+    fn lend(x: &'a Self::Held) -> A;
+}
+
+impl<'a, T: 'a> Lends<'a, &'a T> for ByValue<T> {
+    #[inline(always)]
+    fn lend(x: &'a T) -> &'a T {
+        x
+    }
+}
+
+impl<'a, X: 'a, A: Part<'a, X>> Lends<'a, A> for AsIs<X> {
+    #[inline(always)]
+    fn lend(x: &'a X) -> A {
+        A::part(x)
+    }
+}
+
 macro_rules! make_tuples {
     ($(($($f:ident $a:ident $k:tt),*)),*) => {$(
         impl<'a, $($a, $f: Makes<'a, $a>),*> Makes<'a, ($($a,)*)> for ($($f,)*)
@@ -279,12 +331,19 @@ impl<A, X, Fo: MakesOwned<A, Held = X>, H> OwnedForm<A, X> for &&Fit<&mut A, X, 
     }
 }
 
-/// `Option<&T>` of an `Option<T>`.
-pub trait AsOption<'a, T> {
-    fn made(self, x: &'a Option<T>, _: &mut ()) -> Option<&'a T>;
+/// `Option<&T>` of an `Option<T>`, `Result<&T, &E>` of a `Result<T, E>`.
+pub trait AsParts<'a, P, X> {
+    fn made(self, x: &'a X, _: &mut ()) -> P;
 }
 
-impl<'a, T, Fo, H> AsOption<'a, T> for &Fit<Option<&'a T>, Option<T>, Fo, H> {
+impl<'a, X, Y, A, B, F: Lends<'a, A, Held = X>, G: Lends<'a, B, Held = Y>, H> AsParts<'a, Result<A, B>, Result<X, Y>> for &Fit<Result<A, B>, Result<X, Y>, Result<F, G>, H> {
+    #[inline(always)]
+    fn made(self, x: &'a Result<X, Y>, _: &mut ()) -> Result<A, B> {
+        x.as_ref().map(F::lend).map_err(G::lend)
+    }
+}
+
+impl<'a, T, Fo, H> AsParts<'a, Option<&'a T>, Option<T>> for &Fit<Option<&'a T>, Option<T>, Fo, H> {
     #[inline(always)]
     fn made(self, x: &'a Option<T>, _: &mut ()) -> Option<&'a T> {
         x.as_ref()

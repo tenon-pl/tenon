@@ -25,14 +25,14 @@ pub use crate::host::rep::Shape;
 pub use crate::types::{Elem, Rep as ParamRep, Sum, Ty};
 #[doc(hidden)]
 pub use crate::types::KeptAt;
-pub use crate::types::sums::{Place, Places};
+pub use crate::types::sums::{HeldSum, Place, Places, RustSum, held_as};
 pub use dump::{dump, dump_with, ty_text};
 pub use lint::lint;
 pub use vars::{TypeVar, type_var};
 pub(crate) use crate::sema::core::Left;
 pub(crate) use lower::{Lowered, State, pure_trait};
 pub(crate) use mono::InstKey;
-pub use lower::{DeclaredType, StructuralImpl, Unstructural, callee, declared_type, extern_decl, extern_methods, extern_path, extern_sig, foreign_path, holds_rc, in_rc, lower, module_externs, module_types, opt_def, opt_tags, role_of, role_trait, rust_trait};
+pub use lower::{DeclaredType, StructuralImpl, Unstructural, callee, declared_type, extern_decl, extern_methods, extern_path, extern_sig, foreign_path, holds_rc, in_rc, lower, module_externs, module_types, role_of, role_trait, rust_trait};
 pub use own::ownership;
 pub use text::Text;
 

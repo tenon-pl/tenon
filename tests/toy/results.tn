@@ -1,0 +1,59 @@
+# The module toy.results: functions that give and take results.
+
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
+(import std.result)
+(import toy.sym)
+(import toy)
+
+(rust crate::toy::results)
+
+# Half of n, or why there is none.
+(extern (halved n:num) (result num text))
+
+# halved, by a function that ends the run for a negative n.
+(extern (halved_from n:num) (result num text))
+
+# The symbol of s, or s where it starts with no letter.
+(extern (named s:text) (result sym text))
+
+# s, or a tally of its length where that is more than 2.
+(extern (short s:sym) (result sym tally))
+
+# Half of each of l.
+(extern (all_halved l:[num]) [(result num text)])
+
+# The values of l, or the first err.
+(extern (all l:[(result a e)]) (result [a] e))
+
+# What r carries, an err as its length negative.
+(extern (weight r:(result num text)) num)
+
+# The length of what r carries.
+(extern (length r:(result sym sym)) num)
+
+# r with its tags changed for each other.
+(extern (turned r:(result a e)) (result e a))
+
+# The value of r, none for an err.
+(extern (value r:(result a e)) a?)
+
+# x as it is.
+(extern (same x:a) a)
+
+# What f gives for n, and then for what that carries.
+(extern (twice f:num->(result num text) n:num) (result num text))
+
+# What f gives for the result of halved.
+(extern (with_half f:(result num text)->a n:num) a)
+
+# The result inside r.
+(extern (inner r:(result (result a e) e)) (result a e))
+
+# r where it is ok, else what f gives for the err.
+(extern (or_else f:e->(result a e) r:(result a e)) (result a e))
+
+# p on the value of r, q on its err.
+(extern (either @tail p:num->b @tail q:num->b r:(result num num)) b)

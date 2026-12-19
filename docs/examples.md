@@ -436,11 +436,9 @@ Rules: [Function definitions](functions.md#junction-defs) section 10, [Evaluatio
 <a id="errors"></a>
 ## 15. Stop a pipeline at the first error
 
-Here each check gives a `result`. The junction `then` hands the value inside an `ok` to the next check, and `lift` does the same for steps that give a plain number. An `err` is passed on as it is, and the steps after it are not run. `check` itself is a plain pipeline.
+Here each check gives a `result`. The junction `then` hands the value inside an `ok` to the next check, and `lift` does the same for steps that give a plain number. An `err` is passed on as it is, and the steps after it are not run. `tried` itself is a plain pipeline.
 
 ```tenon program
-(type @derive show (result a) <ok: a | err: text>)
-
 (def @junction (apply step x) (step x))
 (def @junction (then step r) (case (ok v) (step v) (err m) (err m) r))
 (def @junction (lift step r) (case (ok v) (ok (step v)) (err m) (err m) r))
@@ -448,19 +446,20 @@ Here each check gives a `result`. The junction `then` hands the value inside an 
 (def (positive n:num) (if (n > 0) ok (err "not positive") n))
 (def (at_most k:num n:num) (if (n <= k) ok (err "too big") n))
 (def (half n:num) (if (n - n / 2 * 2 == 0) (ok (n / 2)) (err "odd") n))
-(def (check n:num) n |> positive |> (at_most 100) |> half |> (id * 10))
+(def (tried n:num) n |> positive |> (at_most 100) |> half |> (id * 10))
+(def (said r) (case (ok n) (show n) (err why) why r))
 
-(print (check 42))
-(print (check 0))
-(print (check 500))
-(print (check 7))
+(print (said (tried 42)))
+(print (said (tried 0)))
+(print (said (tried 500)))
+(print (said (tried 7)))
 ```
 
 ```text
-(ok 210)
-(err not positive)
-(err too big)
-(err odd)
+210
+not positive
+too big
+odd
 ```
 
 Rules: [Evaluation](evaluation.md#examples) section 9, [Function definitions](functions.md#junction-defs) section 10

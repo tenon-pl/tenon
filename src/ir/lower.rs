@@ -794,9 +794,9 @@ pub fn in_rc(t: &Ty) -> bool {
 }
 
 /// Whether a host function's argument of type `t` is given through `rt::Given`: a type held in
-/// an `Rc` (`in_rc`), an option of one, or a foreign type with such a type argument.
+/// an `Rc` (`in_rc`), an option or a result of one, or a foreign type with such a type argument.
 pub fn holds_rc(t: &Ty) -> bool {
-    in_rc(t) || t.opt_of().is_some_and(in_rc) || matches!(t, Ty::Foreign(_, xs) if xs.iter().any(in_rc))
+    in_rc(t) || t.rust_sum().is_some_and(|(_, xs)| xs.iter().any(in_rc)) || matches!(t, Ty::Foreign(_, xs) if xs.iter().any(in_rc))
 }
 
 /// The Rust path the `extern` item of full name `full` declares, a method of an implementation
@@ -893,22 +893,6 @@ pub(super) fn structural_impls() -> Vec<StructuralImpl> {
         out.push(StructuralImpl { role, method: sig.full_name(), head: i.head.clone(), unstructural });
     }
     out
-}
-
-/// The `@rust Option` type definition; `None` where no installed source declares one.
-pub fn opt_def() -> Option<Full> {
-    crate::types::sums::rust_option().map(|p| p.alias)
-}
-
-/// The tags of the `@rust Option` alias, in order, each with whether it carries a value;
-/// `None` where no installed source declares one.
-pub fn opt_tags() -> Option<[(Sym, bool); 2]> {
-    let p = crate::types::sums::rust_option()?;
-    let (v, e) = ((p.value, true), (p.empty, false));
-    Some(match p.value_at {
-        0 => [v, e],
-        _ => [e, v],
-    })
 }
 
 /// The parameters and result of the typed host function the `extern` method of an implementation

@@ -6,7 +6,7 @@
 - 它自己的库（`std`，crate `tenon-std`）也由宿主同自己的库一起装上。
 - 宿主把自己的源和 Rust 代码做成一个 `Library`，进程开头 `install` 一次。之后 `Program`、`run`、`execute` 读、查、跑的程序都看得见它们。
 - `tenon-lang` 的测试有两个宿主：
-  - 玩具宿主 `toy`（`tests/toy/`：`mod.rs` 和源 `sym.tn`、`toy.tn`、`ops.tn`），由语言文件的测试和 `tests/host.rs` 登记；
+  - 玩具宿主 `toy`（`tests/toy/`：`mod.rs` 和源 `sym.tn`、`toy.tn`、`ops.tn`、`results.tn`），由语言文件的测试和 `tests/host.rs` 登记；
   - `table`（`src/tests/table.rs`），由要用内部的单元测试登记。
 - 本文的例子取自玩具宿主。
 
@@ -298,7 +298,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 | 声明的参数 | Rust 参数 | 派生的代码怎样给 |
 |---|---|---|
-| 值 `x:num`、`text`、`[X]`、`X?`、元组、外部类型 | `Arg`：`i64`、`&str`、`&Sym`、`List<Sym>`、`Option<A>`、`(A, B)`…… | 读 `Call::values` 里求好的值 |
+| 值 `x:num`、`text`、`[X]`、`X?`、`(result X Y)`、元组、外部类型 | `Arg`：`i64`、`&str`、`&Sym`、`List<Sym>`、`Option<A>`、`Result<A, B>`、`(A, B)`…… | 读 `Call::values` 里求好的值 |
 | 函数 `p:[sym]->[sym]` | `&S`，`S: Step<List<Sym>, List<Sym>>`（泛型的类型参数，每个函数参数一个） | `&RunStep<List<Sym>, List<Sym>>`：`call(cx, x)` 把 `x` 转成值、经 `cx` 的调用运行这个参数、结果转回 `B` |
 | 条件 `c:[sym]->num` | `&C`，`C: Cond<List<Sym>>` | `&RunCond<List<Sym>>`：`holds(cx, &x)` 经条件的代码求，失败时给出 `Err`（不像 `Call::holds` 给 0 再记下） |
 | `p:X->Y...` | `&[S]`，`S: Step<X, Y>` | 从它的位置到写出的最后一个实参，各一个 `RunStep` |
@@ -358,13 +358,13 @@ pub fn best<S: Step<List<Sym>, List<Sym>>>(cx: &Cx, k: i64, ps: &[S], g: List<Sy
 <details>
 <summary>细节</summary>
 
-- 最后一个参数取值的方式同值参数。拿走值的参数（`Value`、std 的 `List<T>` 及它们的 `Option`：`TAKES` 成立的 `Arg` 类型）得到调用方让出的值，不复制：最后一个参数在调用把值移进来时都是如此（`typed!(skip::<Value>)`、std 的 `id`），它之前的参数在进程内运行时如此，进程内运行在最后一次使用处把实参移进来；列表只在别处还持有它时才复制（`Obj::take` 在别处不持有时把对象从它的 `Rc` 里取出）。
+- 最后一个参数取值的方式同值参数。拿走值的参数（`Value`、std 的 `List<T>` 及它们的 `Option`、`Result`：`TAKES` 成立的 `Arg` 类型）得到调用方让出的值，不复制：最后一个参数在调用把值移进来时都是如此（`typed!(skip::<Value>)`、std 的 `id`），它之前的参数在进程内运行时如此，进程内运行在最后一次使用处把实参移进来；列表只在别处还持有它时才复制（`Obj::take` 在别处不持有时把对象从它的 `Rc` 里取出）。
 - 一个函数至多二十个参数，字典算在内，`cx` 不算；声明的更多时报错（下面）。最后一个参数是 `Apply` 对象的切片的函数，在它之前至多三个，`cx` 算在内。
 
 **函数参数**
 
 - `p...` 的实参是一个类型 `S` 的切片。
-- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`，以及它们的 `Option` 和元组；几个参数的函数接受它们的元组（std 的 `fold` 是 `Step<(B, A), B>`）。
+- `Step` 的 `A`、`B` 和 `Cond`、`TailParam`、`Tail` 的 `A` 是 `Data` 的类型：有 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`，以及它们的 `Option`、`Result` 和元组；几个参数的函数接受它们的元组（std 的 `fold` 是 `Step<(B, A), B>`）。
 
 **编译后的代码**
 
@@ -498,8 +498,8 @@ tenon_lang::run_dict! {
 | `path` | `typed!` 写的路径 |
 | `sig` | 它作为 `fn` 类型的 `std::any::type_name` |
 | `params` | 参数的形状，不含 `cx`：先是每个字典一个 `Shape::Dict`，然后是声明的参数的，最后一个参数在最后 |
-| `borrowed` | 按 `params` 的位：参数 `i` 借用（`&T`、`&str`、std 的 `&List<T>`、函数参数、字典，及其 `Option`、元组）时第 `i` 位是 1，取得时是 0 |
-| `takes` | 按 `params` 的位：参数 `i` 整个拿走它的值（`Arg::TAKES`：`Value`、std 的 `List<T>`、它们的 `Option`）时第 `i` 位是 1，于是让出实参的调用不复制、直接交给它 |
+| `borrowed` | 按 `params` 的位：参数 `i` 借用（`&T`、`&str`、std 的 `&List<T>`、函数参数、字典，及其 `Option`、`Result`、元组）时第 `i` 位是 1，取得时是 0 |
+| `takes` | 按 `params` 的位：参数 `i` 整个拿走它的值（`Arg::TAKES`：`Value`、std 的 `List<T>`、它们的 `Option` 和 `Result`）时第 `i` 位是 1，于是让出实参的调用不复制、直接交给它 |
 | `result` | 结果的形状 |
 | `fallible` | 给出 `Result` |
 | `takes_cx` | 第一个参数是 `&Cx` |
@@ -657,14 +657,14 @@ pub fn scopes(cx: &Cx) -> i64 {
 - debug 构建，和有库不带代码登记（`Library::declared`）的任何构建，在 `install` 时读每个源的声明。
 - release 构建里，装的库都有代码时，`install` 只读：
   - 每个程序都打开的源；
-  - 声明了在每个程序里都成立的东西的源，不管程序导入它没有：写法（`@written`）、类型 `@rust Option`、trait `@equality`、`@order` 或 `@display`；
+  - 声明了在每个程序里都成立的东西的源，不管程序导入它没有：写法（`@written`）、类型 `@rust Option` 或 `@rust Result`、trait `@equality`、`@order` 或 `@display`；
   - 这些源需要的源：它导入的，或它在名字前写了模块全名的（`std.num.num`）。
 - 其他的源只在文本里找这几个属性。第一个到达它的 import 读它，它需要的源先读：程序的、文件的、会话的 import，或另一个被读的源的 import。每个进程只读一次；几个线程可以同时导入。
 - 两种情形下程序的意思、打印的内容和报错都相同。报错里说到程序可以导入什么时，也知道没读的源里的函数和类型：它在那些源的文本里找。
 - `Registry::builtins`、`Registry::module_listing` 和 `ir::module_externs` 先读它们要说的源。
 - `install` 时没读的源，错误在哪里给出：
   - 一个源里的错误（项读错、导入没有登记的源、`extern` 没有代码或代码不合、外部类型没有 Rust 类型）由每个到达这个源的 import 给出，位置是它在源里的位置；在源里没有位置的，位置是那个 import。导入别的源不给出它；
-  - 关于两个源的错误（导入成环、一个 Rust 类型登记的名字两个源都声明）由读第二个源的 import 给出。两个写法冲突、两个 `@rust Option` 类型、两个 trait 有同一个角色，总是 `install` 的错误；
+  - 关于两个源的错误（导入成环、一个 Rust 类型登记的名字两个源都声明）由读第二个源的 import 给出。两个写法冲突、两个 `@rust Option` 类型（`@rust Result` 也一样）、两个 trait 有同一个角色，总是 `install` 的错误；
   - 为 `SOURCE.NAME` 登记的代码，那个源没有声明，是读 `SOURCE` 的 import 的错误；和库的哪个源都对不上的 Rust 类型或代码，是读这个库最后一个源的 import 的错误；
   - 模块的名字和 `opens` 写的名字总是由 `install` 核对。
 
@@ -698,13 +698,14 @@ pub fn scopes(cx: &Cx) -> i64 {
 | `&T`，以及作结果或在别的形状里的 `T`（`T: Foreign`） | Rust 类型的 `TypeId` 是 `T` 的外部类型 |
 | `Shape::Obj` 写出类型实参的形状的类型（std 的 `List<T>`、`&List<Value>`） | 那个 `TypeId` 的外部类型，每个类型实参再对它的形状 |
 | `Option<A>` | `X?` |
+| `Result<A, B>` | `(result X Y)`，`A` 对 `X`，`B` 对 `Y` |
 | `(A, B)` | 元组 |
 
 - `&RunCond<A>` 只看载体，不按名字认 `num`。给出 `word` 的函数两种都能取，看宿主要那个值还是只要真假。
 - `str` 只看载体，不看 `TypeId`，下面说的类型除外。
 - 宿主函数的整数和浮点数，不管在哪里（参数、结果、option、元组、列表的部分，函数参数收和给的值），都是为声明的类型登记的那一个 Rust 类型：`num` 是 `i64`，`u8` 是 `u8`，`f32` 是 `f32`。别的 Rust 类型是错误，报错写出两者（`u32 for num: num is i64`）；不做任何转换。别的类型上的 Rust 函数，由一个按自己的意思转换的宿主函数调用：`(extern (low32 n:num) num)`、`fn low32(n: i64) -> i64 { n as u32 as i64 }`。
 - 宿主自己的、载体是 `str` 的 Rust 类型（它的 `Shape` 写的类型在 `tenon-lang` 里没有实现 `Rep`）只装和它一起登记的外部类型。载体是 `str`、Rust 类型不是 `Arc<str>` 的外部类型，只按那个类型收和给。
-- 形状写在报错里：`a word`、`a float`、`a text`、`a tally`（外部类型的名字）、`an array of ...`（外部类型和它的类型实参的形状；名字以 a、e、i、o 开头时冠词是 `an`，否则是 `a`）、`none or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
+- 形状写在报错里：`a word`、`a float`、`a text`、`a tally`（外部类型的名字）、`an array of ...`（外部类型和它的类型实参的形状；名字以 a、e、i、o 开头时冠词是 `an`，否则是 `a`）、`none or ...`、`a Result of ... or ...`、`any value`、`a function from ... to ...`、`a condition on ...`、`several of ...`、`the context`、`a @tail parameter on ...`、`a @tail parameter's call on ...`、`a dictionary`、`a value with its dictionary giving ...`、`no value`。
 
 **报错**
 
@@ -737,6 +738,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 | 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type t.t1.thing has no Rust type: register it (Library::foreign)` |
 | 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `twin.tn:4:7: @written "[_]" is declared on array and on boxed: one type has it` |
 | 所有源里至多一个类型定义带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节） | `lib/m.tn:3:7: @rust Option is declared on opt and on maybe: one type has it` |
+| 至多一个带 `@rust Result`，它有两个参数、两个标签，一个带第一个参数，一个带第二个 | `lib/m.tn:3:7: @rust Result is declared on result and on tried: one type has it` |
 | 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t.t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t.t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
 | 声明带 `@rust TYPE`、`@mut` 或 `@closure` 参数的代码由 `glue` 登记 | `(extern (t.t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`、`... @mut x: ...`、`... @closure f: ...` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
@@ -759,7 +761,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 核心认的写法和角色都由装好的库的源给出（《[标准库](std_cn.md)》）：
 
 - `X?`、`[X]` 和其他写法都是源用 `@written` 声明的（《[词法和语法](syntax_cn.md#types)》 第 4 节）。
-- 当作 Rust 的 `Option` 持有的值是带 `@rust Option` 的类型定义的值（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
+- 当作 Rust 的 `Option` 或 `Result` 持有的值是带 `@rust Option` 或 `@rust Result` 的类型定义的值（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - 字面量的类型由看得见的 `(literal ...)` 项定。
 - 写出值用 `@display` 的 trait。
 - `==` 是 `@equality` 的 trait 的方法。
@@ -778,7 +780,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 | 用到 | 报错 |
 |---|---|
 | 程序写 `X?` 或 `[X]`（检查错误；登记的源写的是 `install`、`check` 的错误） | `unknown type w? of parameter x; known: w, (A, B) and A->B`、`... unknown type [w] ...` |
-| 有类型的宿主函数收或给 `Option`（`install`、`check` 的错误） | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @rust Option` |
+| 有类型的宿主函数收或给 `Option` 或 `Result`（`install`、`check` 的错误） | `(extern @pure (m.maybe x:w) w): PATH (SIG) takes or gives an Option, and no installed source declares a type @rust Option`、`... takes or gives a Result, and ... @rust Result` |
 | 字面量没有看得见的绑定（检查错误） | `no (literal integer ...) is visible: 3 has no type`、`no (literal string ...) is visible: "a" has no type` |
 | 给出要写出的值（检查错误；会话写出一项的值时同样） | `the program writes its value one: no installed source declares a trait @display`、`the session writes its value: ...` |
 | 程序的类型写 `@written` | `NAME: @written is declared by a registered source` |
@@ -1036,7 +1038,8 @@ pub fn show_sym(s: &Sym) -> String {
 - `Option<T>`：`None` 是 none，`Some(x)` 是 `x` 的 `some`。
 - `(A, B)`……（至多 12 个位置）。
 - `()`：没有结果的声明（`print`、`assert`）。
-- `Result<T, Error>`：代码自己的失败；是整个结果，不是结果的一部分。
+- `Result<T, E>`，`E` 不是 `tenon_lang::Error`：`Ok(x)` 是 `x` 的 `ok`，`Err(e)` 是 `e` 的 `err`，是整个结果或结果的一部分。`E` 同 `T` 一样是这里列出的类型：`fn half(n: i64) -> Result<i64, String>` 声明成 `(extern (half n:num) (result num text))`。
+- `Result<T, Error>`：代码自己的失败，它结束运行，所以声明的结果是 `T`；是整个结果，不是结果的一部分。会失败、又给出 `result` 的是 `Result<Result<T, E>, Error>`。
 
 **std 的映射**（`tenon_std::Dict`）
 
@@ -1070,7 +1073,7 @@ pub fn show_sym(s: &Sym) -> String {
 
 - `Inner<T>` 解引用成 `T`，用 `into()` 做、用 `take()` 取出；栈快用完时在新的栈段上丢弃。
 - `Fields` 解引用成各个位置 `[Value]`；三个以内就放在里面，所以一个元组，以及用它做的 `Tag` 的值，只分配一次；用 `into()` 从 `Vec` 或数组做出。
-- 和类型的值：`Value::none()`、`Value::some(v)`、`Value::opt(o)`、`as_some()`、`into_some()`；`tag_name()` 给出标签的 `Sym`。
+- 和类型的值：`Value::none()`、`Value::some(v)`、`Value::opt(o)`、`as_some()`、`into_some()`；`Value::ok(v)`、`Value::err(v)`、`as_result()`、`into_result()`；`tag_name()` 给出标签的 `Sym`。
 - `Value` 是 16 字节（`Result<Value, Error>` 经寄存器返回），对象和元组由克隆共享。
 - `same(o)` 是元素的相等：外部值按 `Foreign::same`，`Float` 按 IEEE 754 的 `==`（`NaN` 不等于任何值，`0.0` 等于 `-0.0`）。
 
@@ -1444,6 +1447,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 | 不带后缀的浮点字面量 | 它的值的最短的 Rust 字面量（`1.5f64`、`1e20f64`）；别的 `float` 类型经 `rt::Float::from_float` |
 | 带后缀的字面量（`200u8`、`1.5_f32`）、字符串字面量 | 由转换函数在程序开始时算出，存在线程局部的格子里 |
 | `X?` | `Option<X>` |
+| `(result X Y)` | `Result<X, Y>` |
 | 元组 | Rust 的元组；多于 12 个位置时是按 12 个一组（最后一组 1 到 12 个）建的 `rt::Long<H, T>`：`H` 放前一半的组（向上取整），`T` 放其余的，各自只有一组时是这组的 Rust 元组，否则又是 `rt::Long`（13 个位置：`rt::Long<(A, .., L), (M,)>`；25 个：`rt::Long<rt::Long<(..), (..)>, (Y,)>`） |
 | 别的和类型 | 每个类型一个生成的 `enum`：变体按标签名的顺序，带的值放在 `rt::Carried` 里（一个 `Rc`，栈快用完时在新的栈段上丢弃），`#[derive(Clone)]`，生成的 `rt::Out` 和 `rt::Part`（值本身，从它和它的引用做成，所以泛型的 Rust 库函数可以收、给它），程序按结构比较这个类型（单独或在别的类型里）时还有生成的 `rt::Same`；同一个类型的各种写法（递归的和类型展开或不展开、互相递归的几个）是同一个 `enum` |
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是它们的元组的类型） |
@@ -1478,7 +1482,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 - IR 的 `case`（`Rhs::Case`）只测一个标签。模式要测不止一个标签的 `case` 降低成几个，一个写在另一个的分支里：每个测的是那里还可能的第一个分支所要的第一个部分，测过的不再测。剩下的分支相同、还要做的测试也相同的地方，是同一个测试，不管有几条路通到那里。只有一条路通到的分支或测试就写在那里。几条路都通到的，多写的几份不超过 32 项时每处各写一份；否则只写一份，放在这些路都经过的最后一个测试之后：这个测试和它后面的测试给出为它们造的一个和类型的值，它的标签 `#0`、`#1`……就是接下来去的地方，带着从那里起要读、而之前还不知道的那些部分，再由对它的一个 `case` 接着做。所以代码的大小随不同测试的个数增长，不随路的条数增长。`case` 的值是写出来的元组时（`(case ... (a, b))`、`(a, b) |> (case ...)`），测试直接从它的各个位置开始，只有读整个元组的分支才造出这个元组。
 - 读字段 `.FIELD`（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）是 IR 的一个操作 `Rhs::Field`：字段在每个标签所带的值里的位置，只读这一个位置。
 - 换字段（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）是 IR 的一个操作 `Rhs::Change`：一个值，和要放到它的标签所带的值的某些位置上的值，位置按每个标签写出。它拿走这个值，所以换自己参数的字段的函数拿走那个参数。这条语句移走这个值而且没有别处持有它时，改的就是它本身（`rt::Carried::changed`；进程里的值是对它的 `Rc` 做同样的事），否则改一个副本。各个值读到的旧值的字段在它们之前由 `Rhs::Field` 各读一次，只读那些位置；没有谁拿走的，所有权那一遍绑定成引用；这次换字段会重新填上、中间又没有谁读这个值、之后也没有谁读外面的 `case` 或拆开的元组从它借出的部分的，标成 `takes`：可以移出来，所以给字段里的列表加元素是原地做的。
-- `case` 拆开的一个和类型的值，别处都不读、每次 case 运行时只绑定一次的，在某个分支造一个带值的标签的值（`@rust Option` 别名以外的和类型）时，把自己的内存给这个值，同一个块里造的值中先给同一类型、同一标签的：降低时让这个分支用 `Rhs::Field` 读它用到的位置（标签的定义写出的元组的位置；类型变量代表的元组算一个值），用 `Rhs::Change` 造这个值。同一类型、同一标签时，换掉放进去的、不在原处的那些位置，所以没有别处持有它时改的是它本身，否则改一个副本，原样放回原处的位置不动。别的标签或类型时，这次换字段写出拆开的标签（`Change::from`），放进所造标签的每个位置，拆开的值的任何位置都可以在它之前移出来；没有别处持有这个值时，新值造在它的内存里：进程里在两个标签都带一个值、或者都带定义里写的元组时这样（`Value::Sum` 或 `Value::Tag`），编译的代码里在两个标签所带的值的 Rust 大小和对齐都相同时这样（`rt::Carried::put_as`），否则新造。值在这个分支里造，或者在它最后的、只运行其中一个的那些块里造（case 的各个分支、作用域、调用的分支）。这个分支在那些块外面读的位置在那里用 `Rhs::Field` 读；不按 word 复制的位置，块里读到它时自己再读一次，所在语句自己读的除外（比如拆开它的 case），这样块里可以把它移出来。不造这个值的分支自己拆开它，别的标签的分支也一样，这样 case 只读标签；什么都不读的分支不管它。只在部分标签里有位置的 `Rhs::Field` 或 `Rhs::Change` 只出现在对同一个值的 case 的、其中某个标签的分支里，带 `from` 的 `Rhs::Change` 只出现在那个标签的分支里，并且把它语句的类型的一个标签的每个位置各给一次（`ir::lint`）。
+- `case` 拆开的一个和类型的值，别处都不读、每次 case 运行时只绑定一次的，在某个分支造一个带值的标签的值（`@rust Option` 和 `@rust Result` 别名以外的和类型）时，把自己的内存给这个值，同一个块里造的值中先给同一类型、同一标签的：降低时让这个分支用 `Rhs::Field` 读它用到的位置（标签的定义写出的元组的位置；类型变量代表的元组算一个值），用 `Rhs::Change` 造这个值。同一类型、同一标签时，换掉放进去的、不在原处的那些位置，所以没有别处持有它时改的是它本身，否则改一个副本，原样放回原处的位置不动。别的标签或类型时，这次换字段写出拆开的标签（`Change::from`），放进所造标签的每个位置，拆开的值的任何位置都可以在它之前移出来；没有别处持有这个值时，新值造在它的内存里：进程里在两个标签都带一个值、或者都带定义里写的元组时这样（`Value::Sum` 或 `Value::Tag`），编译的代码里在两个标签所带的值的 Rust 大小和对齐都相同时这样（`rt::Carried::put_as`），否则新造。值在这个分支里造，或者在它最后的、只运行其中一个的那些块里造（case 的各个分支、作用域、调用的分支）。这个分支在那些块外面读的位置在那里用 `Rhs::Field` 读；不按 word 复制的位置，块里读到它时自己再读一次，所在语句自己读的除外（比如拆开它的 case），这样块里可以把它移出来。不造这个值的分支自己拆开它，别的标签的分支也一样，这样 case 只读标签；什么都不读的分支不管它。只在部分标签里有位置的 `Rhs::Field` 或 `Rhs::Change` 只出现在对同一个值的 case 的、其中某个标签的分支里，带 `from` 的 `Rhs::Change` 只出现在那个标签的分支里，并且把它语句的类型的一个标签的每个位置各给一次（`ir::lint`）。
 - 分支是交给 `@tail` 参数、别处都不读的一步（IR 把它的闭包标成 `branch`）：它最多运行一次，在内置调用返回的地方、在写它的那个帧里运行。所有权那一遍把它的主体当作那次调用处 case 的一个分支，所以 `(if (n < 1) xs (loop (n - 1) (list.map (id + n) xs)) 0)` 把 `xs` 移进 `list.map`；生成的代码把它原地写成 `match` 的一个分支。
 - 函数参数是泛型参数 `&F`（`F: rt::Func<A, B> + ?Sized`）。rustc 按传入的闭包类型各做一份、内联它，同有类型的宿主函数的函数参数。
 - 写出的每个 Rust 函数（`def` 的、顶层的、冻结闭包的，或一段）最多有 32 层块和 64 条语句，写在它里面的块和闭包的语句都算（`tenon_rust::Budget`）。超出的代码放进自己的函数 `#[inline(never)] fn c{n}`，即段。一个块快要超过深度时，块的其余部分，即它的语句和它的值，成为一段，这个块以调用它结束。快要超过宽度时，它其余的语句成为一个接一个运行的段，每段是块里的一条语句，调用这一段并给它交回的东西赋值；段多到宽度放不下时，它们成为段的段，每段最多放宽度那么多段，所以长函数写出的文本随长度乘长度的对数增长。所以不管程序的函数多深多长，rustc 的栈和每个函数用的时间都有界。函数都在预算之内的程序，写出来和没有预算时一样。
@@ -1619,11 +1623,11 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
 - 类型变量的值原样交（拿走），元组里的位置也是（`t:(a, num)`）；参数写了类型而登记的宿主函数在那里收任何值（`Value`）时也是。
 - 多于 12 个位置的元组，类型是类型变量或在函数的类型里时，作为 `rt::Long` 交（`Step<rt::Long<..>, B>`）。只有声明的库在参数或结果的声明里写出它时（也包括在别的元组里），Rust 函数收和给出位置一样多的 Rust 元组：每个位置各自转换。在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，用源单独声明的库是 `tenonc` 的错误，宿主自己的库（`Library::declared_host`）按 `rt::Long` 交（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
-- 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值和它们的引用、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，放在临时值里的部分的切片，或者列表的引用）。生成的代码只按形状认出这些值，不按类型的名字。
-- 库自己的、载体是 `word`、`float` 或 `str` 的 Rust 类型没有实现 `Part`、`Deep`、`Owned` 和 `Out`，生成的代码也不能替它实现（Rust 的孤儿规则）。要换的值里有这种类型时，换法写在调用里，是一个形式（`rt::Form`）：这种类型写成 `rt::Carrying<T>`，那些 trait 会换的类型写成 `rt::AsIs<T>`，还有由形式组成的 `Option`、元组和 `tenon_std::List`。`rt::FormDeep`、`rt::FormPart`、`rt::FormOwned`、`rt::FormOut` 就做那四个 trait 做的事。库为整个编译后的类型实现了 `Out` 时，结果走 `Out`（`rt::formed(..).held()`）。带代码的库为自己的带类型参数的类型实现 `Form` 和这几个 trait（std 的 `List` 和 `Dict`）。
+- 只有声明的库里，result 的值，以及里面又有 option、result、元组或带类型实参的库的类型的 option 或这种库的类型的值（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值和它们的引用、option、result 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，放在临时值里的部分的切片，或者列表的引用）。生成的代码只按形状认出这些值，不按类型的名字。
+- 库自己的、载体是 `word`、`float` 或 `str` 的 Rust 类型没有实现 `Part`、`Deep`、`Owned` 和 `Out`，生成的代码也不能替它实现（Rust 的孤儿规则）。要换的值里有这种类型时，换法写在调用里，是一个形式（`rt::Form`）：这种类型写成 `rt::Carrying<T>`，那些 trait 会换的类型写成 `rt::AsIs<T>`，还有由形式组成的 `Option`、`Result`、元组和 `tenon_std::List`。`rt::FormDeep`、`rt::FormPart`、`rt::FormOwned`、`rt::FormOut` 就做那四个 trait 做的事。库为整个编译后的类型实现了 `Out` 时，结果走 `Out`（`rt::formed(..).held()`）。函数给出的值里有错误声明成文本的 `result` 时也这样换：`rt::Shown` 是这段文本的形式，`rt::FormOut` 从任何 `E: Display` 或路径造出它。带代码的库为自己的带类型参数的类型实现 `Form` 和这几个 trait（std 的 `List` 和 `Dict`）。
 - 声明的类型是和类型，或者在别的类型里有类型变量、和类型或函数时，由函数自己的参数定下转换：对函数的类型参数，几种转换都造得出值，rustc 就一个也推不出。
   - 写成 `match (&x, &mut Default::default()) { (x, s) => 'fit: { let f = rt::fit::<_, X, FORM, HOW>(); if false { let p = f.taken(); unreachable!(); break 'fit p } (&&&&f).made(x, s) } }`。`break` 从不运行：它让 rustc 在找 `made` 之前先知道参数的类型 `P`。
-  - 方法查找再取第一个给得出 `P` 的：`x` 本身，复制出来（`X`）；`rt::Whole<X>`，它的引用，和库为它实现的（std：列表的 `&[T]`、`&Vec<T>`、`Vec<T>`），切片不复制元素；`rt::MakesDeep<P>`，由形式实现，其中 `rt::ByValue<T>` 是类型变量、和类型、函数或数的那一部分，原样交；option 的 `Option<&T>`；最后是 `HOW`，别的值都用的转换（`Pass`、`Deep` 或一个形式）。
+  - 方法查找再取第一个给得出 `P` 的：`x` 本身，复制出来（`X`）；`rt::Whole<X>`，它的引用，和库为它实现的（std：列表的 `&[T]`、`&Vec<T>`、`Vec<T>`），切片不复制元素；`rt::MakesDeep<P>`，由形式实现，其中 `rt::ByValue<T>` 是类型变量、和类型、函数或数的那一部分，原样交；option 的 `Option<&T>` 和 result 的 `Result<&T, &E>`；最后是 `HOW`，别的值都用的转换（`Pass`、`Deep` 或一个形式）。
   - `@mut` 的实参由 `owned` 这样造（`rt::MakesOwned`），`@closure` 函数的结果由 `made`，里面有 `Rc` 里的值时由 `given`。
   - 带代码的库为自己每个带类型参数的类型的形式实现 `rt::Makes` 和 `rt::MakesOwned`，并为它能借成的类型实现 `rt::Whole`。
 - 别的地方由 rustc 按实参推出函数的 Rust 类型，所以类型参数代表别的类型的泛型库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
@@ -1671,8 +1675,9 @@ let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **存在 `Rc` 里的外部值**
 
-- 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 类型定义、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
+- 存在 `Rc` 里的外部类型（`obj`、没有 `@clone`）、它的 `@rust Option` 和 `@rust Result` 类型定义、类型参数里有它的外部类型（它的列表）的实参交 `rt::Given::given(x, &mut Default::default(), "M.NAME")?`（`ir::holds_rc`）。
   - 函数借的（`&T`、`Option<&T>`，列表的 `Vec<&T>`）把 `Rc` 放在调用的语句的临时值里借；`Rc<Box<T>>` 也可以借成 `&T`，所以声明成 `Box<dyn Trait>` 的库的类型交成 `&dyn Trait`。
+  - 它的 result 走形式：`<Result<rt::InRc<T>, rt::Beside<F>> as rt::Gives<_>>::give(..)`，其中 `InRc<T>` 借出或取出，旁边的那个类型（形式是 `F`）从引用造出（`rt::Makes`）。
   - 取的（`T`、`Option<T>`，列表的 `Vec<T>`、`&[T]`，std 为 `List<Rc<T>>` 实现了 `rt::Given`）每个元素 `Rc::try_unwrap`，共享着时报错（规则见《[用 Rust 库：tenonc](tenonc_cn.md#library-types)》 第 4 节）。
 - 所有权那一遍把签名未知（只有声明的库）的内置函数的这种参数当作拿走，所以变量最后一次用到时移进去，不共享。
 - 元组里的这种位置交它的复制（`Rc::clone`），只能借。
@@ -1686,8 +1691,9 @@ let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **结果**
 
 - 有类型的宿主函数的结果像实参一样按形状换回：`rt::Back::back` 造得出编译后的类型时经它，否则逐部分换（库的带类型参数的类型经 `rt::Each`）；元组按位置。交给函数参数的值和它给出的值、`@tail` 参数收的值，在交出的闭包里转换。
-- 只有声明的库的结果经 `rt::Out::out` 换，包在 `rt::back_of("M.NAME", ..)` 里，让构建的错误指出是哪一项（全表见《[用 Rust 库：tenonc](tenonc_cn.md#results)》 第 3.2 节）。`Out<A>` 由编译后的类型实现，从 Rust 值 `A` 造出，所以库可以为自己的类型从任何 Rust 类型（包括泛型的）实现它：rt 为数、文本、外来的值、option 和元组实现它，可以任意层嵌套，从值本身和它们的引用（`Rc` 里的值的引用除外）造出；std 为列表实现它，从 Rust 能迭代的值（`IntoIterator`）造出，各项由 `Out` 换。结果在调用语句里面换，所以它借自实参临时值的部分仍然活着。`Out` 不像 `Back` 那样对每个类型都有 impl，所以任意深的 option 和元组都接得上。
-- 结果的类型带类型变量或不读时不换。
+- 只有声明的库的结果经 `rt::Out::out` 换，包在 `rt::back_of("M.NAME", ..)` 里，让构建的错误指出是哪一项（全表见《[用 Rust 库：tenonc](tenonc_cn.md#results)》 第 3.2 节）。`Out<A>` 由编译后的类型实现，从 Rust 值 `A` 造出，所以库可以为自己的类型从任何 Rust 类型（包括泛型的）实现它：rt 为数、文本、外来的值、option、result 和元组实现它，可以任意层嵌套，从值本身和它们的引用（`Rc` 里的值的引用除外）造出；std 为列表实现它，从 Rust 能迭代的值（`IntoIterator`）造出，各项由 `Out` 换。结果在调用语句里面换，所以它借自实参临时值的部分仍然活着。`Out` 不像 `Back` 那样对每个类型都有 impl，所以任意深的 option、result 和元组都接得上。
+- 结果的类型带类型变量或不读时不换；`result` 带类型变量时，它的两个类型里不带的那个照样换。
+- `rt::wrap(CALL).ok(NAME)` 把函数给出的 `Result<T, E>` 的 `Err` 作为运行的错误。声明的结果是 `result` 时，写的是 `rt::wrap_in::<N, _>(CALL)`，`N` 是类型里一个套在另一个的 `ok` 里的 `result` 有几层（一层是 `((),)`）：Rust 类型多一层 `Result` 时，才由最外层结束运行。为语言写的函数是 `rt::wrap_own(CALL)`，只有 `Result<T, tenon_lang::Error>` 结束运行。
 
 **没有结果的内置函数**（`print`、`assert`）
 

@@ -121,6 +121,10 @@ mod lib {
     pub fn maybe(x: u64) -> Option<u64> {
         (x != 0).then_some(x)
     }
+
+    pub fn tried(x: u64) -> Result<u64, u64> {
+        maybe(x).ok_or(x)
+    }
 }
 
 fn library() -> Library {
@@ -255,13 +259,17 @@ fn operators_are_those_the_library_declares() {
 }
 
 /// A library of the module `m` whose source declares `decl` after `(rust crate::lib)`, the code
-/// of `m.maybe` the typed function `lib::maybe`.
+/// of `m.maybe` the typed function `lib::maybe`, or that of `m.tried` `lib::tried`.
 fn maybe(decl: &'static str) -> String {
     install();
     let text: &'static str = Box::leak(format!("# The module m.\n\n(import bare)\n\n(rust crate::lib)\n\n# x where it is not 0.\n{decl}\n").into_boxed_str());
     let mut l = Library::new("m");
     l.source("m", text, "a test");
-    l.typed("m.maybe", typed!(lib::maybe));
+    if decl.contains("tried") {
+        l.typed("m.tried", typed!(lib::tried));
+    } else {
+        l.typed("m.maybe", typed!(lib::maybe));
+    }
     tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
 }
 
@@ -269,6 +277,8 @@ fn maybe(decl: &'static str) -> String {
 fn an_option_in_a_host_function_needs_a_type_rust_option() {
     let e = maybe("(extern @pure (maybe x:w) w)");
     assert!(e.starts_with("(extern @pure (m.maybe x:w) w): ") && e.ends_with(") takes or gives an Option, and no installed source declares a type @rust Option"), "{e}");
+    let e = maybe("(extern @pure (tried x:w) w)");
+    assert!(e.starts_with("(extern @pure (m.tried x:w) w): ") && e.ends_with(") takes or gives a Result, and no installed source declares a type @rust Result"), "{e}");
     let e = maybe("(extern @pure (maybe x:w) w?)");
     assert!(e.ends_with("maybe: unknown type w?; known: w, (A, B) and A->B"), "{e}");
 }

@@ -1,0 +1,42 @@
+# Functions of plain-lib (tests/plain-lib, module results) on results that hold a type variable or a sum.
+
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
+(import std.result)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::results)
+
+# A job.
+(foreign @rust plain_lib::results::Job job obj)
+# The job n.
+(extern (job n:num) job)
+# The number of j.
+(extern (number j:job) num)
+
+# x, or why there is none.
+(extern (or_why x:a? why:num) (result a text))
+# r with its tags changed for each other.
+(extern (turned r:(result a e)) (result e a))
+# 1 for ok.
+(extern (is_ok r:(result a e)) num)
+# k for ok, else the length of the text.
+(extern (ok_in r:(result a text) k:num) num)
+# 1 for ok.
+(extern (refs r:(result a e)) num)
+# The length of the text.
+(extern (texts r:(result a text)) num)
+# The number of oks.
+(extern (oks rs:[(result a text)]) num)
+# x.
+(extern (same x:a) a)
+# x, the Err ending the run.
+(extern (same_if k:num x:a) a)
+# x, or that k is refused.
+(extern @rust plain_lib::results::same_if (try_if k:num x:a) (result a text))
+# What r held, and r holding x.
+(extern (settled @mut r:(result a num) x:a) ((result a text), (result a num)))
+# The number of the job, else n.
+(extern (job_or r:(result job a) n:num) num)

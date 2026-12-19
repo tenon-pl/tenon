@@ -1,0 +1,42 @@
+# Functions of aware-lib (tests/aware-lib, module results) that give and take a Result.
+
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.result)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::results)
+
+# A coin.
+(foreign @clone @rust aware_lib::Coin coin obj)
+(impl (show coin) (extern @rust tenon_lang::rt::display @pure (show c:coin) text))
+# A coin of n cents.
+(extern @rust aware_lib::coin (coin n:num) coin)
+
+# Half of n, the Error ending the run.
+(extern @rust aware_lib::results::half (half_of n:num) num)
+# Half of n, or what the Error says.
+(extern (half n:num) (result num text))
+# Half of each of l.
+(extern (halves l:[num]) [(result num text)])
+# Half of n; a number below 0 ends the run.
+(extern (half_in n:num) (result num text))
+# A coin of n cents, or of what is missing.
+(extern (change n:num) (result coin coin))
+# The cents of r.
+(extern (worth r:(result coin coin)) num)
+# r with n cents taken.
+(extern (pay @mut r:(result coin text) n:num) (result coin text))
+# f on n, then on what that gives.
+(extern (chain f:num->(result num text) n:num) (result num text))
+# p on an even n, q on an odd one; a number below 0 ends the run.
+(extern (even_or @tail p:num->(result num text) @tail q:num->(result num text) n:num) (result num text))
+(literal integer h aware_results.half_literal)
+# Half of the literal.
+(extern @pure (half_literal @literal s) (result num text))
+# What has a half.
+(trait @rust aware_lib::results::Halved (halves_of a) (halved x:a) (result num text))
+(impl (halves_of num) (extern @rust aware_lib::results::half (halved x:num) (result num text)))
+(impl (halves_of text) (extern @rust aware_lib::results::half_text (halved x:text) (result num text)))
+(impl (halves_of coin) (def (halved c) (half (worth (ok c)))))

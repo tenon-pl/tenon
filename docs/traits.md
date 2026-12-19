@@ -580,7 +580,7 @@ The sources also write `@rust` for each (section 1):
 **Writing it**
 
 - The error lists the visible traits that can be derived.
-- Other attributes of a type definition are errors (for `@written` and `@rust Option` see [Sum types, case and type definitions](sums.md#type-definitions) section 2).
+- Other attributes of a type definition are errors (for `@written` and `@rust` see [Sum types, case and type definitions](sums.md#type-definitions) section 2).
 
 **What it generates**
 

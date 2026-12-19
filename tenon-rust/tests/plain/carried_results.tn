@@ -1,0 +1,47 @@
+# Functions of aware-lib (tests/aware-lib, module results) on results of types carried by word and str, and of
+# functions with a type variable or a @tail parameter.
+
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.result)
+(import aware_results)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::results)
+
+# Ticks, a number.
+(foreign @rust aware_lib::carriers::Tick tick word)
+(impl (show tick) (extern @rust aware_lib::carriers::show_tick @pure (show t:tick) text))
+# A code, a text.
+(foreign @rust aware_lib::carriers::Code code str)
+(impl (show code) (extern @rust aware_lib::carriers::show_code @pure (show c:code) text))
+
+# The tick s.
+(extern (tick s:text) (result tick text))
+# The ticks of l with their lengths.
+(extern (ticks l:[text]) [((result tick text), num)])
+# The number s, or the code s.
+(extern (code s:text) (result num code))
+# The number of r.
+(extern (beats r:(result tick text)) num)
+# The sum of l.
+(extern (all_beats l:[(result tick text)]) num)
+# r as a text.
+(extern (code_ref r:(result num code)) text)
+# The next tick.
+(extern (turn @mut r:(result tick code)) (result tick code))
+# What f gives for the tick s.
+(extern (by_tick @closure f:(result tick text)->(result tick text) s:text) text)
+# How many of l c holds for.
+(extern (kept c:(result a text)->num l:[(result a text)]) num)
+# p on half of n.
+(extern (on @tail p:(result num text)->b n:num) b)
+# Half of each.
+(extern (half_both x:a y:a) [(result num text)] where a: halves_of)
+# What has a half by how many it holds.
+(trait @rust aware_lib::results::Counted (counts a) (half_count x:a) (result num text))
+(impl (counts (result a e)) (extern @rust aware_lib::results::half_ok (half_count x:(result a e)) (result num text)))
+(impl (counts [a]) (extern @rust aware_lib::results::half_length (half_count x:[a]) (result num text)))
+# The half of each.
+(extern (half_counts x:a y:a) [(result num text)] where a: counts)

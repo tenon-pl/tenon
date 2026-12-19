@@ -70,7 +70,7 @@
 (import toy)
 (def (f x:int->num) x)
 
-# expect error: 2:11: unknown type int->num of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type int->num of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym tally hour lap (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (import toy)

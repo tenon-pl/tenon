@@ -10,7 +10,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 - 一步拿到一个值，给出一个值；`|>` 把它交给下一步。
 - 函数只有参数；少写的最后一个参数由上一步的输出填入。
 - 一步的值怎样交给下一步，由程序或库写的接点定义给出。
-- 列表、`X?`、数、浮点数、文本、映射、比较和算术、打印由标准库 **std** 给出，它的模块是 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.f64`、`std.text`、`std.dict`。核心不认识其中任何一样：std 是一个库，宿主同自己的库一起装上（[哪些是核心，哪些是 std](#core-and-std)）。
+- 列表、`X?`、数、浮点数、文本、映射、比较和算术、打印由标准库 **std** 给出，它的模块是 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.result`、`std.f64`、`std.text`、`std.dict`。核心不认识其中任何一样：std 是一个库，宿主同自己的库一起装上（[哪些是核心，哪些是 std](#core-and-std)）。
 - 用这门语言的宿主登记自己的库（内置函数、外部类型、模块）。
 
 **这些文档怎样组织**
@@ -37,11 +37,11 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | [变量与作用域](variables_cn.md) | 全局变量的作用域（动态）、值、时间、开关；局部变量（值变量、函数变量、明确赋值）；赋值的右边；顶层定义全局变量；写名字的类型 |
 | [函数定义](functions_cn.md) | `def`；值参数和函数参数、推断和推广；调用和闭包；一次运行和 `@inline`；返回类型；重新定义、先调用后定义、递归、自尾调用；函数类型和函数值；`@junction`、`@convert` 的定义 |
 | [元组](tuples_cn.md) | 元组的写法和类型、读取、拆开绑定、作参数和结果、打印 |
-| [和类型、case 和类型定义](sums_cn.md) | 和类型；类型定义（`@derive`、`@written`、`@rust Option`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
+| [和类型、case 和类型定义](sums_cn.md) | 和类型；类型定义（`@derive`、`@written`、`@rust`、递归类型）；标签和构造子；`case`；类型检查；值；`@default` |
 | [trait 和实现](traits_cn.md) | `trait`、`impl`、约束 `where`、歧义、`@pure` 方法、检查时的错误、std 的 `eq`、`ord`、`plus`、`arith`、`show`、`@derive` |
 | [表达式](expressions_cn.md) | 运算符表达式；算术、比较和逻辑；数值函数（`else`、`same`、`any`、`all`）；括号里的管线 |
 | [检查与警告](errors_cn.md) | 全部检查错误的目录、运行时失败、警告 |
-| [标准库](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.f64`、`std.text`、`std.dict` 的函数、trait 和实现 |
+| [标准库](std_cn.md) | 内置函数的声明和实现、外部类型的声明；std 的模块 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.result`、`std.f64`、`std.text`、`std.dict` 的函数、trait 和实现 |
 | [交互式会话](repl_cn.md) | `tenon repl`：逐项增长的程序、只检查新的项、重新定义、出错回退、警告、值的写法；命令；续行、行编辑、Ctrl-C |
 | [用 Rust 库：tenonc](tenonc_cn.md) | 只写 `.tn` 调用不认识 Tenon 的 Rust 库：库的源、`(crate ...)`、`@rust`、方法和泛型函数的路径；Tenon 类型和 Rust 参数、结果的形状；库的类型（存在 `Rc` 里，最后一次用到时取出）；标 `@closure`、`@mut` 或 `@rust TYPE` 的参数；嵌套的值和 trait 对象（`&dyn Display`、`&dyn Debug`、`Box<dyn Trait>`）；接不上的声明；借 `PartialEq`、`Display`、`Debug`；`tenonc build`、`tenonc tenon`、`tenonc python`；不支持的签名 |
 | [宿主怎样登记](host_cn.md) | Rust 一侧：`Library` 的登记、`install`、有类型的宿主函数（`typed!`、`Cx`、`Step`、`Fun`）、外部值、运行入口、命令 `tenon` 的 `shell::main`；编译成 Rust（`tenon-rust`、`tenonc`、`build.rs` 的写法、生成的代码） |
@@ -184,7 +184,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 元组的写法和类型 | [tuples_cn.md #syntax](tuples_cn.md#syntax) |
 | 拆开绑定 `(a, b) = t` | [tuples_cn.md #binding](tuples_cn.md#binding) |
 | 和类型 `(type NAME <a \| b: T>)`、它们的比较 | [sums_cn.md #sum-types](sums_cn.md#sum-types) |
-| 类型定义 `type`、`@derive`、`@written`、`@rust Option`、递归类型 | [sums_cn.md #type-definitions](sums_cn.md#type-definitions) |
+| 类型定义 `type`、`@derive`、`@written`、`@rust Option`、`@rust Result`、递归类型 | [sums_cn.md #type-definitions](sums_cn.md#type-definitions) |
 | 标签、构造子 | [sums_cn.md #tags](sums_cn.md#tags) |
 | `case`、模式里的模式、拆元组 | [sums_cn.md #case](sums_cn.md#case) |
 | `@default`、`else` | [sums_cn.md #default](sums_cn.md#default) |
@@ -217,12 +217,14 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `f64`：`round`、`floor`、`ceil` | [std_cn.md #f64](std_cn.md#f64) |
 | `text`：`length`、`split`、`join`、`find`、`slice` | [std_cn.md #text](std_cn.md#text) |
 | `dict`：`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | [std_cn.md #dict](std_cn.md#dict) |
-| `sys`：文件、标准输入、参数，`result`、`must`、`check` | [std_cn.md #sys](std_cn.md#sys) |
+| `sys`：文件、标准输入、参数 | [std_cn.md #sys](std_cn.md#sys) |
+| `result`：会失败的、`ok`、`err`、`must`、`check` | [std_cn.md #result](std_cn.md#result) |
 | 管线在第一个 `err` 处停下 | [std_cn.md #stop-at-err](std_cn.md#stop-at-err) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |
 | Tenon 类型接得上的 Rust 参数、结果 | [tenonc_cn.md #types](tenonc_cn.md#types) |
 | Rust 参数：嵌套的值、`&dyn Display`、`&dyn Debug`、`@closure` 回调、`@mut`、`@rust TYPE` | [tenonc_cn.md #params](tenonc_cn.md#params) |
 | Rust 结果：收齐可迭代的值、复制借来的值、`Box<dyn Trait>` | [tenonc_cn.md #results](tenonc_cn.md#results) |
+| Rust 函数的 `Err`：结束运行的错误，或程序自己处理的 `err` | [tenonc_cn.md #errors](tenonc_cn.md#errors) |
 | 接不上的声明：`tenonc` 写出的报错 | [tenonc_cn.md #unfit](tenonc_cn.md#unfit) |
 | 库的类型、`Rc`、最后一次用到时取出 | [tenonc_cn.md #library-types](tenonc_cn.md#library-types) |
 | `tenonc build`、`tenonc tenon`、`tenonc python` | [tenonc_cn.md #commands](tenonc_cn.md#commands) |

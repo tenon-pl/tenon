@@ -482,6 +482,16 @@ impl<T: Same> Same for Option<T> {
     }
 }
 
+impl<T: Same, E: Same> Same for Result<T, E> {
+    fn same(&self, o: &Result<T, E>) -> bool {
+        match (self, o) {
+            (Ok(a), Ok(b)) => a.same(b),
+            (Err(a), Err(b)) => a.same(b),
+            _ => false,
+        }
+    }
+}
+
 impl<T: Same> Same for Rc<T> {
     #[inline]
     fn same(&self, o: &Rc<T>) -> bool {
@@ -577,6 +587,87 @@ impl<T> Wrap<Result<T, Error>> {
     #[inline(always)]
     pub fn named(self, _: &str) -> Result<T, Error> {
         self.0.unwrap()
+    }
+}
+
+/// A type that is a `Result` in the place of `T`, `N` deep: `()` any type, `(N,)` a `Result` whose `T` is one `N`
+/// deep.
+pub trait Results<N> {}
+
+impl<T> Results<()> for T {}
+
+impl<N, T: Results<N>, E> Results<(N,)> for Result<T, E> {}
+
+/// `Wrap` of what a library's function gives for a declared `result` whose `ok` carries one, and so on, `N` deep
+/// (`Results`): the outermost `Result` ends the run only where there is one more than declared.
+pub struct WrapIn<N, T>(Option<T>, std::marker::PhantomData<N>);
+
+#[inline(always)]
+pub fn wrap_in<N, T>(r: T) -> WrapIn<N, T> {
+    WrapIn(Some(r), std::marker::PhantomData)
+}
+
+impl<N, T: Results<N>> WrapIn<N, Result<T, Error>> {
+    #[inline(always)]
+    pub fn ok(self, _: &str) -> Result<T, Error> {
+        self.0.unwrap()
+    }
+
+    #[inline(always)]
+    pub fn named(self, _: &str) -> Result<T, Error> {
+        self.0.unwrap()
+    }
+}
+
+impl<N, T: Results<N>, E: std::fmt::Display> Fallible for WrapIn<N, Result<T, E>> {
+    type T = T;
+    #[inline(always)]
+    fn ok(self, name: &str) -> Result<T, Error> {
+        wrap(self.0.unwrap()).ok(name)
+    }
+    #[inline(always)]
+    fn named(self, name: &str) -> Result<T, Error> {
+        wrap(self.0.unwrap()).named(name)
+    }
+}
+
+impl<N, T> Plain for &mut WrapIn<N, T> {
+    type T = T;
+    #[inline(always)]
+    fn ok(self, _: &str) -> Result<T, Error> {
+        Ok(self.0.take().unwrap())
+    }
+    #[inline(always)]
+    fn named(self, _: &str) -> Result<T, Error> {
+        Ok(self.0.take().unwrap())
+    }
+}
+
+/// `Wrap` of what a function written for the language gives for a declared `result`: a `Result` with an `Error` ends
+/// the run, any other is the value.
+pub struct WrapOwn<T>(Option<T>);
+
+#[inline(always)]
+pub fn wrap_own<T>(r: T) -> WrapOwn<T> {
+    WrapOwn(Some(r))
+}
+
+impl<T> WrapOwn<Result<T, Error>> {
+    #[inline(always)]
+    pub fn ok(self, _: &str) -> Result<T, Error> {
+        self.0.unwrap()
+    }
+}
+
+impl<T> Plain for &mut WrapOwn<T> {
+    type T = T;
+    #[inline(always)]
+    fn ok(self, _: &str) -> Result<T, Error> {
+        Ok(self.0.take().unwrap())
+    }
+    #[inline(always)]
+    fn named(self, _: &str) -> Result<T, Error> {
+        Ok(self.0.take().unwrap())
     }
 }
 
@@ -736,7 +827,7 @@ impl<'a, T: std::fmt::Debug> Pass<'a, Option<T>> for &'a dyn std::fmt::Debug {
 }
 
 /// A value parameter of a Rust library function made of the compiled value `x` of an option, or
-/// of a library type with type parameters, that holds options, tuples or such library types:
+/// of a result or a library type with type parameters, that holds options, tuples or such library types:
 /// built as a whole (`Part`), or as the library type implements it (std's lists: a slice of such
 /// elements, which `s`, a temporary of the call's statement, holds).
 pub trait Deep<'a, X>: Sized {
@@ -752,9 +843,25 @@ impl<'a, X, A: Part<'a, X>> Deep<'a, X> for A {
     }
 }
 
+impl<'a, X, Y, A: Part<'a, X> + 'a, B: Part<'a, Y> + 'a> Deep<'a, Result<X, Y>> for &'a Result<A, B> {
+    type Store = Option<Result<A, B>>;
+    #[inline(always)]
+    fn deep(x: &'a Result<X, Y>, s: &'a mut Option<Result<A, B>>) -> &'a Result<A, B> {
+        s.insert(Part::part(x))
+    }
+}
+
+impl<'a, X: std::fmt::Debug, Y: std::fmt::Debug> Deep<'a, Result<X, Y>> for &'a dyn std::fmt::Debug {
+    type Store = ();
+    #[inline(always)]
+    fn deep(x: &'a Result<X, Y>, _: &'a mut ()) -> &'a dyn std::fmt::Debug {
+        x
+    }
+}
+
 /// A part of a `Deep` value made of the compiled value `x`: a number as it is, a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf` or
 /// `Arc<str>`, a foreign value held in an `Rc` borrowed, one stored directly copied, and the
-/// options and tuples of those; a library type implements it for its own types.
+/// options, results and tuples of those; a library type implements it for its own types.
 pub trait Part<'a, X>: Sized {
     fn part(x: &'a X) -> Self;
 }
@@ -813,6 +920,13 @@ impl<'a, X, A: Part<'a, X>> Part<'a, Option<X>> for Option<A> {
     #[inline(always)]
     fn part(x: &'a Option<X>) -> Option<A> {
         x.as_ref().map(A::part)
+    }
+}
+
+impl<'a, X, Y, A: Part<'a, X>, B: Part<'a, Y>> Part<'a, Result<X, Y>> for Result<A, B> {
+    #[inline(always)]
+    fn part(x: &'a Result<X, Y>) -> Result<A, B> {
+        x.as_ref().map(A::part).map_err(B::part)
     }
 }
 
@@ -898,7 +1012,7 @@ impl<'a, T> Given<'a, Option<Rc<T>>> for Option<T> {
 /// `&mut` (`@mut`) and `Out` makes a compiled value again after the call: a number as it is,
 /// a text as `Arc<str>`, `String` or `PathBuf`, a foreign value held in an `Rc`
 /// taken out (the error `NAME takes ...` where it is shared), one stored directly as it is, and
-/// the options and tuples of those; a library type implements it for its own types (std's
+/// the options, results and tuples of those; a library type implements it for its own types (std's
 /// lists).
 pub trait Owned<C>: Sized {
     fn owned(x: C, name: &str) -> Result<Self, Error>;
@@ -949,6 +1063,16 @@ impl<C, X: Owned<C>> Owned<Option<C>> for Option<X> {
     #[inline(always)]
     fn owned(x: Option<C>, name: &str) -> Result<Option<X>, Error> {
         x.map(|c| X::owned(c, name)).transpose()
+    }
+}
+
+impl<C, D, X: Owned<C>, Y: Owned<D>> Owned<Result<C, D>> for Result<X, Y> {
+    #[inline(always)]
+    fn owned(x: Result<C, D>, name: &str) -> Result<Result<X, Y>, Error> {
+        Ok(match x {
+            Ok(x) => Ok(X::owned(x, name)?),
+            Err(e) => Err(Y::owned(e, name)?),
+        })
     }
 }
 
@@ -1068,7 +1192,7 @@ pub trait Each<const K: usize, B>: Sized {
 
 /// A compiled value made of a Rust library function's result `a`: a number as it is, a text of `String`, `&str`, `Box<str>`, `Cow<str>`, `Path`, `PathBuf`
 /// (lossy) or `Arc<str>`, a foreign value put in its `Rc` or as it is, a copy of what a
-/// reference to one of those (but a value held in an `Rc`) points to, and the options and tuples
+/// reference to one of those (but a value held in an `Rc`) points to, and the options, results and tuples
 /// of those; a library type implements it for itself (std's lists).
 pub trait Out<A>: Sized {
     fn out(a: A) -> Self;
@@ -1155,6 +1279,13 @@ impl<A, X: Out<A>> Out<Option<A>> for Option<X> {
     #[inline(always)]
     fn out(a: Option<A>) -> Option<X> {
         a.map(X::out)
+    }
+}
+
+impl<A, B, X: Out<A>, Y: Out<B>> Out<Result<A, B>> for Result<X, Y> {
+    #[inline(always)]
+    fn out(a: Result<A, B>) -> Result<X, Y> {
+        a.map(X::out).map_err(Y::out)
     }
 }
 
@@ -1385,6 +1516,22 @@ impl<T: Conv> Conv for Option<T> {
     fn of_taken(v: &crate::interp::eval::Value, only: bool) -> Option<T> {
         let only = only && matches!(v, crate::interp::eval::Value::Sum(_, Some(x)) if Rc::strong_count(x) == 1);
         v.as_some().map(|x| T::of_taken(x, only))
+    }
+}
+
+impl<T: Conv, E: Conv> Conv for Result<T, E> {
+    fn value(&self) -> crate::interp::eval::Value {
+        match self {
+            Ok(x) => crate::interp::eval::Value::ok(x.value()),
+            Err(e) => crate::interp::eval::Value::err(e.value()),
+        }
+    }
+    fn of(v: &crate::interp::eval::Value) -> Result<T, E> {
+        v.as_result().map(T::of).map_err(E::of)
+    }
+    fn of_taken(v: &crate::interp::eval::Value, only: bool) -> Result<T, E> {
+        let only = only && matches!(v, crate::interp::eval::Value::Sum(_, Some(x)) if Rc::strong_count(x) == 1);
+        v.as_result().map(|x| T::of_taken(x, only)).map_err(|e| E::of_taken(e, only))
     }
 }
 
@@ -1627,7 +1774,7 @@ impl<'a, A, B, H: Out<&'a A>, T: Out<&'a B>> Out<&'a Long<A, B>> for Long<H, T> 
 /// What a compiled type is made of, for the conversions of one that holds a Rust type of a library's own
 /// carried by `word`, `float` or `str`, for which `Part`, `Owned` and `Out` are not implemented and
 /// the code `tenonc` writes may not implement them: `Carrying<T>` for such a type, `AsIs<T>` for a
-/// type they convert, and the options, tuples and library types with type parameters of those
+/// type they convert, and the options, results, tuples and library types with type parameters of those
 /// (std's lists and maps), no value of which is ever made. `Held` is the compiled type.
 pub trait Form {
     type Held;
@@ -1638,6 +1785,72 @@ pub struct AsIs<T>(std::marker::PhantomData<T>);
 
 /// A Rust type `T` of a library's own carried by `word`, `float` or `str` (`Form`).
 pub struct Carrying<T>(std::marker::PhantomData<T>);
+
+/// The text that the error of a `Result` a library function gives is declared as (`Form`): what `Display` writes of
+/// the error, or the text a path is.
+pub struct Shown;
+
+/// A type `T` held in an `Rc`, borrowed or taken out (`Gives`).
+pub struct InRc<T>(std::marker::PhantomData<T>);
+
+/// A value of the form `F` beside an `InRc`, made of a reference to it (`Makes`).
+pub struct Beside<F>(std::marker::PhantomData<F>);
+
+/// `Given` of a result that holds a type held in an `Rc`, by the form, as `Makes`.
+pub trait Gives<'a, A>: Form {
+    type Store: Default;
+    fn give(x: Self::Held, s: &'a mut Self::Store, name: &str) -> Result<A, Error>;
+}
+
+impl<'a, T: 'a> Gives<'a, &'a T> for InRc<T> {
+    type Store = Option<Rc<T>>;
+    #[inline(always)]
+    fn give(x: Rc<T>, s: &'a mut Option<Rc<T>>, _: &str) -> Result<&'a T, Error> {
+        Ok(s.insert(x))
+    }
+}
+
+impl<'a, T> Gives<'a, T> for InRc<T> {
+    type Store = ();
+    #[inline(always)]
+    fn give(x: Rc<T>, _: &'a mut (), name: &str) -> Result<T, Error> {
+        taken(x, name)
+    }
+}
+
+impl<'a, A, F: Makes<'a, A>> Gives<'a, A> for Beside<F>
+where
+    F::Held: 'a,
+{
+    type Store = Option<F::Held>;
+    #[inline(always)]
+    fn give(x: F::Held, s: &'a mut Option<F::Held>, _: &str) -> Result<A, Error> {
+        Ok(F::make(s.insert(x)))
+    }
+}
+
+impl<'a, A, B, F: Gives<'a, A>, G: Gives<'a, B>> Gives<'a, Result<A, B>> for Result<F, G> {
+    type Store = (F::Store, G::Store);
+    #[inline(always)]
+    fn give(x: Result<F::Held, G::Held>, s: &'a mut Self::Store, name: &str) -> Result<Result<A, B>, Error> {
+        Ok(match x {
+            Ok(x) => Ok(F::give(x, &mut s.0, name)?),
+            Err(e) => Err(G::give(e, &mut s.1, name)?),
+        })
+    }
+}
+
+impl<'a, A: 'a, B: 'a, F: Gives<'a, A>, G: Gives<'a, B>> Gives<'a, &'a Result<A, B>> for Result<F, G> {
+    type Store = (F::Store, G::Store, Option<Result<A, B>>);
+    #[inline(always)]
+    fn give(x: Result<F::Held, G::Held>, s: &'a mut Self::Store, name: &str) -> Result<&'a Result<A, B>, Error> {
+        let made = match x {
+            Ok(x) => Ok(F::give(x, &mut s.0, name)?),
+            Err(e) => Err(G::give(e, &mut s.1, name)?),
+        };
+        Ok(s.2.insert(made))
+    }
+}
 
 /// `Part` of a value of the form `F`; of a carried one the value copied, or a reference to it.
 pub trait FormPart<'a, F: Form>: Sized {
@@ -1655,8 +1868,8 @@ pub trait FormOwned<F: Form>: Sized {
     fn owned_of(x: F::Held, name: &str) -> Result<Self, Error>;
 }
 
-/// `Out` giving a value of this form.
-pub trait FormOut<A>: Form {
+/// `Out` giving a value of this form; `M` tells apart the ways `Shown` makes a text.
+pub trait FormOut<A, M = ()>: Form {
     fn out_of(a: A) -> Self::Held;
 }
 
@@ -1687,16 +1900,16 @@ where
 }
 
 pub trait ByForm<F: Form, A> {
-    fn held(self) -> F::Held
+    fn held<M>(self) -> F::Held
     where
-        F: FormOut<A>;
+        F: FormOut<A, M>;
 }
 
 impl<F: Form, A> ByForm<F, A> for &mut Formed<F, A> {
     #[inline(always)]
-    fn held(self) -> F::Held
+    fn held<M>(self) -> F::Held
     where
-        F: FormOut<A>,
+        F: FormOut<A, M>,
     {
         F::out_of(self.0.take().unwrap())
     }
@@ -1712,6 +1925,22 @@ impl<T> Form for Carrying<T> {
 
 impl<F: Form> Form for Option<F> {
     type Held = Option<F::Held>;
+}
+
+impl<F: Form, G: Form> Form for Result<F, G> {
+    type Held = Result<F::Held, G::Held>;
+}
+
+impl Form for Shown {
+    type Held = Arc<str>;
+}
+
+impl<T> Form for InRc<T> {
+    type Held = Rc<T>;
+}
+
+impl<F: Form> Form for Beside<F> {
+    type Held = F::Held;
 }
 
 impl<F: Form, G: Form> Form for Long<F, G> {
@@ -1746,6 +1975,29 @@ where
     #[inline(always)]
     fn part_of(x: &'a Option<F::Held>) -> Option<A> {
         x.as_ref().map(A::part_of)
+    }
+}
+
+impl<'a, F: Form, G: Form, A: FormPart<'a, F>, B: FormPart<'a, G>> FormPart<'a, Result<F, G>> for Result<A, B>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    #[inline(always)]
+    fn part_of(x: &'a Result<F::Held, G::Held>) -> Result<A, B> {
+        x.as_ref().map(A::part_of).map_err(B::part_of)
+    }
+}
+
+impl<'a, F: Form, G: Form, A: FormPart<'a, F> + 'a, B: FormPart<'a, G> + 'a> FormDeep<'a, Result<F, G>> for &'a Result<A, B>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    type Store = Option<Result<A, B>>;
+    #[inline(always)]
+    fn deep_of(x: &'a Result<F::Held, G::Held>, s: &'a mut Option<Result<A, B>>) -> &'a Result<A, B> {
+        s.insert(FormPart::<Result<F, G>>::part_of(x))
     }
 }
 
@@ -1789,6 +2041,16 @@ impl<F: Form, A: FormOwned<F>> FormOwned<Option<F>> for Option<A> {
     }
 }
 
+impl<F: Form, G: Form, A: FormOwned<F>, B: FormOwned<G>> FormOwned<Result<F, G>> for Result<A, B> {
+    #[inline(always)]
+    fn owned_of(x: Result<F::Held, G::Held>, name: &str) -> Result<Result<A, B>, Error> {
+        Ok(match x {
+            Ok(x) => Ok(A::owned_of(x, name)?),
+            Err(e) => Err(B::owned_of(e, name)?),
+        })
+    }
+}
+
 impl<F: Form, G: Form, H: FormOwned<F>, T: FormOwned<G>> FormOwned<Long<F, G>> for Long<H, T> {
     #[inline(always)]
     fn owned_of(x: Long<F::Held, G::Held>, name: &str) -> Result<Long<H, T>, Error> {
@@ -1817,21 +2079,57 @@ impl<'a, T: Clone> FormOut<&'a T> for Carrying<T> {
     }
 }
 
-impl<A, F: FormOut<A>> FormOut<Option<A>> for Option<F> {
+pub struct ByDisplay;
+pub struct ByPath;
+
+impl<E: std::fmt::Display> FormOut<E, ByDisplay> for Shown {
+    #[inline(always)]
+    fn out_of(e: E) -> Arc<str> {
+        shown(&e)
+    }
+}
+
+macro_rules! shown_paths {
+    ($($t:ty),*) => {$(
+        impl<'a> FormOut<$t, ByPath> for Shown {
+            #[inline(always)]
+            fn out_of(e: $t) -> Arc<str> {
+                Out::out(e)
+            }
+        }
+    )*};
+}
+
+shown_paths!(std::path::PathBuf, &'a std::path::PathBuf, &'a std::path::Path);
+
+#[cold]
+#[inline(never)]
+fn shown(e: &dyn std::fmt::Display) -> Arc<str> {
+    e.to_string().into()
+}
+
+impl<A, B, M, N, F: FormOut<A, M>, G: FormOut<B, N>> FormOut<Result<A, B>, (M, N)> for Result<F, G> {
+    #[inline(always)]
+    fn out_of(a: Result<A, B>) -> Result<F::Held, G::Held> {
+        a.map(F::out_of).map_err(G::out_of)
+    }
+}
+
+impl<A, M, F: FormOut<A, M>> FormOut<Option<A>, M> for Option<F> {
     #[inline(always)]
     fn out_of(a: Option<A>) -> Option<F::Held> {
         a.map(F::out_of)
     }
 }
 
-impl<A, B, F: FormOut<A>, G: FormOut<B>> FormOut<Long<A, B>> for Long<F, G> {
+impl<A, B, M, N, F: FormOut<A, M>, G: FormOut<B, N>> FormOut<Long<A, B>, (M, N)> for Long<F, G> {
     #[inline(always)]
     fn out_of(a: Long<A, B>) -> Long<F::Held, G::Held> {
         Long(F::out_of(a.0), G::out_of(a.1))
     }
 }
 
-impl<'a, A, B, F: FormOut<&'a A>, G: FormOut<&'a B>> FormOut<&'a Long<A, B>> for Long<F, G> {
+impl<'a, A, B, M, N, F: FormOut<&'a A, M>, G: FormOut<&'a B, N>> FormOut<&'a Long<A, B>, (M, N)> for Long<F, G> {
     #[inline(always)]
     fn out_of(a: &'a Long<A, B>) -> Long<F::Held, G::Held> {
         Long(F::out_of(&a.0), G::out_of(&a.1))
@@ -1839,7 +2137,7 @@ impl<'a, A, B, F: FormOut<&'a A>, G: FormOut<&'a B>> FormOut<&'a Long<A, B>> for
 }
 
 macro_rules! form_tuples {
-    ($(($($f:ident $a:ident $k:tt),*)),*) => {$(
+    ($(($($f:ident $a:ident $m:ident $k:tt),*)),*) => {$(
         impl<$($f: Form),*> Form for ($($f,)*) {
             type Held = ($($f::Held,)*);
         }
@@ -1858,13 +2156,13 @@ macro_rules! form_tuples {
                 Ok(($($a::owned_of(x.$k, name)?,)*))
             }
         }
-        impl<$($a, $f: FormOut<$a>),*> FormOut<($($a,)*)> for ($($f,)*) {
+        impl<$($a, $m, $f: FormOut<$a, $m>),*> FormOut<($($a,)*), ($($m,)*)> for ($($f,)*) {
             #[inline(always)]
             fn out_of(a: ($($a,)*)) -> ($($f::Held,)*) {
                 ($($f::out_of(a.$k),)*)
             }
         }
-        impl<'a, $($a, $f: FormOut<&'a $a>),*> FormOut<&'a ($($a,)*)> for ($($f,)*) {
+        impl<'a, $($a, $m, $f: FormOut<&'a $a, $m>),*> FormOut<&'a ($($a,)*), ($($m,)*)> for ($($f,)*) {
             #[inline(always)]
             fn out_of(a: &'a ($($a,)*)) -> ($($f::Held,)*) {
                 ($($f::out_of(&a.$k),)*)
@@ -1874,18 +2172,18 @@ macro_rules! form_tuples {
 }
 
 form_tuples!(
-    (F0 A0 0),
-    (F0 A0 0, F1 A1 1),
-    (F0 A0 0, F1 A1 1, F2 A2 2),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8, F9 A9 9),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8, F9 A9 9, F10 A10 10),
-    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8, F9 A9 9, F10 A10 10, F11 A11 11)
+    (F0 A0 M0 0),
+    (F0 A0 M0 0, F1 A1 M1 1),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5, F6 A6 M6 6),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5, F6 A6 M6 6, F7 A7 M7 7),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5, F6 A6 M6 6, F7 A7 M7 7, F8 A8 M8 8),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5, F6 A6 M6 6, F7 A7 M7 7, F8 A8 M8 8, F9 A9 M9 9),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5, F6 A6 M6 6, F7 A7 M7 7, F8 A8 M8 8, F9 A9 M9 9, F10 A10 M10 10),
+    (F0 A0 M0 0, F1 A1 M1 1, F2 A2 M2 2, F3 A3 M3 3, F4 A4 M4 4, F5 A5 M5 5, F6 A6 M6 6, F7 A7 M7 7, F8 A8 M8 8, F9 A9 M9 9, F10 A10 M10 10, F11 A11 M11 11)
 );
 
 /// The positions of a compiled tuple among those of the tuple it is part of (`Long`).

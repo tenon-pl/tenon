@@ -18,6 +18,7 @@ pub(super) fn same(s: &Shape, t: &Ty) -> bool {
         (Shape::Obj(_, _, ss), Ty::Foreign(_, ts)) => !in_rc(t) && ss.iter().zip(ts.iter()).all(|(s, t)| same(s, t)),
         (Shape::Tuple(ss), Ty::Tuple(ts)) => ss.iter().zip(ts.iter()).all(|(s, t)| same(s, t)),
         (Shape::Opt(s), _) => t.opt_of().is_some_and(|t| same(s, t)),
+        (Shape::Res(a, b), _) => t.result_of().is_some_and(|(x, e)| same(a, x) && same(b, e)),
         _ => false,
     }
 }
@@ -42,8 +43,9 @@ fn passes(s: &Shape, t: &Ty) -> bool {
         s => converts(s, t),
     };
     match (s, t.opt_of()) {
-        // An option of a type only the function's other arguments tell fits several conversions.
+        // An option or a result of a type only the function's other arguments tell fits several conversions.
         (Shape::Opt(s), Some(t)) => part(s, t) && !s.has_any(),
+        (Shape::Res(..), _) if s.has_any() => false,
         _ => part(s, t),
     }
 }
@@ -114,6 +116,7 @@ pub(super) fn take(s: &Shape, t: &Ty, r: &str) -> String {
         },
         (Shape::Str(..), _) => format!("String::from(&**{r})"),
         (Shape::Opt(s), _) if let Some(x) = t.opt_of() => format!("Option::as_ref({r}).map(|x| {})", take(s, x, "x")),
+        (Shape::Res(a, b), _) if let Some((x, e)) = t.result_of() => format!("Result::as_ref({r}).map(|x| {}).map_err(|x| {})", take(a, x, "x"), take(b, e, "x")),
         (Shape::Tuple(ss), Ty::Tuple(ts)) => {
             let parts: Vec<String> = ss.iter().zip(ts.iter()).enumerate().map(|(k, (s, t))| take(s, t, &format!("&(*{r}).{}", field(k, ts.len())))).collect();
             tuple_of(&parts, joined)
@@ -144,7 +147,7 @@ impl Gen<'_> {
                 }
                 format!("{{ let r = {e}; {} }}", tuple_of(&parts, joined))
             }
-            (Shape::Opt(_), _) if !told && s.has_any() && same(s, t) => format!("rt::arg_as::<{}>({e})", self.rty(t)?),
+            (Shape::Opt(_) | Shape::Res(..), _) if !told && s.has_any() && same(s, t) => format!("rt::arg_as::<{}>({e})", self.rty(t)?),
             _ if backs(s, t) => format!("rt::Back::back({e})"),
             _ => self.give(s, t, e)?,
         })
@@ -156,6 +159,7 @@ impl Gen<'_> {
             (s, t) if same(s, t) => e.to_string(),
             (Shape::Str(..), _) => format!("Arc::<str>::from({e})"),
             (Shape::Opt(s), _) if let Some(x) = t.opt_of() => format!("({e}).map(|x| {})", self.give(s, x, "x")?),
+            (Shape::Res(a, b), _) if let Some((x, y)) = t.result_of() => format!("({e}).map(|x| {}).map_err(|x| {})", self.give(a, x, "x")?, self.give(b, y, "x")?),
             (Shape::Tuple(ss), Ty::Tuple(ts)) => {
                 let mut parts = Vec::new();
                 for (k, (s, t)) in ss.iter().zip(ts.iter()).enumerate() {
@@ -183,6 +187,7 @@ impl Gen<'_> {
             (s, t) if same(s, t) => self.rty(t)?,
             (Shape::Word(_, n) | Shape::Float(_, n) | Shape::Str(_, n), _) => n.to_string(),
             (Shape::Opt(s), _) if let Some(x) = t.opt_of() => format!("Option<{}>", self.shape_ty(s, x)?),
+            (Shape::Res(a, b), _) if let Some((x, e)) = t.result_of() => format!("Result<{}, {}>", self.shape_ty(a, x)?, self.shape_ty(b, e)?),
             (Shape::Tuple(ss), Ty::Tuple(ts)) => {
                 let parts = ss.iter().zip(ts.iter()).map(|(s, t)| self.shape_ty(s, t)).collect::<R<Vec<_>>>()?;
                 spaced(&parts)

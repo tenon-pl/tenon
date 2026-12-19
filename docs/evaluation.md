@@ -297,7 +297,7 @@ Three principles:
 
 A definition counts in its own module, and with `@export` in the modules that open it ([Names and modules](modules.md#import) section 3). So a set of junctions can stand in one file that the others import.
 
-A program's own junctions can also make a pipeline skip the steps after the first failure: [The standard library (std)](std.md#stop-at-err) section 10.
+A program's own junctions can also make a pipeline skip the steps after the first failure: [The standard library (std)](std.md#stop-at-err) section 11.
 
 <a id="junction-site"></a>
 ### 3.1 Junction sites

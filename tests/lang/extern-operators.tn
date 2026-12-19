@@ -48,7 +48,7 @@ l = [1, 2, 3]
 (def (zipped l:[a] m:[a]) (<++>l) <++> m)
 (print (zipped l l) (zipped ["a", "b"] ["c", "d"]))
 
-# expect error: 6:16: unknown type [a] of parameter l; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 6:16: unknown type [a] of parameter l; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # X?, of one type and of any.

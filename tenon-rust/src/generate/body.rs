@@ -806,7 +806,7 @@ impl<'f> Fc<'f> {
         if ty.opt_of().is_some() {
             return Ok(Some("None".into()));
         }
-        let Some(s) = sum_of(ty) else { return Ok(None) };
+        let Some(s) = sum_of(ty).filter(|_| ty.result_of().is_none()) else { return Ok(None) };
         let name = g.rty(ty)?;
         Ok(Some(match s.tags.iter().position(|(_, c)| c.is_none()) {
             Some(k) => format!("{name}::V{k}"),
@@ -920,22 +920,8 @@ impl<'f> Fc<'f> {
             Rhs::Method(m) => self.method(g, m, ty)?,
             Rhs::Case(c) => self.case(g, c)?,
             Rhs::Tag(t) => {
-                let tt = ty.clone();
-                match tt.opt_of() {
-                    Some(_) => match &t.value {
-                        Some(v) => format!("Some({})", self.read(g, v)?),
-                        None => "None".into(),
-                    },
-                    None => {
-                        let name = g.rty(&tt)?;
-                        let s = sum_of(&tt).ok_or("a tag of no sum")?;
-                        let k = s.tags.iter().position(|(n, _)| **n == *t.name).ok_or("a tag the sum lacks")?;
-                        match &t.value {
-                            Some(v) => format!("{name}::V{k}(rt::Carried::new({}))", self.read(g, v)?),
-                            None => format!("{name}::V{k}"),
-                        }
-                    }
-                }
+                let v = t.value.as_ref().map(|v| self.read(g, v)).transpose()?;
+                g.tagged(ty, t.name, v)?
             }
             Rhs::Field(x) => {
                 let v = self.field_ref(g, x)?;
@@ -990,16 +976,7 @@ impl<'f> Fc<'f> {
                 Ok(format!("f{f}({CX_ARG}{f}{CX_ARG}{})?", args.join(", ")))
             }
             Conv::Builtin { callee, .. } if callee.host.is_none() => {
-                let tag = callee.name.name();
-                match out.opt_of() {
-                    Some(_) if opt_tags().is_some_and(|o| o.contains(&(tag, true))) => Ok(format!("Some({v})")),
-                    _ => {
-                        let name = g.rty(out)?;
-                        let s = sum_of(out).ok_or_else(|| format!("the built-in {} without a Rust function", callee.name))?;
-                        let k = s.tags.iter().position(|(n, c)| **n == *tag && c.is_some()).ok_or_else(|| format!("the built-in {} without a Rust function", callee.name))?;
-                        Ok(format!("{name}::V{k}(rt::Carried::new({v}))"))
-                    }
-                }
+                g.tagged(out, callee.name.name(), Some(v.to_string())).map_err(|_| format!("the built-in {} without a Rust function", callee.name))
             }
             Conv::Builtin { callee, .. } => {
                 let b = BuiltinCall { callee: callee.clone(), types: Vec::new(), dicts: Vec::new(), args: Vec::new(), last: None, tail: false };

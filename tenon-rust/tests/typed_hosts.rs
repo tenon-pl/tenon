@@ -141,7 +141,7 @@ fn typed_host_functions_compile_to_what_they_do_in_process() {
 fn install_refuses_rust_types_other_than_the_declared_ones() {
     use tenon_lang::{Cond, Cx, RunCond, RunStep, Step, Tail, TailParam, Value};
     use tenon_std::List;
-    use typed::{GIVEN, INTS, Label, Meters, Millis, as_f, edge, refused, rust_of};
+    use typed::{GIVEN, INTS, Label, Meters, Millis, as_f, edge, edge_or, refused, rust_of};
     let (lib, _) = typed::library();
     tenon_lang::install(vec![tenon_std::library(), lib]).unwrap_or_else(|e| panic!("{e}"));
     let checked = |lib| tenon_lang::check(&[lib]).map_or_else(|e| e.to_string(), |()| "fits".into());
@@ -196,6 +196,11 @@ fn install_refuses_rust_types_other_than_the_declared_ones() {
         (("i:num) [u8?])", |l| _ = l.typed("refused.f", as_f(edge::<List<Option<u16>>>)), "gives u16 for u8"), is("", "u8")),
         (("i:num) (num, i16)?)", |l| _ = l.typed("refused.f", as_f(edge::<Option<(i64, u32)>>)), "gives u32 for i16"), is("", "i16")),
         (("i:num) [num]?)", |l| _ = l.typed("refused.f", as_f(edge::<Option<List<u64>>>)), "gives u64 for num"), is("", "num")),
+        (("i:num) (std.result.result num u8))", |l| _ = l.typed("refused.f", as_f(edge::<Result<i64, u16>>)), "gives u16 for u8"), is("", "u8")),
+        (("i:num) [(std.result.result num text)])", |l| _ = l.typed("refused.f", as_f(edge::<List<Result<u64, String>>>)), "gives u64 for num"), is("", "num")),
+        (("i:num) num)", |l| _ = l.typed("refused.f", as_f(edge::<Result<i64, String>>)), "gives a Result of a word or a text"), String::new()),
+        (("i:num) (std.result.result num text))", |l| _ = l.typed("refused.f", as_f(edge_or::<i64>)), "gives a word"), String::new()),
+        (("x:(std.result.result num text)))", |l| _ = l.typed("refused.f", as_f(takes::<Result<i64, i64>>)), "takes a Result of a word or a word as parameter 1"), String::new()),
         (("x:num) num)", |l| _ = l.typed("refused.f", as_f(low32)), "takes as parameter 1 u32 for num"), is("", "num")),
         (("x:u64))", |l| _ = l.typed("refused.f", as_f(takes::<i64>)), "takes as parameter 1 i64 for u64"), is("", "u64")),
         (("x:f64))", |l| _ = l.typed("refused.f", as_f(takes::<f32>)), "takes as parameter 1 f32 for f64"), is("", "f64")),

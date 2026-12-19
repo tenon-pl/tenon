@@ -1,0 +1,125 @@
+# The module result (docs/std.md section 11), which every program opens.
+(def @junction (apply step x) (step x))
+(def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))
+(print (must (half 4)))
+(def (said r:(result num text)) (case (ok n) (show n) (err why) why r))
+(print (said (half 6)) (said (half 5)) ((half 8) |> said))
+(check (half 2))
+(print (map (case (ok n) n (err _) (-1)) [(half 2), (half 3)]))
+(must (half 7))
+
+# expect stderr: 2
+# expect stderr: 3 odd 4
+# expect stderr: [1, -1]
+# expect error: 9:1: odd
+
+# ---
+# The error is at the call of check, the text what show writes of what err carries.
+(type @derive show why <late | short: num>)
+(def (tried n:num) (if (n > 0) (ok "done") (err (short n)) 0))
+(check (tried 1))
+(check (tried 0))
+
+# expect error: 5:1: (short 0)
+
+# ---
+r:(result num (num, text)) = (err (1, "x"))
+(check r)
+
+# expect error: 2:1: (1, x)
+
+# ---
+# must and check need show of what err carries.
+(type why <late | short: num>)
+r:(result num why) = (err late)
+(print (must r))
+
+# expect error: 4:9: must: why has no show: write (impl (show why) ...)
+
+# ---
+(type why <late | short: num>)
+r:(result num why) = (err late)
+(check r)
+
+# expect error: 3:2: check: why has no show: write (impl (show why) ...)
+
+# ---
+# A result has no show and no eq.
+(print (ok 1))
+
+# expect error: 2:8: print writes (ok 1): (result num a) has no show: write (impl (show (result a b)) ...)
+
+# ---
+(def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))
+(print ((half 1) == (half 1)))
+
+# expect error: 2:9: (half 1) == (half 1): (result num text) has no eq: write (impl (eq (result a b)) ...)
+
+# ---
+(def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))
+(half 1)
+
+# expect error: 2:1: the program writes its value (half 1): (result num text) has no show: write (impl (show (result a b)) ...)
+
+# ---
+# The program's own names.
+(type (result a) <ok: a | err: text>)
+(def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))
+(def (must r) (case (ok n) n (err _) (-1) r))
+(def (check n:num) n + 1)
+(print (must (half 3)) (must (half 4)) (check 1))
+
+# expect stderr: -1 2 2
+
+# ---
+ok = 1
+(def (err n:num) n + ok)
+(print (err 2))
+r:(std.result.result num text) = (std.result.err "no")
+(print (case (result.ok n) n (result.err _) 0 r))
+
+# expect stderr: 3
+# expect stderr: 0
+
+# ---
+# In a recursive type, in tuples, lists and options, and one in the other.
+(type tree <leaf: num | node: (result (tree, tree) text)>)
+(def (sum t:tree) (case (leaf n) n (node (ok (a, b))) (sum a) + (sum b) (node (err _)) (-1) t))
+(print (sum (node (ok ((leaf 1), (node (ok ((leaf 2), (node (err "x"))))))))))
+(def (pick l:[(num, (result num? text))])
+  (case (some (_, (ok (some n)))) n (some (k, (ok none))) (k + 100) (some (_, (err _))) (-2) none (-3) (list.index 0 l)))
+(print (pick [(1, (ok (some 5)))]) (pick [(2, (ok none))]) (pick [(3, (err "e"))]) (pick (list.take 0 [(1, (ok (some 1)))])))
+(def (deep r:(result (result num text) num)) (case (ok (ok n)) n (ok (err _)) (-4) (err n) (n * 10) r))
+(print (deep (ok (ok 1))) (deep (ok (err "a"))) (deep (err 7)))
+
+# expect stderr: 2
+# expect stderr: 5 102 -2 -3
+# expect stderr: 1 -4 70
+
+# ---
+# Changed in place and kept; read by a closure that is called later.
+(def @junction (apply step x) (step x))
+(def (add r:(result [num] text) n:num) (case (ok l) (ok [n, (fold plus2 0 l)]) (err e) (err (e + "!")) r))
+(def (n_of r:(result [num] text)) (case (ok l) (fold plus2 0 l) (err e) (if (e == "x!!!") 3 (-1) 0) r))
+(def (plus2 a:num b:num) a + b)
+(def (over r:(result [num] text) n:num) (n_of r) + n)
+start:(result [num] text) = (ok [1, 2])
+(print (n_of (fold add start [3, 4, 5])) (n_of start) (n_of (fold add (err "x") [3, 4, 5])))
+(def (more r n:num) a = (add r n) |> l = (map (over a) [1, 2]) |> a = (add a n) |> [(n_of a), (fold plus2 0 l)])
+(print (more start 10) (n_of start))
+(def (twice f:num->(result num text) n:num) (case (ok k) (f k) (err e) (err e) (f n)))
+(def (up n:num) (if (n < 9) (ok n + 4) (err "big") 0))
+(print (must (twice up 3)) (case (ok _) "ok" (err e) e (twice up 6)))
+
+# expect stderr: 15 3 3
+# expect stderr: [23, 29] 3
+# expect stderr: 11 big
+
+# ---
+# Compared and written by the tags and what they carry, inside a type of the program's own.
+(type @derive eq @derive show box <full: num | empty>)
+(def (of b:box) (case (full n) (ok n) empty (err b) b))
+(def (back r:(result num box)) (case (ok n) (full n) (err b) b r))
+(print (back (of (full 3))) (back (of empty)) ((back (of (full 3))) == (full 3)))
+
+# expect stderr: (full 3) empty 1

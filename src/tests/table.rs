@@ -176,7 +176,7 @@ fn types_with_parameters_read_and_print() {
         let e = in_table(&|| Ty::parse(bad)).unwrap_err();
         assert!(e.contains(msg), "{bad}: {e}");
     }
-    assert!(c.in_names(crate::types::known_types).contains(" (table k v),"), "{}", c.in_names(crate::types::known_types));
+    assert!(c.in_names(crate::types::known_types).contains(" (table k v) (result a b),"), "{}", c.in_names(crate::types::known_types));
     assert!(!crate::types::known_types().contains("table"), "a module not seen lists no foreign type");
     assert!(Ty::parse("(table text num)").unwrap_err().starts_with("unknown type table"), "a foreign type of a module not seen is no type");
     assert_eq!(in_table(&|| Ty::parse("(table.table text num)")), in_table(&|| Ty::parse("(table text num)")), "the full name");

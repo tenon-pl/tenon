@@ -209,7 +209,7 @@ impl Reuse<'_> {
     fn open(&self, x: LocalId) -> bool {
         let (u, l) = (&self.uses, &self.locals[x as usize]);
         let i = x as usize;
-        u.reads[i] == 1 && u.read_at[i] == u.bound_at[i] && u.binds[i] <= 1 && !l.shared && l.kind != LocalKind::Capture && l.ty.sum().is_some() && l.ty.opt_of().is_none()
+        u.reads[i] == 1 && u.read_at[i] == u.bound_at[i] && u.binds[i] <= 1 && !l.shared && l.kind != LocalKind::Capture && l.ty.sum().is_some() && l.ty.rust_sum().is_none()
     }
 
     fn arm(&mut self, x: LocalId, a: &mut Arm) -> bool {
@@ -519,7 +519,7 @@ fn unpacked(b: &mut Block, c: LocalId) -> &mut Block {
 /// The number of positions of what the tag `tag` of `t` holds, where `t` is a sum held in memory of its
 /// own and the tag carries a value.
 fn positions(t: &Ty, tag: Sym) -> Option<usize> {
-    let s = t.sum().filter(|_| t.opt_of().is_none())?;
+    let s = t.sum().filter(|_| t.rust_sum().is_none())?;
     match s.tag(tag)?? {
         Ty::Tuple(ts) if s.positions(tag) => Some(ts.len()),
         _ => Some(1),

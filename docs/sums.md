@@ -74,9 +74,9 @@ A sum type is written `<TAG | TAG: TYPE | ...>` only as the right side of a type
 </details>
 
 <a id="type-definitions"></a>
-## 2. Type definitions: @derive, @written, @rust Option, recursive types
+## 2. Type definitions: @derive, @written, @rust, recursive types
 
-A type definition defines a sum type; attributes on it derive impls, give its notation, mark it as Rust's `Option` or give a hint function, and its right side may refer to itself.
+A type definition defines a sum type; attributes on it derive impls, give its notation, mark it as Rust's `Option` or `Result` or give a hint function, and its right side may refer to itself.
 
 ```text
 (type NAME <...>)                 # without parameters
@@ -84,6 +84,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 (type @derive eq @derive show (NAME a ...) <...>)   # with generated eq and show impls
 (type @written "_?" (NAME a) <...>)                # its notation, in a registered source (std's opt)
 (type @rust Option (NAME a) <TAG | TAG: a>)        # its values are Rust's Option, in a registered source
+(type @rust Result (NAME a e) <TAG: a | TAG: e>)   # its values are Rust's Result, in a registered source
 (type @default F (NAME a) <...>)                   # where the carried value is needed and it is given, suggest writing (F D X), section 7
 ```
 
@@ -109,7 +110,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 |---|---|
 | `@derive TRAIT` | generates an impl of `eq`, `ord` or `show` for the type ([Traits and impls](traits.md#derive) section 8); without it, values of the type cannot be compared or written out |
 | `@written "PATTERN"` | its notation, as `X?` is `opt`'s ([Lexical structure and syntax](syntax.md#types) section 4); only in a registered source |
-| `@rust Option` | marks the type definition whose values compiled code and host functions hold as Rust's `Option` (below); only in a registered source |
+| `@rust Option`, `@rust Result` | marks the type definition whose values compiled code and host functions hold as Rust's `Option`, or `Result` (below); only in a registered source |
 | `@default F` | names a function for error hints (section 7) |
 
 **`@written`**
@@ -118,10 +119,10 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 - std's module `std.opt` writes `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`; the notations of registered sources are read before any signature.
 - It only concerns how the type is written. How an `X?` value is handed to the next step is given by the `@junction` and `@convert` definitions of the program and libraries ([Evaluation](evaluation.md#junctions) section 3); the core does not know it by name.
 
-**`@rust Option`**
+**`@rust Option` and `@rust Result`**
 
-- Values of this type are Rust's `Option` in code compiled to Rust and in typed host functions ([How a host registers](host.md) section 3): the tag that carries nothing is `None`, the other `Some`. It is apart from the notation: std's `opt` has both.
-- At most one type definition among all modules read has it. It has one parameter and names a sum of two tags: one carrying this parameter, one carrying no value.
+- Values of such a type are Rust's `Option` or `Result` in code compiled to Rust and in typed host functions ([How a host registers](host.md) section 3). Of `@rust Option` the tag that carries nothing is `None`, the other `Some`; of `@rust Result` the tag that carries the first parameter is `Ok`, the one that carries the second `Err`. It is apart from the notation: std's `opt` has `@written` too, its `result` has none.
+- At most one type definition among all modules read has each. The one with `@rust Option` has one parameter and names a sum of two tags: one carrying this parameter, one carrying no value. The one with `@rust Result` has two parameters and names a sum of two tags: one carrying the first, one the second.
 
 **Names**
 
@@ -152,8 +153,8 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 - `(type pair ...) defines a sum <...>; found (num, num)` (`(type pair (num, num))`); `(type res2 ...) defines a sum <...>; found result` (`(type res2 result)`); `(type t ...) defines a sum <...>; found <a | b>?`
 - `unknown type b in (type (t a) <x: b>)`
 - `maybe: @written is declared by a registered source`; `a type has @written once`
-- `Rust paths are only declared by the sources the language and the host register` (`@rust Option` in a program)
-- In a registered source: `@rust Option is declared on opt and on maybe: one type has it`; `maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`; `maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
+- `Rust paths are only declared by the sources the language and the host register` (`@rust Option` or `@rust Result` in a program)
+- In a registered source: `@rust Option is declared on opt and on maybe: one type has it`; `maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`; `tried: @rust Result is on a type of two parameters naming two tags, one carrying the first and one the second, as in (tried a e) <ok: a | err: e>`; `maybe: @rust on a type names Option or Result, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)` (`found opt` when only `opt` is written); `result has no type parameters; found (result num)`
 - `maybe is ambiguous: opt2.maybe and optderived.maybe are both visible; write one of them`: two opened modules with a type `maybe`, the program defining none
@@ -459,7 +460,7 @@ A value of a sum type is a tag and the value it carries.
 - Values of one type compare by tag: they are the same if and only if the tags are the same and the carried values are the same.
 - The impl generated by `@derive show` writes in the form of construction: `nothing`, `(just 3)`, `(cons (1, (cons (2, nil))))`, `(rect (2, 5))`; a tag with field names by its fields, `(acc (.name = ann, .balance = 0))` (section 8). Tags are written by name, without the module.
 - The impl generated by `@derive eq` gives 1 when the tags are the same and the carried values are equal.
-- Host functions take and give values of sum types as `Value`s ([How a host registers](host.md) section 7). In typed host functions and compiled code the values of the type definition marked `@rust Option` are Rust's `Option` (section 2), such as the `num?` that `list.index` gives; compiled code holds another sum as an `enum` it writes, which it can give to a generic Rust function ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
+- Host functions take and give values of sum types as `Value`s ([How a host registers](host.md) section 7). In typed host functions and compiled code the values of the type definitions marked `@rust Option` and `@rust Result` are Rust's `Option` and `Result` (section 2), such as the `num?` that `list.index` gives and the `(result text text)` of `sys.read`; compiled code holds another sum as an `enum` it writes, which it can give to a generic Rust function ([Using Rust libraries: tenonc](tenonc.md#params) section 3.1).
 
 <a id="default"></a>
 ## 7. `@default`

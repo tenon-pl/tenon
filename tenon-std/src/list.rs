@@ -444,7 +444,7 @@ impl<F: Form, A: FormOwned<F>> FormOwned<List<F>> for Vec<A> {
     }
 }
 
-impl<I: IntoIterator, F: FormOut<I::Item>> FormOut<I> for List<F> {
+impl<I: IntoIterator, M, F: FormOut<I::Item, M>> FormOut<I, M> for List<F> {
     #[inline(always)]
     fn out_of(a: I) -> List<F::Held> {
         a.into_iter().map(F::out_of).collect()

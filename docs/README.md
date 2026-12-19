@@ -10,7 +10,7 @@ See also: [How a host registers](host.md) for the host side (Rust registration a
 - A step gets a value and gives a value; `|>` hands it to the next step.
 - Functions have only parameters; a last parameter left unwritten is filled in with the previous step's output.
 - How one step's value is handed to the next comes from the junction definitions a program or library writes.
-- Lists, `X?`, numbers, floats, text, maps, comparison and arithmetic, and printing come from the standard library, **std**, with the modules `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.f64`, `std.text` and `std.dict`. The core knows none of them: std is a library the host installs together with its own ([What is the core and what is std](#core-and-std)).
+- Lists, `X?`, numbers, floats, text, maps, comparison and arithmetic, and printing come from the standard library, **std**, with the modules `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`. The core knows none of them: std is a library the host installs together with its own ([What is the core and what is std](#core-and-std)).
 - A host that uses the language registers its own libraries (builtin functions, foreign types, modules).
 
 **How these documents are organized**
@@ -37,11 +37,11 @@ Each file covers one topic.
 | [Variables and scope](variables.md) | scope of global variables (dynamic), values, time, switches; local variables (value variables, function variables, definite assignment); the right side of an assignment; defining global variables at the top level; writing the type of a name |
 | [Function definitions](functions.md) | `def`; value parameters and function parameters, inference and generalization; calls and closures; one run and `@inline`; result types; redefinition, calling before defining, recursion, self tail calls; function types and function values; defining `@junction` and `@convert` |
 | [Tuples](tuples.md) | how tuples are written and typed, reading them, destructuring binding, as parameters and results, printing |
-| [Sum types, case and type definitions](sums.md) | sum types; type definitions (`@derive`, `@written`, `@rust Option`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
+| [Sum types, case and type definitions](sums.md) | sum types; type definitions (`@derive`, `@written`, `@rust`, recursive types); tags and constructors; `case`; type checks; values; `@default` |
 | [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, std's `eq`, `ord`, `plus`, `arith`, `show`, `@derive` |
 | [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
-| [The standard library (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.f64`, `std.text`, `std.dict` |
+| [The standard library (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text`, `std.dict` |
 | [Interactive sessions](repl.md) | `tenon repl`: a program that grows item by item, checking only new items, redefinition, rollback on error, warnings, how values are written; commands; line continuation, line editing, Ctrl-C |
 | [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); parameters marked `@closure`, `@mut` or `@rust TYPE`; nested values and trait objects (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>`); declarations that do not fit; borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`, `tenonc python`; unsupported signatures |
 | [How a host registers](host.md) | the Rust side: `Library` registration, `install`, typed host functions (`typed!`, `Cx`, `Step`, `Fun`), foreign values, run entry points, `shell::main` of the command `tenon`; compiling to Rust (`tenon-rust`, `tenonc`, how to write `build.rs`, the generated code) |
@@ -184,7 +184,7 @@ The file and section where each topic is written.
 | how tuples are written and typed | [tuples.md #syntax](tuples.md#syntax) |
 | destructuring binding `(a, b) = t` | [tuples.md #binding](tuples.md#binding) |
 | sum types `(type NAME <a \| b: T>)`, comparing them | [sums.md #sum-types](sums.md#sum-types) |
-| type definitions `type`, `@derive`, `@written`, `@rust Option`, recursive types | [sums.md #type-definitions](sums.md#type-definitions) |
+| type definitions `type`, `@derive`, `@written`, `@rust Option`, `@rust Result`, recursive types | [sums.md #type-definitions](sums.md#type-definitions) |
 | tags, constructors | [sums.md #tags](sums.md#tags) |
 | `case`, patterns in patterns, taking tuples apart | [sums.md #case](sums.md#case) |
 | `@default`, `else` | [sums.md #default](sums.md#default) |
@@ -217,12 +217,14 @@ The file and section where each topic is written.
 | `f64`: `round`, `floor`, `ceil` | [std.md #f64](std.md#f64) |
 | `text`: `length`, `split`, `join`, `find`, `slice` | [std.md #text](std.md#text) |
 | `dict`: `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | [std.md #dict](std.md#dict) |
-| `sys`: files, standard input, arguments, `result`, `must`, `check` | [std.md #sys](std.md#sys) |
+| `sys`: files, standard input, arguments | [std.md #sys](std.md#sys) |
+| `result`: what can fail, `ok`, `err`, `must`, `check` | [std.md #result](std.md#result) |
 | stopping a pipeline at the first `err` | [std.md #stop-at-err](std.md#stop-at-err) |
 | calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |
 | Rust parameters and results that Tenon types fit | [tenonc.md #types](tenonc.md#types) |
 | Rust parameters: nested values, `&dyn Display`, `&dyn Debug`, `@closure` callbacks, `@mut`, `@rust TYPE` | [tenonc.md #params](tenonc.md#params) |
 | Rust results: iterables collected, borrowed values copied, `Box<dyn Trait>` | [tenonc.md #results](tenonc.md#results) |
+| a Rust function's `Err`: an error of the run, or an `err` the program handles | [tenonc.md #errors](tenonc.md#errors) |
 | declarations that do not fit: the errors `tenonc` writes | [tenonc.md #unfit](tenonc.md#unfit) |
 | library types, `Rc`, taken out at the last use | [tenonc.md #library-types](tenonc.md#library-types) |
 | `tenonc build`, `tenonc tenon`, `tenonc python` | [tenonc.md #commands](tenonc.md#commands) |

@@ -39,7 +39,7 @@ impl Carrier {
 /// The values a Rust type stands for, which `install` checks against declared types: those of
 /// any type, of a type carried as a word, a float or a text (the Rust type's id and name), of the
 /// foreign type the Rust type of this id holds (with the shapes of its type arguments, where it
-/// says them), of the `@rust Option` alias, of a tuple; a reference to such a value (`Ref`); a function from
+/// says them), of the `@rust Option` or `@rust Result` alias, of a tuple; a reference to such a value (`Ref`); a function from
 /// the first to the second (`Step`), a condition on the first (`Cond`), the functions of a
 /// parameter written `...` (`Many`), the run's context (`Cx`), a `@tail` parameter called on
 /// the first (`TailParam`), a result that has one called on the first (`Tail`), the dictionary
@@ -53,6 +53,7 @@ pub enum Shape {
     Str(std::any::TypeId, &'static str),
     Obj(std::any::TypeId, &'static str, Vec<Shape>),
     Opt(Box<Shape>),
+    Res(Box<Shape>, Box<Shape>),
     Tuple(Vec<Shape>),
     Ref(Box<Shape>),
     Step(Box<Shape>, Box<Shape>),
@@ -79,7 +80,7 @@ impl Shape {
             Shape::Word(id, _) | Shape::Float(id, _) | Shape::Str(id, _) => !of_carrier(*id),
             Shape::Opt(s) | Shape::Ref(s) | Shape::Cond(s) | Shape::Many(s) | Shape::TailParam(s) | Shape::Tail(s) | Shape::Apply(s) => s.library_own(),
             Shape::Obj(_, _, ss) | Shape::Tuple(ss) => ss.iter().any(Shape::library_own),
-            Shape::Step(a, b) => a.library_own() || b.library_own(),
+            Shape::Step(a, b) | Shape::Res(a, b) => a.library_own() || b.library_own(),
             Shape::Any | Shape::Cx | Shape::Dict | Shape::Nothing => false,
         }
     }
@@ -90,7 +91,7 @@ impl Shape {
             Shape::Any => true,
             Shape::Opt(s) | Shape::Ref(s) | Shape::Cond(s) | Shape::Many(s) | Shape::TailParam(s) | Shape::Tail(s) | Shape::Apply(s) => s.has_any(),
             Shape::Obj(_, _, ss) | Shape::Tuple(ss) => ss.iter().any(Shape::has_any),
-            Shape::Step(a, b) => a.has_any() || b.has_any(),
+            Shape::Step(a, b) | Shape::Res(a, b) => a.has_any() || b.has_any(),
             Shape::Word(..) | Shape::Float(..) | Shape::Str(..) | Shape::Cx | Shape::Dict | Shape::Nothing => false,
         }
     }
@@ -128,6 +129,7 @@ impl std::fmt::Display for Shape {
                 write!(f, "{} of {}", crate::types::with_article(n), args.join(", "))
             }
             Shape::Opt(s) => write!(f, "none or {s}"),
+            Shape::Res(a, b) => write!(f, "a Result of {a} or {b}"),
             Shape::Ref(s) => s.fmt(f),
             Shape::Tuple(ss) => {
                 let ss: Vec<String> = ss.iter().map(Shape::to_string).collect();
@@ -468,6 +470,30 @@ impl<A: Arg> Arg for Option<A> {
     }
 }
 
+/// The `@rust Result` alias: the value its tag of `Ok` or of `Err` carries.
+impl<A: Arg, B: Arg> Arg for Result<A, B> {
+    type Of<'a> = Result<A::Of<'a>, B::Of<'a>>;
+    const BORROWED: bool = A::BORROWED || B::BORROWED;
+    fn shape() -> Shape {
+        Shape::Res(Box::new(A::shape()), Box::new(B::shape()))
+    }
+    #[inline]
+    fn arg(v: &Value) -> Result<A::Of<'_>, B::Of<'_>> {
+        match v.as_result() {
+            Ok(v) => Ok(A::arg(v)),
+            Err(e) => Err(B::arg(e)),
+        }
+    }
+    const TAKES: bool = A::TAKES && B::TAKES;
+    #[inline]
+    fn arg_owned<'a>(v: Value) -> Result<A::Of<'a>, B::Of<'a>> {
+        match v.into_result() {
+            Ok(v) => Ok(A::arg_owned(v)),
+            Err(e) => Err(B::arg_owned(e)),
+        }
+    }
+}
+
 macro_rules! tuple_args {
     ($(($($a:ident $k:tt),*)),*) => {$(
         impl<$($a: Arg),*> Arg for ($($a,)*) {
@@ -594,6 +620,21 @@ impl<T: Ret> Ret for Option<T> {
     }
 }
 
+/// The `@rust Result` alias. An `Error` is no value, so a `Result` with one is a function's own failure
+/// (`HostRet`), not a value it gives.
+impl<T: Ret, E: Ret> Ret for Result<T, E> {
+    fn shape() -> Shape {
+        Shape::Res(Box::new(T::shape()), Box::new(E::shape()))
+    }
+    #[inline]
+    fn ret(self) -> Result<Value, Error> {
+        match self {
+            Ok(x) => Ok(Value::ok(x.ret()?)),
+            Err(e) => Ok(Value::err(e.ret()?)),
+        }
+    }
+}
+
 /// A value a function argument takes or gives: one of a carrier's Rust types, or any value.
 pub trait Data: Sized {
     fn make(self) -> Value;
@@ -655,6 +696,28 @@ impl<T: Data + Clone> Data for Option<T> {
     }
     fn shape() -> Shape {
         Shape::Opt(Box::new(T::shape()))
+    }
+}
+
+/// The `@rust Result` alias.
+impl<T: Data + Clone, E: Data + Clone> Data for Result<T, E> {
+    #[inline]
+    fn make(self) -> Value {
+        match self {
+            Ok(x) => Value::ok(x.make()),
+            Err(e) => Value::err(e.make()),
+        }
+    }
+    #[inline]
+    fn with_value<R>(&self, f: impl FnOnce(&Value) -> R) -> R {
+        f(&self.clone().make())
+    }
+    #[inline]
+    fn read(v: Value) -> Result<T, E> {
+        v.into_result().map(T::read).map_err(E::read)
+    }
+    fn shape() -> Shape {
+        Shape::Res(Box::new(T::shape()), Box::new(E::shape()))
     }
 }
 
@@ -993,7 +1056,7 @@ impl<'s, R: Data + 'static> EachArg for &'s [&'s (dyn Apply<R> + 's)] {
 }
 
 /// What a typed host function gives: a value (`Ret`), or a `@tail` parameter's call (`Tail`),
-/// which the code that called it makes, or a `Result` of one, whose error ends the run. `Out` is what the code of its built-in makes of it
+/// which the code that called it makes, or a `Result` of one with an `Error`, which ends the run. `Out` is what the code of its built-in makes of it
 /// (`out`), and `native` makes that code from `f`, the call and the value of its last parameter
 /// to `Out`.
 pub trait HostRet: Sized {

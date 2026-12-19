@@ -1131,7 +1131,7 @@ n = 1
 (type @derive show t <a: num>)
 (def (g x) x)
 
-# expect error: 1:11: unknown type t of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:11: unknown type t of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f x) (g (size_of x)))

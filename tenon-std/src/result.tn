@@ -1,0 +1,15 @@
+# The module std.result: what can fail gives, the value or why there is none. Every program opens it.
+
+(import std.num)
+(import std.io)
+
+(rust tenon_std::result)
+
+# What can fail gives: ok and its value, or err and why not.
+(type @rust Result (result a e) <ok: a | err: e>)
+
+# The value of ok; for err the run ends with what show writes of it.
+(extern (must r:(result a e)) a where e: show)
+
+# Nothing for ok; for err the run ends as must ends it.
+(extern (check r:(result a e)) where e: show)

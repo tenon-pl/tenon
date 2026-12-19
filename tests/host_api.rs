@@ -260,8 +260,8 @@ fn the_registry_tells_what_is_installed() {
     install();
     let r = installed();
     let modules: Vec<(&str, &str, bool)> = r.modules().into_iter().map(|m| (m.name, m.about, m.opened)).collect();
-    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["std.opt", "std.list", "std.pipe", "std.num", "std.io", "api", "std.f64", "std.text", "std.dict", "api.more"], "those every program opens, in the order of opens, then the others");
-    assert_eq!(modules[5..], [("api", "", true), ("std.f64", modules[6].1, false), ("std.text", modules[7].1, false), ("std.dict", modules[8].1, false), ("api.more", "more for tests", false)]);
+    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["std.opt", "std.list", "std.pipe", "std.num", "std.io", "std.result", "api", "std.f64", "std.text", "std.dict", "api.more"], "those every program opens, in the order of opens, then the others");
+    assert_eq!(modules[6..], [("api", "", true), ("std.f64", modules[7].1, false), ("std.text", modules[8].1, false), ("std.dict", modules[9].1, false), ("api.more", "more for tests", false)]);
     assert!(r.builtins().iter().enumerate().all(|(i, b)| b.id == i));
     let find = |n: &str| r.builtins().iter().find(|b| b.sig.full_name() == Full::of_text(n)).unwrap();
     let box_of = find("api.box_of");
@@ -291,6 +291,10 @@ fn values_are_made_and_read() {
     assert!(matches!(some.as_some(), Some(Value::Word(3))) && Value::none().as_some().is_none() && Value::opt(None).same(&Value::none()) && Value::opt(Some(w(3))).same(&some));
     assert_eq!((some.tag_name(), Value::none().tag_name(), w(1).tag_name()), (Some(Sym::of("some")), Some(Sym::of("none")), None));
     assert!(matches!(some.into_some(), Some(Value::Word(3))));
+    let (ok, err) = (Value::ok(w(3)), Value::err(w(4)));
+    assert!(matches!((ok.as_result(), err.as_result()), (Ok(Value::Word(3)), Err(Value::Word(4)))) && !ok.same(&err) && !ok.same(&Value::err(w(3))));
+    assert_eq!((ok.tag_name(), err.tag_name()), (Some(Sym::of("ok")), Some(Sym::of("err"))));
+    assert!(matches!((ok.into_result(), err.into_result()), (Ok(Value::Word(3)), Err(Value::Word(4)))));
     assert!(!Value::Float(f64::NAN).same(&Value::Float(f64::NAN)) && Value::Float(0.0).same(&Value::Float(-0.0)) && !w(0).same(&Value::Float(0.0)));
     assert_eq!(size_of::<Value>(), 16);
     let o = Obj::new(lib::Box(4));

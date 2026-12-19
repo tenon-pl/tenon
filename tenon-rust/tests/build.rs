@@ -207,7 +207,7 @@ fn files_stdin_and_arguments_compiled() {
     }
 }
 
-/// The program of `docs/std.md` 10 that releases after its steps, compiled, writes what the document says.
+/// The program of `docs/std.md` 11 that releases after its steps, compiled, writes what the document says.
 #[test]
 fn a_pipeline_stopped_with_its_own_data_compiled() {
     let doc = std::fs::read_to_string(root().join("../docs/std.md")).unwrap().replace("\r\n", "\n");
@@ -285,6 +285,111 @@ fn functions_take_the_context_or_not_compiled_and_in_process() {
     assert_eq!(failing(&exe, &[]), format!("{CONTEXT}3 is odd at depth 1\n"));
     let (_, tenon) = tenonc("tenon", "tests/plain/context_prog.tn", &["--name", "tenon-context"], "tenon-context", "tenon-context");
     assert_eq!(failing(&tenon, &["tests/plain/context_prog.tn"]), format!("{CONTEXT}context_prog.tn:25:16: context.even: 3 is odd at depth 1\n"));
+}
+
+/// What `tests/plain/results_prog.tn` writes to stderr before its error.
+const RESULTS: &str = "4 ok 4 err invalid digit found in string cannot parse integer from empty string\n\
+    ok 12 err invalid digit found in string\n\
+    [ok 1, err invalid digit found in string] [ok, invalid digit found in string]\n\
+    [0ok 5, 1, 2err z]\n\
+    ok [1, 2] err invalid digit found in string\n\
+    ok 3 ok none err refused: -1 3\n\
+    4 -4 3 -3\n\
+    ok xxx err (0, low) ok [a, a] err none err low\n\
+    ok 8 err a/b ok ab err abc\n\
+    [ok 6, ok 6] [err c/d, err invalid digit found in string]\n\
+    ok 7 err invalid digit found in string out empty err invalid digit found in string\n\
+    Ok(1) Err(\"e\") Ok(1) Err(\"e\") 5 3\n\
+    5 2 6 2 7 -8\n\
+    4 7\n\
+    None Some(Ok(1)) Some(Err(\"e\")) Ok([1, 2]) Err((3, \"t\"))\n\
+    Ok(1) Err(\"e\") Ok(2) Err(\"f\")\n\
+    9 9\n\
+    [ok 0, ok 10, err 2] [ok 1, err invalid digit found in string]\n\
+    12 3 [[(\"0\", Some(0)), (\"x\", None)]]\n\
+    ok 3 ok 4\n\
+    [ok 1, ok 3] [err invalid digit found in string, ok 1] [ok -1, err e]\n\
+    4ok 6\n\
+    1\n\
+    12 0\n";
+
+/// Functions that give and take a `Result`, declared a result or not, compiled and in process.
+#[test]
+fn a_result_is_declared_or_ends_the_run() {
+    let (_, exe) = build("results_prog");
+    assert_eq!(failing(&exe, &[]), format!("{RESULTS}refused: 5\n"));
+    let (_, tenon) = tenonc("tenon", "tests/plain/results_prog.tn", &["--name", "tenon-results"], "tenon-results", "tenon-results");
+    assert_eq!(failing(&tenon, &["tests/plain/results_prog.tn"]), format!("warning: dropped: variable x is bound and never read\n{RESULTS}results_prog.tn:42:14: results.parse_short: refused: 5\n"));
+}
+
+/// The same of functions that give `tenon_lang::Error`, take a `Step` of a result or a type copied by `Clone`.
+#[test]
+fn a_library_written_for_tenon_gives_and_takes_results() {
+    const AWARE_RESULTS: &str = "halves\n\
+    3 ok 3 err 5 is odd [ok 1, err 3 is odd]\n\
+    ok 2 err 3 is odd ok 5c err 5c 5 -5\n\
+    ok 2c err broke err none\n\
+    ok 3 err 3 is odd err 3 is odd\n\
+    ok 40 err 5 ok 4 err 7 is odd\n\
+    err 3 is odd ok 4 err invalid digit found in string ok 2 [ok 2, err 5 is odd] [ok 2, err invalid digit found in string]\n\
+    ok 3\n";
+    let (_, exe) = build("aware_results_prog");
+    assert_eq!(failing(&exe, &[]), format!("{AWARE_RESULTS}below 0\n"));
+    let (_, tenon) = tenonc("tenon", "tests/plain/aware_results_prog.tn", &["--name", "tenon-aware-results"], "tenon-aware-results", "tenon-aware-results");
+    assert_eq!(failing(&tenon, &["tests/plain/aware_results_prog.tn"]), format!("{AWARE_RESULTS}aware_results_prog.tn:13:47: below 0\n"));
+}
+
+/// Results that hold a type variable or a sum, a type carried by word or str.
+#[test]
+fn a_result_in_a_generic_function_or_of_a_carried_type() {
+    let (_, exe) = build("results_open_prog");
+    assert_eq!(failing(&exe, &[]), "ok 3 ok a ok red err refused: 4\n\
+    err 1 ok [1, 2] 1 0 7 7\n\
+    1 0 0 11 1\n\
+    ok 1 err [1, 2] ok 1 ok 1 out refused: 0 err refused: 3\n\
+    5 10\n\
+    [ok 2, ok 9] [err refused: 3, ok (green 1)]\n\
+    7 8\n\
+    refused: 0\n");
+    let (_, exe) = build("carried_results_prog");
+    assert_eq!(ran(&exe, &[]), "ok 4 err invalid digit found in string [ok 1, err invalid digit found in string] ok 5 err z\n\
+    6 29 3 7 q\n\
+    ok 4 ok 5\n\
+    Tick(8) invalid digit found in string!\n\
+    2 ok 4 err 7 is odd\n\
+    [err 3 is odd, ok 2] [ok 4, err invalid digit found in string] [ok 1, err 5 is odd]\n\
+    [ok 1, ok 0] ok 1 [err 1 is odd, ok 1]\n\
+    ok 1 [err 1 is odd, ok 0] ok 1\n");
+}
+
+#[test]
+fn a_result_that_does_not_fit_its_declaration_is_named() {
+    let unfit = |name: &str, path: &str, sig: &str, why: &str| format!("unfit_results.{name}: the Rust function plain_lib::unfit_results::{path} does not fit the declaration {sig}: {why}");
+    let one = "(result num text)";
+    let errors = [
+        unfit("checked", "checked", "(checked n:num) (result num text)", "it gives `std::result::Result<(), Refused>`, whose `Ok` holds no value for (result num text): leave the result out (tenonc.md 3.2)"),
+        unfit("all_checked", "all_checked", "(all_checked n:num) [(result num text)]", "it gives `()`, which is not taken as [(result num text)] (tenonc.md 3.2)"),
+        unfit("plain", "plain", "(plain n:num) (result num text)", "it gives `i64` where (result num text) takes a `Result` (tenonc.md 3.2)"),
+        unfit("perhaps", "perhaps", "(perhaps n:num) (result num text)", "it gives `std::option::Option<i64>` where (result num text) takes a `Result` (tenonc.md 3.2)"),
+        unfit("two", "coded", "(two n:num) (result (result num u8) text)", "it gives `i64` where (result (result num u8) text) takes a `Result` (tenonc.md 3.2)"),
+        unfit("size", "size", "(size n:num) (result num text)", "it gives `usize`, which is not taken as (result num text) (tenonc.md 3.2)"),
+        unfit("coded", "coded", "(coded n:num) (result num num)", "it gives `u8`, which is not taken as (result num num) (tenonc.md 3.2)"),
+        unfit("silent", "silent", "(silent n:num) (result num text)", "it gives an error `Job`, which is not taken as text: it does not implement `Display` (tenonc.md 3.2)"),
+        unfit("inside", "inside", "(inside n:num) [num]", "it gives `std::result::Result<i64, Refused>`, which is not taken as [num] (tenonc.md 3.2)"),
+        unfit("takes", "takes", &format!("(takes r:{one}) num"), "its parameter for r:(result num text) is `i64`, which the value is not passed as (tenonc.md 3.1)"),
+        unfit("takes_plain", "takes_plain", &format!("(takes_plain r:{one}) num"), "its parameter for r:(result num text) is `i64`, which the value is not passed as (tenonc.md 3.1)"),
+        unfit("takes_jobs", "takes_jobs", "(takes_jobs r:(result job text)) num", "its parameter for r:(result job text) is `i64`, which the value is not passed as (tenonc.md 3.1)"),
+        unfit("changes", "changes", &format!("(changes @mut r:{one}) {one}"), "its parameter for r:(result num text) is `&mut i64`, which the value is not passed as (tenonc.md 3.1)"),
+        unfit("giving", "giving", &format!("(giving @closure f:num->{one} n:num) num"), "its parameter for f:num->(result num text) is a Rust closure giving `i64`, which the function's result is not passed as (tenonc.md 3.1)"),
+        unfit(
+            "taking",
+            "taking",
+            &format!("(taking @closure f:{one}->num n:num) num"),
+            "its parameter for f:(result num text)->num is a Rust closure taking an error `Job`, which is not taken as text: it does not implement `Display` (tenonc.md 3.2)",
+        ),
+    ];
+    assert_eq!(tenonc_errors("build", "tests/plain/unfit_results_prog.tn", "unfit_results_prog"), errors);
+    assert_eq!(tenonc_errors("tenon", "tests/plain/unfit_results.tn", "unfit-results"), errors);
 }
 
 #[test]
@@ -526,6 +631,7 @@ fn a_misspelled_type_in_a_declaration_is_named() {
             misread("99:53", "steps_of", "misread::steps", "(steps_of f:nope->num n:num) num", "its parameter for f:nope->num is called on `Coin` for nope", "", ""),
             misread("101:58", "gives_to", "misread::gives", "(gives_to f:num->nope n:num) num", "its parameter for f:num->nope is to give `Coin` for nope", "", ""),
             unfit("nested", "generic::exact::nested", "(nested xs:[[a]]) num", "its parameter for xs:[[a]] is `&Vec<Vec<_>>`, which the value is not passed as (tenonc.md 3.1)"),
+            unfit("listed", "results::listed", "(listed x:a) (std.result.result [a] text)", "it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2)"),
         ]
     );
 }
@@ -982,9 +1088,9 @@ fn a_long_tuple_inside_a_value_of_a_rust_library_is_named() {
     std::fs::create_dir_all(&base).unwrap();
     let t = "(num, num, num, num, num, num, num, num, num, num, num, num, num)";
     let cases = [
-        ("in_list", format!("(f xs:[{t}]) num"), "(f empty)", format!("its parameter xs:[{t}] holds a tuple of 13 positions inside a list, an option or a library type")),
-        ("in_option", format!("(f x:(num, {t}?)) num"), "(f (1, none))", format!("its parameter x:(num, {t}?) holds a tuple of 13 positions inside a list, an option or a library type")),
-        ("in_result", format!("(f x:num) [[{t}]]"), "(f 1)", format!("its result [[{t}]] holds a tuple of 13 positions inside a list, an option or a library type")),
+        ("in_list", format!("(f xs:[{t}]) num"), "(f empty)", format!("its parameter xs:[{t}] holds a tuple of 13 positions inside a list, an option, a result or a library type")),
+        ("in_option", format!("(f x:(num, {t}?)) num"), "(f (1, none))", format!("its parameter x:(num, {t}?) holds a tuple of 13 positions inside a list, an option, a result or a library type")),
+        ("in_result", format!("(f x:num) [[{t}]]"), "(f 1)", format!("its result [[{t}]] holds a tuple of 13 positions inside a list, an option, a result or a library type")),
         ("changed", format!("(f @mut x:{t}) {t}"), "(f (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))", format!("its parameter x:{t} holds a tuple of 13 positions in a @mut parameter")),
         ("closure", format!("(f @closure g:num->{t} x:num) num"), "(f (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1) 1)", format!("its parameter g:num->{t} holds a tuple of 13 positions in what a @closure function takes or gives")),
     ];

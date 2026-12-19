@@ -244,28 +244,53 @@ impl<'p> Gen<'p> {
         Ok(r)
     }
 
-    /// The `rt::Form` by which the conversions of values of `t` go, where it holds one of a type
-    /// carried by `word`, `float` or `str` of a library's own (`own_carrier`), for which those of
-    /// `tenon_lang::rt` are not implemented.
-    pub(super) fn form(&mut self, t: &Ty) -> R<Option<String>> {
-        match holds_own_carrier(t) {
-            true => self.form_text(t).map(Some),
+    /// The variant a value of the tag `k` of the sum `t` is held as.
+    pub(super) fn variant(&mut self, t: &Ty, k: usize) -> R<String> {
+        match sum_of(t).and_then(Sum::held_as) {
+            Some(h) => Ok(h.tags[k].1.into()),
+            None => Ok(format!("{}::V{k}", self.rty(t)?)),
+        }
+    }
+
+    /// The value of the sum `t` of the tag `tag`, which carries the value of the Rust expression `v`.
+    pub(super) fn tagged(&mut self, t: &Ty, tag: Sym, v: Option<String>) -> R<String> {
+        let s = sum_of(t).ok_or("a tag of no sum")?;
+        let k = s.tags.iter().position(|(n, _)| *n == tag).ok_or("a tag the sum lacks")?;
+        let (held, variant) = (s.held_as(), self.variant(t, k)?);
+        Ok(match (held.map(|h| h.rust), v) {
+            (_, None) => variant,
+            // The value tells nothing of the other type of a `Result`.
+            (Some(RustSum::Result), Some(v)) => format!("<{}>::{variant}({v})", self.rty(t)?),
+            (Some(RustSum::Option), Some(v)) => format!("{variant}({v})"),
+            (None, Some(v)) => format!("{variant}(rt::Carried::new({v}))"),
+        })
+    }
+
+    /// The `rt::Form` by which the conversions of values of `t` go `way`, where those of
+    /// `tenon_lang::rt` are not implemented for it (`by_form`).
+    pub(super) fn form(&mut self, t: &Ty, way: Way) -> R<Option<String>> {
+        match by_form(t, way) {
+            true => self.form_text(t, way).map(Some),
             false => Ok(None),
         }
     }
 
-    fn form_text(&mut self, t: &Ty) -> R<String> {
-        if !holds_own_carrier(t) {
+    pub(super) fn form_text(&mut self, t: &Ty, way: Way) -> R<String> {
+        if !by_form(t, way) {
             return Ok(format!("rt::AsIs<{}>", self.rty(t)?));
         }
         if own_carrier(t) {
             return Ok(format!("rt::Carrying<{}>", self.rty(t)?));
         }
-        if let Some(x) = t.opt_of() {
-            return Ok(format!("Option<{}>", self.form_text(x)?));
+        if let Some((r, ts)) = t.rust_sum() {
+            let parts = ts.iter().enumerate().map(|(k, t)| match shown(r, k, t, way) {
+                true => Ok("rt::Shown".into()),
+                false => self.form_text(t, way),
+            });
+            return Ok(format!("{}<{}>", r.name(), parts.collect::<R<Vec<_>>>()?.join(", ")));
         }
         let (Ty::Tuple(ts) | Ty::Foreign(_, ts)) = t else { unreachable!("a type that holds another") };
-        let parts = ts.iter().map(|t| self.form_text(t)).collect::<R<Vec<_>>>()?;
+        let parts = ts.iter().map(|t| self.form_text(t, way)).collect::<R<Vec<_>>>()?;
         match t {
             Ty::Tuple(_) => Ok(tuple_ty(&parts)),
             _ => foreign_path(t, &parts).ok_or_else(|| format!("the foreign type {} without a Rust path", ty_text(t))),
@@ -275,27 +300,31 @@ impl<'p> Gen<'p> {
     /// The `rt::Form` of a value of type `t` declared `p`, which holds a type variable, a sum or a
     /// function (`open`): each of those and each number as compiled code holds it, the rest as `form`
     /// converts it.
-    pub(super) fn open_form(&mut self, p: &Ty, t: &Ty) -> R<String> {
+    pub(super) fn open_form(&mut self, p: &Ty, t: &Ty, way: Way) -> R<String> {
         if tenon_lang::rt::stack_low() {
-            return tenon_lang::rt::on_new_stack(|| self.open_form(p, t));
+            return tenon_lang::rt::on_new_stack(|| self.open_form(p, t, way));
         }
         if matches!(t.carrier(), Some(Carrier::Word | Carrier::Float)) && !own_carrier(t) {
             return Ok(format!("rt::ByValue<{}>", self.rty(t)?));
         }
         if !open(p) {
-            return self.form_text(t);
+            return self.form_text(t, way);
         }
-        if let (Some(p), Some(t)) = (p.opt_of(), t.opt_of()) {
-            return Ok(format!("Option<{}>", self.open_form(p, t)?));
+        if let (Some((r, ps)), Some((_, ts))) = (p.rust_sum(), t.rust_sum()) {
+            let parts = ps.iter().zip(ts).enumerate().map(|(k, (p, t))| match shown(r, k, t, way) && !matches!(p, Ty::Var(_)) {
+                true => Ok("rt::Shown".into()),
+                false => self.open_form(p, t, way),
+            });
+            return Ok(format!("{}<{}>", r.name(), parts.collect::<R<Vec<_>>>()?.join(", ")));
         }
         let coded = |t: &Ty| matches!(t, Ty::Foreign(e, _) if tenon_lang::installed().rust_type(*e).is_some());
         match (p, t) {
             (Ty::Tuple(ps), Ty::Tuple(ts)) => {
-                let parts = ps.iter().zip(ts.iter()).map(|(p, t)| self.open_form(p, t)).collect::<R<Vec<_>>>()?;
+                let parts = ps.iter().zip(ts.iter()).map(|(p, t)| self.open_form(p, t, way)).collect::<R<Vec<_>>>()?;
                 Ok(tuple_ty(&parts))
             }
             (Ty::Foreign(_, ps), Ty::Foreign(_, ts)) if coded(t) => {
-                let parts = ps.iter().zip(ts.iter()).map(|(p, t)| self.open_form(p, t)).collect::<R<Vec<_>>>()?;
+                let parts = ps.iter().zip(ts.iter()).map(|(p, t)| self.open_form(p, t, way)).collect::<R<Vec<_>>>()?;
                 foreign_path(t, &parts).ok_or_else(|| format!("the foreign type {} without a Rust path", ty_text(t)))
             }
             _ => Ok(format!("rt::ByValue<{}>", self.rty(t)?)),
@@ -368,7 +397,7 @@ impl<'p> Gen<'p> {
         let mut kids = Vec::new();
         let node = self.types.nodes[n].clone();
         let r = match &node {
-            Node::Sum(def, tags) if !is_opt(*def) => {
+            Node::Sum(def, tags) if held_as(*def).is_none() => {
                 let key = format!("g{n}");
                 let valueless = self.types.valueless(n);
                 self.sum_enum(key, *def, tags, valueless, &mut |g, c| g.node_text(c))?
@@ -395,7 +424,7 @@ impl<'p> Gen<'p> {
                 let t = self.node_text(*k)?;
                 Ok(t)
             }
-            Node::Sum(def, tags) if !is_opt(*def) => {
+            Node::Sum(def, tags) if held_as(*def).is_none() => {
                 let key = g.key(n);
                 let valueless = g.valueless_at(&mut self.types, n);
                 self.sum_enum(key, *def, tags, valueless, &mut |me, c| me.render(g, c))
@@ -520,7 +549,14 @@ impl<'p> Gen<'p> {
                 debug_assert_eq!(kids.len(), ps.len());
                 (format!("rt::FnVal<{}, {r}>", params(kids)), depth)
             }
-            Node::Sum(..) => (format!("Option<{}>", kids.into_iter().next().expect("a carried value").0), depth),
+            Node::Sum(def, _) => {
+                let h = held_as(*def).expect("a sum held as an enum of its own is written by `sum_enum`");
+                let mut kids: Vec<String> = kids.into_iter().map(|k| k.0).collect();
+                if h.tags[0].1 == "Err" {
+                    kids.reverse();
+                }
+                (format!("{}<{}>", h.rust.name(), kids.join(", ")), depth)
+            }
             Node::Pending | Node::Global(_) => return Err("a type node without its shape".into()),
         })
     }
@@ -545,7 +581,7 @@ pub(super) fn open(p: &Ty) -> bool {
     match p {
         Ty::Var(_) | Ty::Fn(..) => true,
         Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(open),
-        Ty::Sum(_) | Ty::Rec(_) => p.opt_of().is_none_or(open),
+        Ty::Sum(_) | Ty::Rec(_) => p.rust_sum().is_none_or(|(_, ps)| ps.iter().any(open)),
         _ => false,
     }
 }
@@ -566,15 +602,34 @@ pub(super) fn own_carrier(t: &Ty) -> bool {
     !matches!(number, "u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" | "f32" | "f64") && !matches!(path.as_str(), "std::sync::Arc<str>" | "alloc::sync::Arc<str>")
 }
 
-/// Whether `t` holds a value of an `own_carrier` that the conversions of `tenon_lang::rt` reach: itself,
-/// or in options, tuples and the types with parameters of libraries with code (std's lists and maps);
-/// a library's own type with parameters is converted as a whole.
-fn holds_own_carrier(t: &Ty) -> bool {
+/// Which way a value goes: to a Rust library function, or from it.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Way {
+    To,
+    From,
+}
+
+/// Whether `t` holds a value that the conversions of `tenon_lang::rt` reach and need a form for (`rt::Form`): one
+/// of an `own_carrier`, or the error of a result declared a text (`shown`); itself, or in
+/// options, results, tuples and the types with parameters of libraries with code (std's lists and maps); a library's
+/// own type with parameters is converted as a whole.
+fn by_form(t: &Ty, way: Way) -> bool {
     match t {
-        Ty::Tuple(ts) => ts.iter().any(holds_own_carrier),
-        Ty::Foreign(e, ts) if !ts.is_empty() => tenon_lang::installed().rust_type(*e).is_some() && ts.iter().any(holds_own_carrier),
-        _ => own_carrier(t) || t.opt_of().is_some_and(holds_own_carrier),
+        Ty::Tuple(ts) => ts.iter().any(|t| by_form(t, way)),
+        Ty::Foreign(e, ts) if !ts.is_empty() => tenon_lang::installed().rust_type(*e).is_some() && ts.iter().any(|t| by_form(t, way)),
+        _ => own_carrier(t) || t.rust_sum().is_some_and(|(r, ts)| ts.iter().enumerate().any(|(k, t)| shown(r, k, t, way) || by_form(t, way))),
     }
+}
+
+/// Whether the type `t` of the parameter `k` of the sum held as `r` is the text that a library function's error is
+/// made (`rt::Shown`).
+fn shown(r: RustSum, k: usize, t: &Ty, way: Way) -> bool {
+    way == Way::From && r == RustSum::Result && k == 1 && is_text(t)
+}
+
+/// Whether compiled code holds values of `t` as `Arc<str>`.
+pub(super) fn is_text(t: &Ty) -> bool {
+    t.carrier() == Some(Carrier::Str) && !own_carrier(t)
 }
 
 /// Whether the Rust type of `t` is `Copy`, so a `Cell` holds it.
@@ -583,7 +638,7 @@ pub(super) fn copy(t: &Ty) -> bool {
         Ty::Nothing => true,
         Ty::Tuple(ts) => ts.iter().all(copy),
         _ if t.carrier().is_some_and(|c| matches!(c, Carrier::Word | Carrier::Float)) => true,
-        _ => t.opt_of().is_some_and(copy),
+        _ => t.rust_sum().is_some_and(|(_, ts)| ts.iter().all(copy)),
     }
 }
 
@@ -837,11 +892,6 @@ impl Shapes {
         }
         out.push(')');
     }
-}
-
-/// Whether a sum is of the `@rust Option` alias.
-fn is_opt(def: Full) -> bool {
-    opt_def() == Some(def)
 }
 
 /// Whether the head of an implementation, in its letters, matches `t`.

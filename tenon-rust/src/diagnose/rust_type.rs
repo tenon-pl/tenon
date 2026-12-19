@@ -82,8 +82,8 @@ impl RustType {
         }
         let r = self.unborrowed();
         let mut each = |ts: &[Ty]| ts.len() == r.args.len() && ts.iter().zip(&r.args).all(|(t, a)| a.fits(t, vars));
-        if let Some(x) = ty.opt_of() {
-            return r.head == "Option" && each(std::slice::from_ref(x));
+        if let Some((s, ts)) = ty.rust_sum() {
+            return r.head == s.name() && each(ts);
         }
         match ty {
             Ty::Tuple(ts) => r.head == "()" && each(ts),

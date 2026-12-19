@@ -133,7 +133,7 @@ x = 1
 # syntax.md: an unknown type, with std's types and no host's.
 (def (f x:bogus) x)
 
-# expect error: 2:11: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:11: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # syntax.md: an operator with no infix declaration.

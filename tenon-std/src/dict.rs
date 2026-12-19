@@ -406,7 +406,7 @@ impl<'a, F: Form, G: Form> FormPart<'a, Dict<F, G>> for &'a Dict<F::Held, G::Hel
     }
 }
 
-impl<X: Clone, Y: Clone, K: FormOut<X>, V: FormOut<Y>> FormOut<Dict<X, Y>> for Dict<K, V> {
+impl<X: Clone, Y: Clone, M, N, K: FormOut<X, M>, V: FormOut<Y, N>> FormOut<Dict<X, Y>, (M, N)> for Dict<K, V> {
     fn out_of(a: Dict<X, Y>) -> Dict<K::Held, V::Held> {
         a.mapped(|k, v| (K::out_of(k.clone()), V::out_of(v.clone())))
     }

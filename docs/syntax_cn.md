@@ -250,7 +250,7 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 - `def`：`@inline`、`@junction`、`@convert` 只写一个（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。`@prefix` 只写在名字是运算符名的 `def` 上，可以和 `@inline` 同写（《[函数定义](functions_cn.md#def)》 第 1 节）。`@export` 只和 `@junction` 或 `@convert` 同写（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。
 - `extern`：`@pure`、`@prefix` 和 `@rust PATH`；名字不是 Rust 名字时必须写 `@rust PATH`，运算符名就不是。参数前可以写 `@tail`、`@closure`、`@mut` 或 `@rust RTYPE`（Rust 类型：带类型实参的 Rust 路径、`&RTYPE`、`[RTYPE]` 或 `dyn PATH`）（《[标准库（std）](std_cn.md#declarations)》 第 1 节，《[标准库（std）](std_cn.md#rust-paths)》）。
 - `foreign` 也可以写 `@rust PATH`，登记的源还可以写一项 `(rust MODULE)`。
-- `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）和 `@rust Option`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
+- `type`：`@derive TRAIT`（《[trait 和实现](traits_cn.md#derive)》 第 8 节）、`@default F`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2、7 节）；登记的源里还有 `@written "PATTERN"`（第 4 节）、`@rust Option` 和 `@rust Result`（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - `foreign`：`@written "PATTERN"`（第 4 节）和 `@clone`。
 
 **嵌套没有限制**

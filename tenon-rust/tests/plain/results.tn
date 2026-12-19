@@ -1,0 +1,103 @@
+# Functions of plain-lib (tests/plain-lib, module results) that give and take a Result.
+
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
+(import std.result)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::results)
+
+# A job.
+(foreign @rust plain_lib::results::Job job obj)
+# The error of a number that is not one.
+(foreign @rust std::num::ParseIntError parse_error obj)
+# The job n.
+(extern (job n:num) job)
+# The number of j.
+(extern (number j:job) num)
+# What the error says.
+(extern @rust std::string::ToString::to_string (why e:parse_error) text)
+
+# The number s, the Err ending the run.
+(extern @rust plain_lib::results::parse (parsed s:text) num)
+# The number s, or what the error says.
+(extern (parse s:text) (result num text))
+# The number s, or the error.
+(extern @rust plain_lib::results::parse (parse_e s:text) (result num parse_error))
+# The number s, the outer Err ending the run.
+(extern (parse_short s:text) (result num text))
+# The numbers of l.
+(extern (each l:[text]) [(result num text)])
+# The numbers of l, or their errors.
+(extern @rust plain_lib::results::each (each_e l:[text]) [(result num parse_error)])
+# The numbers of l with their places, none for "".
+(extern (numbered l:[text]) [(num, (result num text)?)])
+# The numbers of l, or the first error.
+(extern (all l:[text]) (result [num] text))
+# The first of l over k.
+(extern (found k:num l:[num]) (result num? text))
+# The first of l over k, the Err ending the run.
+(extern @rust plain_lib::results::found (found_or_end k:num l:[num]) num?)
+# The job n.
+(extern (job_of n:num) (result job num))
+# n, or a job.
+(extern (no_job n:num) (result num job))
+# n x's.
+(extern (paired n:num) (result text (num, text)))
+# n a's.
+(extern (perhaps n:num) (result [text] text?))
+# The number s, or the path s.
+(extern (path_of s:text) (result num text))
+# s.
+(extern (same_text s:text) (result text text))
+# The number s twice.
+(extern (both s:text) ((result num text), [(result num text)]))
+# The number s, or an error in or out.
+(extern (deep s:text) (result (result num text) text))
+# The same with the outer error ending the run.
+(extern @rust plain_lib::results::deep (deep_end s:text) (result num text))
+
+# r as Rust writes it.
+(extern (by_value r:(result num text)) text)
+# r as Rust writes it.
+(extern (by_ref r:(result num text)) text)
+# The number of r.
+(extern (of_str r:(result num text)) num)
+# The number of the job.
+(extern (job_ref r:(result job text)) num)
+# The job.
+(extern (job_taken r:(result job text)) job)
+# The number of the job.
+(extern (job_in r:(result job job)) num)
+# The sum.
+(extern (list rs:[(result num text)]) num)
+# The sum.
+(extern (jobs rs:[(result job num)]) num)
+# r as Rust writes it.
+(extern (perhaps_one r:(result num text)?) text)
+# r as Rust writes it.
+(extern (nested r:(result [num] (num, text))) text)
+# r as Rust writes it.
+(extern (written r:(result num text)) text)
+# r as Rust writes it.
+(extern @rust plain_lib::results::shown (shown @rust Result<i64,String> r:(result num text)) text)
+
+# What f gives for the numbers below n.
+(extern (map_each @closure f:num->(result num text) n:num) [(result num text)])
+# What f gives for the numbers of l.
+(extern (read_by @closure f:(result num text)->text l:[text]) [text])
+# The sum of what f gives for the numbers below n.
+(extern (lists_by @closure f:num->[(result text num)] n:num) num)
+# What f gives for the numbers below n, as Rust writes it.
+(extern (rows_by @closure f:num->[(text, num?)] n:num) text)
+# The sum of what f gives for the numbers below n.
+(extern (jobs_by @closure f:num->(result job num) n:num) num)
+
+# r, an err made the ok of its length.
+(extern (settle @mut r:(result num text)) (result num text))
+# The number of r, and r with by added.
+(extern (bump @mut r:(result num text) by:text) ((result num text), (result num text)))
+# The number of r, the Err ending the run, and r with by added.
+(extern @rust plain_lib::results::bump (bump_end @mut r:(result num text) by:text) (num, (result num text)))

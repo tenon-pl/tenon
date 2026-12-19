@@ -204,7 +204,7 @@ struct Call<'a> {
     args: Vec<(usize, usize)>,
 }
 
-/// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")` (also with the
+/// Every `rt::wrap(F(ARGS)).ok("M.NAME")`, also `rt::wrap_in::<N, _>(..)`, and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")` (also with the
 /// number of `ARGS`, `rt::host::<_, (_,), _>`), or `.named`, of `text`, string literals skipped, and every `rt::back_of("M.NAME", ..)`, which makes the
 /// result of such a call, without arguments.
 fn calls(text: &str) -> Vec<Call<'_>> {
@@ -230,8 +230,14 @@ fn calls(text: &str) -> Vec<Call<'_>> {
         i += 1;
     }
     let mut out = Vec::new();
-    for (start, _) in text.match_indices("rt::wrap(") {
-        let o = start + "rt::wrap".len();
+    for (start, _) in text.match_indices("rt::wrap") {
+        let rest = &text[start + "rt::wrap".len()..];
+        let o = match rest.strip_prefix("_in::<") {
+            Some(r) => r.find(">(").map(|n| "_in::<>".len() + n),
+            None => ["(", "_own("].into_iter().find(|p| rest.starts_with(p)).map(|p| p.len() - 1),
+        };
+        let Some(o) = o else { continue };
+        let o = start + "rt::wrap".len() + o;
         let c = close[o];
         let after = text.get(c + 1..).unwrap_or_default();
         let Some(method) = [".ok(\"", ".named(\""].into_iter().find(|m| after.starts_with(m)) else { continue };
@@ -415,6 +421,22 @@ fn hosted(msg: &str) -> Option<(Vec<RustType>, Vec<RustType>)> {
     Some((takes, given.map(|t| t.args).unwrap_or_default()))
 }
 
+/// The first of the types `text` starts with, up to a comma or the `>` that closes them.
+fn first_type(text: &str) -> Option<&str> {
+    let mut depth = 0;
+    let end = text.char_indices().find(|&(i, c)| {
+        match c {
+            '(' | '[' | '<' => depth += 1,
+            '>' if text[..i].ends_with('-') => {}
+            ')' | ']' | '>' => depth -= 1,
+            ',' if depth == 0 => return true,
+            _ => {}
+        }
+        depth < 0
+    });
+    end.map(|(i, _)| &text[..i])
+}
+
 /// Whether `t` is the run's context.
 fn context(t: &RustType) -> bool {
     t.head == "&" && t.args[0].head == "Cx"
@@ -495,6 +517,13 @@ fn variable_at_fault(sig: &Sig, tys: &[&Ty], rust: &RustType, given: Option<&Rus
     let value = if r.head == "&" && !does.contains("closure") { ", whose values go by value" } else { "" };
     let near = v.near.map(|n| format!("; did you mean {n}?")).unwrap_or_default();
     Some(Why(v.at, format!("{does} `{}` for {}, and no type of that name is known here, so it is a type variable{value} (tenonc.md 3.1){near}", r.text, v.name)))
+}
+
+/// The largest type that the compiler's error `m` is in, of the notes `required for ..`, which is one for `tys`.
+fn made_for(m: &Value, tys: &[&Ty]) -> Option<RustType> {
+    let notes = m["children"].as_array()?.iter().filter_map(|n| n["message"].as_str());
+    let mut types = notes.filter_map(|n| RustType::parse(n.strip_prefix("required for `")?.split_once("` to implement")?.0));
+    types.rfind(|r| tys.iter().any(|t| r.fits(t, &mut Vec::new())))
 }
 
 /// Why the parameter `p` of `sig`, written `param`, does not fit the type `takes` the Rust function has for it, or
@@ -581,7 +610,7 @@ fn function_at_fault(c: &Call, at_param: Option<&Param>, m: &Value, label: &str)
     };
     // The compiler writes a type of the library without its path too.
     let numbered = |n: &str, c: char| n.strip_prefix(c).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    let sum = p.ty.holds(false, &mut |t| (matches!(t, Ty::Sum(_) | Ty::Rec(_)) && t.opt_of().is_none() || matches!(t, Ty::Var(_))).then_some(true));
+    let sum = p.ty.holds(false, &mut |t| (matches!(t, Ty::Sum(_) | Ty::Rec(_)) && t.rust_sum().is_none() || matches!(t, Ty::Var(_))).then_some(true));
     let own = |n: &str| sum && numbered(n, 'S');
     let why = || format!("{param} takes `{}`, and the function is passed as `Step<{}, {}>`, which takes and gives values as compiled code holds them (tenonc.md 3.1)", takes.short(&own), x.short(&own), gives.short(&own));
     variable(of, 0, &ps, &x, "is called on").or_else(|| variable(to, 1, r, &gives, "is to give")).or_else(|| Some(why().into()))
@@ -645,11 +674,24 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
         msg.contains(": tenon_lang::Foreign`").then_some(())?;
         notes.filter_map(|n| n.strip_prefix("required for `")).find_map(|n| n.split_once("` to implement `Pass<")).map(|(ty, _)| ty)
     };
-    let passed = || ["Pass", "Given", "Deep", "Part", "FormDeep", "FormPart", "Converted"].into_iter().find_map(&bound).or_else(dynamic);
+    // Of a conversion by the form, what is made is an argument of the trait.
+    let made = || {
+        let (_, r) = msg.split_once(": Gives<").or_else(|| msg.split_once(": Makes<"))?;
+        first_type(r.trim_start_matches("'_, "))
+    };
+    let passed = || ["Pass", "Given", "Deep", "Part", "FormDeep", "FormPart", "Converted"].into_iter().find_map(&bound).or_else(dynamic).or_else(made);
     let declared = sig.type_text(&sig.result);
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
+    let valueless = || {
+        let notes = m["children"].as_array()?.iter().filter_map(|n| n["message"].as_str());
+        let mut made = notes.filter_map(|n| n.split_once("Out<").and_then(|(_, r)| RustType::start(r)));
+        made.rfind(|t| t.head == "Result" && t.args.first().is_some_and(|a| a.text == "()"))
+    };
     let owned = || ["Owned", "FormOwned", "ConvertedOwned"].into_iter().find_map(&bound);
-    let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<").or_else(|| r.split_once(": FormOut<"))).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
+    let out_bound = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<").or_else(|| r.split_once(": FormOut<")));
+    let given_out = out_bound.and_then(|(_, r)| first_type(r));
+    // The `Result` whose error is declared a text, which rustc does not find to be one.
+    let unwritten = msg.strip_prefix('`').and_then(|m| m.strip_suffix("` doesn't implement `std::fmt::Display`")).filter(|_| closure || c.args.is_empty());
     let found_ty = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
     let found = found_ty.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
     let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
@@ -692,7 +734,10 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
             Ty::Fn(_, r) => passed().map(|t| (vec![&**r], t, "is a Rust closure giving")),
             t => passed().or_else(owned).filter(|t| mutable || !t.starts_with("&mut ")).map(|ty| (vec![t], ty, "takes")),
         };
-        part.and_then(|(tys, rust, does)| variable_at_fault(sig, &tys, &RustType::parse(rust)?, None, &format!("{param} {does}")))
+        part.and_then(|(tys, rust, does)| {
+            let at = |t: &RustType| variable_at_fault(sig, &tys, t, None, &format!("{param} {does}"));
+            at(&RustType::parse(rust)?).or_else(|| made_for(m, &tys).and_then(|t| at(&t)))
+        })
     } else if let (None, Some(t), true) = (arg, given_out, has_variable(&sig.result)) {
         of_copy = !mutated.is_empty();
         RustType::parse(t).and_then(|t| variable_at_fault(sig, &[&sig.result], &t, None, "it gives"))
@@ -732,6 +777,9 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
         }
     } else if let (true, Some(ty)) = (closure, expected) {
         format!("{param} is @closure, and the Rust function takes `{ty}`, not a Rust closure")
+    } else if let Some(ty) = unwritten {
+        let what = if closure { format!("{param} is a Rust closure taking an error `{ty}`") } else { format!("it gives an error `{ty}`") };
+        format!("{what}, which is not taken as text: it does not implement `Display` (tenonc.md 3.2)")
     } else if let (true, Some(ty)) = (closure, given_out) {
         format!("{param} is a Rust closure taking `{ty}`, which is not taken as the function's parameter (tenonc.md 3.2)")
     } else if let (true, Some(ty)) = (closure, passed()) {
@@ -761,7 +809,12 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
         }
     } else if let Some(ty) = given_out {
-        if ty.contains("dyn ") {
+        if let Some(r) = valueless().filter(|_| ty == "()") {
+            let leave = if sig.result.result_of().is_some() { ": leave the result out" } else { "" };
+            format!("it gives `{}`, whose `Ok` holds no value for {declared}{leave} (tenonc.md 3.2)", r.text)
+        } else if out_bound.and_then(|(t, _)| RustType::parse(t)).is_some_and(|t| t.head == "Result") {
+            format!("it gives `{ty}` where {declared} takes a `Result` (tenonc.md 3.2)")
+        } else if ty.contains("dyn ") {
             format!("it gives `{ty}`, which is not taken as {declared}; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)")
         } else {
             not_taken(ty)

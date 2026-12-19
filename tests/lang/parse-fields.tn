@@ -31,7 +31,7 @@
 # ---
 (type t <a: (x: num, y: numm)>)
 
-# expect error: 1:25: unknown type numm in (type t <a: (x: num, y: numm)>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:25: unknown type numm in (type t <a: (x: num, y: numm)>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (type t <a: (x:)>)
@@ -393,7 +393,7 @@ make:(text, num)->account = acc
 (type account <acc: (name: text, balance: num)>)
 (def (f a) (case (acc (b:nope = .balance)) 1 a))
 
-# expect error: 2:26: b:nope in (acc (b:nope = .balance)): unknown type nope; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym account, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:26: b:nope in (acc (b:nope = .balance)): unknown type nope; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b) account, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (type pair <two: (num, num) | dot>)

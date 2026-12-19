@@ -264,7 +264,7 @@ cap = 0
 (import imports.flow)
 (def (f x:a) x)
 
-# expect error: 3:11: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 3:11: unknown type a of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # All written forms of parameter types.

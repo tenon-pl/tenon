@@ -141,19 +141,20 @@ r = (compile "a+b")
 | `[text]` | `Vec<&str>`、`Vec<String>`、`Vec<PathBuf>`、`&[&str]`、`&[String]`、`Vec<Arc<str>>`、`&[Arc<str>]` |
 | 别的 `[X]`、`X?` | `Vec<X>`、`&[X]`、`&Vec<X>`；`Option<X>`、`Option<&X>`（`X` 是第 4 节以外的类型的 Rust 类型） |
 | 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<T>`、`&[T]`，放在 `Rc` 里的 `T` 还有 `Vec<&T>`，别的 `T` 还有 `&Vec<T>`；`T?`：`Option<&T>`、`Option<T>`；声明成 `Box<dyn Trait>` 的 `T` 也可以是 `&dyn Trait` |
+| `(result X Y)` | `Result<X', Y'>`、`&Result<X', Y'>`，`X'` 和 `Y'` 各照下面嵌套类型那一行；放在 `Rc` 里的库的类型也可以按值收，是 `T` |
 | 数、`text`、带 `@clone` 的库的类型 | 也可以是 `&dyn Display`（std 的 `std::fmt::Display`），值的 Rust 类型实现它时 |
-| 这些、`X?` 和 `[X]` | 也可以是 `&dyn Debug`，值的 Rust 类型实现它时：文本写在引号里（`"a"`），`X?` 写成 `Some(..)`、`None`，`[X]` 写成 `[..]` |
+| 这些、`X?`、`(result X Y)` 和 `[X]` | 也可以是 `&dyn Debug`，值的 Rust 类型实现它时：文本写在引号里（`"a"`），`X?` 写成 `Some(..)`、`None`，`result` 写成 `Ok(..)`、`Err(..)`，`[X]` 写成 `[..]` |
 | 元组 | 元组，每个位置照上表 |
-| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）和载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
+| 里面是列表、option、result 或元组的列表、option 或 result（`[(text, num)]`、`[text]?`、`[[num]]`、`[(result num text)]`） | 同样形状的 `Vec`、`Option`、`Result` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）和载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `&S`（`S: Step<A', B'>` 或 `S: Cond<A'>`），或 `&dyn Step<A', B'>`、`&dyn Cond<A'>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节）；`A'` 和 `B'` 是编译后的代码存这些值的类型 |
 | 写成 `f:A->B...` 的函数参数 | `&[&dyn Step<A', B'>]`，或 `S: Step<A', B'>` 的 `&[S]`，函数个数不限，可以一个也没有 |
-| `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是它的类型的 Rust 类型（见上），文本是 `String`、`PathBuf` 或 `Arc<str>`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
+| `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是它的类型的 Rust 类型（见上），文本是 `String`、`PathBuf` 或 `Arc<str>`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，`(result X Y)` 是 `Result<X', Y'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |
 | `@literal s`，字面量的文本（《[词法和语法](syntax_cn.md#literals)》 第 8 节） | `&str`；结果同别的函数的一样收（第 3.2 节） |
 | 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md)》 第 3 节） |
-| `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数 `A`，按值收（参数本身是和类型时也可以是 `&A`）；在别的类型里（`[light]`、`light?`、`[(light, num)]`）同下一行的 `a`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
-| 类型变量 `a`：源里看不见同名类型的名字，怎么拼都算（《[词法和语法](syntax_cn.md#types)》 第 4 节） | 类型参数 `A`，按值收，就是编译后的代码存这个值的类型（列表是 std 的 `List<T>`，存在 `Rc` 里的库类型是 `Rc`）；在别的类型里（`[a]`、`a?`、`[(a, text)]`、`@mut` 参数、`@closure` 函数收和给的值），是本表的各种形状，`a` 的地方是 `A`：`&[A]`、`Vec<A>`、`Option<A>`、`Option<&A>`、`&[Vec<A>]`、`Vec<(A, String)>`、`&mut Vec<A>` |
+| `X?` 和 `result` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数 `A`，按值收（参数本身是和类型时也可以是 `&A`）；在别的类型里（`[light]`、`light?`、`[(light, num)]`）同下一行的 `a`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
+| 类型变量 `a`：源里看不见同名类型的名字，怎么拼都算（《[词法和语法](syntax_cn.md#types)》 第 4 节） | 类型参数 `A`，按值收，就是编译后的代码存这个值的类型（列表是 std 的 `List<T>`，存在 `Rc` 里的库类型是 `Rc`）；在别的类型里（`[a]`、`a?`、`[(a, text)]`、`@mut` 参数、`@closure` 函数收和给的值），是本表的各种形状，`a` 的地方是 `A`：`&[A]`、`Vec<A>`、`Option<A>`、`Option<&A>`、`&[Vec<A>]`、`Vec<(A, String)>`、`&mut Vec<A>`；在 `result` 里是 `Result<A, E>`，或者各个类型变量都按引用收，是 `Result<&A, &E>`；旁边是放在 `Rc` 里的库的类型时只按值收，是 `Result<&T, A>` |
 
 <details>
 <summary>细节</summary>
@@ -162,7 +163,7 @@ r = (compile "a+b")
 - 元组就是参数、或是别的元组的一个位置时，多长都行：Rust 函数收位置一样多的 Rust 元组。Rust 只为至多 12 个位置的元组实现它的 trait，所以在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，声明的元组至多 12 个位置；更多时 `tenonc` 指出是哪个参数或结果：
 
   ```text
-  M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
+  M.NAME: its parameter xs:[(num, ...)] holds a tuple of 13 positions inside a list, an option, a result or a library type, where a Rust library function has one of at most 12 (tenonc.md 3.1)
   ```
 
   类型变量和不带 `@closure` 的函数收任意长的，存成 `tenon_lang::rt::Long`（《[宿主怎样登记](host_cn.md)》 第 10.3 节）。
@@ -225,8 +226,9 @@ r = (compile "a+b")
 | 库的类型 `T` | `T`；声明成 `Box<dyn Trait>` 的 `T`：`Box<dyn Trait>` |
 | `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
 | `X?` | `X` 可以给出的类型的 `Option` |
-| `X?` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<A: Clone>(xs: &[A]) -> Option<A>`） |
-| 带类型变量的类型 | 编译后的代码存的类型：`a` 是 `A`，`a?` 是 `Option<A>`，`[a]` 是 `tenon_std::List<A>`；不做转换 |
+| `(result X Y)` | `Result<T, E>`：`T` 是 `X` 可以给出的类型，`E` 是 `Y` 可以给出的类型；`Y` 是 `text` 时 `E` 可以是任何 `E: Display`，文本是 `Display` 写出的（[见下](#errors)） |
+| `X?` 和 `result` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<A: Clone>(xs: &[A]) -> Option<A>`） |
+| 带类型变量的类型 | 编译后的代码存的类型：`a` 是 `A`，`a?` 是 `Option<A>`，`[a]` 是 `tenon_std::List<A>`；不做转换。`result` 的两个类型各自收：`(result a text)` 是 `Result<A, ParseIntError>` |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
 
@@ -239,8 +241,32 @@ r = (compile "a+b")
 <a id="errors"></a>
 **库的错误和几种接法**
 
-- 库函数给出 `Result<T, E>`（`E: Display`，库自己的错误类型）时，`extern` 照 `T` 声明结果；`Result<(), E>` 不声明结果。
-- `Err(e)` 是运行时错误。消息是 `extern` 的全名加 `e` 的 `Display`：`plain.parse: invalid digit found in string`（《[标准库](std_cn.md#crates)》 第 1 节）。
+- 库函数给出 `Result<T, E>` 时，由声明决定 `Err` 做什么：
+
+| `extern` 声明的 | `Ok(v)` | `Err(e)` |
+|---|---|---|
+| `T` 的类型；`Result<(), E>` 不声明结果 | 给出 `v` | 结束运行（`E: Display`） |
+| `(result T 的类型, E 的类型)` | 给出 `v` 的 `ok` | 给出 `e` 的 `err` |
+
+```text
+(extern @rust plain_lib::results::parse (parsed s:text) num)                        # fn parse(s: &str) -> Result<i64, ParseIntError>
+(extern (parse s:text) (result num text))                                           # 同一个函数
+(foreign @rust std::num::ParseIntError parse_error obj)
+(extern @rust plain_lib::results::parse (parse_e s:text) (result num parse_error))  # 同一个函数
+```
+
+  `(parsed "x")` 结束运行；`(parse "x")` 给出 `(err "invalid digit found in string")`，由程序决定怎么办：
+
+```text
+(def (number_of s:text) (case (ok n) n (err _) 0 (parse s)))
+(print (number_of "12") (number_of "x"))      # 写出 12 0
+```
+
+- 运行的错误写出 `extern` 的全名和 `e` 的 `Display`：`plain.parse: invalid digit found in string`（《[标准库](std_cn.md#crates)》 第 1 节）。
+- `result` 的 `E`：声明成 `text` 时是 `Display` 写出的文本，所以文本类型就是那段文本（`PathBuf` 也是，同表里一样）；声明成别的类型时照表收：库的类型、数、元组、`X?`。
+- 别的类型里的 `Result` 也是 `result`：`Vec<Result<T, E>>` 是 `[(result t e)]`，`Option<Result<T, E>>` 是 `(result t e)?`。整个结果是 `Result<Result<T, E1>, E2>` 时，声明成 `(result t e1)` 由外层的 `Err` 结束运行，声明成 `(result (result t e1) e2)` 两层都给出。
+- `tenon_lang::Error` 同别的 `E` 一样：声明成 `text` 时是它的消息。函数值失败时给出的是运行的错误，在进程里以失败的库函数的名字开头。
+- `Result<(), E>` 不是 `result`，因为 `ok` 没有值可带：不要声明结果。
 - 声明不说 Rust 的类型，同一个 Tenon 类型可以接几种。
 
 <details>
@@ -338,6 +364,9 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` unfit.tn:12:16: ... its parameter for t:tallly takes `&Tally` for tallly, and no type of that name is known here, so it is a type variable, whose values go by value (tenonc.md 3.1); did you mean tally? `` | 声明写了源里看不见的类型名，也可以在列表、可选值、元组或函数类型里，而函数在那里收或给的类型不是这个变量代表的；这一行以这个名字的位置开头 |
 | `` its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1) `` | 泛型函数，收类型变量的值的引用 |
 | `` it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2) `` | 给出的带类型变量的类型不是编译后的代码存的类型 |
+| `` it gives `std::result::Result<(), Refused>`, whose `Ok` holds no value for (result num text): leave the result out (tenonc.md 3.2) `` | 给出 `Result<(), E>`，而声明的结果是 `result` |
+| `` it gives `i64` where (result num text) takes a `Result` (tenonc.md 3.2) `` | 声明写了 `result` 的地方给出的不是 `Result`，或者一个套一个时比声明的少一层 |
+| `` it gives an error `Job`, which is not taken as text: it does not implement `Display` (tenonc.md 3.2) `` | 给出的 `Result<T, E>` 声明成 `(result t text)`，而没有什么写得出 `E`；闭包收的值里是 `` its parameter for f:(result num text)->num is a Rust closure taking an error `Job`, ... `` |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
 | rustc 的消息 | 别的 |
 

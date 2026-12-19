@@ -3,7 +3,7 @@ use tenon_lang::{Full, Sym};
 use tenon_lang::ir::*;
 use super::{R, Gen, Repr, Pass, pass_of, input_pass, CX_ARG};
 use super::convert::{argument, lent_rc, same, take, told, whole};
-use super::types::{has_vars, open};
+use super::types::{Way, has_vars, is_text, open, sum_of};
 use super::dicts::Dm;
 use super::body::{Fc, local};
 use super::tuples::{FLAT, bare, field, joined, tuple_of};
@@ -199,7 +199,7 @@ impl<'f> Fc<'f> {
                             Some(_) if told(&p.ty, &sig.wheres) => pass(&format!("&{v}")),
                             Some(s) if whole(s, &vt) => v,
                             Some(s) => argument(s, &vt, &format!("&{v}"), b.callee.name),
-                            None if holds_rc(&p.ty) => self::given(&v, b.callee.name),
+                            None if holds_rc(&p.ty) => given_of(g, &p.ty, &vt, &v, b.callee.name)?,
                             None => pass_expr(g, &p.ty, &vt, &format!("&{v}"), b.callee.name, own, typed_by_function(p))?,
                         },
                     };
@@ -212,9 +212,15 @@ impl<'f> Fc<'f> {
             given.push(e);
         }
         let site = site.filter(|_| sig.at);
+        let full = match ty {
+            // Nothing reads the result, whose type still says whether an `Err` ends the run.
+            Ty::Nothing => sig.result.map_vars(&mut |v| b.types.get(v as usize).cloned().unwrap_or(Ty::Var(v))),
+            t => t.clone(),
+        };
+        let wrap = wrap_of(&gives(sig, &full), own || host.sig.is_some());
         let call = match sig.params.iter().chain(&sig.last).any(|p| p.closure) {
-            true => closures_call(&path, b.callee.name, &given, site.as_deref()),
-            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given, coerced, site.as_deref()),
+            true => closures_call(&path, b.callee.name, &given, &wrap, site.as_deref()),
+            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given, &wrap, coerced, site.as_deref()),
         };
         if mutable {
             return mutable_call(g, sig, ty, &call, b.callee.name);
@@ -242,10 +248,14 @@ impl<'f> Fc<'f> {
             return Ok(format!("{{ let (k, x) = rt::tail_parts({call}); match k {{\n{arms}_ => unreachable!(\"a @tail parameter\"),\n}} }}"));
         }
         let vars = has_vars(&sig.result);
-        if *ty == Ty::Nothing || vars && host.sig.as_ref().is_none_or(|s| same(&s.result, ty)) {
+        if *ty == Ty::Nothing || vars && host.sig.as_ref().is_some_and(|s| same(&s.result, ty)) {
             return Ok(call);
         }
         match &host.sig {
+            None if vars => match sig.result.result_of() {
+                Some(_) => Ok(format!("rt::back_of({:?}, {})", b.callee.name.to_string(), out_halves(g, &sig.result, ty, &call, own)?)),
+                None => Ok(call),
+            },
             None => out_expr(g, ty, &call, b.callee.name),
             Some(s) => g.result(&s.result, ty, &call, vars),
         }
@@ -253,14 +263,15 @@ impl<'f> Fc<'f> {
 
     /// The call of the host function `name` at `path` on the Rust expressions `args`: given the
     /// context where it takes one or its signature is not known (`rt::host`), else called directly;
-    /// its error at `site` where it has one (`placed`).
-    fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String], coerced: bool, site: Option<&str>) -> String {
+    /// what it gives read by `wrap` (`wrap_of`), its error at `site` where it has one (`placed`).
+    #[allow(clippy::too_many_arguments)]
+    fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String], wrap: &str, coerced: bool, site: Option<&str>) -> String {
         let name = name.to_string();
         if sig.is_some_and(|s| !s.takes_cx) {
-            return format!("{}?", placed(site, &format!("rt::wrap({path}({})).ok({name:?})", args.join(", "))));
+            return format!("{}?", placed(site, &format!("{wrap}({path}({})).ok({name:?})", args.join(", "))));
         }
         let cx = self.cx();
-        format!("{}?", placed(site, &format!("rt::wrap({}).ok({name:?})", on_host(cx, path, args, coerced))))
+        format!("{}?", placed(site, &format!("{wrap}({}).ok({name:?})", on_host(cx, path, args, coerced))))
     }
 
     /// Argument `k` of the host function `b` declared `sig`, `a`, for its declared parameter `p`:
@@ -374,7 +385,8 @@ impl<'f> Fc<'f> {
             return self.read(g, a);
         }
         if holds_rc(&p.ty) {
-            return Ok(given(&self.read(g, a)?, b.callee.name));
+            let x = self.read(g, a)?;
+            return given_of(g, &p.ty, &t, &x, b.callee.name);
         }
         let own = of_host(b.callee.name);
         if own && as_held(&t) {
@@ -456,18 +468,27 @@ impl<'f> Fc<'f> {
             let mut args = Vec::new();
             for (k, a) in given.iter().enumerate() {
                 let t = self.atom_ty(a);
+                let (p, fit) = method_param(*full, k, &t);
                 args.push(match sig.as_ref().and_then(|s| s.args().get(k)).map(|h| &h.shape) {
                     Some(s) if lent_rc(s, &t) => self::given(&self.read(g, a)?, *full),
                     Some(s) if whole(s, &t) => self.read(g, a)?,
                     Some(s) => argument(s, &t, &self.refer(g, a)?, *full),
-                    None if holds_rc(&t) => self::given(&self.read(g, a)?, *full),
+                    None if holds_rc(&p) => {
+                        let x = self.read(g, a)?;
+                        given_of(g, &p, &t, &x, *full)?
+                    }
                     None => {
                         let r = self.refer(g, a)?;
-                        pass_expr(g, &t, &t, &r, *full, of_host(*full), false)?
+                        pass_expr(g, &p, &t, &r, *full, of_host(*full), fit)?
                     }
                 });
             }
-            let call = self.host_expr(&path, *full, sig.as_ref(), &args, false, None);
+            let given = match ty {
+                Ty::Nothing => extern_decl(*full).map_or(Ty::Nothing, |s| s.result.clone()),
+                t => t.clone(),
+            };
+            let wrap = wrap_of(&given, of_host(*full) || sig.is_some());
+            let call = self.host_expr(&path, *full, sig.as_ref(), &args, &wrap, sig.is_none() && method_reads_types(*full), None);
             return match (*ty == Ty::Nothing, &sig) {
                 (true, _) => Ok(call),
                 (false, None) => out_expr(g, ty, &call, *full),
@@ -493,11 +514,13 @@ impl<'f> Fc<'f> {
 pub(super) fn closure_gives(g: &mut Gen, p: &Ty, t: &Ty, name: Full) -> R<String> {
     let name = name.to_string();
     let given = |make: &str| format!("match {make}(v, &mut Default::default(), {name:?}) {{ Ok(v) => v, Err(e) => rt::fail(e) }}");
+    if let Some(form) = given_form(g, p, t)? {
+        return Ok(given(&format!("<{form} as rt::Gives<_>>::give")));
+    }
     Ok(match (holds_rc(t), open(p)) {
         (true, true) => fitted(g, p, t, None, "rt::ByPass", &given("(&&&&f).given"))?,
         (true, false) => given("rt::Given::given"),
-        (false, true) => format!("match (&v, &mut Default::default()) {{ (x, s) => {} }}", fitted(g, p, t, None, "rt::ByPass", "(&&&&f).made(x, s)")?),
-        (false, false) => "rt::Pass::pass(&v, &mut Default::default())".to_string(),
+        (false, fit) => passed(g, p, t, "&v", fit, nested(t))?,
     })
 }
 
@@ -574,6 +597,20 @@ pub(super) fn reads_types(sig: &tenon_lang::Sig) -> bool {
     has_coerced(sig) || sig.params.iter().chain(&sig.last).any(|p| typed_by_function(p) && !matches!(p.ty, Ty::Fn(..)) && fits(&p.ty, p.mutable))
 }
 
+/// The declared type of the parameter `k` of the `extern` method `full`, called on a value of type `t`, and whether
+/// the Rust function alone tells what its argument is (`typed_by_function`).
+pub(super) fn method_param(full: Full, k: usize, t: &Ty) -> (Ty, bool) {
+    match extern_decl(full).and_then(|d| d.param(k)) {
+        Some(p) => (p.ty.clone(), typed_by_function(p)),
+        None => (t.clone(), false),
+    }
+}
+
+/// `reads_types` of the declaration of the `extern` method `full`.
+pub(super) fn method_reads_types(full: Full) -> bool {
+    extern_decl(full).is_some_and(reads_types)
+}
+
 /// Whether the Rust function alone tells what the argument for `p` is: no `@rust`, no slice of several (`x:a...`).
 pub(super) fn typed_by_function(p: &tenon_lang::Param) -> bool {
     p.rust.is_none() && p.rep != ParamRep::Many
@@ -596,16 +633,42 @@ fn fits(t: &Ty, mutable: bool) -> bool {
 /// as `how`.
 fn fitted(g: &mut Gen, p: &Ty, t: &Ty, form: Option<String>, how: &str, make: &str) -> R<String> {
     let how = form.map_or(how.to_string(), |f| format!("rt::ByParts<{f}>"));
-    let (x, form) = (g.rty(t)?, g.open_form(p, t)?);
-    Ok(format!("'fit: {{ use rt::{{AsConverted as _, AsForm as _, AsHeld as _, AsOption as _, AsWhole as _, GivenForm as _, GivenHeld as _, OwnedForm as _, OwnedHeld as _}}; let f = rt::fit::<_, {x}, {form}, {how}>(); if false {{ let p = f.taken(); unreachable!(); break 'fit p }} {make} }}"))
+    let (x, form) = (g.rty(t)?, g.open_form(p, t, Way::To)?);
+    Ok(format!("'fit: {{ use rt::{{AsConverted as _, AsForm as _, AsHeld as _, AsParts as _, AsWhole as _, GivenForm as _, GivenHeld as _, OwnedForm as _, OwnedHeld as _}}; let f = rt::fit::<_, {x}, {form}, {how}>(); if false {{ let p = f.taken(); unreachable!(); break 'fit p }} {make} }}"))
 }
 
 /// The call of the Rust library function at `path` of the `extern` item `name` on the Rust
 /// expressions `args`, some of them Rust closures (`@closure`): called directly, so rustc reads
 /// the closures' types from the function's, inside `rt::caught`, which gives the error of a
-/// closure that failed; its error at `site` where it has one (`placed`).
-fn closures_call(path: &str, name: Full, args: &[String], site: Option<&str>) -> String {
-    format!("{}?", placed(site, &format!("rt::caught(|| rt::wrap({path}({})).ok({:?}))", args.join(", "), name.to_string())))
+/// closure that failed; what it gives read by `wrap` (`wrap_of`), its error at `site` where it has one (`placed`).
+fn closures_call(path: &str, name: Full, args: &[String], wrap: &str, site: Option<&str>) -> String {
+    format!("{}?", placed(site, &format!("rt::caught(|| {wrap}({path}({})).ok({:?}))", args.join(", "), name.to_string())))
+}
+
+/// What the Rust function of the declaration `sig` gives of the result of type `t`: not the values of `@mut`
+/// parameters after the call, nor what its `@tail` parameters give.
+pub(super) fn gives(sig: &tenon_lang::Sig, t: &Ty) -> Ty {
+    match t {
+        _ if sig.params.iter().any(|p| p.tail) => Ty::Nothing,
+        t if !sig.params.iter().chain(&sig.last).any(|p| p.mutable) => t.clone(),
+        Ty::Tuple(ts) if !sig.mut_values_alone() => ts[0].clone(),
+        _ => Ty::Nothing,
+    }
+}
+
+/// The function of `rt` that reads what a Rust function gives as a value of type `t` or an error of the run: of a
+/// declared result, the Rust type tells whether an `Err` is the value or ends the run; `own`, that of a function
+/// written for the language.
+pub(super) fn wrap_of(t: &Ty, own: bool) -> String {
+    let (mut depth, mut t) = (0, t);
+    while let Some((a, _)) = t.result_of() {
+        (depth, t) = (depth + 1, a);
+    }
+    match depth {
+        0 => "rt::wrap".into(),
+        _ if own => "rt::wrap_own".into(),
+        n => format!("rt::wrap_in::<{}(){}, _>", "(".repeat(n), ",)".repeat(n)),
+    }
 }
 
 /// The argument of the `@mut` parameter `p` of the Rust library function of `name` declared `sig`
@@ -613,7 +676,7 @@ fn closures_call(path: &str, name: Full, args: &[String], site: Option<&str>) ->
 /// in `mut_argJ`, which `mutable_call` declares, so rustc reads its type from the function's
 /// parameter or its `@rust`.
 pub(super) fn mutable_arg(g: &mut Gen, sig: &tenon_lang::Sig, p: &tenon_lang::Param, t: &Ty, x: &str, name: Full) -> R<String> {
-    let (j, name, form) = (mut_index(sig, p), name.to_string(), g.form(t)?);
+    let (j, name, form) = (mut_index(sig, p), name.to_string(), g.form(t, Way::To)?);
     if typed_by_function(p) && fits(&p.ty, true) {
         return fitted(g, &p.ty, t, form, "rt::ByPass", &format!("mut_arg{j} = (&&&&f).owned({x}, {name:?})?; &mut mut_arg{j}"));
     }
@@ -686,27 +749,30 @@ pub(super) fn pass_expr(g: &mut Gen, p: &Ty, t: &Ty, r: &str, name: Full, own: b
                     let at = format!("(*{r}).{}", field(k, ts.len()));
                     match &ps[k] {
                         Ty::Var(_) => Ok(format!("{at}.clone()")),
-                        p if holds_rc(p) => Ok(given(&format!("{at}.clone()"), name)),
+                        p if holds_rc(p) => given_of(g, p, &ts[k], &format!("{at}.clone()"), name),
                         p => pass_expr(g, p, &ts[k], &format!("&{at}"), name, own, fit),
                     }
                 })
                 .collect::<R<_>>()?;
             joined(&parts)
         }
-        _ => {
-            let parts = nested(t) && !(own && holds_long(t));
-            let form = if parts { g.form(t)? } else { None };
-            match form {
-                // What the parameter borrows lives in the `match`, as long as the statement.
-                form if fit && fits(p, false) => {
-                    let made = fitted(g, p, t, form, if parts { "rt::ByDeep" } else { "rt::ByPass" }, "(&&&&f).made(x, s)")?;
-                    format!("match ({r}, &mut Default::default()) {{ (x, s) => {made} }}")
-                }
-                Some(form) => format!("rt::FormDeep::<{form}>::deep_of({r}, &mut Default::default())"),
-                None if parts => format!("rt::Deep::deep({r}, &mut Default::default())"),
-                None => pass(r),
-            }
+        _ => passed(g, p, t, r, fit && fits(p, false), nested(t) && !(own && holds_long(t)))?,
+    })
+}
+
+/// The Rust value made of the compiled one of type `t`, declared `p`, that the reference `r` reads: where `fit`, by
+/// what the function takes; of `parts`, as a whole.
+fn passed(g: &mut Gen, p: &Ty, t: &Ty, r: &str, fit: bool, parts: bool) -> R<String> {
+    let form = if parts { g.form(t, Way::To)? } else { None };
+    Ok(match form {
+        // What the parameter borrows lives in the `match`, as long as the statement.
+        form if fit => {
+            let made = fitted(g, p, t, form, if parts { "rt::ByDeep" } else { "rt::ByPass" }, "(&&&&f).made(x, s)")?;
+            format!("match ({r}, &mut Default::default()) {{ (x, s) => {made} }}")
         }
+        Some(form) => format!("rt::FormDeep::<{form}>::deep_of({r}, &mut Default::default())"),
+        None if parts => format!("rt::Deep::deep({r}, &mut Default::default())"),
+        None => pass(r),
     })
 }
 
@@ -714,14 +780,14 @@ pub(super) fn pass_expr(g: &mut Gen, p: &Ty, t: &Ty, r: &str, name: Full, own: b
 /// of type `t` as compiled code holds it, by reference: `rt::Pass` makes several types of one, and
 /// nothing else tells rustc which the function is to take. A list or another type with parameters
 /// of a library with code has no such one reading.
-pub(super) fn by_reference(name: Full, t: &Ty) -> bool {
+fn by_reference(name: Full, t: &Ty) -> bool {
     let one = matches!(t, Ty::Foreign(e, ts) if ts.is_empty() || tenon_lang::installed().rust_type(*e).is_none());
     one && extern_path(name).is_some_and(|p| matches!(p.trim_start_matches("::"), "tenon_lang::rt::eq" | "tenon_lang::rt::display" | "tenon_lang::rt::debug"))
 }
 
 /// Whether the registered source of the `extern` item `name` is that of a host's own library
 /// declared without code (`Library::declared_host`), its functions written for the language.
-fn of_host(name: Full) -> bool {
+pub(super) fn of_host(name: Full) -> bool {
     tenon_lang::installed().declares_host(name.module())
 }
 
@@ -730,23 +796,23 @@ pub(super) fn holds_long(t: &Ty) -> bool {
     match t {
         Ty::Tuple(ts) => ts.len() > FLAT || ts.iter().any(holds_long),
         Ty::Foreign(_, ts) => ts.iter().any(holds_long),
-        _ => t.opt_of().is_some_and(holds_long),
+        _ => t.rust_sum().is_some_and(|(_, ts)| ts.iter().any(holds_long)),
     }
 }
 
-/// Whether `t` is a tuple or an option that holds a tuple of more than 12 positions: of a list
+/// Whether `t` is a tuple, an option or a result that holds a tuple of more than 12 positions: of a list
 /// `rt::Pass` makes itself or a reference to it.
 fn as_held(t: &Ty) -> bool {
     !matches!(t, Ty::Foreign(..)) && holds_long(t)
 }
 
-/// Whether `t` is an option, or a foreign type with type arguments, of which an argument is a
-/// tuple, an option or such a foreign type.
+/// Whether `t` is a result, or an option or a foreign type with type arguments of which an argument is a
+/// tuple, an option, a result or such a foreign type.
 fn nested(t: &Ty) -> bool {
-    let shaped = |x: &Ty| matches!(x, Ty::Tuple(_)) || matches!(x, Ty::Foreign(_, xs) if !xs.is_empty()) || x.opt_of().is_some();
+    let shaped = |x: &Ty| matches!(x, Ty::Tuple(_)) || matches!(x, Ty::Foreign(_, xs) if !xs.is_empty()) || x.rust_sum().is_some();
     match t {
         Ty::Foreign(_, xs) => xs.iter().any(shaped),
-        _ => t.opt_of().is_some_and(shaped),
+        _ => t.result_of().is_some() || t.opt_of().is_some_and(shaped),
     }
 }
 
@@ -760,6 +826,47 @@ pub(super) fn pass(r: &str) -> String {
 /// it is given, `name` the function's full name.
 pub(super) fn given(x: &str, name: Full) -> String {
     format!("rt::Given::given({x}, &mut Default::default(), {:?})?", name.to_string())
+}
+
+/// The `rt::Form` of the result type `t` declared `p` by which `rt::Gives` makes an argument, where it is one that
+/// holds a type held in an `Rc`.
+fn given_form(g: &mut Gen, p: &Ty, t: &Ty) -> R<Option<String>> {
+    let (Some((a, e)), Some((ta, te))) = (p.result_of().filter(|_| holds_rc(p)), t.result_of()) else { return Ok(None) };
+    let mut part = |p: &Ty, t: &Ty| match in_rc(p) {
+        true => {
+            let held = g.rty(t)?;
+            Ok::<_, String>(format!("rt::InRc<{}>", held.strip_prefix("Rc<").and_then(|t| t.strip_suffix('>')).unwrap_or(&held)))
+        }
+        false if open(p) => Ok(format!("rt::Beside<{}>", g.open_form(p, t, Way::To)?)),
+        false => Ok(format!("rt::Beside<{}>", g.form_text(t, Way::To)?)),
+    };
+    Ok(Some(format!("Result<{}, {}>", part(a, ta)?, part(e, te)?)))
+}
+
+/// The argument declared `p`, a type that holds one held in an `Rc`, made of the value `x` of type `t`, given up.
+pub(super) fn given_of(g: &mut Gen, p: &Ty, t: &Ty, x: &str, name: Full) -> R<String> {
+    Ok(match given_form(g, p, t)? {
+        Some(form) => format!("<{form} as rt::Gives<_>>::give({x}, &mut Default::default(), {:?})?", name.to_string()),
+        None => given(x, name),
+    })
+}
+
+/// The compiled value of type `t`, declared a result `p` that holds a type variable, of what a library function
+/// gives: each of its two types by itself as any result is, what is of a type variable as it is.
+fn out_halves(g: &mut Gen, p: &Ty, t: &Ty, e: &str, own: bool) -> R<String> {
+    let (Some((pa, pe)), Some((ta, te))) = (p.result_of().filter(|_| has_vars(p)), t.result_of()) else {
+        return match has_vars(p) {
+            true => Ok(e.to_string()),
+            false => out_value(g, t, e, own),
+        };
+    };
+    let ok = out_halves(g, pa, ta, "x", own)?;
+    let err = match is_text(te) && !has_vars(pe) {
+        true => formed("rt::Shown", "x"),
+        false => out_halves(g, pe, te, "x", own)?,
+    };
+    let held = sum_of(t).and_then(Sum::held_as).expect("a result is held as Rust's");
+    Ok(format!("match {e} {{ Ok(x) => {}, Err(x) => {} }}", g.tagged(t, held.tag("Ok"), Some(ok))?, g.tagged(t, held.tag("Err"), Some(err))?))
 }
 
 /// The compiled value of type `t` of the result `e` of the Rust library function of the `extern`
@@ -796,14 +903,14 @@ fn out_value(g: &mut Gen, t: &Ty, e: &str, own: bool) -> R<String> {
 /// `out_whole` of a value declared `p`: what is of a type variable stays as it is.
 pub(super) fn out_declared(g: &mut Gen, p: &Ty, t: &Ty, e: &str) -> R<String> {
     match has_vars(p) {
-        true => Ok(formed(&g.open_form(p, t)?, e)),
+        true => Ok(formed(&g.open_form(p, t, Way::From)?, e)),
         false => out_whole(g, t, e),
     }
 }
 
 /// The compiled value of type `t` made of the Rust value `e` as a whole.
 pub(super) fn out_whole(g: &mut Gen, t: &Ty, e: &str) -> R<String> {
-    Ok(match g.form(t)? {
+    Ok(match g.form(t, Way::From)? {
         Some(form) => formed(&form, e),
         None => format!("rt::Out::out({e})"),
     })
@@ -822,7 +929,7 @@ pub(super) fn check_library(name: Full, sig: &tenon_lang::Sig) -> R<()> {
             Ty::Tuple(ts) if !apart && ts.len() > FLAT => Some(ts.len()),
             Ty::Tuple(ts) => ts.iter().find_map(|t| long(t, apart)),
             Ty::Foreign(_, ts) => ts.iter().find_map(|t| long(t, false)),
-            _ => t.opt_of().and_then(|t| long(t, false)),
+            _ => t.rust_sum().and_then(|(_, ts)| ts.iter().find_map(|t| long(t, false))),
         }
     }
     let error = |what: String, n: usize, how: &str| Err(format!("{name}: {what} holds a tuple of {n} positions {how}, where a Rust library function has one of at most {FLAT} (tenonc.md 3.1)"));
@@ -834,14 +941,14 @@ pub(super) fn check_library(name: Full, sig: &tenon_lang::Sig) -> R<()> {
             }
             Ty::Fn(..) => (None, ""),
             t if p.mutable => (long(t, false), "in a @mut parameter"),
-            t => (long(t, true), "inside a list, an option or a library type"),
+            t => (long(t, true), "inside a list, an option, a result or a library type"),
         };
         if let Some(n) = found {
             return error(format!("its parameter {}:{}", p.name, sig.type_text(&p.ty)), n, how);
         }
     }
     match long(&sig.result, true) {
-        Some(n) => error(format!("its result {}", sig.type_text(&sig.result)), n, "inside a list, an option or a library type"),
+        Some(n) => error(format!("its result {}", sig.type_text(&sig.result)), n, "inside a list, an option, a result or a library type"),
         None => Ok(()),
     }
 }

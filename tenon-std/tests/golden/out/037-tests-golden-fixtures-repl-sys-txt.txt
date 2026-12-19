@@ -6,31 +6,20 @@ tenon repl < tests/golden/fixtures/repl/sys.txt
 > (read "a")
 > (import std.sys)
 > :browse sys
+# The content of the file path, UTF-8, as it is.
+(extern (sys.read path:text) (result text text))
+# Makes s the content of the file path, made where it is not there; ok carries the bytes written.
+(extern (sys.write path:text s:text) (result num text))
+# Adds s at the end of the file path, made where it is not there; ok carries the bytes added.
+(extern (sys.append path:text s:text) (result num text))
+# What is left of standard input, UTF-8, to its end; "" at its end.
+(extern (sys.stdin) (result text text))
 # The program's arguments, without its name.
 (extern (sys.args) [text])
-# read, its value what ok makes of the content or err of the text that says why not.
-(extern (sys.read_with ok:text->a err:text->a path:text) a)
-# write, as read_with.
-(extern (sys.write_with ok:num->a err:text->a path:text s:text) a)
-# append, as read_with.
-(extern (sys.append_with ok:num->a err:text->a path:text s:text) a)
-# stdin, as read_with; name is what the text of an error calls it.
-(extern (sys.stdin_with ok:text->a err:text->a name:text) a)
-# Ends the run with the error msg.
-(extern (sys.fail_with msg:text) a)
-(type (result a e) <ok: a | err: e>)
-# defined by def:
-(sys.read path:text) (sys.result text text)
-(sys.write path:text s:text) (sys.result num text)
-(sys.append path:text s:text) (sys.result num text)
-(sys.stdin) (sys.result text text)
-(sys.must r:(sys.result a b)) a where b: show
-(sys.check r:(sys.result a b)) where b: show
 > :i read
-read is a function of module std.sys
+read is a built-in function of module std.sys
 # The content of the file path, UTF-8, as it is.
-# (read path:text) (result text text)
-(def (sys.read path:text) (read_with ok err path))
+(extern (sys.read path:text) (result text text))
 > (read "tests/golden/no-such.txt")
 > (case (ok s) s (err e) e (read "tests/golden/no-such.txt"))
 "cannot read tests/golden/no-such.txt: not found"

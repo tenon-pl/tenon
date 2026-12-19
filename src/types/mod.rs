@@ -584,13 +584,9 @@ impl Sum {
         self.tags.binary_search_by_key(&n, |(t, _)| *t).ok().map(|k| self.tags[k].1.as_ref())
     }
 
-    /// `X` where it is the `@rust Option` type given `X`, which compiled code holds as `Option<X>`.
-    pub fn opt_of(&self) -> Option<&Ty> {
-        let p = crate::types::sums::rust_option()?;
-        match &self.args[..] {
-            [x] if self.def == p.alias => Some(x),
-            _ => None,
-        }
+    /// The type of Rust compiled code holds its values as, where its definition is marked `@rust`.
+    pub fn held_as(&self) -> Option<&'static sums::HeldSum> {
+        sums::held_as(self.def)
     }
 
     /// Whether `o` is a sum of the same definition, whose arguments may differ.
@@ -627,11 +623,30 @@ impl Ty {
         Ty::Fn(Tys::one(a), b.into())
     }
 
+    /// The type of Rust its values are held as and the types its type parameters stand for, where it is a sum whose
+    /// definition is marked `@rust`.
+    #[inline]
+    pub fn rust_sum(&self) -> Option<(sums::RustSum, &[Ty])> {
+        match self {
+            Ty::Sum(s) => s.held_as().map(|h| (h.rust, &s.args[..])),
+            _ => None,
+        }
+    }
+
     /// `X` where it is the `@rust Option` type given `X`.
     #[inline]
     pub fn opt_of(&self) -> Option<&Ty> {
-        match self {
-            Ty::Sum(s) => s.opt_of(),
+        match self.rust_sum() {
+            Some((sums::RustSum::Option, [x])) => Some(x),
+            _ => None,
+        }
+    }
+
+    /// `A` and `E` where it is the `@rust Result` type given them.
+    #[inline]
+    pub fn result_of(&self) -> Option<(&Ty, &Ty)> {
+        match self.rust_sum() {
+            Some((sums::RustSum::Result, [a, e])) => Some((a, e)),
             _ => None,
         }
     }
@@ -1698,7 +1713,7 @@ mod tests {
         assert_eq!(returned.params_of(), (&[num.clone()][..], &Ty::parse("num->num").unwrap()));
         assert_eq!(Ty::function(&[num], Ty::parse("num->num").unwrap()), returned);
         assert!(Ty::parse("pipe").is_err());
-        for (bad, msg) in [("int", "unknown type int"), ("group", "unknown type group"), ("a", "unknown type a; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text, "), ("any", "unknown type any"), ("text->", "unknown type text->"), ("->num", "unknown type ->num"), ("(num, [text]", "unknown type (num, [text]"), ("(num, int)", "unknown type int")] {
+        for (bad, msg) in [("int", "unknown type int"), ("group", "unknown type group"), ("a", "unknown type a; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text (result a b), "), ("any", "unknown type any"), ("text->", "unknown type text->"), ("->num", "unknown type ->num"), ("(num, [text]", "unknown type (num, [text]"), ("(num, int)", "unknown type int")] {
             let e = Ty::parse(bad).unwrap_err();
             assert!(e.contains(msg), "{bad}: {e}");
         }

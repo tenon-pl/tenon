@@ -253,27 +253,27 @@ x:u8 = 3
 # Names that are no types.
 x:foo = 3
 
-# expect error: 2:3: x:foo = 3: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:3: x:foo = 3: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f) x:[foo] = 3 |> x)
 
-# expect error: 1:13: x:[foo] = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:13: x:[foo] = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 1 |> (a:foo, b) = (1, 2)
 
-# expect error: 1:9: a:foo in (a:foo, b) = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:9: a:foo in (a:foo, b) = ...: unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f o) (case (some v:foo) v none 0 o))
 
-# expect error: 1:26: v:foo in (some v:foo): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:26: v:foo in (some v:foo): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f o) (case (some (a, b:foo)) a none 0 o))
 
-# expect error: 1:30: b:foo in (some (a, b:foo)): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:30: b:foo in (some (a, b:foo)): unknown type foo; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (type (box a) <boxed: a>)
@@ -289,7 +289,7 @@ x:(num _) = 3
 # ---
 x:(_ num) = 3
 
-# expect error: 1:4: x:(_ num) = 3: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:4: x:(_ num) = 3: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Types that do not read.

@@ -4,4 +4,4 @@ tenon -e "(def (f x:bogus) x)"
 1
 ==== stdout
 ==== stderr
-<-e>:1:11: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text, X?, [X], (A, B) and A->B
+<-e>:1:11: unknown type bogus of parameter x; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text (result a b), X?, [X], (A, B) and A->B

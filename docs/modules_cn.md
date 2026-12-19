@@ -66,10 +66,11 @@
 | `std.pipe` | `id`、`union`、`first`、`same` | std（`tenon-std/src/pipe.tn`） |
 | `std.num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `bitwise` 和它的方法 `& \| ^ << >>`、前缀的 `~`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、`div`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | std（`tenon-std/src/num.tn`） |
 | `std.io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | std（`tenon-std/src/io.tn`） |
+| `std.result` | 类型定义 `(type @rust Result (result a e) <ok: a \| err: e>)` 和它的标签 `ok`、`err`，`must`、`check` | std（`tenon-std/src/result.tn`） |
 | `std.f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
 | `std.text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
 | `std.dict` | 外部类型 `dict`，`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | std（`tenon-std/src/dict.tn`）；不是每个程序都打开，由 `import` 读入 |
-| `std.sys` | 类型 `(result a e)` 和它的标签 `ok`、`err`，`read`、`write`、`append`、`stdin`、`args`、`must`、`check` | 库 `std.sys`（`tenon-std/src/sys.tn`），宿主装了它才有；由 `import` 读入 |
+| `std.sys` | `read`、`write`、`append`、`stdin`、`args` | 库 `std.sys`（`tenon-std/src/sys.tn`），宿主装了它才有；由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |
 
 <a id="import"></a>
@@ -83,7 +84,7 @@
 - 被导入的源的各项在导入的位置读入：定义照常登记，顶层语句在那里执行一次（第 3.1 节）。同一个程序里一个源只导入一次；再写这个 import 只是在这里也打开它。已经打开了的，再写不改变什么，登记的源里也一样：一个源看得见它的任何一个 import 打开的模块的名字，每个算一次，之前或之后带 `@qualified` 的 import 不影响。
 - import 读入并打开它；带 `@qualified`（`(import @qualified M)`）只读入，之后它的名字带模块写。
 - 一个源就是一个模块，模块名由定义它的语句决定：文件的模块是它的路径（`dir/io.tn` 是模块 `dir.io`，它自己也用 `dir.io` 称呼自己）；登记的源的模块是它的库的名字加上它自己的名字（`std.text`、`toy.sym`），和库同名的源就是库的名字（`toy`）；运行的程序是模块 `program`。
-- 每个程序打开 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io` 和宿主声明每个程序都打开的模块，它们不经 `import`。程序导入的文件也打开这些。
+- 每个程序打开 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.result` 和宿主声明每个程序都打开的模块，它们不经 `import`。程序导入的文件也打开这些。
 - 登记的源不打开它没有导入的模块：它只看得见自己导入的模块。
 - 打开只对写 `import` 的那个源有效：导入的文件打开的模块，导入它的程序看不到。
 - `@junction` 或 `@convert` 的定义只在它所在的模块里起作用。带 `@export` 时，它在每个打开那个模块的模块里也起作用：自己写 `(import M)` 打开的，或者因为每个程序都打开它。

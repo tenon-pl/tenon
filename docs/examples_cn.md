@@ -436,11 +436,9 @@ ps = [p, origin]
 <a id="errors"></a>
 ## 15. 在第一个错误处停下管线
 
-这里每个检查给出一个 `result`。接点 `then` 把 `ok` 里的值交给下一个检查，`lift` 对给出普通数的步骤做同样的事。`err` 原样传下去，后面的步骤不运行。`check` 本身只是一条普通的管线。
+这里每个检查给出一个 `result`。接点 `then` 把 `ok` 里的值交给下一个检查，`lift` 对给出普通数的步骤做同样的事。`err` 原样传下去，后面的步骤不运行。`tried` 本身只是一条普通的管线。
 
 ```tenon program
-(type @derive show (result a) <ok: a | err: text>)
-
 (def @junction (apply step x) (step x))
 (def @junction (then step r) (case (ok v) (step v) (err m) (err m) r))
 (def @junction (lift step r) (case (ok v) (ok (step v)) (err m) (err m) r))
@@ -448,19 +446,20 @@ ps = [p, origin]
 (def (positive n:num) (if (n > 0) ok (err "not positive") n))
 (def (at_most k:num n:num) (if (n <= k) ok (err "too big") n))
 (def (half n:num) (if (n - n / 2 * 2 == 0) (ok (n / 2)) (err "odd") n))
-(def (check n:num) n |> positive |> (at_most 100) |> half |> (id * 10))
+(def (tried n:num) n |> positive |> (at_most 100) |> half |> (id * 10))
+(def (said r) (case (ok n) (show n) (err why) why r))
 
-(print (check 42))
-(print (check 0))
-(print (check 500))
-(print (check 7))
+(print (said (tried 42)))
+(print (said (tried 0)))
+(print (said (tried 500)))
+(print (said (tried 7)))
 ```
 
 ```text
-(ok 210)
-(err not positive)
-(err too big)
-(err odd)
+210
+not positive
+too big
+odd
 ```
 
 规则：《[求值](evaluation_cn.md#examples)》 第 9 节，《[函数定义](functions_cn.md#junction-defs)》 第 10 节

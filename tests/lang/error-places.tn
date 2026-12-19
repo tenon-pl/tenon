@@ -65,12 +65,12 @@ a = 2 * b
 # A type expression: the type name it does not know.
 (def (f x:(opt bogus)) x)
 
-# expect error: 2:16: type (opt bogus) of parameter x: unknown type bogus; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:16: type (opt bogus) of parameter x: unknown type bogus; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (type t <x: num | y: bogus>)
 
-# expect error: 1:22: unknown type bogus in (type t <x: num | y: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:22: unknown type bogus in (type t <x: num | y: bogus>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # _ in a type that a definition writes in full.
@@ -206,7 +206,7 @@ q = 1
 # ---
 (q:(num, zz) = (1, 2)) |> 1
 
-# expect error: 1:10: q:(num, zz) = ...: unknown type zz; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:10: q:(num, zz) = ...: unknown type zz; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # A part of the type of an impl's head.
@@ -250,12 +250,12 @@ q = 1
 # ---
 (trait (tr a) (m x:a y:(opt zz)) num)
 
-# expect error: 1:29: unknown type zz in (trait (tr a) (m x:a y:(opt zz)) num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:29: unknown type zz in (trait (tr a) (m x:a y:(opt zz)) num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (trait (tr a) (m x:a) [zz])
 
-# expect error: 1:24: unknown type zz in (trait (tr a) (m x:a) [zz]); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:24: unknown type zz in (trait (tr a) (m x:a) [zz]); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym (result a b), X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (trait (tr a) (m x:a y:(num, _)) num)

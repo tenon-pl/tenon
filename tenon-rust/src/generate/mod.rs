@@ -1,5 +1,5 @@
 //! The IR of a program written as Rust: a foreign type the Rust type its item declares (`num`
-//! `u64`, `[X]` `tenon_std::List<X>`), the `@rust Option` alias `Option`, another sum an `enum` of its own (carried
+//! `u64`, `[X]` `tenon_std::List<X>`), the `@rust Option` alias `Option` and the `@rust Result` one `Result`, another sum an `enum` of its own (carried
 //! values in `Rc`), a tuple a tuple, of more than 12 positions an `rt::Long`, a function value `rt::FnVal`; each
 //! function an `fn` returning `Result<_, Error>`, its function parameters generic `&F: rt::Func`, its
 //! parameters borrowed or taken as ownership marks them; a function argument a Rust closure
@@ -29,7 +29,7 @@ use tenon_lang::ir::*;
 use types::{Types, copy, word};
 use dicts::Dm;
 use body::Fc;
-use calls::out_expr;
+use calls::{of_host, out_expr, wrap_of};
 use uses::{cycles, given_new};
 mod height;
 
@@ -269,9 +269,10 @@ impl<'p> Gen<'p> {
                 Some(s @ Shape::Str(..)) => format!("<{}>::from({text})", self.shape_ty(s, &Ty::Nothing)?),
                 _ => text,
             };
+            let wrap = wrap_of(&l.ty, of_host(l.callee.name) || host.sig.is_some());
             let call = match &host.sig {
-                Some(s) if !s.takes_cx => format!("rt::wrap({}({text})).ok({:?})?", host.path, l.callee.name.to_string()),
-                _ => format!("rt::wrap(rt::host(cx, {}, ({text},))).ok({:?})?", host.path, l.callee.name.to_string()),
+                Some(s) if !s.takes_cx => format!("{wrap}({}({text})).ok({:?})?", host.path, l.callee.name.to_string()),
+                _ => format!("{wrap}(rt::host(cx, {}, ({text},))).ok({:?})?", host.path, l.callee.name.to_string()),
             };
             let v = match &host.sig {
                 Some(s) => self.result(&s.result, &l.ty, &call, true)?,

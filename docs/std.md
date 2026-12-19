@@ -2,11 +2,11 @@
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
-- The modules are `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.f64`, `std.text` and `std.dict`, together called **std**. A program imports them by these names and writes their functions without the `std.`: `list.map`, `text.trim` ([Names and modules](modules.md#lookup) section 4).
-- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64,text,dict}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
+- The modules are `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`, together called **std**. A program imports them by these names and writes their functions without the `std.`: `list.map`, `text.trim` ([Names and modules](modules.md#lookup) section 4).
+- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,result,f64,text,dict}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Each of their sources imports the modules it uses (`(import std.num)`), as every registered source does, and they import each other in no cycle: `std.num` imports nothing, the others import `std.num`, and `std.text` and `std.dict` also `std.io` and `std.list` ([Names and modules](modules.md#import) section 3).
-- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `std.f64`, `std.text` and `std.dict` are not opened: a program writes `(import std.f64)` or `(import @qualified std.f64)` (sections 7 to 9).
+- Each of their sources imports the modules it uses (`(import std.num)`), as every registered source does, and they import each other in no cycle: `std.num` imports nothing, the others import `std.num`, `std.result` also `std.io`, and `std.text` and `std.dict` also `std.io` and `std.list` ([Names and modules](modules.md#import) section 3).
+- Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `std.f64`, `std.text` and `std.dict` are not opened: a program writes `(import std.f64)` or `(import @qualified std.f64)` (sections 7 to 9).
 - The crate `tenon-std` also has the module `std.sys` (files, standard input, arguments), a library of its own that a host adds or leaves out (section 10).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
@@ -30,7 +30,7 @@ l = [1, 2]                                      # [1, 2]
 
 A builtin function's signature is declared with `extern` in a registered source, and its body is implemented in Rust.
 
-- The sources are std's eight and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
+- The sources are std's nine and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
 - A host lists with `Library::opens` the modules every program opens; functions of other modules are visible only after the program `import`s that module.
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
@@ -112,7 +112,7 @@ The item `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` in a source names the packag
 | in a git repository | `@git "URL"`, at the commit one of `@branch "NAME"`, `@tag "NAME"` and `@rev "COMMIT"` chooses, else at the head of its default branch: `(crate "regex" @git "https://github.com/rust-lang/regex" @tag "1.10.0")` |
 
 - Features: each `@feature "F"` turns one on, and `@no_default_features` turns the default features off: `(crate "serde" "1" @feature "derive" @no_default_features)`.
-- A library function may give `Result<T, E>` (`E: Display`, the library's own error type). The `extern` declares its result as `T`; `Result<(), E>` declares no result. `Err(e)` is a runtime error.
+- A library function may give `Result<T, E>` (`E: Display`, the library's own error type). The `extern` declares its result as `T`, and `Err(e)` is a runtime error, or as a `result`, and `Err(e)` gives `err`; `Result<(), E>` declares no result ([Using Rust libraries: tenonc](tenonc.md#errors) section 3.2).
 
 <details>
 <summary>Details</summary>
@@ -1274,20 +1274,17 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 <a id="sys"></a>
 ## 10. Module std.sys
 
-Files, standard input and the program's arguments; what can fail gives a `result`, and the program decides what to do about it.
+Files, standard input and the program's arguments. What can fail gives a `result` (section [11](#result)), whose `err` carries a text, and the program decides what to do about it.
 
 - This module is a library of its own, `tenon_std::sys::library()`, which a host adds or leaves out. The command `tenon`, the programs of `tenonc build` and the commands of `tenonc tenon` have it. A Rust host adds it beside `tenon_std::library()`, a Python program turns it on ([Python bindings](python.md#sys) section 2), and the web has none.
 - No program opens it: a program writes `(import std.sys)`, or `(import @qualified std.sys)` and then full names.
 
 ```text
-(type (result a e) <ok: a | err: e>)
 (sys.read path:text) (result text text)
 (sys.write path:text s:text) (result num text)
 (sys.append path:text s:text) (result num text)
 (sys.stdin) (result text text)
 (sys.args) [text]
-(sys.must r:(result a e)) a where e: show
-(sys.check r:(result a e)) where e: show
 ```
 
 | Function | Meaning |
@@ -1297,14 +1294,10 @@ Files, standard input and the program's arguments; what can fail gives a `result
 | `(append PATH S)` | Adds `S` at the end of `PATH`, which is made where it is not there; `ok` carries the number of bytes added |
 | `stdin` | What is left of standard input, to its end, which is UTF-8; `""` once it is at its end |
 | `args` | The arguments the program is given, in order, without its name ([Programs](program.md#command) section 4) |
-| `(must R)` | The value of `ok`; for `err` the run ends, its error what `show` writes of what it carries, a text as it is |
-| `(check R)` | No value; for `err` the run ends as with `must` |
 
 - **No failure ends the run but through `must` and `check`.** A file that is not there, a directory, a full disk, content that is no UTF-8: each gives `err` and a text that names the operation and the path, such as `cannot read data.txt: not found`.
-- **A `result` is not passed over in silence.** It has no `show`, so a program whose value it is, and a `print` of it, are check errors; a step that drops it has a warning ([Evaluation](evaluation.md#passing) section 2). Take it apart by `case`, or give it to `must` or `check`.
 - Content is read and written as it is: no line end is changed. `text.lines` leaves out a return before a line end, so the lines of a file that holds `a`, return, line end, `b`, return, line end are `[a, b]`.
 - A path counts from the current directory.
-- What `err` carries may be of any type, so a program's own functions can give a `result` with reasons of their own. `must` and `check` need `show` of it; without one it is a check error that names the type: `must: stop has no show: write (impl (show stop) ...)`.
 
 This program, `prog.tn`, uses each way of taking a `result`:
 
@@ -1347,10 +1340,76 @@ sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
 4 bytes to notes.txt
 ```
 
+<details>
+<summary>Details</summary>
+
+**Reasons**
+
+- The Rust code is in `tenon_std::sys`.
+- The text of an `err` is the operation (`cannot read`, `cannot write`, `cannot append to`), the path as written (`stdin` for standard input), and the reason. These reasons are the same on every platform; any other is the system's own text:
+
+| Reason | When |
+|---|---|
+| `not found` | no such file, or no such directory on the way to it, also for `write` and `append` |
+| `permission denied` | the system does not let the program |
+| `is a directory` | the path is one |
+| `not UTF-8` | the content read is no UTF-8 text |
+
+- After a `write` or `append` that failed, nothing is promised about what the file holds.
+
+**Standard input**
+
+- Each evaluation of `stdin` reads: the second gives `""`. `tenon -` reads the program from standard input to its end, so there it gives `""` at once. In `tenon repl` fed by a file or a pipe it takes the lines that are left.
+
+**Errors**
+
+- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`: the host leaves it out
+- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`: `read` written with no import
+- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`: a `result` nothing takes apart
+
+</details>
+
+<a id="result"></a>
+## 11. Module std.result
+
+What can fail gives a `result`: the value, or why there is none. Every program opens this module.
+
+```text
+(type @rust Result (result a e) <ok: a | err: e>)
+(result.must r:(result a e)) a where e: show
+(result.check r:(result a e)) where e: show
+```
+
+| Function | Meaning |
+|---|---|
+| `(must R)` | The value of `ok`; for `err` the run ends, its error what `show` writes of what it carries, a text as it is |
+| `(check R)` | No value; for `err` the run ends as with `must` |
+
+```tenon
+(def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))   # (half n:num) (result num text)
+(case (ok n) n (err _) (-1) (half 8))     # 4
+(case (ok n) n (err _) (-1) (half 7))     # -1
+(case (ok n) (show n) (err why) why (half 7))   # "odd"
+(must (half 8))                           # 4
+(must (half 7))                           # error: odd
+(check (half 8))
+(check (half 7))                          # error: odd
+(half 8)                                  # error: ... (result num text) has no show: ...
+```
+
+- **No `err` ends the run but through `must` and `check`.**
+- **A `result` is not passed over in silence.** It has no `show`, so a program whose value it is, and a `print` of it, are check errors; a step that drops it has a warning ([Evaluation](evaluation.md#passing) section 2). Take it apart by `case`, or give it to `must` or `check`.
+- What `err` carries may be of any type, so a program's own functions can give a `result` with reasons of their own. `must` and `check` need `show` of it; without one it is a check error that names the type: `must: stop has no show: write (impl (show stop) ...)`.
+- The functions of `std.sys` give a `result` (section [10](#sys)). So does the function of a Rust library that gives a `Result`, where its `extern` is declared so ([Using Rust libraries: tenonc](tenonc.md#errors) section 3.2):
+
+```text
+(extern (parse s:text) (result num text))   # fn parse(s: &str) -> Result<i64, ParseIntError>
+```
+
 <a id="stop-at-err"></a>
 #### Stopping a pipeline at the first `err`
 
-Two junctions of the program's own make a pipeline skip the steps after the first `err`. `sys` does not define them, since they change what `|>` means.
+Two junctions of the program's own make a pipeline skip the steps after the first `err`. No module of std defines them, since they change what `|>` means.
 
 `lift` is for a step that gives a plain value, `pass` for one that gives a `result`. Here `go` is `(go p:text) (result num text)`:
 
@@ -1399,7 +1458,6 @@ Several programs can share them: with `@export` they stand in a file that each p
 
 ```text
 # stops.tn
-(import std.sys)
 (def @export @junction (apply step x) (step x))
 (def @export @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @export @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
@@ -1493,37 +1551,12 @@ close a.txt
 <details>
 <summary>Details</summary>
 
-**Reasons**
-
-- The text of an `err` is the operation (`cannot read`, `cannot write`, `cannot append to`), the path as written (`stdin` for standard input), and the reason. These reasons are the same on every platform; any other is the system's own text:
-
-| Reason | When |
-|---|---|
-| `not found` | no such file, or no such directory on the way to it, also for `write` and `append` |
-| `permission denied` | the system does not let the program |
-| `is a directory` | the path is one |
-| `not UTF-8` | the content read is no UTF-8 text |
-
-- After a `write` or `append` that failed, nothing is promised about what the file holds.
+- `@rust Result` has compiled code and host functions hold a `result` as Rust's `Result` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
+- A program's own `result`, `ok`, `err`, `must` or `check` hides this module's; the full names, `std.result.ok` or `result.ok`, still mean these ([Names and modules](modules.md#lookup) section 4).
 
 **`must` and `check`**
 
 - In a run in process the error is at the call of `must` or `check`; a compiled program writes the text alone, as for any failure of a library function ([Checks and warnings](errors.md#runtime) section 2).
 - `check` has no value, so as a step it passes on the `result` it was given ([Evaluation](evaluation.md#passing) section 2). Where no later statement gives a value, `(write p s) |> check` so leaves the program a `result` as its value, which is a check error. Write `(check (write p s))`.
-
-**Standard input**
-
-- Each evaluation of `stdin` reads: the second gives `""`. `tenon -` reads the program from standard input to its end, so there it gives `""` at once. In `tenon repl` fed by a file or a pipe it takes the lines that are left.
-
-**Other names**
-
-- The module also declares the functions the others are made of, which a program need not use. `read_with`, `write_with`, `append_with` and `stdin_with` are given what to do with the value and with the text of a failure: `(read_with ok err path)` is `(read path)`. `fail_with` ends the run with a text.
-- The Rust code is in `tenon_std::sys`.
-
-**Errors**
-
-- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`: the host leaves it out
-- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`: `read` written with no import
-- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`: a `result` nothing takes apart
 
 </details>

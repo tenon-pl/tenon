@@ -9,7 +9,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Budget, Gen, R};
-use super::calls::{check_library, check_structural, closure_gives, given, holds_long, mutable_arg, mutable_call, on_host, out_expr, pass_expr, reads_types, typed_by_function};
+use super::calls::{check_library, check_structural, closure_gives, given_of, gives, holds_long, mutable_arg, mutable_call, on_host, out_expr, out_whole, pass_expr, reads_types, typed_by_function, wrap_of};
 use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
 
@@ -148,7 +148,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                     closures = true;
                     head.push(format!("x{k}: {run}"));
                     let ys: Vec<String> = (0..ps.len()).map(|j| format!("y{j}")).collect();
-                    let outs: Vec<String> = ys.iter().map(|y| format!("rt::Out::out({y})")).collect();
+                    let outs = ys.iter().zip(ps).map(|(y, t)| out_whole(g, t, y)).collect::<R<Vec<_>>>()?;
                     let x = match outs.len() {
                         1 => outs[0].clone(),
                         _ => tuple_of(&outs, joined),
@@ -177,7 +177,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         }
         let e = match (p.mutable, holds_rc(&p.ty)) {
             (true, _) => mutable_arg(g, sig, p, &p.ty, &format!("a{k}"), full)?,
-            (false, true) => given(&format!("a{k}"), full),
+            (false, true) => given_of(g, &p.ty, &p.ty, &format!("a{k}"), full)?,
             (false, false) => pass_expr(g, &p.ty, &p.ty, &format!("&a{k}"), full, false, typed_by_function(p))?,
         };
         args.push(match (p.mutable, p.rust) {
@@ -185,9 +185,10 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             _ => e,
         });
     }
+    let wrap = wrap_of(&gives(sig, &sig.result), false);
     let call = match closures {
-        true => format!("rt::caught(|| rt::wrap({path}({})).named({:?}))?", args.join(", "), full.to_string()),
-        false => format!("rt::wrap({}).named({:?})?", on_host("cx", &path, &args, reads_types(sig)), full.to_string()),
+        true => format!("rt::caught(|| {wrap}({path}({})).named({:?}))?", args.join(", "), full.to_string()),
+        false => format!("{wrap}({}).named({:?})?", on_host("cx", &path, &args, reads_types(sig)), full.to_string()),
     };
     let (result, end) = match &sig.result {
         _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),
@@ -229,22 +230,19 @@ fn rust_type(g: &mut Gen, full: Full, sig: &tenon_lang::Sig, t: &Ty) -> R<String
 
 /// Whether `rt::Conv` converts the Rust type of `t`.
 fn converts(g: &mut Gen, t: &Ty) -> R<bool> {
-    if let Some(x) = t.opt_of() {
-        return converts(g, x);
-    }
-    match t {
-        Ty::Fn(..) => Ok(false),
-        Ty::Sum(_) | Ty::Rec(_) => Ok(!g.valueless(t)?),
-        Ty::Foreign(_, ts) | Ty::Tuple(ts) => {
-            for t in ts.iter() {
-                if !converts(g, t)? {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
+    let parts = match t {
+        _ if let Some((_, ts)) = t.rust_sum() => ts,
+        Ty::Fn(..) => return Ok(false),
+        Ty::Sum(_) | Ty::Rec(_) => return Ok(!g.valueless(t)?),
+        Ty::Foreign(_, ts) | Ty::Tuple(ts) => &ts[..],
+        _ => return Ok(true),
+    };
+    for t in parts {
+        if !converts(g, t)? {
+            return Ok(false);
         }
-        _ => Ok(true),
     }
+    Ok(true)
 }
 
 fn pathless(module: Sym, name: Sym) -> String {

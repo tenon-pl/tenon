@@ -19,4 +19,4 @@
 (def (to_text n:num) "a")
 (def (inc n:num) n + 1)
 (def (nums_of xs:[num]) (unfit_vars.map_nums inc xs))
-(print (unfit_vars.steps_of of_text 1) (unfit_vars.gives_to to_text 1) (unfit_vars.nested [[1]]) (nums_of [1]))
+(print (unfit_vars.steps_of of_text 1) (unfit_vars.gives_to to_text 1) (unfit_vars.nested [[1]]) (nums_of [1]) (case (ok l) (list.length l) (err _) 0 (unfit_vars.listed 1)))

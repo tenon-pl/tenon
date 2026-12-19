@@ -74,9 +74,9 @@
 </details>
 
 <a id="type-definitions"></a>
-## 2. 类型定义：@derive、@written、@rust Option、递归类型
+## 2. 类型定义：@derive、@written、@rust、递归类型
 
-类型定义定义一个和类型；它的属性生成实现、给出它的写法、标出它是 Rust 的 `Option` 或给出提示用的函数，它的右边可以引用它自己。
+类型定义定义一个和类型；它的属性生成实现、给出它的写法、标出它是 Rust 的 `Option` 或 `Result`、或给出提示用的函数，它的右边可以引用它自己。
 
 ```text
 (type NAME <...>)                 # 不带参数
@@ -84,6 +84,7 @@
 (type @derive eq @derive show (NAME a ...) <...>)   # 带生成的 eq、show 的实现
 (type @written "_?" (NAME a) <...>)                # 它的写法，登记的源里（语言的 opt）
 (type @rust Option (NAME a) <TAG | TAG: a>)        # 它的值是 Rust 的 Option，登记的源里
+(type @rust Result (NAME a e) <TAG: a | TAG: e>)   # 它的值是 Rust 的 Result，登记的源里
 (type @default F (NAME a) <...>)                   # 要带的值的地方给它时提示写 (F D X)，第 7 节
 ```
 
@@ -109,7 +110,7 @@
 |---|---|
 | `@derive TRAIT` | 给这个类型生成 `eq`、`ord` 或 `show` 的实现（《[trait 和实现](traits_cn.md#derive)》 第 8 节）；不写的话这个类型的值不能比较、不能写出 |
 | `@written "PATTERN"` | 它的写法，如 `X?` 是 `opt` 的（《[词法和语法](syntax_cn.md#types)》 第 4 节）；只在登记的源里 |
-| `@rust Option` | 标出编译后的代码和宿主函数把值当 Rust 的 `Option` 持有的类型定义（见下）；只在登记的源里 |
+| `@rust Option`、`@rust Result` | 标出编译后的代码和宿主函数把值当 Rust 的 `Option` 或 `Result` 持有的类型定义（见下）；只在登记的源里 |
 | `@default F` | 给出报错提示用的函数（第 7 节） |
 
 **`@written`**
@@ -118,10 +119,10 @@
 - std 的模块 `std.opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
 - 它只管写法。`X?` 的值怎样交给下一步，由程序和库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；核心不按名字认。
 
-**`@rust Option`**
+**`@rust Option` 和 `@rust Result`**
 
-- 这个类型的值，在编译成 Rust 的代码和有类型的宿主函数里（《[宿主怎样登记](host_cn.md)》 第 3 节）是 Rust 的 `Option`：不带值的标签是 `None`，另一个是 `Some`。它和写法无关：std 的 `opt` 两样都有。
-- 读入的所有模块里至多一个类型定义带它。这个类型定义有一个参数，名字是两个标签的和：一个带这个参数，一个不带值。
+- 这样的类型的值，在编译成 Rust 的代码和有类型的宿主函数里（《[宿主怎样登记](host_cn.md)》 第 3 节）是 Rust 的 `Option` 或 `Result`。`@rust Option` 的类型，不带值的标签是 `None`，另一个是 `Some`；`@rust Result` 的类型，带第一个参数的标签是 `Ok`，带第二个的是 `Err`。它和写法无关：std 的 `opt` 还有 `@written`，`result` 没有。
+- 读入的所有模块里，每一种至多一个类型定义带它。带 `@rust Option` 的有一个参数，名字是两个标签的和：一个带这个参数，一个不带值。带 `@rust Result` 的有两个参数，名字是两个标签的和：一个带第一个参数，一个带第二个。
 
 **名字**
 
@@ -152,8 +153,8 @@
 - `(type pair ...) defines a sum <...>; found (num, num)`（`(type pair (num, num))`）；`(type res2 ...) defines a sum <...>; found result`（`(type res2 result)`）；`(type t ...) defines a sum <...>; found <a | b>?`
 - `unknown type b in (type (t a) <x: b>)`
 - `maybe: @written is declared by a registered source`；`a type has @written once`
-- `Rust paths are only declared by the sources the language and the host register`（程序里写 `@rust Option`）
-- 登记的源里：`@rust Option is declared on opt and on maybe: one type has it`；`maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`；`maybe: @rust on a type names Option, which holds the values of a sum of two tags; found Vec`
+- `Rust paths are only declared by the sources the language and the host register`（程序里写 `@rust Option` 或 `@rust Result`）
+- 登记的源里：`@rust Option is declared on opt and on maybe: one type has it`；`maybe: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (maybe a) <none | some: a>`；`tried: @rust Result is on a type of two parameters naming two tags, one carrying the first and one the second, as in (tried a e) <ok: a | err: e>`；`maybe: @rust on a type names Option or Result, which holds the values of a sum of two tags; found Vec`
 - `unknown attribute @derived of a type; known: @derive @written @default @rust`
 - `opt has 1 type parameter, as in (opt a); found (opt num text)`（只写 `opt` 时 `found opt`）；`result has no type parameters; found (result num)`
 - `maybe is ambiguous: opt2.maybe and optderived.maybe are both visible; write one of them`：两个打开的模块都有类型 `maybe`，程序自己没有定义
@@ -459,7 +460,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - 同一个类型的值按标签比较：相同当且仅当标签相同、带的值相同。
 - `@derive show` 生成的实现照构造的写法写：`nothing`、`(just 3)`、`(cons (1, (cons (2, nil))))`、`(rect (2, 5))`；标签有字段名时按字段写，`(acc (.name = ann, .balance = 0))`（第 8 节）。标签写名字，不写模块。
 - `@derive eq` 生成的实现在标签相同、带的值相等时为 1。
-- 宿主函数以 `Value` 取或给出和类型的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。有类型的宿主函数和编译后的代码里，标了 `@rust Option` 的类型定义的值是 Rust 的 `Option`（第 2 节），例如 `list.index` 给出的 `num?`；别的和，编译后的代码用它自己写出的 `enum` 存，可以交给泛型的 Rust 函数（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
+- 宿主函数以 `Value` 取或给出和类型的值（《[宿主怎样登记](host_cn.md)》 第 7 节）。有类型的宿主函数和编译后的代码里，标了 `@rust Option`、`@rust Result` 的类型定义的值是 Rust 的 `Option`、`Result`（第 2 节），例如 `list.index` 给出的 `num?` 和 `sys.read` 给出的 `(result text text)`；别的和，编译后的代码用它自己写出的 `enum` 存，可以交给泛型的 Rust 函数（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
 
 <a id="default"></a>
 ## 7. `@default`

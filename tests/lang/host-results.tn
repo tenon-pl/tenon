@@ -1,0 +1,69 @@
+# Host functions that give and take results (docs/host.md section 5).
+(import toy)
+(import toy.results)
+(def (said r) (case (ok x) ("ok " + (show x)) (err e) ("err " + (show e)) r))
+(def (said_text r:(result _ text)) (said r))
+(print (said (halved 4)) (said (halved 5)) (said (halved_from 6)) (said (halved_from 7)))
+(def (sized s:sym) (case (ok x) (show x) (err t) (show (left t)) (short s)))
+(print (said (named "ab")) (said (named "7")) (sized (sym "ab")) (sized (sym "abcd")))
+(print (map said (all_halved [1, 2, 3, 4])))
+(print (said_text (all [(ok 1), (ok 2)])) (said (all [(ok 1), (err "a"), (err "b")])) (said (all (all_halved [2, 4]))))
+(print (weight (halved 8)) (weight (halved 9)) (length (ok (sym "abc"))) (length (err (sym "ab"))))
+(print (said (turned (halved 4))) (said (turned (halved 5))) (value (halved 4)) (value (halved 5)))
+(print (said (same (halved 4))) (said (same (halved 5))))
+(print (said (twice halved 12)) (said (twice halved 6)) (said (twice halved 3)))
+(def (or_less r:(result num text)) (case (ok n) n (err _) (-1) r))
+(print (with_half said 4) (with_half or_less 5))
+r:(result (result num text) text) = (ok (halved 5))
+q:(result (result num text) text) = (err "out")
+(print (said (inner r)) (said (inner q)))
+(def (zero_for e:text) (if (e == "") (err e) (ok 0) 0))
+(def (loud e:text) (err (e + "!")))
+(print (said (or_else zero_for (halved 5))) (said (or_else loud (halved 5))) (said (or_else zero_for (halved 4))))
+(def (inc n:num) n + 1)
+(def (tens n:num) n * 10)
+(print (either inc tens (ok 4)) (either inc tens (err 4)))
+
+# expect stderr: ok 2 err 5 is odd ok 3 err 7 is odd
+# expect stderr: ok ab err 7 ab 4
+# expect stderr: [err 1 is odd, ok 1, err 3 is odd, ok 2]
+# expect stderr: ok [1, 2] err a ok [1, 2]
+# expect stderr: 4 -8 3 2
+# expect stderr: err 2 ok 5 is odd 2 none
+# expect stderr: ok 2 err 5 is odd
+# expect stderr: ok 3 err 3 is odd err 3 is odd
+# expect stderr: ok 2 -1
+# expect stderr: err 5 is odd err out
+# expect stderr: ok 0 err 5 is odd! ok 2
+# expect stderr: 5 40
+
+# ---
+# An Error of the function ends the run.
+(import toy.results)
+(def (said r) (case (ok x) ("ok " + (show x)) (err e) ("err " + e) r))
+(print (said (halved_from 3)))
+(print (said (halved_from (-3))))
+
+# expect stderr: err 3 is odd
+# expect error: 5:14: -3 is negative
+
+# ---
+# An err nothing reads ends no run.
+(import toy.results)
+(def (f r) (print "then") |> 3)
+(print (f (same (halved 3))))
+(def (g n:num) x = (halved n) |> y = (same (halved n)) |> n)
+(print (g 3))
+
+# expect stderr: then
+# expect stderr: 3
+# expect stderr: 3
+# expect warning: def (f r): parameter r is never used in the body
+# expect warning: g: variable x is bound and never read
+# expect warning: g: variable y is bound and never read
+
+# ---
+(import toy.results)
+(print (weight (ok "a")))
+
+# expect error: 2:16: weight takes r:(result num text); (ok "a") gives (result text a)

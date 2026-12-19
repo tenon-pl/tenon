@@ -9,6 +9,7 @@ use super::builtins::NativeFn;
 use super::rep::{Carrier, Native, Shape, of_carrier};
 use crate::sym::{Full, Sym};
 use crate::types::{Sig, Ty};
+use crate::types::sums::RustSum;
 use super::value::Foreign;
 use crate::parse::source::{Text, Written, module_path, placing, registered_text, written};
 use std::any::{Any, TypeId};
@@ -735,7 +736,7 @@ impl Registry {
         let notations = crate::types::notation::read_notations(&new)?;
         crate::types::declared::read_types(&new)?;
         crate::types::traits::read_registered(&new)?;
-        crate::types::sums::read_rust_option(&new)?;
+        crate::types::sums::read_held_sums(&new)?;
         if notations {
             crate::types::notation::check()?;
         }
@@ -932,7 +933,7 @@ pub enum GitRef {
 }
 
 /// Whether the source `text` declares something that holds in every program, whatever it imports: a notation
-/// (`@written`), the type `@rust Option` or a trait of a role; it may say so of one that does not.
+/// (`@written`), a type `@rust Option` or `@rust Result` or a trait of a role; it may say so of one that does not.
 fn for_every_program(text: &str) -> bool {
     /// `s` from its next token on.
     fn token(s: &str) -> &str {
@@ -947,7 +948,7 @@ fn for_every_program(text: &str) -> bool {
         let word = &rest[..rest.find(|c: char| !crate::parse::lexer::name_char(c)).unwrap_or(rest.len())];
         match word {
             "written" => true,
-            "rust" => token(&rest[word.len()..]).starts_with("Option"),
+            "rust" => crate::types::sums::RustSum::ALL.iter().any(|r| token(&rest[word.len()..]).starts_with(r.name())),
             _ => crate::types::traits::Core::is_attribute(word),
         }
     })
@@ -1766,8 +1767,9 @@ pub(crate) fn check_rust(sig: &Sig, full: Full, imp: &Impl) -> Result<(), String
     let Impl::Native(f) = imp else { return Ok(()) };
     let Some(typed) = f.typed() else { return Ok(()) };
     let bad = |what: String| Err(format!("{}: {} ({}) {what}", sig.decl_full(), typed.path, typed.sig));
-    if crate::types::sums::rust_option().is_none() && typed.params.iter().chain([&typed.result]).any(has_opt) {
-        return bad("takes or gives an Option, and no installed source declares a type @rust Option".into());
+    let without = |r: &RustSum| crate::types::sums::held_sum(*r).is_none() && typed.params.iter().chain([&typed.result]).any(|s| has_sum(s, *r));
+    if let Some(r) = RustSum::ALL.iter().find(|r| without(r)) {
+        return bad(format!("takes or gives {} {1}, and no installed source declares a type @rust {1}", if *r == RustSum::Option { "an" } else { "a" }, r.name()));
     }
     if let Some(i) = typed.params.iter().position(|s| *s == Shape::Cx) {
         return bad(format!("takes the context as parameter {}: a host function takes it first", i + 1));
@@ -1835,13 +1837,15 @@ fn fits_param(s: &Shape, p: &crate::types::Param, each: Option<u32>) -> bool {
     }
 }
 
-/// Whether values of the shape `s` hold an Option.
-fn has_opt(s: &Shape) -> bool {
+/// Whether values of the shape `s` hold one of the Rust type `r`.
+fn has_sum(s: &Shape, r: RustSum) -> bool {
+    let has = |s: &Shape| has_sum(s, r);
     match s {
-        Shape::Opt(_) => true,
-        Shape::Cond(a) | Shape::Many(a) | Shape::TailParam(a) | Shape::Tail(a) | Shape::Apply(a) | Shape::Ref(a) => has_opt(a),
-        Shape::Step(a, b) => has_opt(a) || has_opt(b),
-        Shape::Tuple(ss) | Shape::Obj(_, _, ss) => ss.iter().any(has_opt),
+        Shape::Opt(a) => r == RustSum::Option || has(a),
+        Shape::Res(a, b) => r == RustSum::Result || has(a) || has(b),
+        Shape::Cond(a) | Shape::Many(a) | Shape::TailParam(a) | Shape::Tail(a) | Shape::Apply(a) | Shape::Ref(a) => has(a),
+        Shape::Step(a, b) => has(a) || has(b),
+        Shape::Tuple(ss) | Shape::Obj(_, _, ss) => ss.iter().any(has),
         Shape::Any | Shape::Word(..) | Shape::Float(..) | Shape::Str(..) | Shape::Cx | Shape::Dict | Shape::Nothing => false,
     }
 }
@@ -1862,6 +1866,7 @@ fn fits(s: &Shape, t: &Ty) -> bool {
         (Shape::Ref(s), t) => fits(s, t),
         (Shape::Nothing, t) => *t == Ty::Nothing,
         (Shape::Opt(s), t) => t.opt_of().is_some_and(|x| fits(s, x)),
+        (Shape::Res(a, b), t) => t.result_of().is_some_and(|(x, e)| fits(a, x) && fits(b, e)),
         (Shape::Tuple(ss), Ty::Tuple(ts)) => {
             ss.len() == ts.len() && ss.iter().zip(ts.iter()).all(|(s, t)| fits(s, t))
         }
@@ -1889,6 +1894,7 @@ fn misfit(s: &Shape, t: &Ty, gives: bool) -> Option<(bool, String)> {
     match (s, t) {
         (Shape::Ref(s), _) => misfit(s, t, gives),
         (Shape::Opt(s), _) => t.opt_of().and_then(|x| misfit(s, x, gives)),
+        (Shape::Res(a, b), _) => t.result_of().and_then(|(x, e)| misfit(a, x, gives).or_else(|| misfit(b, e, gives))),
         (Shape::Tuple(ss), Ty::Tuple(ts)) | (Shape::Obj(_, _, ss), Ty::Foreign(_, ts)) => ss.iter().zip(ts.iter()).find_map(|(s, t)| misfit(s, t, gives)),
         (Shape::Many(s), _) => misfit(s, t, gives),
         (Shape::Step(a, b), Ty::Fn(ps, y)) => misfit(a, &given(ps), !gives).or_else(|| misfit(b, y, gives)),

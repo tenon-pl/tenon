@@ -218,80 +218,136 @@ pub(crate) fn has_names(b: &Builtin) -> bool {
     tag_of(b.sig.full_name()).is_some_and(|(a, i)| !a.tags[i].fields.is_empty())
 }
 
-/// The alias marked `@rust Option`, whose values compiled code and host functions hold as Rust's
-/// `Option`: its full name, its tag that carries the value and the one that carries none, and
-/// the place of the first among the sorted tags. A registered source declares it.
-pub struct OptAlias {
+/// A type of Rust that compiled code and host functions hold the values of a sum as: the alias a registered source
+/// marks `@rust Option` or `@rust Result`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RustSum {
+    Option,
+    Result,
+}
+
+impl RustSum {
+    pub(crate) const ALL: [RustSum; 2] = [RustSum::Option, RustSum::Result];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            RustSum::Option => "Option",
+            RustSum::Result => "Result",
+        }
+    }
+
+    /// Its variants, each with the type parameter whose value it holds.
+    fn variants(self) -> [(&'static str, Option<u32>); 2] {
+        match self {
+            RustSum::Option => [("None", None), ("Some", Some(0))],
+            RustSum::Result => [("Ok", Some(0)), ("Err", Some(1))],
+        }
+    }
+
+    /// What a type marked as it is.
+    fn rule(self, name: Sym) -> String {
+        match self {
+            RustSum::Option => format!("one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>"),
+            RustSum::Result => format!("two parameters naming two tags, one carrying the first and one the second, as in ({name} a e) <ok: a | err: e>"),
+        }
+    }
+}
+
+/// An alias marked `@rust Option` or `@rust Result`: its full name and its tags in their order, each with the
+/// variant its values are held as.
+pub struct HeldSum {
+    pub rust: RustSum,
     pub alias: Full,
-    pub value: Sym,
-    pub empty: Sym,
-    pub value_at: usize,
+    pub tags: [(Sym, &'static str); 2],
 }
 
-/// The alias marked `@rust Option`, where a registered source declares one, which is read at the start.
-pub fn rust_option() -> Option<&'static OptAlias> {
-    OPTION.get(0)
+impl HeldSum {
+    /// The tag held as the variant `v`.
+    pub fn tag(&self, v: &str) -> Sym {
+        self.tags.iter().find(|(_, n)| *n == v).expect("a variant of its Rust type").0
+    }
 }
 
-static OPTION: crate::host::registry::List<OptAlias> = crate::host::registry::List::new();
+static HELD: crate::host::registry::List<HeldSum> = crate::host::registry::List::new();
+
+/// The alias marked `@rust R`, where a registered source declares one, which is read at the start.
+pub fn held_sum(r: RustSum) -> Option<&'static HeldSum> {
+    HELD.iter().find(|h| h.rust == r)
+}
+
+/// The alias of full name `def`, where it is marked `@rust`.
+pub fn held_as(def: Full) -> Option<&'static HeldSum> {
+    HELD.iter().find(|h| h.alias == def)
+}
 
 /// Reads the `@rust` attributes of the aliases of the sources `new`.
-pub(crate) fn read_rust_option(new: &[&'static crate::host::registry::Source]) -> Result<(), CheckError> {
+pub(crate) fn read_held_sums(new: &[&'static crate::host::registry::Source]) -> Result<(), CheckError> {
     let marked = |t: &crate::parse::reader::TypeItem| match t.rust {
-        None => Ok(false),
-        Some(p) if p == "Option" => Ok(true),
-        Some(p) => Err(format!("{}: @rust on a type names Option, which holds the values of a sum of two tags; found {p}", t.name)),
+        None => Ok(None),
+        Some(p) => match RustSum::ALL.into_iter().find(|r| p == r.name()) {
+            Some(r) => Ok(Some(r)),
+            None => Err(format!("{}: @rust on a type names Option or Result, which holds the values of a sum of two tags; found {p}", t.name)),
+        },
     };
-    let mut found: Option<OptAlias> = None;
+    let mut found: Vec<HeldSum> = Vec::new();
     for s in new {
         for item in &s.items()?.types {
             let read = s.read_item(item, |toks, src| {
                 let t = crate::parse::reader::type_item(toks, src)?;
                 let about = |e: String| CheckError::about(t.at.rust.as_ref(), e);
-                if !marked(&t).map_err(about)? {
-                    return Ok(None);
+                let Some(r) = marked(&t).map_err(about)? else { return Ok(None) };
+                if let Some(o) = held_sum(r).or_else(|| found.iter().find(|h| h.rust == r)) {
+                    return Err(about(format!("@rust {} is declared on {} and on {}: one type has it", r.name(), o.alias.name, t.name)));
                 }
-                if let Some(o) = rust_option().or(found.as_ref()) {
-                    return Err(about(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name)));
-                }
-                opt_alias(&t, s.module).map(Some).map_err(about)
+                read_held_sum(&t, s.module, r).map(Some).map_err(about)
             })?;
-            found = read.or(found);
+            found.extend(read);
         }
     }
-    OPTION.add(found.into_iter().collect());
+    HELD.add(found);
     Ok(())
 }
 
-/// The `OptAlias` of the item `t` of the module `module`: an alias of one parameter naming a
-/// sum of two tags, one carrying that parameter and one carrying nothing.
-fn opt_alias(t: &crate::parse::reader::TypeItem, module: Sym) -> Result<OptAlias, String> {
+/// The `HeldSum` of the item `t` of the module `module`, marked `@rust R`: a sum that has a tag for each variant
+/// of `r`, carrying the parameter that one holds.
+fn read_held_sum(t: &crate::parse::reader::TypeItem, module: Sym, r: RustSum) -> Result<HeldSum, String> {
     let name = t.name;
-    let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
-    if t.params.len() != 1 {
+    let bad = || format!("{name}: @rust {} is on a type of {}", r.name(), r.rule(name));
+    let variants = r.variants();
+    if t.params.len() != variants.iter().filter(|(_, p)| p.is_some()).count() {
         return Err(bad());
     }
     let alias = Full::new(module, name);
     let ty = crate::types::declared::ty_of(alias).map_err(CheckError::into_message)?;
     let Ty::Sum(sum) = &ty else { return Err(bad()) };
-    let tags = &sum.tags;
-    let value_at = match &tags[..] {
-        [(_, None), (_, Some(Ty::Var(0)))] => 1,
-        [(_, Some(Ty::Var(0))), (_, None)] => 0,
-        _ => return Err(bad()),
+    let held = |(tag, c): &(Sym, Option<Ty>)| {
+        let carried = match c {
+            None => None,
+            Some(Ty::Var(k)) => Some(*k),
+            Some(_) => return None,
+        };
+        variants.iter().find(|(_, p)| *p == carried).map(|(v, _)| (*tag, *v))
     };
-    Ok(OptAlias { alias, value: tags[value_at].0, empty: tags[1 - value_at].0, value_at })
+    match &sum.tags[..] {
+        [a, b] => match (held(a), held(b)) {
+            (Some(a), Some(b)) if a.1 != b.1 => Ok(HeldSum { rust: r, alias, tags: [a, b] }),
+            _ => Err(bad()),
+        },
+        _ => Err(bad()),
+    }
 }
 
-/// The tags of the `@rust Option` alias: the one that carries nothing, and the one that
-/// carries the value.
+/// The tags of the alias marked `@rust R`, by the variants of `r` (`RustSum::variants`).
 #[inline]
-pub fn opt_ids() -> (Sym, Sym) {
-    static IDS: std::sync::LazyLock<(Sym, Sym)> = std::sync::LazyLock::new(|| {
-        let p = rust_option().expect("a value held as an Option is of a type @rust Option");
-        (p.empty, p.value)
-    });
-    *IDS
+pub fn held_tags(r: RustSum) -> (Sym, Sym) {
+    static TAGS: [std::sync::LazyLock<(Sym, Sym)>; 2] = [std::sync::LazyLock::new(|| tags_of(RustSum::Option)), std::sync::LazyLock::new(|| tags_of(RustSum::Result))];
+    *TAGS[r as usize]
+}
+
+fn tags_of(r: RustSum) -> (Sym, Sym) {
+    let h = held_sum(r).unwrap_or_else(|| panic!("a value held as a Rust {0} is of a type @rust {0}", r.name()));
+    let [(a, _), (b, _)] = r.variants();
+    (h.tag(a), h.tag(b))
 }
 
 /// Whether a value of `t` can be made of finitely many tags, a reference to the sum `depth`

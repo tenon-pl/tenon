@@ -520,7 +520,7 @@ impl Lint<'_> {
         }
         let place = |tag| [Place { tag, at: 0, of: 1 }];
         let s = on.sum().ok_or("a change of no sum")?;
-        if !matches!(s.tag(from), Some(Some(_))) || on.opt_of().is_some() {
+        if !matches!(s.tag(from), Some(Some(_))) || on.rust_sum().is_some() {
             return Err(format!("a change of the tag {from} of {}, which carries no value in memory of its own", super::dump::ty_text(&on)));
         }
         self.of_tag(&c.on, &on, &place(from))?;
@@ -534,7 +534,7 @@ impl Lint<'_> {
             let [u] = &self.places(t, at)?[..] else { unreachable!("one place") };
             self.same(&self.atom_ty(a), u).map_err(|e| format!("a change: {e}"))?;
         }
-        if t.opt_of().is_some() || met.contains(&false) {
+        if t.rust_sum().is_some() || met.contains(&false) {
             return Err(format!("a change made of {} places of {tag} other than each once", c.with.len()));
         }
         Ok(())

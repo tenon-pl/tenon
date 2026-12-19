@@ -1,8 +1,8 @@
 //! The toy host of the language's tests: the library `toy`, with the element type `sym` (module
 //! `sym`, which every program opens) and the module `toy` (`(import toy)`): a budget type
 //! `tally`, built-ins taking functions, the library state and a time limit, which the built-ins
-//! that make or choose symbols check themselves; and the module `ops` (`(import toy.ops)`), of
-//! operators. It uses only the public interface of `tenon_lang`.
+//! that make or choose symbols check themselves; the module `ops` (`(import toy.ops)`), of
+//! operators; and the module `results`, of functions on results. It uses only the public interface of `tenon_lang`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -12,6 +12,7 @@ use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCon
 use tenon_std::List;
 
 pub mod ops;
+pub mod results;
 
 /// The value of the toy's `unlimited`: no limit.
 const UNLIMITED: i64 = i64::MAX;
@@ -503,6 +504,7 @@ pub fn library() -> Library {
     l.source("sym", include_str!("sym.tn"), "the toy host's element type");
     l.source("toy", include_str!("toy.tn"), "the toy host's library");
     l.source("ops", include_str!("ops.tn"), "the toy host's operators");
+    l.source("results", include_str!("results.tn"), "the toy host's functions on results");
     l.opens("sym");
     register(&mut l);
     l.typed("ops.<++>", typed!(ops::in_turn::<Value>));
@@ -516,6 +518,15 @@ pub fn library() -> Library {
     l.typed("ops.<=>", typed!(ops::compared::<Value, RunDict, RunDict>));
     l.typed("@prefix ops.<=>", typed!(ops::shown::<Value, RunDict>));
     l.typed("ops.<=/>", typed!(ops::both_shown::<Value, Value, RunDict, RunDict>));
+    l.typed("results.all", typed!(results::all::<Value, Value>));
+    l.typed("results.turned", typed!(results::turned::<Value, Value>));
+    l.typed("results.value", typed!(results::value::<Value, Value>));
+    l.typed("results.same", typed!(results::same::<Value>));
+    l.typed("results.twice", typed!(results::twice::<RunStep<i64, Result<i64, Arc<str>>>>));
+    l.typed("results.with_half", typed!(results::with_half::<Value, RunStep<Result<i64, String>, Value>>));
+    l.typed("results.inner", typed!(results::inner::<Value, Value>));
+    l.typed("results.or_else", typed!(results::or_else::<Value, Value, RunStep<Value, Result<Value, Value>>>));
+    l.typed("results.either", typed!(results::either));
     l.typed("toy.on_chars", typed!(on_chars::<Syms>));
     l.typed("toy.best", typed!(best::<Syms>));
     l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));

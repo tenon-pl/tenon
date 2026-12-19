@@ -111,7 +111,7 @@ fn an_error_of_a_source_is_that_of_the_import_that_reads_it() {
     let sources = [
         ("bad", "(import std.num)\n(rust b)\n# f.\n(extern (bad_one x:nosuch.t) num)\n"),
         ("uses", "(import l.bad)\n(import l.good)\n(rust u)\n# f.\n(extern (used n:std.num.num) std.num.num)\n"),
-        ("good", "(import std.num)\n(rust g)\n# f.\n(extern (ok n:num) num)\n"),
+        ("good", "(import std.num)\n(rust g)\n# f.\n(extern (fine n:num) num)\n"),
         ("open", "(rust o)\n# f.\n(extern (open n"),
         ("one", "(import l.two)\n"),
         ("two", "(import l.one)\n"),
@@ -124,7 +124,7 @@ fn an_error_of_a_source_is_that_of_the_import_that_reads_it() {
             assert_eq!(read("(import l.bad)\n1"), bad);
             assert_eq!(read("(import l.uses)\n1"), bad, "the error of a source that the imported one imports");
         }
-        assert_eq!(read("(import l.good)\n(def (f n) (ok n))"), "(f n:num) num");
+        assert_eq!(read("(import l.good)\n(def (f n) (fine n))"), "(f n:num) num");
         assert_eq!(read("(import l.open)\n1"), "l/open.tn:3:1: unclosed form: (extern (open n");
         assert_eq!(read("(import l.two)\n1"), "<source>:1:9: library l: import cycle: l.one -> l.two -> l.one");
         assert_eq!(read("(import l.gone)\n1"), "l/gone.tn:1:9: import l.nosuch: no source is registered as l.nosuch; a registered source imports only registered sources");
@@ -187,7 +187,7 @@ fn a_listing_reads_its_source() {
         let n = installed().modules().len();
         Ok((n, those_read(&ALL), installed().module_listing("l.d", &c), those_read(&ALL), crate::ir::module_types(crate::Sym::of("l.a")).len(), those_read(&ALL)))
     });
-    assert_eq!(got.unwrap(), (12, vec![], "# n.\n(extern (d.alone n:num) num)\n".into(), vec!["l.d"], 1, vec!["l.a", "l.d"]));
+    assert_eq!(got.unwrap(), (13, vec![], "# n.\n(extern (d.alone n:num) num)\n".into(), vec!["l.d"], 1, vec!["l.a", "l.d"]));
     let ids = with(&[("bad", "# f.\n(extern (f x:nosuch.t) x)"), ("d", sources()[3].1)], || {
         read("(import l.d)\n1");
         Ok(installed().builtins().iter().enumerate().all(|(i, b)| b.id == i && b.sig.module != "l.bad"))

@@ -56,9 +56,8 @@ impl<'f> Fc<'f> {
             (true, _) => self.read(g, &c.on)?,
             (false, _) => self.refer(g, &c.on)?,
         };
-        let opt = t.opt_of().is_some();
+        let plain = t.rust_sum().is_some();
         let s = sum_of(&t).ok_or("case on no sum")?.clone();
-        let name = if opt { String::new() } else { g.rty(&t)? };
         let mut arms = String::new();
         for a in &c.arms {
             let k = match &a.tag {
@@ -66,20 +65,19 @@ impl<'f> Fc<'f> {
                 None => None,
             };
             let carries = k.is_some_and(|k| s.tags[k].1.is_some());
+            let variant = k.map(|k| g.variant(&t, k)).transpose()?;
             let pat = |inner: &str| -> String {
-                match (k, opt) {
-                    (None, _) => "_".into(),
-                    (Some(_), true) if carries => format!("Some({inner})"),
-                    (Some(_), true) => "None".into(),
-                    (Some(k), false) if carries => format!("{name}::V{k}({inner})"),
-                    (Some(k), false) => format!("{name}::V{k}"),
+                match &variant {
+                    None => "_".into(),
+                    Some(v) if carries => format!("{v}({inner})"),
+                    Some(v) => v.clone(),
                 }
             };
             self.declared.push([]);
             let mut pre = String::new();
             let pattern = match (a.form, a.bind) {
                 (Form::Carried | Form::Whole, Some(l)) if a.own == Own::Borrow => {
-                    let v = match (a.form, moved, opt) {
+                    let v = match (a.form, moved, plain) {
                         (Form::Whole, true, _) => "&w",
                         (Form::Whole, false, _) => "w",
                         (_, true, true) => "&p",
@@ -99,7 +97,7 @@ impl<'f> Fc<'f> {
                     }
                 }
                 (Form::Carried, Some(l)) => {
-                    let v = match (moved, opt) {
+                    let v = match (moved, plain) {
                         (true, true) => "p".to_string(),
                         (true, false) => "rt::Carried::into_inner(p)".to_string(),
                         (false, true) => "p.clone()".to_string(),

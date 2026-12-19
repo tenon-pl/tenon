@@ -871,6 +871,7 @@ mod shaped {
     pub fn values(_: &List<Value>) {}
     pub fn words(_: List<i64>) {}
     pub fn option(_: Option<i64>) {}
+    pub fn result(_: Result<i64, &str>) {}
     pub fn pair(_: (i64, &str)) {}
     pub fn each(_: &Cx, _: &[&dyn Apply<std::sync::Arc<str>>]) {}
     pub fn step<S: Step<Sym, i64>>(_: &S, _: i64) -> i64 {
@@ -934,6 +935,9 @@ fn the_shapes_of_a_host_function_match_the_declared_types() {
         "(extern (words x:[u64]))", words, " takes as parameter 1 i64 for u64: u64 is u64";
         "(extern (option x:num?))", option, "fits";
         "(extern (option x:num))", option, " takes none or a word as parameter 1";
+        "(extern (result x:(std.result.result num text)))", result, "fits";
+        "(extern (result x:(std.result.result text num)))", result, " takes a Result of a word or a text as parameter 1";
+        "(extern (result x:num))", result, " takes a Result of a word or a text as parameter 1";
         "(extern (pair x:(num, text)))", pair, "fits";
         "(extern (pair x:(num, num)))", pair, " takes (a word, a text) as parameter 1";
         "(extern (pair x:(num, text, num)))", pair, " takes (a word, a text) as parameter 1";

@@ -285,6 +285,12 @@ def test_functions():
         f()
 
 
+def test_a_result_is_tagged():
+    defs = "(def (inc n:num) n + 1)\n(def (as_is r:(result (num->num) text)) r)\n"
+    ok, err = (tenon.Session().feed(defs + last) for last in ["(as_is (ok inc))", '(as_is (err "none"))'])
+    assert (ok.tag, type(ok.value), err) == ("ok", tenon.Function, tenon.Tagged("err", "none"))
+
+
 def test_sums_that_carry_functions():
     s = tenon.Session()
     s.feed("(type sw <on: num->num | off>)\n(def (inc n:num) n + 1)")

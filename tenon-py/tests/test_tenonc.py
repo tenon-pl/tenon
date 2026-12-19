@@ -175,6 +175,15 @@ def test_a_type_copied_by_clone_is_compared_and_written_by_rust_s_traits(monkeyp
     assert (a == b, str(a), str(n)) == (True, "#1", 'Note("a")')
 
 
+def test_a_result_is_declared_or_ends_the_run():
+    results = module_of("results.tn", "results_py", "py-results")
+    number = '(def (number_of s:text) (case (ok n) (show n) (err why) why (parse s)))\n[(number_of "12"), (number_of "x")]'
+    assert results.run("(import results)\n" + number) == ["12", "invalid digit found in string"]
+    assert results.run('(import results)\n(def (value r) (case (ok n) (some n) (err _) none r))\n(map value (each ["1", "b"]))') == [1, None]
+    with pytest.raises(results.Error, match="results.parsed: invalid digit found in string$"):
+        results.run('(import results)\n(parsed "x")')
+
+
 def test_a_rust_function_that_does_not_fit_is_named():
     out = tenonc_python("unfit_generic.tn", "unfit_generic_py", "py-unfit-generic")
     assert out.returncode != 0

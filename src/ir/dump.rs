@@ -305,6 +305,7 @@ fn shape(s: &Shape) -> String {
         Shape::Obj(_, n, args) if args.is_empty() => n.to_string(),
         Shape::Obj(_, n, args) => format!("({n} {})", args.iter().map(shape).collect::<Vec<_>>().join(" ")),
         Shape::Opt(s) => format!("{}?", shape(s)),
+        Shape::Res(a, b) => format!("(result {} {})", shape(a), shape(b)),
         Shape::Ref(s) => shape(s),
         Shape::Tuple(ss) => format!("({})", ss.iter().map(shape).collect::<Vec<_>>().join(", ")),
         Shape::Step(a, b) => format!("{}->{}", shape(a), shape(b)),

@@ -27,11 +27,25 @@
   `the table of declarations is needed while it is read`, with no place.
 - A debug build no longer panics where a program defines a `@junction` or a `@convert` of another module anew after a
   module that took it was read.
+- The module `std.result`, which every program opens, has the type `(result a e)`, `<ok: a | err: e>`, of what can fail;
+  `must` and `check` end the run with what an `err` carries.
+- A Rust function that gives `Result<T, E>` may be declared a `result`, `(extern (parse s:text) (result num text))`: its
+  `Err` is then an `err` the program handles, with the text `Display` writes or the error as a library type, a number, a
+  tuple. Declared `T`, an `Err` ends the run as before. A `result` is given and taken wherever `X?` is: in lists,
+  options and tuples, `&Result<T, E>`, `@mut` parameters, what `@closure` functions take and give, generic functions.
+- A host's typed function gives and takes `Result<T, E>` for a `(result a e)`; an `E` of `tenon_lang::Error` is its own
+  failure, as before. `@rust Result` marks the type so held, as `@rust Option` does that of an `Option`. `Value::ok`,
+  `Value::err`, `as_result` and `into_result` make and read its values.
+- The `extern` method of an `impl` for a type with type variables, `(impl (counts [a]) (extern (count_of x:[a]) num))`, is
+  called on values of every type in a compiled program. On a list of lists, options or tuples it was
+  `it is generic, and rustc cannot infer its type arguments`.
+- What a `@closure` function gives may be a list, option or tuple of lists, options or tuples, as the argument of any
+  function may.
 - A string literal writes a line end as `\n` and a tab as `\t`.
 - The module `std.sys` reads and writes files (`read`, `write`, `append`), standard input (`stdin`) and the program's
-  arguments (`args`). What can fail gives a `(result a e)`, `<ok: a | err: e>`, `e` a text; `must` and `check` end the
-  run with what an `err` carries. It is a library of its own, `tenon_std::sys::library()`: the command `tenon` and what
-  `tenonc build` and `tenonc tenon` make have it, a Rust host adds it, and a Python program calls `tenon.use_sys()`.
+  arguments (`args`). What can fail gives a `(result T text)`. It is a library of its own,
+  `tenon_std::sys::library()`: the command `tenon` and what `tenonc build` and `tenonc tenon` make have it, a Rust
+  host adds it, and a Python program calls `tenon.use_sys()`.
 - `tenon FILE.tn ARG...`, `tenon -e SOURCE ARG...`, `tenon - ARG...` and a program of `tenonc build` give the program
   arguments. Before, `tenon` took more than one argument as wrong usage.
 - A host gives a program its arguments by `Options::args`, which `Cx::args` reads, and names by `Library::optional` a

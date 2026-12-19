@@ -10,6 +10,7 @@ use crate::host::value::Obj;
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use crate::sym::{Name, Sym};
+use crate::types::sums::{RustSum, held_tags};
 use std::rc::Rc;
 use std::thread::LocalKey;
 
@@ -210,7 +211,8 @@ impl Drop for Up<'_> {
 
 /// What a term of the language gives: a value of a foreign type by its carrier (a machine
 /// word, a float, a text, an object of a library), a function value, a tuple of those or a
-/// value of a sum, which a value of the `@rust Option` alias is (`Value::none`, `Value::some`).
+/// value of a sum, which a value of the `@rust Option` alias is (`Value::none`, `Value::some`) and one of the
+/// `@rust Result` alias (`Value::ok`, `Value::err`).
 #[derive(Default)]
 pub enum Value {
     Word(u64),
@@ -378,13 +380,13 @@ impl Value {
     /// The none of the `@rust Option` alias.
     #[inline]
     pub fn none() -> Value {
-        Value::Sum(crate::types::sums::opt_ids().0, None)
+        Value::Sum(held_tags(RustSum::Option).0, None)
     }
 
     /// The `some` of `v`.
     #[inline]
     pub fn some(v: Value) -> Value {
-        Value::Sum(crate::types::sums::opt_ids().1, Some(Rc::new(v.into())))
+        Value::Sum(held_tags(RustSum::Option).1, Some(Rc::new(v.into())))
     }
 
     /// The value of the tag `tag` carrying `v`, a tuple where the tag's definition writes a tuple type
@@ -419,6 +421,36 @@ impl Value {
             Value::Sum(_, Some(v)) => Some(Rc::try_unwrap(v).map_or_else(|v| (**v).clone(), Inner::take)),
             _ => None,
         }
+    }
+
+    /// The value of the `@rust Result` alias held as `Ok(v)`.
+    #[inline]
+    pub fn ok(v: Value) -> Value {
+        Value::Sum(held_tags(RustSum::Result).0, Some(Rc::new(v.into())))
+    }
+
+    /// The value of the `@rust Result` alias held as `Err(v)`.
+    #[inline]
+    pub fn err(v: Value) -> Value {
+        Value::Sum(held_tags(RustSum::Result).1, Some(Rc::new(v.into())))
+    }
+
+    /// What a value of the `@rust Result` alias carries, as the Rust type holds it.
+    #[inline]
+    pub fn as_result(&self) -> Result<&Value, &Value> {
+        match self {
+            Value::Sum(t, Some(v)) if *t == held_tags(RustSum::Result).0 => Ok(v),
+            Value::Sum(_, Some(v)) => Err(v),
+            _ => unreachable!("a value held as a Result, which the check gives"),
+        }
+    }
+
+    /// `as_result`, owned.
+    #[inline]
+    pub fn into_result(self) -> Result<Value, Value> {
+        let ok = self.as_result().is_ok();
+        let v = self.into_some().expect("a value held as a Result carries one");
+        if ok { Ok(v) } else { Err(v) }
     }
 }
 

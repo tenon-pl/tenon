@@ -103,3 +103,5 @@
 (extern @rust aware_lib::generic::exact::nested (nested xs:[[a]]) num)
 # A type parameter of what a closure gives, declared a number.
 (extern @rust aware_lib::generic::map (map_nums @closure f:num->num xs:[num]) [num])
+# A type variable in a list that is no list of Tenon, in a result.
+(extern @rust aware_lib::results::listed (listed x:a) (std.result.result [a] text))

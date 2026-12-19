@@ -990,3 +990,291 @@ pub mod lengths {
         }
     }
 }
+
+/// Functions that give and take a `Result`, which `tests/plain/results.tn` declares.
+pub mod results {
+    use std::num::ParseIntError;
+    use std::path::PathBuf;
+
+    /// Neither `Clone` nor `Display`.
+    pub struct Job(pub i64);
+
+    pub fn job(n: i64) -> Job {
+        Job(n)
+    }
+
+    pub fn number(j: &Job) -> i64 {
+        j.0
+    }
+
+    pub struct Refused(pub i64);
+
+    impl std::fmt::Display for Refused {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "refused: {}", self.0)
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<i64, ParseIntError> {
+        s.parse()
+    }
+
+    /// Refuses what is longer than three characters.
+    pub fn parse_short(s: &str) -> Result<Result<i64, ParseIntError>, Refused> {
+        match s.len() {
+            ..4 => Ok(s.parse()),
+            n => Err(Refused(n as i64)),
+        }
+    }
+
+    pub fn each(l: &[String]) -> Vec<Result<i64, ParseIntError>> {
+        l.iter().map(|s| s.parse()).collect()
+    }
+
+    pub fn numbered<'a>(l: &'a [&'a str]) -> impl Iterator<Item = (i64, Option<Result<i64, &'a str>>)> {
+        l.iter().enumerate().map(|(k, s)| (k as i64, (!s.is_empty()).then(|| s.parse().map_err(|_| *s))))
+    }
+
+    pub fn all(l: &[&str]) -> Result<Vec<i64>, ParseIntError> {
+        l.iter().map(|s| s.parse()).collect()
+    }
+
+    pub fn found(k: i64, l: &[i64]) -> Result<Option<i64>, Refused> {
+        match k < 0 {
+            true => Err(Refused(k)),
+            false => Ok(l.iter().copied().find(|x| *x > k)),
+        }
+    }
+
+    pub fn job_of(n: i64) -> Result<Job, i64> {
+        if n > 0 { Ok(Job(n)) } else { Err(n) }
+    }
+
+    pub fn no_job(n: i64) -> Result<i64, Job> {
+        if n > 0 { Ok(n) } else { Err(Job(n)) }
+    }
+
+    pub fn paired(n: i64) -> Result<String, (i64, String)> {
+        if n > 0 { Ok("x".repeat(n as usize)) } else { Err((n, "low".into())) }
+    }
+
+    pub fn perhaps(n: i64) -> Result<Vec<String>, Option<String>> {
+        match n {
+            1.. => Ok(vec!["a".into(); n as usize]),
+            0 => Err(None),
+            _ => Err(Some("low".into())),
+        }
+    }
+
+    pub fn path_of(s: &str) -> Result<i64, PathBuf> {
+        s.parse().map_err(|_| PathBuf::from(s))
+    }
+
+    pub fn same_text(s: &str) -> Result<&str, &str> {
+        if s.len() % 2 == 0 { Ok(s) } else { Err(s) }
+    }
+
+    /// Errors of which one is written by `Display` and one is a path.
+    pub fn both(s: &str) -> (Result<i64, PathBuf>, Vec<Result<i64, ParseIntError>>) {
+        (path_of(s), vec![parse(s)])
+    }
+
+    pub fn deep(s: &str) -> Result<Result<i64, ParseIntError>, &'static str> {
+        if s.is_empty() { Err("empty") } else { Ok(s.parse()) }
+    }
+
+    pub fn by_value(r: Result<i64, String>) -> String {
+        format!("{r:?}")
+    }
+
+    pub fn by_ref(r: &Result<i64, String>) -> String {
+        format!("{r:?}")
+    }
+
+    pub fn of_str(r: Result<i64, &str>) -> i64 {
+        r.unwrap_or_else(|e| e.len() as i64)
+    }
+
+    pub fn job_ref(r: Result<&Job, &str>) -> i64 {
+        r.map_or_else(|e| e.len() as i64, |j| j.0)
+    }
+
+    pub fn job_taken(r: Result<Job, String>) -> Job {
+        r.unwrap_or_else(|e| Job(e.len() as i64))
+    }
+
+    pub fn job_in(r: &Result<Job, Job>) -> i64 {
+        match r {
+            Ok(j) => j.0,
+            Err(j) => -j.0,
+        }
+    }
+
+    pub fn list(rs: &[Result<i64, String>]) -> i64 {
+        rs.iter().flatten().sum()
+    }
+
+    pub fn jobs(rs: Vec<Result<&Job, i64>>) -> i64 {
+        rs.into_iter().map(|r| r.map_or_else(|n| n, |j| j.0)).sum()
+    }
+
+    pub fn perhaps_one(r: Option<Result<i64, &str>>) -> String {
+        format!("{r:?}")
+    }
+
+    pub fn nested(r: Result<Vec<i64>, (i64, String)>) -> String {
+        format!("{r:?}")
+    }
+
+    pub fn written(r: &dyn std::fmt::Debug) -> String {
+        format!("{r:?}")
+    }
+
+    pub fn map_each(f: impl Fn(i64) -> Result<i64, String>, n: i64) -> Vec<Result<i64, String>> {
+        (0..n).map(f).collect()
+    }
+
+    pub fn read_by(mut f: impl FnMut(Result<i64, ParseIntError>) -> String, l: &[&str]) -> Vec<String> {
+        l.iter().map(|s| f(s.parse())).collect()
+    }
+
+    pub fn lists_by(f: impl Fn(i64) -> Vec<Result<String, i64>>, n: i64) -> i64 {
+        (0..n).flat_map(f).map(|r| r.map_or_else(|n| n, |s| s.len() as i64)).sum()
+    }
+
+    pub fn rows_by(f: impl Fn(i64) -> Vec<(String, Option<i64>)>, n: i64) -> String {
+        format!("{:?}", (0..n).map(f).collect::<Vec<_>>())
+    }
+
+    pub fn jobs_by(f: impl Fn(i64) -> Result<Job, i64>, n: i64) -> i64 {
+        (0..n).map(|n| f(n).map_or_else(|n| n, |j| j.0)).sum()
+    }
+
+    pub fn settle(r: &mut Result<i64, String>) {
+        if let Err(e) = r {
+            *r = Ok(e.len() as i64);
+        }
+    }
+
+    pub fn bump(r: &mut Result<i64, String>, by: &str) -> Result<i64, ParseIntError> {
+        let n = by.parse::<i64>()?;
+        let old = r.clone().unwrap_or(-1);
+        *r = r.clone().map(|k| k + n);
+        Ok(old)
+    }
+
+    pub fn or_why<A>(x: Option<A>, why: i64) -> Result<A, Refused> {
+        x.ok_or(Refused(why))
+    }
+
+    pub fn turned<A, E>(r: Result<A, E>) -> Result<E, A> {
+        match r {
+            Ok(x) => Err(x),
+            Err(e) => Ok(e),
+        }
+    }
+
+    pub fn is_ok<A, E>(r: &Result<A, E>) -> i64 {
+        r.is_ok() as i64
+    }
+
+    pub fn ok_in<A>(r: Result<&A, &str>, k: i64) -> i64 {
+        r.map_or_else(|e| e.len() as i64, |_| k)
+    }
+
+    pub fn refs<A, E>(r: Result<&A, &E>) -> i64 {
+        r.is_ok() as i64
+    }
+
+    pub fn job_or<A>(r: Result<&Job, A>, n: i64) -> i64 {
+        r.map_or(n, |j| j.0)
+    }
+
+    pub fn texts<A>(r: Result<A, String>) -> i64 {
+        r.err().map_or(0, |e| e.len() as i64)
+    }
+
+    pub fn oks<A>(rs: Vec<Result<A, String>>) -> i64 {
+        rs.iter().filter(|r| r.is_ok()).count() as i64
+    }
+
+    pub fn same<A>(x: A) -> A {
+        x
+    }
+
+    pub fn same_if<A>(k: i64, x: A) -> Result<A, Refused> {
+        if k > 0 { Ok(x) } else { Err(Refused(k)) }
+    }
+
+    pub fn settled<A: Clone>(r: &mut Result<A, i64>, x: A) -> Result<A, Refused> {
+        match std::mem::replace(r, Ok(x)) {
+            Ok(x) => Ok(x),
+            Err(n) => Err(Refused(n)),
+        }
+    }
+
+    pub fn shown(r: impl std::fmt::Debug) -> String {
+        format!("{r:?}")
+    }
+}
+
+/// Functions whose `Result` does not fit the declarations of `tests/plain/unfit_results.tn`.
+pub mod unfit_results {
+    use super::results::{Job, Refused};
+
+    pub fn checked(n: i64) -> Result<(), Refused> {
+        if n > 0 { Ok(()) } else { Err(Refused(n)) }
+    }
+
+    pub fn all_checked(n: i64) -> Vec<Result<(), Refused>> {
+        (0..n).map(checked).collect()
+    }
+
+    pub fn plain(n: i64) -> i64 {
+        n
+    }
+
+    pub fn perhaps(n: i64) -> Option<i64> {
+        Some(n)
+    }
+
+    pub fn size(n: i64) -> Result<usize, Refused> {
+        usize::try_from(n).map_err(|_| Refused(n))
+    }
+
+    pub fn coded(n: i64) -> Result<i64, u8> {
+        Err(n as u8)
+    }
+
+    pub fn silent(n: i64) -> Result<i64, Job> {
+        Err(Job(n))
+    }
+
+    pub fn inside(n: i64) -> Vec<Result<i64, Refused>> {
+        vec![Err(Refused(n))]
+    }
+
+    pub fn takes(r: Result<i64, i64>) -> i64 {
+        r.unwrap_or_else(|e| e)
+    }
+
+    pub fn takes_plain(r: i64) -> i64 {
+        r
+    }
+
+    pub fn takes_jobs(r: Result<&Job, i64>) -> i64 {
+        r.map_or_else(|e| e, |j| j.0)
+    }
+
+    pub fn changes(r: &mut Result<i64, i64>) {
+        *r = Ok(0);
+    }
+
+    pub fn giving(f: impl Fn(i64) -> Result<i64, i64>, n: i64) -> i64 {
+        f(n).unwrap_or_else(|e| e)
+    }
+
+    pub fn taking(f: impl Fn(Result<i64, Job>) -> i64, n: i64) -> i64 {
+        f(Err(Job(n)))
+    }
+}

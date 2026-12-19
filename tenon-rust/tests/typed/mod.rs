@@ -192,6 +192,12 @@ impl<T: Edge> Edge for Option<T> {
     }
 }
 
+impl<T: Edge, E: Edge> Edge for Result<T, E> {
+    fn edges() -> Vec<Result<T, E>> {
+        T::edges().into_iter().map(Ok).chain(E::edges().into_iter().map(Err)).collect()
+    }
+}
+
 impl<T: Edge> Edge for List<T> {
     fn edges() -> Vec<List<T>> {
         vec![List::default(), T::edges().into()]
