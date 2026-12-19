@@ -619,33 +619,51 @@ pub fn max<A: Clone, O: Ord<A>>(cx: &Cx, ord: &O, l: &List<A>) -> Result<Option<
 
 #[inline]
 pub fn sort<A, O: Ord<A>>(cx: &Cx, ord: &O, l: List<A>) -> Result<List<A>, Error> {
-    merge_sort(l.0, &mut |x, y| Ok(ord.lt(cx, x, y)? != 0)).map(List)
+    let (mut out, unordered) = sorted(cx, ord, l.0, |x| x)?;
+    out.extend(unordered);
+    Ok(List(out))
 }
 
 #[inline]
 pub fn sort_by<A: Clone, B, O: Ord<B>, S: Step<A, B>>(cx: &Cx, ord: &O, key: &S, l: List<A>) -> Result<List<A>, Error> {
-    Ok(by_key(cx, ord, key, l)?.into_iter().map(|(_, x)| x).collect())
+    let (ordered, unordered) = sorted(cx, ord, keyed(cx, key, l)?, |(k, _)| k)?;
+    Ok(ordered.into_iter().chain(unordered).map(|(_, x)| x).collect())
 }
 
 /// An element joins the last group where neither its key nor the group's, that of its first
-/// element, comes before the other.
+/// element, comes before the other; one with an unordered key is a group of its own.
 #[inline]
 pub fn group_by<A: Clone, B, O: Ord<B>, S: Step<A, B>>(cx: &Cx, ord: &O, key: &S, l: List<A>) -> Result<List<(B, List<A>)>, Error> {
+    let (ordered, unordered) = sorted(cx, ord, keyed(cx, key, l)?, |(k, _)| k)?;
     let mut out: List<(B, List<A>)> = List::default();
-    for (k, x) in by_key(cx, ord, key, l)? {
+    for (k, x) in ordered {
         match out.last_mut() {
             Some((g, xs)) if ord.lt(cx, g, &k)? == 0 && ord.lt(cx, &k, g)? == 0 => xs.push(x),
             _ => out.push((k, List(vec![x]))),
         }
     }
+    out.extend(unordered.into_iter().map(|(k, x)| (k, List(vec![x]))));
     Ok(out)
 }
 
-/// The elements with the key of each, sorted by it.
+/// The elements with the key of each.
 #[inline]
-fn by_key<A: Clone, B, O: Ord<B>, S: Step<A, B>>(cx: &Cx, ord: &O, key: &S, l: List<A>) -> Result<Vec<(B, A)>, Error> {
-    let keyed = l.into_iter().map(|x| Ok((key.call(cx, x.clone())?, x))).collect::<Result<_, Error>>()?;
-    merge_sort(keyed, &mut |(a, _), (b, _)| Ok(ord.lt(cx, a, b)? != 0))
+fn keyed<A: Clone, B, S: Step<A, B>>(cx: &Cx, key: &S, l: List<A>) -> Result<Vec<(B, A)>, Error> {
+    l.into_iter().map(|x| Ok((key.call(cx, x.clone())?, x))).collect()
+}
+
+/// The elements of `v` sorted by the key `key` gives of each, and apart from them, in the order
+/// of `v`, those whose key is not `<=` itself, as NaN is not.
+#[inline]
+fn sorted<A, B, O: Ord<B>>(cx: &Cx, ord: &O, v: Vec<A>, key: impl Fn(&A) -> &B) -> Result<(Vec<A>, Vec<A>), Error> {
+    let (mut ordered, mut unordered) = (Vec::with_capacity(v.len()), Vec::new());
+    for x in v {
+        match ord.le(cx, key(&x), key(&x))? {
+            0 => unordered.push(x),
+            _ => ordered.push(x),
+        }
+    }
+    Ok((merge_sort(ordered, &mut |x, y| Ok(ord.lt(cx, key(x), key(y))? != 0))?, unordered))
 }
 
 /// Stable: an element of the right half goes before one of the left only where `before` holds

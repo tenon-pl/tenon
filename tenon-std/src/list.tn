@@ -107,11 +107,11 @@
 # The first of the elements that comes before no other; none for the empty list.
 (extern @pure (max l:[a]) a? where a: ord)
 
-# The elements by <, stably: those of which neither comes before the other keep their order.
+# The elements by <, stably; those not <= themselves (NaN) last, in their order.
 (extern @pure (sort l:[a]) [a] where a: ord)
 
-# The elements by < of the key that key gives for each, stably; key is called once for each, in order.
+# The elements by < of the key that key gives for each, stably, keys not <= themselves (NaN) last; key is called once for each, in order.
 (extern @pure (sort_by key:a->b l:[a]) [a] where b: ord)
 
-# Each key that key gives, by <, with the elements of that key in order; keys neither before the other are one.
+# Each key that key gives, by <, with its elements in order; keys neither before the other are one, and each key not <= itself (NaN) is a group of its own, last.
 (extern @pure (group_by key:a->b l:[a]) [(b, [a])] where b: ord)

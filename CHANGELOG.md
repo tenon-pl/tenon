@@ -14,7 +14,8 @@
 - std gains: in `list`, `fold`, `reverse`, `take`, `drop`, `slice` (by the positions of `text.slice`),
   `enumerate`, `range` (end left out), `zip`, `find` (giving `a?`), `last`, `contains`, `count`, `sum`, `min`,
   `max`, `sort`, `sort_by` (stable, by the key its function gives for each element) and `group_by` (each key
-  once, in order, with its elements); in `num`, the traits `zero` (one method without parameters, which `sum`
+  once, in order, with its elements), all three with the values or keys that are not `<=` themselves, such as
+  NaN, last; in `num`, the traits `zero` (one method without parameters, which `sum`
   starts from; every type with `+` has it) and `power` (`abs`, `pow x n`, integers wrapping; all ten number
   types) and `min` and `max` of two values; in `f64`, `sqrt`, `exp` and `ln`, by the package `libm` so that
   both ways of running give the same bits; in `text`, `upper`, `lower`, `trim`, `starts_with`, `ends_with`,
