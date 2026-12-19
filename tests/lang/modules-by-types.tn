@@ -749,3 +749,18 @@ d:[num] = (lit (list.one "a"))
 # expect warning: g: variable q is bound and never read
 # expect warning: g: variable p is bound again before its value is read
 # expect warning: g: variable q is bound again before its value is read
+
+# ---
+# An unknown name is the error, also where the names it may be meant for are ambiguous.
+(import imports.pick_a)
+(import imports.pick_b)
+(print (zork 1))
+
+# expect error: 4:9: unknown name zork
+
+# ---
+(import imports.pick_a)
+(import imports.pick_b)
+(print (siz 1))
+
+# expect error: 3:9: unknown name siz; did you mean size?

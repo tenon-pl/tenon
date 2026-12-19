@@ -310,7 +310,7 @@ impl Defs {
 
     /// The names the functions defined are written by where they need no module.
     pub fn names(&self) -> impl Iterator<Item = Sym> + '_ {
-        self.named.keys().filter(|f| crate::parse::names::resolve(f.name) == Some(**f)).map(|f| f.name)
+        self.named.keys().filter(|f| crate::parse::names::with(|s| s.candidates(f.name).contains(f))).map(|f| f.name)
     }
 
     /// Whether the name `w` stands for a function defined.

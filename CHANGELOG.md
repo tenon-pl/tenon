@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An unknown name in a program that opens two modules with a function of one name is `unknown name kept`; the error
+  was that the other name is ambiguous.
 - A name in an `extern` that names no type, such as a misspelled one, is named where the Rust function does not fit it,
   at its place and with the type it may be meant for: `` ... takes `&Tally` for tallly, and no type of that name is
   known here, so it is a type variable (tenonc.md 3.1); did you mean tally? ``. `tenonc tenon` and `python` say the same of
