@@ -298,6 +298,14 @@ const CASES: &[Case] = &[
         error: "the source of t: line 4: f: unknown trait weighed",
     },
     Case {
+        name: "opened_twice_by_the_host",
+        sources: &[("w", LIGHTS)],
+        opens: &["w", "w"],
+        first: false,
+        program: "(def (f x:light) x)",
+        error: "(f x:light) light",
+    },
+    Case {
         name: "import_twice_in_a_message",
         sources: &[("t", "(import io)\n(import io)\n(rust host)\n# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern (f x:text y:a) text where a: plain)\n")],
         opens: &[],

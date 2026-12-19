@@ -145,7 +145,9 @@ impl Library {
 
     /// Every program opens the module `module`, one of this library's sources.
     pub fn opens(&mut self, module: &'static str) -> &mut Library {
-        self.opens.push(module);
+        if !self.opens.contains(&module) {
+            self.opens.push(module);
+        }
         self
     }
 
