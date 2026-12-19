@@ -57,7 +57,7 @@ const LONG: &str = "4294967303 a b 4 5 4294967303 Some(\"c\") [\"d\", \"e\"] 9 1
 const LONG_ERROR: &str = "long_prog.tn:24:1: long.pieces: invalid digit found in string\n";
 
 /// What `tests/plain/aware_prog.tn` writes to stderr.
-const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n3 {a: 1, b: 2} 10\n";
+const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n[4] [] [4, 4, 6] 3 0 6 inc 3 inc dbl 3 3\n[8, 9]\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n3 {a: 1, b: 2} 10\n";
 
 /// What `tests/plain/fails.tn` writes to stderr before its error, `PARSE` compiled and
 /// `FAILS_ERROR` in process.
@@ -229,11 +229,12 @@ fn literals_of_a_library_are_converted_compiled_and_in_process() {
 fn functions_take_the_context_or_not_compiled_and_in_process() {
     const CONTEXT: &str = "0 7 depth 0\nmark 0\ntop 0\nSome(\"s\") [1, 2]\n3 3 2 2 one (2, [1]) 3\n\
         mark 1\nin 1\n1 depth 1 103 4 ab1 11 2m at 1\n6\nmark 2\nin 2\n2 depth 2 203 5 ab2 21 3m at 2\n7\n\
-        1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 4m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n";
+        1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 4m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n\
+        (0, [2, 1]) [1, 2, 0]\n(1, [2, 1]) [1, 2, 1]\n1 AB ab\n";
     let (_, exe) = build("context_prog");
     assert_eq!(failing(&exe, &[]), format!("{CONTEXT}3 is odd at depth 1\n"));
     let (_, tenon) = tenonc("tenon", "tests/plain/context_prog.tn", &["--name", "tenon-context"], "tenon-context", "tenon-context");
-    assert_eq!(failing(&tenon, &["tests/plain/context_prog.tn"]), format!("{CONTEXT}context_prog.tn:21:16: context.even: 3 is odd at depth 1\n"));
+    assert_eq!(failing(&tenon, &["tests/plain/context_prog.tn"]), format!("{CONTEXT}context_prog.tn:24:16: context.even: 3 is odd at depth 1\n"));
 }
 
 #[test]

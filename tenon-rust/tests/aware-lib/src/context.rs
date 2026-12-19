@@ -135,3 +135,18 @@ pub fn show_weight(w: &Weight) -> String {
 pub fn eq_weight(a: &Weight, b: &Weight) -> i64 {
     (a.0 == b.0) as i64
 }
+
+pub fn turned(cx: &Cx, l: &mut [i64]) -> i64 {
+    l.reverse();
+    depth(cx)
+}
+
+pub fn loud(_: &Cx, a: i64, s: &mut str) {
+    if a > 0 {
+        s.make_ascii_uppercase();
+    }
+}
+
+pub fn with_more(cx: &Cx, l: &mut impl Extend<i64>, n: i64) {
+    l.extend([n, depth(cx)]);
+}

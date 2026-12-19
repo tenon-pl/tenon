@@ -39,6 +39,12 @@
 (extern (first_word s:text) text?)
 # The last of l and the depth, and l without it.
 (extern (popped @mut l:[num]) (num, [num]))
+# The depth, and l backwards, l a &mut [i64].
+(extern (turned @mut @rust Vec<i64> l:[num]) (num, [num]))
+# s in capitals where a is over 0, s a &mut str.
+(extern (loud a:num @mut @rust String s:text) text)
+# l with n and the depth after it, l an impl Extend.
+(extern (with_more @mut @rust Vec<i64> l:[num] n:num) [num])
 # The characters of s and the depth, s passed as the Rust type written.
 (extern (chars_of @rust &str s:text) num)
 # f of x one deeper.

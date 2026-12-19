@@ -124,6 +124,7 @@ impl<'f> Fc<'f> {
         let mut given = Vec::new();
         let mut tails: Vec<(usize, Atom)> = Vec::new();
         let mut mutable = false;
+        let mut coerced = has_coerced(sig);
         let mut many: Option<(usize, Vec<String>)> = None;
         let (args, last) = match last {
             Some(HostLast::Atom(a)) if sig.last.is_none() => ([args, std::slice::from_ref(&a)].concat(), None),
@@ -164,6 +165,10 @@ impl<'f> Fc<'f> {
                     };
                     let obj = format!("dyn tenon_lang::Step<{pa}, {pr}>");
                     match &es[..] {
+                        [e] if host.sig.is_none() => {
+                            coerced = true;
+                            format!("&[{e}]")
+                        }
                         [e] => format!("std::slice::from_ref({e})"),
                         _ => {
                             let es: Vec<String> = es.iter().map(|e| format!("{e} as &{obj}")).collect();
@@ -209,7 +214,7 @@ impl<'f> Fc<'f> {
         let site = site.filter(|_| sig.at);
         let call = match sig.params.iter().chain(&sig.last).any(|p| p.closure) {
             true => closures_call(&path, b.callee.name, &given, site.as_deref()),
-            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given, site.as_deref()),
+            false => self.host_expr(&path, b.callee.name, host.sig.as_ref(), &given, coerced, site.as_deref()),
         };
         if mutable {
             return Ok(mutable_call(sig, ty, &call, b.callee.name));
@@ -249,13 +254,13 @@ impl<'f> Fc<'f> {
     /// The call of the host function `name` at `path` on the Rust expressions `args`: given the
     /// context where it takes one or its signature is not known (`rt::host`), else called directly;
     /// its error at `site` where it has one (`placed`).
-    fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String], site: Option<&str>) -> String {
+    fn host_expr(&mut self, path: &str, name: Full, sig: Option<&HostSig>, args: &[String], coerced: bool, site: Option<&str>) -> String {
         let name = name.to_string();
         if sig.is_some_and(|s| !s.takes_cx) {
             return format!("{}?", placed(site, &format!("rt::wrap({path}({})).ok({name:?})", args.join(", "))));
         }
         let cx = self.cx();
-        format!("{}?", placed(site, &format!("rt::wrap({}).ok({name:?})", on_host(cx, path, args))))
+        format!("{}?", placed(site, &format!("rt::wrap({}).ok({name:?})", on_host(cx, path, args, coerced))))
     }
 
     /// Argument `k` of the host function `b` declared `sig`, `a`, for its declared parameter `p`:
@@ -459,7 +464,7 @@ impl<'f> Fc<'f> {
                     None => pass_expr(&t, &t, &self.refer(g, a)?, *full, of_host(*full)),
                 });
             }
-            let call = self.host_expr(&path, *full, sig.as_ref(), &args, None);
+            let call = self.host_expr(&path, *full, sig.as_ref(), &args, false, None);
             return match (*ty == Ty::Nothing, &sig) {
                 (true, _) => Ok(call),
                 (false, None) => Ok(out_expr(ty, &call, *full)),
@@ -526,13 +531,25 @@ fn given_ty(t: &Ty) -> Ty {
 }
 
 /// The call of the Rust function at `path` on the Rust expressions `args`, given the context `cx`
-/// first where it takes one, which rustc reads from its signature.
-pub(super) fn on_host(cx: &str, path: &str, args: &[String]) -> String {
-    let tuple = match args {
+/// first where it takes one, which rustc reads from its signature. Where `coerced`, an argument
+/// becomes the type of the function's parameter only by a coercion, which rustc makes where it
+/// knows that type before it checks the arguments: the number of them written tells it.
+pub(super) fn on_host(cx: &str, path: &str, args: &[String], coerced: bool) -> String {
+    let tuple = |args: &[String]| match args {
         [one] => format!("({one},)"),
         _ => format!("({})", args.join(", ")),
     };
-    format!("rt::host({cx}, {path}, {tuple})")
+    let holes = match coerced {
+        true => format!("::<_, {}, _>", tuple(&vec!["_".to_string(); args.len()])),
+        false => String::new(),
+    };
+    format!("rt::host{holes}({cx}, {path}, {})", tuple(args))
+}
+
+/// Whether a parameter of `sig` is written `@mut @rust TYPE`, whose `&mut TYPE` a function may take
+/// as a `&mut` slice or `str` (`on_host`).
+pub(super) fn has_coerced(sig: &tenon_lang::Sig) -> bool {
+    sig.params.iter().chain(&sig.last).any(|p| p.mutable && p.rust.is_some())
 }
 
 /// The call of the Rust library function at `path` of the `extern` item `name` on the Rust

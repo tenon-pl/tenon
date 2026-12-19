@@ -1568,6 +1568,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **上下文和结果**
 
 - `rt::host` 按函数的 Rust 签名决定传不传 `&Cx`。
+- 某个实参只有经过强制转换才成为参数的类型时（`@mut @rust Vec<T>` 的实参作为 `&mut [T]`，`p...` 的那一个函数），调用写出实参的个数，`rt::host::<_, (_, _), _>(cx, PATH, (a, b))`：有了个数，rustc 在检查实参之前就知道函数的参数类型，第一个参数是 `&Cx` 时也一样。
 - `rt::wrap(..).ok("M.NAME")` 收结果（`M.NAME` 只在构建的错误里指出这一项，《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节；编译后的程序不留这段文字）：
   - `Result<T, tenon_lang::Error>` 原样；
   - 别的 `Result<T, E>`（`E: Display`，库自己的错误，如 `ParseIntError`）：错误成为运行时错误（下面）；
@@ -1609,7 +1610,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 - `p...` 的实参各是一个闭包，没有共同的类型，所以交 `&[e1 as &dyn Step<A, B>, ...] as &[&dyn Step<A, B>]`（`S` 是 `&dyn Step<A, B>`）。
   - 没写实参时是这个类型的空切片。
   - 每个实参一次动态调用（`union`、`first`、`best` 每张列表调一次，不逐个元素）。
-  - 只写一个实参时交 `std::slice::from_ref(e1)`，`S` 是它的闭包类型。
+  - 只写一个实参时交 `std::slice::from_ref(e1)`，`S` 是它的闭包类型；只知道声明时交 `&[e1]`，rustc 把它变成函数收的 `&[&dyn Step<A, B>]` 或 `&[S]`。
 - 给出 `Tail` 的，生成的代码再按 `rt::tail_parts` 调用选中的那个参数的实参（在尾位置时仍是尾调用）。
 
 **字典**

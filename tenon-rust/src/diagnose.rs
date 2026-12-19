@@ -177,8 +177,8 @@ struct Call {
     args: Vec<(usize, usize)>,
 }
 
-/// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")`, or `.named`, of
-/// `text`, string literals skipped, and every `rt::back_of("M.NAME", ..)`, which makes the
+/// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")` (also with the
+/// number of `ARGS`, `rt::host::<_, (_,), _>`), or `.named`, of `text`, string literals skipped, and every `rt::back_of("M.NAME", ..)`, which makes the
 /// result of such a call, without arguments.
 fn calls(text: &str) -> Vec<Call> {
     let b = text.as_bytes();
@@ -213,9 +213,9 @@ fn calls(text: &str) -> Vec<Call> {
         let name = rest[..n].to_string();
         let end = c + 1 + method.len() + n + 2;
         let inner = o + 1;
-        let args = match text[inner..].strip_prefix("rt::host(") {
-            Some(_) => {
-                let host = inner + "rt::host".len();
+        let args = match text[inner..].strip_prefix("rt::host") {
+            Some(rest) => {
+                let host = inner + "rt::host".len() + rest.find("(cx, ").unwrap_or_default();
                 let parts = split(text, host + 1, close[host]);
                 match parts.get(2) {
                     Some(&(s, e)) if b[s] == b'(' => split(text, s + 1, e - 1),

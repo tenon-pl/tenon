@@ -9,7 +9,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Budget, Gen, R};
-use super::calls::{check_library, check_structural, given, holds_long, mut_index, mutable_arg, mutable_call, on_host, out_expr, pass_expr};
+use super::calls::{check_library, check_structural, given, has_coerced, holds_long, mut_index, mutable_arg, mutable_call, on_host, out_expr, pass_expr};
 use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
 
@@ -188,7 +188,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     }
     let call = match closures {
         true => format!("rt::caught(|| rt::wrap({path}({})).named({:?}))?", args.join(", "), full.to_string()),
-        false => format!("rt::wrap({}).named({:?})?", on_host("cx", &path, &args), full.to_string()),
+        false => format!("rt::wrap({}).named({:?})?", on_host("cx", &path, &args, has_coerced(sig)), full.to_string()),
     };
     let (result, end) = match &sig.result {
         _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),

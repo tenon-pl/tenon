@@ -14,6 +14,16 @@ pub fn each(cx: &Cx, fs: &[&dyn Step<i64, i64>], x: i64) -> Result<Vec<i64>, Err
     fs.iter().map(|f| f.call(cx, x)).collect()
 }
 
+/// How many `fs` are, times `x`, which takes no context.
+pub fn times(fs: &[&dyn Step<i64, i64>], x: i64) -> i64 {
+    fs.len() as i64 * x
+}
+
+/// The names of `fs`, of a type of its own where one is written.
+pub fn names<S: Step<i64, i64>>(cx: &Cx, fs: &[S], x: i64) -> String {
+    fs.iter().map(|f| f.name(cx)).chain([x.to_string()]).collect::<Vec<_>>().join(" ")
+}
+
 /// The names of `f` and `g`, with `=` between them where both have the same number (`Step::id`),
 /// `/` where they do not, `?` where one has none.
 pub fn told<S: Step<i64, i64>, T: Step<i64, i64>>(cx: &Cx, f: &S, g: &T, _: i64) -> String {

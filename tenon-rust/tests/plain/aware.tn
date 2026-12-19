@@ -11,6 +11,10 @@
 (extern (twice f:num->num x:num) num)
 # Each of fs on x.
 (extern (each fs:num->num... x:num) [num])
+# How many fs are, times x.
+(extern (times fs:num->num... x:num) num)
+# The names of fs, then x.
+(extern (names fs:num->num... x:num) text)
 # The names of f and g, with = where they have the same number, / where not, ? where one has none.
 (extern (told f:num->num g:num->num x:num) text)
 # p of x where k is not 0, else q of x; the one called is in tail position.

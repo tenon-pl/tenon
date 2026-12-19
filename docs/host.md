@@ -1568,6 +1568,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 **Context and result**
 
 - `rt::host` decides whether to pass `&Cx` by the function's Rust signature.
+- Where an argument becomes the parameter's type only by a coercion (a `@mut @rust Vec<T>` one passed as `&mut [T]`, the one function of a `p...`), the call says how many arguments there are, `rt::host::<_, (_, _), _>(cx, PATH, (a, b))`: with them rustc knows the function's parameters before it checks the arguments, also where the first is `&Cx`.
 - `rt::wrap(..).ok("M.NAME")` takes the result (`M.NAME` names the item in the errors of a build only, [Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3; the compiled program keeps no such text):
   - `Result<T, tenon_lang::Error>` as is;
   - other `Result<T, E>` (`E: Display`, the library's own error, such as `ParseIntError`): the error becomes a runtime error (below);
@@ -1609,7 +1610,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 - The arguments of `p...` are each a closure with no common type, so `&[e1 as &dyn Step<A, B>, ...] as &[&dyn Step<A, B>]` is passed (`S` is `&dyn Step<A, B>`).
   - An empty slice of this type when no argument is written.
   - One dynamic call per argument (`union`, `first` and `best` call once per list, not per element).
-  - When only one argument is written, `std::slice::from_ref(e1)` is passed, and `S` is its closure type.
+  - When only one argument is written, `std::slice::from_ref(e1)` is passed, and `S` is its closure type; where only the declaration is known, `&[e1]`, which rustc makes the `&[&dyn Step<A, B>]` or the `&[S]` the function takes.
 - For functions that give a `Tail`, the generated code then calls the argument of the chosen parameter by `rt::tail_parts` (still a tail call when in tail position).
 
 **Dictionaries**
