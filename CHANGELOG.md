@@ -3,6 +3,9 @@
 ## Unreleased
 
 - A string literal writes a line end as `\n` and a tab as `\t`.
+- The failure of a library function inside a `def` of a library's source is at the program's call of that `def`; it was
+  at a place in the library's source.
+- An unknown name that a `def` of a module not imported defines is said to be of that module, as that of an `extern` is.
 - An unknown name in a program that opens two modules with a function of one name is `unknown name kept`; the error
   was that the other name is ambiguous.
 - An error in an item of a library's source is at its place, `PATH:LINE:COL`, at the word it is about, in every command

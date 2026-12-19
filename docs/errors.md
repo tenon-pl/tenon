@@ -431,7 +431,7 @@ An item that does not read as the grammar writes it ([Lexical structure and synt
 
 Evaluation of a program that passed the check does not fail ([Evaluation](evaluation.md#model) section 0); only failures outside the language end a run.
 
-- The error is at the call that failed, and only there (section 0): the `assert`, the call that went past the run's depth, the library function's call that gave the error; no calls that led to it are written.
+- The error is at the call that failed, and only there (section 0): the `assert`, the call that went past the run's depth, the library function's call that gave the error; no calls that led to it are written. A failure inside a function that a library's source defines with `def` is at the program's call of that function, as that of an `extern` is; only an `assert`, or another function declared `@at`, written in that source is at its own place there.
 
 - An `assert` that does not hold: the error is its `msg`.
 - Recursion deeper than the run's set depth (default 2000), in a run in process: `recursion deeper than 2000 calls in f, the run's limit`

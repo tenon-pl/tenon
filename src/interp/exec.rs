@@ -1465,6 +1465,8 @@ struct Cc<'f> {
     taking: bool,
     /// Where the statement being made is written.
     site: Site,
+    /// The registered source `f` is a function of.
+    library: Option<&'static str>,
     /// Where each tuple made in the memory of one taken apart before it finds that memory, by the address of
     /// its `Rhs::Tuple` (`pair`).
     spare: FastMap<usize, At>,
@@ -1570,8 +1572,16 @@ impl<'f> Cc<'f> {
             }
         }, &mut |_, _| {});
         let held = kept_in_place(f, held, &moves);
+        let library = crate::host::registry::installed().source(f.span.module.as_str()).map(|s| s.text);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
-        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, site: None, spare: FastMap::default(), spares: FastMap::default(), naive }
+        Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, site: None, library, spare: FastMap::default(), spares: FastMap::default(), naive }
+    }
+
+    /// Where an error of the call being made is: in a function of a registered source nowhere, so that it
+    /// is at the program's call of that function, but for a built-in declared `@at`.
+    fn failure_site(&self, at: bool) -> Site {
+        let of_library = |w: &crate::parse::source::Written| self.library.is_some_and(|t| std::ptr::eq(t, w.parts().0));
+        self.site.clone().filter(|w| at || !of_library(w))
     }
 
     fn function(mut self) -> R<FnCode> {
@@ -1733,7 +1743,9 @@ impl<'f> Cc<'f> {
             let k = self.consumable(&pending, &all_ops[i - 1]);
             let mut fused = pending.split_off(pending.len() - k);
             let mut nest = fused.iter().map(|(l, _)| self.nest[*l as usize]).max().map_or(1, |n| n + 1);
-            if nest >= NEST {
+            // An error of an argument that is nowhere (`failure_site`) must not be at the `@at` call it is for.
+            let placed = matches!(&st.kind, StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) if self.library.is_some() && c.callee.id.is_some_and(|i| builtins()[i].sig.at));
+            if nest >= NEST || placed {
                 pending.append(&mut fused);
                 self.store(&mut pending, &mut out)?;
                 nest = 1;
@@ -2353,7 +2365,7 @@ impl<'f> Cc<'f> {
     }
 
     fn call(&mut self, c: &'f ir::Call, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
-        let site = self.site.clone();
+        let site = self.failure_site(false);
         let reads: Vec<Touch> = match c.tail {
             Tail::Loop { .. } => c.args.iter().chain([&c.input]).map(|a| self.touch(a)).collect(),
             Tail::No => Vec::new(),
@@ -2453,9 +2465,9 @@ impl<'f> Cc<'f> {
     }
 
     fn builtin(&mut self, bc: &'f ir::BuiltinCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
-        let site = self.site.clone();
         let id = bc.callee.id.ok_or_else(|| format!("the built-in {} made while the program was read", bc.callee.name))?;
         let b: &'static Builtin = &builtins()[id];
+        let site = self.failure_site(b.sig.at);
         let mut args = Vec::new();
         for (k, a) in bc.args.iter().enumerate() {
             if let Atom::Local(l) = a
@@ -2506,7 +2518,7 @@ impl<'f> Cc<'f> {
     }
 
     fn method(&mut self, m: &'f ir::MethodCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
-        let site = self.site.clone();
+        let site = self.failure_site(false);
         if let DictExpr::Impl { imp, subs, .. } = &m.dict
             && subs.is_empty()
             && let Some(f) = on_words(self.st.impl_def(*imp), m.index)
@@ -2603,7 +2615,7 @@ impl<'f> Cc<'f> {
     }
 
     fn apply(&mut self, a: &'f ir::Apply, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
-        let site = self.site.clone();
+        let site = self.failure_site(false);
         let Atom::Local(fl) = a.f else { return Err("an application of no function".into()) };
         if let Some(c) = self.inline[fl as usize] {
             return self.applied(a, c, fused, here);
@@ -2631,7 +2643,7 @@ impl<'f> Cc<'f> {
     /// The function value `c`, made where `a` applies it, run in place: one call deeper, its
     /// parameters and copies bound in this frame.
     fn applied(&mut self, a: &'f ir::Apply, c: &'f ir::Closure, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
-        let site = self.site.clone();
+        let site = self.failure_site(false);
         let params: Vec<Option<At>> = c.params.iter().map(|p| self.target_if_read(*p)).collect::<R<_>>()?;
         let mut vals = Vec::new();
         for (k, x) in a.args.iter().enumerate() {

@@ -364,6 +364,14 @@ impl Items {
         self.fixities_read.iter().any(|(n, p, syms)| *n < line && *p == prefix && syms.iter().any(|s| *s == sym))
     }
 
+    /// Whether a `def` of the source, no `@junction` or `@convert`, defines `name`, read anew: for an error.
+    pub(crate) fn defines(&self, name: &str) -> bool {
+        use crate::parse::lexer::{Tok, lex};
+        let head = |item: &str| Some(lex(item).ok()?.iter().skip(1).skip_while(|t| t.tok != Tok::Open).nth(1)?.tok == Tok::Name(name));
+        let named = |item: &str| item.starts_with("(def ") && !item.starts_with("(def @junction") && !item.starts_with("(def @convert");
+        self.lexed.items.iter().any(|(_, item)| named(item) && head(item) == Some(true))
+    }
+
     /// The text of the item that declares the `extern` named `name` in the source `text`, its part where it is a
     /// method of an `impl`; the `nth` of that name.
     pub(crate) fn extern_text(&self, text: &'static str, name: Sym, nth: usize) -> Option<&'static str> {

@@ -812,8 +812,10 @@ impl Space {
             return Some(format!("{s} is not opened: write {}", Full::new(m, s)));
         }
         let s = Sym::find(n)?;
-        let m = crate::host::builtins::modules_of(s).iter().find(|m| !self.is_loaded(**m))?;
-        Some(format!("{s} is {}, which this program does not import: (import {m})", Full::new(*m, s)))
+        let declared = crate::host::builtins::modules_of(s).iter().copied().find(|m| !self.is_loaded(*m));
+        let defined = || crate::host::registry::installed().sources().filter(|r| r.items.defines(&s)).map(|r| Sym::of(r.module)).find(|m| !self.is_loaded(*m));
+        let m = declared.or_else(defined)?;
+        Some(format!("{s} is {}, which this program does not import: (import {m})", Full::new(m, s)))
     }
 }
 

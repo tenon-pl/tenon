@@ -242,3 +242,9 @@ one = 3
 
 # expect warning: (def (index x) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (f index) ...) is never used: it runs only where a later item calls it
+
+# ---
+# A name a def of a module not imported defines, as one of its externs.
+(swap_duo 1)
+
+# expect error: 2:2: unknown name swap_duo; swap_duo is toy.swap_duo, which this program does not import: (import toy)
