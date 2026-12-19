@@ -201,18 +201,40 @@ impl Make for Box<dyn Figure> {
     }
 }
 
-pub fn count<T>(xs: &[T]) -> i64 {
-    xs.len() as i64
+macro_rules! generic {
+    ($($name:ident<$($t:ident $(: $bound:path)?),*>($($x:ident: $ty:ty),*) $(-> $gives:ty)? $body:block)*) => {
+        $(pub fn $name<$($t $(: $bound)?),*>($($x: $ty),*) $(-> $gives)? $body)*
+        /// The same, each taking the context of the run.
+        pub mod cx {
+            use super::*;
+            $(pub fn $name<$($t $(: $bound)?),*>(_: &tenon_lang::Cx, $($x: $ty),*) $(-> $gives)? $body)*
+        }
+    };
 }
 
-pub fn twice<T: Clone>(x: &T) -> Vec<T> {
-    vec![x.clone(), x.clone()]
+generic! {
+    count<T>(xs: &[T]) -> i64 { xs.len() as i64 }
+    counted<T>(xs: Vec<T>) -> i64 { xs.len() as i64 }
+    twice<T: Clone>(x: &T) -> Vec<T> { vec![x.clone(), x.clone()] }
+    last<T: Clone>(xs: &[T]) -> Option<T> { xs.last().cloned() }
+    turned<T>(xs: Vec<T>) -> Vec<T> { xs.into_iter().rev().collect() }
+    flat<T: Clone>(xs: &[Vec<T>]) -> List<T> { xs.concat().into() }
+    first<T>(xs: Vec<Vec<T>>) -> Option<T> { xs.into_iter().flatten().next() }
+    either<T>(x: Option<T>, y: T) -> T { x.unwrap_or(y) }
+    given<T>(x: Option<&T>) -> i64 { x.is_some() as i64 }
+    present<T: Clone>(xs: &[Option<T>]) -> List<T> { xs.iter().flatten().cloned().collect() }
+    named<T>(xs: Vec<(T, String)>) -> i64 { xs.len() as i64 }
+    beside<T: Clone>(x: (&[T], i64)) -> (List<T>, i64) { (x.0.to_vec().into(), x.1) }
+    stored<T: Clone>(xs: &tenon_std::Dict<i64, T>) -> List<T> { xs.iter().map(|x| x.1.clone()).collect() }
+    kept<T>(xs: tenon_std::Dict<Arc<str>, Vec<T>>) -> i64 { xs.len() as i64 }
+    added<T>(x: T, xs: &mut Vec<T>) { xs.push(x) }
+    swapped<T>(x: &mut Option<T>, y: &mut Option<T>) { std::mem::swap(x, y) }
 }
 
-pub fn last<T: Clone>(xs: &[T]) -> Option<T> {
-    xs.last().cloned()
+pub fn mapped<T>(f: impl FnMut(&T) -> i64, xs: &[T]) -> List<i64> {
+    xs.iter().map(f).collect()
 }
 
-pub fn turned<T>(xs: Vec<T>) -> Vec<T> {
-    xs.into_iter().rev().collect()
+pub fn summed<T: Clone, S: tenon_lang::Step<T, i64>>(cx: &tenon_lang::Cx, f: &S, xs: &[Vec<T>]) -> Result<i64, tenon_lang::Error> {
+    xs.concat().into_iter().map(|x| f.call(cx, x)).sum()
 }

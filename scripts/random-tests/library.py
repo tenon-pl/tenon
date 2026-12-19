@@ -278,14 +278,47 @@ def made(rust):
     return "Make::make(h)"
 
 
-# Functions of src/library.rs that are generic in Rust: their parameters and result at a type, and what
-# the twin's definition of them is.
+A = Ty("a")
+
+
+def within(t, x):
+    """`t` with `x` for the type variable a."""
+    return x if t == A else Ty(t.kind, tuple(within(y, x) if isinstance(y, Ty) else y for y in t.of))
+
+
+def lists(t):
+    return Ty("list", (t,))
+
+
+def opt(t):
+    return Ty("opt", (t,))
+
+
+# Functions of src/library.rs that are generic in Rust: their parameters, each what is written before its name, the
+# name, and its type or that of the function it is; the result; and what the twin's definition of them is, SAME a
+# function that gives what it is given.
 GENERIC = {
-    "count": ("xs:[{0}]", "num", "(length xs)"),
-    "twice": ("x:{0}", "[{0}]", "[x, x]"),
-    "last": ("xs:[{0}]", "{0}?", "(list.index ((length xs) - 1) xs)"),
-    "turned": ("xs:[{0}]", "[{0}]", "(list.reverse xs)"),
+    "count": ([("", "xs", lists(A))], NUM, "(length xs)"),
+    "counted": ([("", "xs", lists(A))], NUM, "(length xs)"),
+    "twice": ([("", "x", A)], lists(A), "[x, x]"),
+    "last": ([("", "xs", lists(A))], opt(A), "(list.index ((length xs) - 1) xs)"),
+    "turned": ([("", "xs", lists(A))], lists(A), "(list.reverse xs)"),
+    "flat": ([("", "xs", lists(lists(A)))], lists(A), "(list.flat_map SAME xs)"),
+    "first": ([("", "xs", lists(lists(A)))], opt(A), "(list.index 0 (list.flat_map SAME xs))"),
+    "either": ([("", "x", opt(A)), ("", "y", A)], A, "(case (some z) z none y x)"),
+    "given": ([("", "x", opt(A))], NUM, "(case (some _) 1 none 0 x)"),
+    "present": ([("", "xs", lists(opt(A)))], lists(A), "(list.filter_map SAME xs)"),
+    "named": ([("", "xs", lists(Ty("tup", (A, TEXT))))], NUM, "(length xs)"),
+    "beside": ([("", "x", Ty("tup", (lists(A), NUM)))], Ty("tup", (lists(A), NUM)), "x"),
+    "stored": ([("", "xs", Ty("dict", (NUM, A)))], lists(A), "(dict.values xs)"),
+    "kept": ([("", "xs", Ty("dict", (TEXT, lists(A))))], NUM, "(dict.length xs)"),
+    "added": ([("", "x", A), ("@mut ", "xs", lists(A))], lists(A), "(list.push x xs)"),
+    "swapped": ([("@mut ", "x", opt(A)), ("@mut ", "y", opt(A))], Ty("tup", (opt(A), opt(A))), "(y, x)"),
+    "mapped": ([("@closure ", "f", (A, NUM)), ("", "xs", lists(A))], lists(NUM), "(list.map f xs)"),
+    "summed": ([("", "f", (A, NUM)), ("", "xs", lists(lists(A)))], NUM, "(list.sum (list.map f (list.flat_map SAME xs)))"),
 }
+# Those that give a Vec, which a result with a type variable does not take.
+OWN_LISTS = ("twice", "turned")
 # The same for functions that take the impl of a trait, with their Rust.
 WITH_IMPL = {
     "eq": ("x:{0} y:{0}", "num", "x == y", f"<A, E: tenon_std::num::Eq<A>>(cx: {CX}, e: &E, x: A, y: A) -> Result<i64, {ERROR}> {{ e.eq(cx, &x, &y) }}"),
@@ -316,7 +349,7 @@ class Library:
         self.without = ()
         self.items, self.lines, self.globals, self.paths = [], [], [], {}
         self.functions, self.owns, self.sums, self.generics, self.traits = [], [], [], [], []
-        self.generic_functions, self.literals, self.words, self.unbound = [], [], None, False
+        self.generic_functions, self.shapes, self.literals, self.words, self.unbound = [], [], [], None, False
         self.counter = 0
         self.twinned = r.random() < 0.4
         self.qualified = r.random() < 0.15
@@ -739,11 +772,7 @@ class Library:
             self.unbound = True
             trait = r.choice([None, *WITH_IMPL, *(t[0] for t in self.traits)])
             if trait is None:
-                # What a function of type variables gives is not converted: a list is no Vec.
-                which = r.choice(["count", "last"])
-                params, result, body = GENERIC[which]
-                self.add(f"(extern @rust {CRATE}::util::{which} ({name} {params.format('a')}) {result.format('a')})", "", [name], f"(def ({name} {params.split(':')[0]}) {body})")
-                self.generic_functions.append((name, params, result, None, None))
+                self.add_shape(name, r.choice([w for w in GENERIC if w not in OWN_LISTS]), A)
             elif trait in WITH_IMPL:
                 params, result, body, rust = WITH_IMPL[trait]
                 self.add(f"(extern ({name} {params.format('a')}) {result} where a: {trait})", f"pub fn {name}{rust}", [name], f"(def ({name} {' '.join(p.split(':')[0] for p in params.split())}) {body})", "")
@@ -756,13 +785,21 @@ class Library:
             return
         sums = [s for s in self.sums if self.twinned or not held(Ty("sum", (s,)))]
         if sums:
-            which, s = r.choice(list(GENERIC)), r.choice(sums)
-            params, result, body = GENERIC[which]
-            refused = held(Ty("sum", (s,)))
-            self.unbound |= refused
-            twin = f"(def ({name} {params.format(s.name)}) {body})" if refused else None
-            self.add(f"(extern @rust {CRATE}::util::{which} ({name} {params.format(s.name)}) {result.format(s.name)})", "", [name], twin)
-            self.generic_functions.append((name, params, result, [Ty("sum", (s,))], None))
+            self.add_shape(name, r.choice(list(GENERIC)), Ty("sum", (r.choice(sums),)))
+
+    def add_shape(self, name, which, t):
+        """The function `which` of `GENERIC` declared on `t`, a sum type or the type variable a."""
+        params, result, body = GENERIC[which]
+        written = lambda p: tn(within(p, t)) if isinstance(p, Ty) else "->".join(tn(within(x, t)) for x in p)
+        head = " ".join(f"{mark}{n}:{written(p)}" for mark, n, p in params)
+        refused = t == A or held(t)
+        self.unbound |= refused
+        twin = f"(def ({name} {' '.join(n if t == A else f'{n}:{written(p)}' for _, n, p in params)}) {body})" if refused else None
+        path = "cx::" * (which not in ("mapped", "summed") and self.chance(0.4)) + which
+        if twin and "SAME" in twin:
+            twin = f"(def (same{name} x) x)\n{twin.replace('SAME', f'same{name}')}"
+        self.add(f"(extern @rust {CRATE}::util::{path} ({name} {head}) {tn(within(result, t))})", "", [name], twin)
+        self.shapes.append((name, params, result, None if t == A else t))
 
     def add_literal(self):
         name, suffix, kind = self.fresh("j"), self.fresh("q"), self.r.choice(["integer", "integer", "float"])
@@ -961,12 +998,12 @@ class Library:
         for name, params, result, ts, trait in self.generic_functions:
             t = r.choice(ts or types + [NUM, TEXT, self.ty(1, sums=True)])
             t = t if trait is None or has(t, trait) else TEXT
-            # Gap: rustc does not infer what a list that holds texts or values of a type with parameters is passed as.
-            if ts is None and trait is None and holds(t, lambda x: x == TEXT or x.kind == "gen") and not r.gap():
-                t = NUM
-            lists = Ty("list", (t,))
-            args = [self.typed(self.expr(a, 1), a) for a in (lists if "[" in p else t for p in params.split())]
-            self.say(self.shown(f"({name} {' '.join(args)})", {"num": NUM, "text": TEXT, "[{0}]": lists, "{0}?": Ty("opt", (t,))}[result]))
+            args = [self.typed(self.expr(t, 1), t) for _ in params.split()]
+            self.say(self.shown(f"({name} {' '.join(args)})", {"num": NUM, "text": TEXT}[result]))
+        for name, params, result, t in self.shapes:
+            for t in [t] if t else r.sample(types + [NUM, TEXT, Ty("f64"), self.ty(1, sums=True), self.ty(2, sums=True)], 3):
+                args = [self.typed(self.expr(within(p, t), 1), within(p, t)) if isinstance(p, Ty) else self.function_value([t], NUM) for _, _, p in params]
+                self.say(self.shown(f"({name} {' '.join(args)})", within(result, t)))
         for _ in range(r.randint(3, 6)):
             self.use_type(r.choice(types + [self.ty(2, sums=True)]))
         for _, method, ts in self.traits:

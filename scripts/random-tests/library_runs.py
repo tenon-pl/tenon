@@ -36,6 +36,8 @@ PLACELESS = re.compile(r"@structural says|holds a tuple of \d+ positions|crate \
 PLACED = re.compile(r"(?:\S*/)?(\w+)\.tn:(\d+):(\d+): ")
 # What a reason of docs/tenonc.md section 3.3 does not name: parts of the code that tenonc writes.
 INTERNAL = re.compile(r"Host<|StepFn|Form(ed|Out|Part|Deep|Owned)<|AsIs<|Carrying<|Rc<|: (tenon_lang::)?Foreign`|rt::[A-Z](?!ord|loat)")
+# The types a function is passed as, which the Rust function is to name.
+HELD_AS = re.compile(r"is passed as `Step<.*?>`, which")
 CARGO = re.compile(r"\s*(Compiling|Finished|Blocking|Locking|Adding|Updating|Checking) ")
 NAMED = re.compile(r"(?:\S+\.tn:\d+:\d+: )?(?:@prefix )?l\d+[xs]?\.")
 # The item that an error of the build is of: its name, or the trait, type and method of an implementation.
@@ -193,7 +195,7 @@ class Runner:
                 c.find(which, f"the mistake is not told ({c.mistake.name}): {lines[0]}", err[-4000:])
             if not raw and (x := self.of_another(c, lines[:-1])):
                 c.find(which, f"an error of an item without a mistake ({c.mistake.name}): {x}", err[-4000:])
-            for x in filter(INTERNAL.search, lines[:-1]):
+            for x in (x for x in lines[:-1] if INTERNAL.search(HELD_AS.sub("", x))):
                 c.find(which, f"the error names what tenonc writes ({c.mistake.name}): {x.split(') ', 1)[-1]}", err[-4000:])
         elif place := PLACED.match(said):
             module, line, column = place.group(1), int(place.group(2)), int(place.group(3))
