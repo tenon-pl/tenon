@@ -511,6 +511,16 @@ fn a_library_type_is_compared_and_written_by_its_impls() {
     assert_eq!(failing(&tenon, &["tests/plain/lengths_prog.tn"]), format!("{LENGTHS}lengths_prog.tn:12:1: lengths.(show length).show: no length\n"));
 }
 
+/// Types with `@clone` whose `==` and `show` are the functions of rt by the path the docs write.
+#[test]
+fn a_type_copied_by_clone_is_compared_and_written_by_rust_s_traits() {
+    const EQS: &str = "1 0 1 0 1 1 2\n1 0 1\n#1 [#1] (#1, Note(\"a\")) Note(\"a\") (box #1) [(box Note(\"a\"))] #1\n1 a 4\n";
+    let (_, exe) = build("eqs_prog");
+    assert_eq!(ran(&exe, &[]), EQS);
+    let (_, tenon) = tenonc("tenon", "tests/plain/eqs_prog.tn", &["--name", "tenon-eqs"], "tenon-eqs", "tenon-eqs");
+    assert_eq!(ran(&tenon, &["tests/plain/eqs_prog.tn"]), EQS);
+}
+
 /// Sums that hold a type without `Foreign`, derived or without impls, beside sums compared by
 /// structure, compiled and in process.
 #[test]

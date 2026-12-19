@@ -407,6 +407,7 @@ For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of th
 (impl (show shape) (extern @rust tenon_lang::rt::debug @pure (show s:shape) text))
 ```
 
+- The same items fit a type of any kind: one held in an `Rc`, one with `@clone`, one carried by `word`, `float` or `str`. They pass the function the value as compiled code holds it, so the path needs no type argument but for a `Box<dyn Trait>` (section 4).
 - Trait methods are `@pure`, so the `extern` of the implementation must be `@pure` too.
 - The `extern` has the parameters and result of the trait's method for the type. Another is an error of every `tenonc` command, whether or not the program uses the impl: `point/point.tn:9:18: (extern @rust tenon_lang::rt::eq @pure (== p:point q:num) num): the method == of (eq point) is declared (== x:point y:point) num`.
 - With `eq`, the list's `distinct` and `==` both work for the type ([Traits and impls](traits.md#builtin-traits) section 7).

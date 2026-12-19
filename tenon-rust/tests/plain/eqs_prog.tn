@@ -1,0 +1,8 @@
+(import eqs)
+(type @derive eq @derive show (box a) <box: a | empty>)
+m = (mark 1)
+n = (note "a")
+(print (m == (mark 1)) (m == (mark 2)) ([m] == [m]) ((m, 1) == (m, 2)) ((some m) == (some m)) ((box m) == (box m)) (length (distinct [m, m, (mark 2)])))
+(print (n == (note "a")) ([n] == [(note "b")]) ((box n) == (box n)))
+(print m [m] (m, n) (some n) (box m) [(box n)] (show m))
+(print (alike m (mark 1)) (told_text "a") (told_as 4))

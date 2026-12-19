@@ -1,0 +1,26 @@
+# Types of aware-lib (tests/aware-lib, module copied) copied by Clone, compared and written by the
+# functions of rt.
+
+(import num)
+(import io)
+(import list)
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::copied)
+# A mark.
+(foreign @clone @rust aware_lib::copied::Mark mark obj)
+# n.
+(extern (mark n:num) mark)
+(impl (eq mark) (extern @rust tenon_lang::rt::eq @pure (== x:mark y:mark) num))
+(impl (show mark) (extern @rust tenon_lang::rt::display @pure (show x:mark) text))
+# A note.
+(foreign @clone @rust aware_lib::copied::Note note obj)
+# s.
+(extern (note s:text) note)
+(impl @structural (eq note) (extern @rust tenon_lang::rt::eq @pure (== x:note y:note) num))
+(impl (show note) (extern @rust tenon_lang::rt::debug @pure (show x:note) text))
+# Whether x is y.
+(extern @rust tenon_lang::rt::eq (alike x:mark y:mark) num)
+# x by Display.
+(extern @rust tenon_lang::rt::display (told_text x:text) text)
+# x by Debug.
+(extern @rust tenon_lang::rt::debug (told_as @rust &dyn std::fmt::Debug x:num) text)

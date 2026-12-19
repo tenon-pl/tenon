@@ -483,6 +483,7 @@ fn method_arg(sig: Option<&HostSig>, k: usize, t: &Ty, x: &str, full: Full) -> S
         Some(s) if whole(s, t) => format!("Clone::clone({x})"),
         Some(s) => argument(s, t, x, full),
         None if in_rc(t) => super::calls::given(&format!("Rc::clone({x})"), full),
+        None if super::calls::by_reference(full, t) => x.to_string(),
         None => super::calls::pass(x),
     }
 }

@@ -252,3 +252,66 @@ pub mod carriers {
 
     given_as_it_is!(Tick, Rate, Code);
 }
+
+/// Types copied by `Clone` whose comparison and text are those of Rust's traits:
+/// `tests/plain/eqs.tn`.
+pub mod copied {
+    use tenon_lang::Foreign;
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Mark(i64);
+
+    impl std::fmt::Display for Mark {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "#{}", self.0)
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Note(String);
+
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Both<A>(A, A);
+
+    impl Foreign for Mark {
+        const NAME: &'static str = "mark";
+        fn same(&self, o: &Mark) -> bool {
+            self == o
+        }
+        fn show(&self) -> String {
+            self.to_string()
+        }
+    }
+
+    impl Foreign for Note {
+        const NAME: &'static str = "note";
+        fn same(&self, o: &Note) -> bool {
+            self == o
+        }
+        fn show(&self) -> String {
+            format!("{self:?}")
+        }
+    }
+
+    impl<A: Clone + PartialEq + std::fmt::Debug + 'static> Foreign for Both<A> {
+        const NAME: &'static str = "both";
+        fn same(&self, o: &Both<A>) -> bool {
+            self == o
+        }
+        fn show(&self) -> String {
+            format!("{self:?}")
+        }
+    }
+
+    pub fn mark(n: i64) -> Mark {
+        Mark(n)
+    }
+
+    pub fn note(s: String) -> Note {
+        Note(s)
+    }
+
+    pub fn both(x: i64, y: i64) -> Both<i64> {
+        Both(x, y)
+    }
+}

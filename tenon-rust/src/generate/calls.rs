@@ -611,6 +611,7 @@ pub(super) fn pass_expr(p: &Ty, t: &Ty, r: &str, name: Full, own: bool) -> Strin
         return tenon_lang::rt::on_new_stack(|| pass_expr(p, t, r, name, own));
     }
     match (p, t) {
+        _ if by_reference(name, t) => r.to_string(),
         _ if own && as_held(t) => format!("Clone::clone({r})"),
         (Ty::Tuple(ps), Ty::Tuple(ts)) => {
             let parts: Vec<String> = (0..ts.len())
@@ -628,6 +629,15 @@ pub(super) fn pass_expr(p: &Ty, t: &Ty, r: &str, name: Full, own: bool) -> Strin
         _ if nested(t) && !(own && holds_long(t)) => format!("rt::Deep::deep({r}, &mut Default::default())"),
         _ => pass(r),
     }
+}
+
+/// Whether the `extern` item `name` calls a generic function of `tenon_lang::rt` that reads a value
+/// of type `t` as compiled code holds it, by reference: `rt::Pass` makes several types of one, and
+/// nothing else tells rustc which the function is to take. A list or another type with parameters
+/// of a library with code has no such one reading.
+pub(super) fn by_reference(name: Full, t: &Ty) -> bool {
+    let one = matches!(t, Ty::Foreign(e, ts) if ts.is_empty() || tenon_lang::installed().rust_type(*e).is_none());
+    one && extern_path(name).is_some_and(|p| matches!(p.trim_start_matches("::"), "tenon_lang::rt::eq" | "tenon_lang::rt::display" | "tenon_lang::rt::debug"))
 }
 
 /// Whether the registered source of the `extern` item `name` is that of a host's own library

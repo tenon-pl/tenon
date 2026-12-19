@@ -407,6 +407,7 @@ t = (tally 1)
 (impl (show shape) (extern @rust tenon_lang::rt::debug @pure (show s:shape) text))
 ```
 
+- 同样的写法适合每一种类型：放在 `Rc` 里的、带 `@clone` 的、载体是 `word`、`float` 或 `str` 的。它们把编译后的代码手里的值原样交给函数，所以路径上不用写类型实参，只有 `Box<dyn Trait>` 要写（第 4 节）。
 - trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。
 - `extern` 的参数和结果是 trait 的方法对这个类型的参数和结果。写成别的，是 `tenonc` 每个命令的错误，程序用没用到这个实现都一样：`point/point.tn:9:18: (extern @rust tenon_lang::rt::eq @pure (== p:point q:num) num): the method == of (eq point) is declared (== x:point y:point) num`。
 - 有了 `eq`，列表的 `distinct`、`==` 都能用于这个类型（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
