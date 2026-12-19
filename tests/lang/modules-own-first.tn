@@ -111,25 +111,28 @@ keep = 3
 # expect stderr: 2 16
 
 # ---
-# A parameter cannot have the name of a function of the program's own module.
+# A parameter may have the name of a function of the program's own module.
 (def (index n:num) n)
-(def (f index:num) index)
+(def (f index:num) index + (program.index 1))
+(print (f 2))
 
-# expect error: 3:9: def (f index): parameter index is the name of a variable, function or definition
+# expect stderr: 3
 
 # ---
-# Nor of a global variable of the program's own module.
+# Of a global variable of the program's own module.
 x = 1
-(def (f x:num) x)
+(def (f x:num) x + program.x)
+(print (f 2))
 
-# expect error: 3:9: def (f x): parameter x is the name of a variable, function or definition
+# expect stderr: 3
 
 # ---
-# Nor of a tag of the program's own module.
+# Of a tag of the program's own module.
 (type t <a | b>)
 (def (f a:num) a)
+(print (f 2))
 
-# expect error: 3:9: def (f a): parameter a is the name of a variable, function or definition
+# expect stderr: 2
 
 # ---
 # A local variable may have the name of a function of an opened module, which it hides.
@@ -182,7 +185,9 @@ x = 1
 (def (size n:num) n)
 (case (some size) 1 none 0 (some 3))
 
-# expect error: 2:1: size is a function defined by def and cannot be assigned
+# expect warning: (def (size n) ...) is never used: it runs only where a later item calls it
+# expect warning: variable size is bound and never read
+# expect value: 1
 
 # ---
 (type t <a | b>)

@@ -209,7 +209,8 @@ impl<'a> Items<'a> {
         let n = items.len();
         let to = (last != Last::Typed).then_some(to);
         for (k, ps) in items.iter().enumerate() {
-            self.item(ps, if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped }, to, true).map_err(|e| e.at(at[k]))?;
+            let last = if k + 1 == n && matches!(last, Last::Shown | Last::Typed) { last } else { Last::Dropped };
+            crate::sema::defs::under_locals(&[], ps, || self.item(ps, last, to, true)).map_err(|e| e.at(at[k]))?;
         }
         match last {
             Last::Function(_) => self.item(&[], last, None, true).map(|_| ()),

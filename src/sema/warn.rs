@@ -1,8 +1,7 @@
 //! Warnings about parts of the pipelines that do nothing.
 
 use super::check::Dropped;
-use super::ast::{Pipe, Slot, show};
-use super::defs::show_def;
+use super::ast::{Pipe, Slot};
 use super::program::Compiled;
 use crate::sym::{Name, Sym};
 use crate::interp::vars::{parsing, var, var_names};
@@ -59,7 +58,7 @@ impl Compiled {
             out.extend(uses.idle_cases.iter().map(|c| at(format!("the branch _ of case takes no value: {c}"))));
             out.extend(again);
             let drops = uses.draft.as_ref().and_then(|w| w.1.get()).map_or(&[][..], |d| &d.drops);
-            out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
+            out.extend(Dropped::shown(drops, uses).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
             out.extend(named);
         }
     }
@@ -86,17 +85,27 @@ impl Compiled {
         if defined.is_empty() {
             return Vec::new();
         }
-        let mut text: Vec<String> = self.program.iter().skip(self.defaults).filter(|t| t.seq == 0).map(|t| if let Pipe::Bind(Slot::Global(_), v, ..) = &*t.pipe { show(v) } else { show(&t.pipe) }).collect();
-        text.extend(self.defs.iter().filter(|d| d.module == *own).map(|d| show_def(d)));
-        let words: rustc_hash::FxHashSet<&str> = text.iter().flat_map(|t| t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))).collect();
-        defined.into_iter().map(|i| var(i).shown()).filter(|n| !words.contains(n.as_str())).collect()
+        let mut read: rustc_hash::FxHashSet<usize> = Default::default();
+        let mut reads = |p: &Pipe| {
+            super::defs::any(p, &mut |q| {
+                if let Pipe::Var(Slot::Global(i), _) | Pipe::Bind(Slot::Global(i), ..) = q {
+                    read.insert(*i);
+                }
+                false
+            })
+        };
+        for t in self.program.iter().skip(self.defaults).filter(|t| t.seq == 0) {
+            reads(if let Pipe::Bind(Slot::Global(_), v, ..) = &*t.pipe { v } else { &t.pipe });
+        }
+        self.defs.iter().filter(|d| d.module == *own).for_each(|d| _ = reads(&d.body));
+        defined.into_iter().filter(|i| !read.contains(i)).map(|i| var(i).shown()).collect()
     }
 }
 
 fn seq_warnings(tops: &[(String, super::check::Uses)], drops: &[Vec<Dropped>], out: &mut Vec<String>) {
     for ((name, top), drops) in tops.iter().zip(drops) {
         let at = |w: String| if name.is_empty() { w } else { format!("{name}: {w}") };
-        out.extend(Dropped::shown(drops).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
+        out.extend(Dropped::shown(drops, top).iter().map(|v| at(format!("{v} does not read the previous step's output, which is dropped"))));
         out.extend(top.idle_cases.iter().map(|c| at(format!("the branch _ of case takes no value: {c}"))));
         out.extend(top.idle_value.iter().map(|v| at(format!("{v} gives a value nobody reads"))));
     }

@@ -43,9 +43,10 @@ impl Compiled {
             let early = read.into_iter().filter(|(i, _)| !bound.contains(i)).find(|(i, _)| defined_at(*i).is_some_and(|j| j >= k));
             if let Some((i, at)) = early {
                 let n = var(i).name;
+                let step = super::defs::under_locals(&[], &[&t.pipe], || show(&t.pipe));
                 return Err(CheckError::about(at.as_ref(), match defined_at(i) == Some(k) {
-                    true => format!("{} reads {n}, the name it defines", show(&t.pipe)),
-                    false => format!("{} reads {n} before it is defined", show(&t.pipe)),
+                    true => format!("{step} reads {n}, the name it defines"),
+                    false => format!("{step} reads {n} before it is defined"),
                 })
                 .at(t.at.as_ref().or(t.pipe.at())));
             }
@@ -98,7 +99,7 @@ impl Compiled {
         let mut out: Vec<(String, Uses)> = Vec::new();
         for (seq, (mut uses, unread)) in all.into_iter().enumerate() {
             if seq > 0 && unread {
-                uses.idle_value = last[seq].map(show);
+                uses.idle_value = last[seq].map(|p| uses.under_names(|| show(p)));
             }
             out.push((self.seq_name(seq), uses));
         }
@@ -207,7 +208,8 @@ fn body_uses(d: &super::defs::Def) -> Uses {
     uses.draft = Some(d.wheres.clone());
     // What an `@inline` body assigns to a global variable stays at the call.
     if binds(p) && !d.inline {
-        uses.idle_assign.push(bound_name(p));
+        let n = uses.under_names(|| bound_name(p));
+        uses.idle_assign.push(n);
     }
     uses
 }
@@ -378,11 +380,14 @@ pub(crate) struct Dropped {
 
 impl Dropped {
     /// The steps `all` as warnings write them: one that has a warning of its own written `(...)` in a step
-    /// it is in.
-    pub(crate) fn shown(all: &[Dropped]) -> Vec<String> {
+    /// it is in; `uses`, what the body they are in uses.
+    pub(crate) fn shown(all: &[Dropped], uses: &Uses) -> Vec<String> {
+        if all.is_empty() {
+            return Vec::new();
+        }
         let mut e = Elide::default();
         all.iter().for_each(|d| e.insert(d.key));
-        all.iter().map(|d| e.show(&d.step, d.key)).collect()
+        uses.under_names(|| all.iter().map(|d| e.show(&d.step, d.key)).collect())
     }
 
     pub(crate) fn of(step: &Pipe) -> Dropped {
@@ -503,12 +508,20 @@ impl Uses {
         self.saved.truncate(n);
     }
 
+    /// `f`, with the local variables bound as local names (`names::hiding`).
+    fn under_names<R>(&self, f: impl FnOnce() -> R) -> R {
+        let mut all = crate::hash::ListSet::default();
+        all.extend(self.bound.iter().map(|n| n.written_sym()));
+        crate::parse::names::hiding(all, f)
+    }
+
     /// A call of `b`, by its signature alone: a function argument may run any number of times
     /// or not at all, a value argument runs once.
     fn app(&mut self, b: &crate::host::builtins::BuiltinRef, args: &[Pipe]) {
         if let Some(c) = crate::types::sums::cases(b) {
             if c.idle && args.len() >= c.branches.len() {
-                self.idle_cases.push(super::ast::show(&Pipe::App(Fun::Builtin(b.clone()), args.into())));
+                let shown = self.under_names(|| show(&Pipe::App(Fun::Builtin(b.clone()), args.into())));
+                self.idle_cases.push(shown);
             }
             if let Some(x) = args.get(c.branches.len()) {
                 self.arg(|u| u.walk(x));
@@ -548,7 +561,8 @@ impl Uses {
 
     fn assigned(&mut self, pending: &mut Vec<usize>, i: usize) {
         if pending.contains(&i) {
-            self.reassigned.push(var(i).name.to_string());
+            let n = self.under_names(|| var(i).shown());
+            self.reassigned.push(n);
         } else {
             pending.push(i);
         }

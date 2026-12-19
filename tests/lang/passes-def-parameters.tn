@@ -147,7 +147,9 @@
 (def (upper s:sym) s)
 (def (f upper) id)
 
-# expect error: 3:9: def (f upper): parameter upper is the name of a variable, function or definition
+# expect warning: (def (upper s) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (f upper) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f upper): parameter upper is never used in the body
 
 # ---
 # A parameter may have the name of a def of an opened module, @inline or not.
@@ -174,7 +176,8 @@
 (import toy)
 (def (f f) id)
 
-# expect error: 2:9: def (f f): parameter f is the name of a variable, function or definition
+# expect warning: (def (f f) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f f): parameter f is never used in the body
 
 # ---
 (import toy)

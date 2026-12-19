@@ -244,7 +244,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
 - std's `(type @written "_?" (opt a) <none | some: a>)` defines `opt.none` and `opt.some`, visible to every program.
 - When two opened modules both have `just`, write `opt2.just`. When the program's own type definition has a tag `some`, `some` without a module is the program's, and std's is written `opt.some` ([Names and modules](modules.md#lookup) section 4).
 - Names do not repeat within a module: two type definitions cannot have tags of the same name, and a tag cannot have the name of a function, variable or `def`, nor be redefined.
-- Local variables and parameters cannot use the name of a tag of their own module; that of a tag of an opened module they may, and hide it.
+- A parameter may have the name of a tag and hides it (section 4). A local variable that an assignment or a tuple binding binds cannot use the name of a tag of its own module; that of a tag of an opened module it may, and hides it.
 
 **Junctions**
 
@@ -285,7 +285,7 @@ A lazy list of any type. The function its rest is has a type variable in its typ
   - `(TAG P)`: a value of this tag whose carried value has the pattern `P`;
   - `(TAG (P = .FIELD, ...))`: where the tag has fields, the patterns of those written (section 8);
   - `(P, P, ...)`: a tuple whose positions have these patterns.
-- As `P`, `NAME` takes any value and binds it to the local variable `NAME`, and `_` takes any value and binds nothing: `(TAG _)` is the same as `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6). A name that is a tag seen here is that tag: `(some none)` takes a `some` that carries `none`.
+- As `P`, `NAME` takes any value and binds it to the local variable `NAME`, and `_` takes any value and binds nothing: `(TAG _)` is the same as `TAG`, and `(TAG (a, _))` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6). A name that is a tag seen here is that tag: `(some none)` takes a `some` that carries `none`. Any other name may be that of a function, a global variable or the `def` around it, and hides it in the branch.
 - The patterns are tried in the order written, and the first the value has is taken.
 - `_` as a whole pattern is the **default branch**, which takes every value left, and may only be written last. **Complete**: every value has a branch, or there is `_`.
 - **BODY** is one item, like a parameter: a name, call, expression (`v + 1` is one item), string, tuple, or pipeline in parentheses (`(some v) (v |> inc)`). The branch of a tag that carries a value reads that value: a call that does not write its last parameter is filled in by it (`x |> (case some show none "none")`).
@@ -341,7 +341,10 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - A name in an inner pattern, or at a position of a tuple, has the type of its place: nothing is converted there.
 - A tag written wrong, `(some nonee)`, is a name: the warning that it is never read shows it.
 - A name written twice in a pattern is bound twice, the last place last.
-- A tag is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag.
+- A tag is looked up only among tags, written like a function name (`m.some` may be written); a function of the same name (such as `@convert some`) does not hide the tag, nor does a local variable that an assignment binds.
+- A parameter hides the tag of its name in the body, in patterns too: after `(type t <a | b>)`, the body of `(def (f a) ...)` writes the tag `program.a`, in a pattern as elsewhere.
+- A name in a pattern is a tag where an item before gives it: the type definition, or the import that opens its module. A tag defined after the item changes nothing in it: `(some a)` in a `def` written before `(type t <a | b>)` binds `a`, whatever else the `def` uses.
+- A name with its type written, `(some a:t)` or `(some a:_)`, is never a tag: it binds `a`, which hides a tag `a` in the branch. A printed program writes a name so where a tag of that name is defined by then.
 - A tuple that always has the pattern is as well taken apart by `(a, b) = X` ([Tuples](tuples.md#binding) section 3).
 
 **Which type, and completeness**
@@ -394,6 +397,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]: each element through map, m
 - `f holds num->num; the value it is bound to is num` (the written type differs from the carried value's); `g holds num->num->num; the value it is bound to is num->(num->num)` (`(run g:num->num->num)` on an `(op (num->num))`: write `g:num->(num->num)`)
 - `expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)`; inside one, `expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3` (`(some (some 3))`)
 - `expected one pattern at each position of (PATTERN, ...), found some` (`(some x, some y)`: write `((some x), (some y))`)
+- `a is a parameter here, which hides the tag: write program.a` (`(def (f a) (case a 1 b 2 a))` after `(type t <a | b>)`)
 - `inc is no tag: ...`; `unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`; also for `(none _)`
 - `_:num in (some _:num): _ binds nothing, so no type is written for it`

@@ -182,8 +182,8 @@ impl<'t> Pipeline<'t> {
     }
 
     /// `f` on each name in it read, called or assigned that is none of `own` or of a pattern of the `case`
-    /// branch it stands in.
-    pub(crate) fn names_used(&self, own: &mut crate::sema::scope::Values, f: &mut dyn FnMut(Sym)) {
+    /// branch it stands in, where a name that `tag` tells is a tag is not bound.
+    pub(crate) fn names_used(&self, own: &mut crate::sema::scope::Values, tag: &dyn Fn(Sym) -> bool, f: &mut dyn FnMut(Sym)) {
         for s in &self.stages {
             let branches = match &s.items[..] {
                 [Syn { node: Node::Name(n), .. }, rest @ ..] if *n == "case" => &rest[..rest.len() / 2 * 2],
@@ -191,12 +191,12 @@ impl<'t> Pipeline<'t> {
             };
             for b in branches.chunks(2) {
                 let outer = own.mark();
-                b[0].binds(false, own);
-                b[1].names_used(own, f);
+                b[0].binds(false, tag, own);
+                b[1].names_used(own, tag, f);
                 own.truncate(outer);
             }
             let rest = if branches.is_empty() { 0 } else { 1 + branches.len() };
-            s.items[rest..].iter().for_each(|x| x.names_used(own, f));
+            s.items[rest..].iter().for_each(|x| x.names_used(own, tag, f));
         }
     }
 }
@@ -251,24 +251,26 @@ impl<'t> Syn<'t> {
         }
     }
 
-    /// Binds in `own` the names of the pattern it is, a part of another where `inner`. A tag alone there is
-    /// taken for a name too, as only the types tell them apart.
-    fn binds(&self, inner: bool, own: &mut crate::sema::scope::Values) {
+    /// Binds in `own` the names of the pattern it is, a part of another where `inner`, but those alone that
+    /// `tag` tells are tags.
+    fn binds(&self, inner: bool, tag: &dyn Fn(Sym) -> bool, own: &mut crate::sema::scope::Values) {
         crate::interp::eval::deep(|| match &self.node {
-            Node::Name(n) | Node::Typed(n, _) if inner => own.push(*n),
-            Node::Tuple(ps) => ps.iter().filter_map(Pipeline::single).for_each(|x| x.binds(true, own)),
+            Node::Name(n) if inner && !tag(*n) => own.push(*n),
+            Node::Typed(n, _) if inner => own.push(*n),
+            Node::Tuple(ps) => ps.iter().filter_map(Pipeline::single).for_each(|x| x.binds(true, tag, own)),
             Node::Paren(p) => {
                 let Some(st) = p.stages.first() else { return };
-                st.items.iter().skip(usize::from(st.items.len() > 1)).for_each(|x| x.binds(true, own));
+                st.items.iter().skip(usize::from(st.items.len() > 1)).for_each(|x| x.binds(true, tag, own));
             }
-            Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) => own.push(*n),
+            Node::Assign(Lhs::Name(n), _) if !tag(*n) => own.push(*n),
+            Node::Assign(Lhs::Typed(n, _), _) => own.push(*n),
             Node::Assign(Lhs::Names(bs), _) => bs.iter().for_each(|b| b.names(&mut |n| own.push(n))),
-            Node::Assign(Lhs::Pattern(x), _) => x.binds(true, own),
+            Node::Assign(Lhs::Pattern(x), _) => x.binds(true, tag, own),
             _ => {}
         })
     }
 
-    fn names_used(&self, own: &mut crate::sema::scope::Values, f: &mut dyn FnMut(Sym)) {
+    fn names_used(&self, own: &mut crate::sema::scope::Values, tag: &dyn Fn(Sym) -> bool, f: &mut dyn FnMut(Sym)) {
         crate::interp::eval::deep(|| {
             let mut used = |n: Sym, own: &crate::sema::scope::Values| {
                 if !own.has(&n) {
@@ -284,16 +286,16 @@ impl<'t> Syn<'t> {
                         Lhs::Pattern(x) => x.names(&mut |n| used(n, own)),
                         Lhs::Field(_) => {}
                     }
-                    rhs.names_used(own, f);
+                    rhs.names_used(own, tag, f);
                 }
                 Node::Ops(parts) => parts.iter().for_each(|p| {
                     if let OpPart::Operand(x) = p {
-                        x.names_used(own, f)
+                        x.names_used(own, tag, f)
                     }
                 }),
-                Node::Applied { operands, .. } => operands.iter().for_each(|x| x.names_used(own, f)),
-                Node::Paren(pl) => pl.names_used(own, f),
-                Node::Tuple(ps) | Node::Bracket(_, ps) => ps.iter().for_each(|pl| pl.names_used(own, f)),
+                Node::Applied { operands, .. } => operands.iter().for_each(|x| x.names_used(own, tag, f)),
+                Node::Paren(pl) => pl.names_used(own, tag, f),
+                Node::Tuple(ps) | Node::Bracket(_, ps) => ps.iter().for_each(|pl| pl.names_used(own, tag, f)),
                 Node::Num(_) | Node::Str(_) | Node::Field(_) | Node::Typed(..) => {}
             }
         })

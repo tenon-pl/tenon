@@ -229,7 +229,7 @@ imports.quoted.m.keep = "a"
 
 # ---
 # modules.md section 5: without a module, a def or a global variable named like a builtin
-# function is a name of this module; a parameter cannot take that name.
+# function is a name of this module; a parameter of that name hides it.
 (def (index x:num) x)
 one = 3
 (print (program.index 2) program.one)
@@ -240,4 +240,5 @@ one = 3
 (def (index x:num) x)
 (def (f index) index)
 
-# expect error: 2:9: def (f index): parameter index is the name of a variable, function or definition
+# expect warning: (def (index x) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (f index) ...) is never used: it runs only where a later item calls it

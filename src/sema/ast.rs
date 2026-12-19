@@ -1162,7 +1162,7 @@ fn w_cases(o: &mut Out, c: &crate::types::sums::Cases, args: &[Pipe]) {
     o.s.push_str("(case");
     for (b, a) in c.branches.iter().zip(args) {
         o.s.push(' ');
-        o.s.push_str(&b.pat);
+        o.s.push_str(&b.shown());
         o.s.push(' ');
         match (b.binds, a) {
             (true, Pipe::Seq(ps)) => w_stage_steps(o, &ps[1..]),

@@ -419,10 +419,15 @@ impl<'a> Elab<'a> {
         !(self.defs.contains_key(n) || known_name(n) || resolve(n).is_some() || ["def", "extern", "case", "type"].contains(&n.as_str()))
     }
 
-    /// The global variable an assignment of `n` assigns: the variable `n` names where no local
-    /// variable does; none where it names a function of an opened module, which a local hides.
+    /// Whether `n` is a parameter or a name of the pattern of a branch being read.
+    pub(crate) fn own_local(&self, n: Sym) -> bool {
+        self.param(n).is_some() || self.apart.of(n).is_some()
+    }
+
+    /// The global variable an assignment of `n` assigns: the variable `n` names where no parameter
+    /// or local variable does; none where it names a function of an opened module, which a local hides.
     pub(crate) fn assigned_var(&self, n: Sym) -> Option<usize> {
-        if self.values.has(&n) {
+        if self.own_local(n) || self.values.has(&n) {
             return None;
         }
         let global = |f: crate::sym::Full| crate::interp::vars::position(f).is_some_and(crate::interp::vars::is_defined);
@@ -476,8 +481,8 @@ impl<'a> Elab<'a> {
         &defs[n].sig
     }
 
-    /// An error where `n` cannot be a new local variable: a parameter, or the name of a
-    /// variable of `VARS`, a function, a definition or a word of the language.
+    /// An error where `n` cannot be a local variable: a parameter, a word of the language, or, but for a
+    /// name of a pattern, the name of a function or definition of this module.
     pub(crate) fn local_name(&self, n: Sym) -> Result<(), CheckError> {
         if n.contains('.') {
             return Err(format!("a local name has no '.': {n}").into());
@@ -485,15 +490,17 @@ impl<'a> Elab<'a> {
         if self.param(n).is_some() {
             return Err(format!("parameter {n} cannot be assigned").into());
         }
-        if crate::parse::names::own_has(n) && self.defs.contains_key(n) {
+        let own = self.apart.of(n).is_none() && crate::parse::names::own_has(n);
+        if own && self.defs.contains_key(n) {
             return Err(format!("{n} is a function defined by def and cannot be assigned").into());
         }
         if super::defs::reserved(&n) {
             return Err(format!("{n} is a word of the language and cannot be assigned").into());
         }
-        if crate::parse::names::own_has(n) {
+        if own {
             return Err(assignable(n).err().unwrap_or_else(|| format!("{n} cannot be assigned").into()));
         }
+        crate::parse::names::hide(n);
         Ok(())
     }
 
@@ -809,11 +816,11 @@ impl<'a> Elab<'a> {
 
     /// `n = ...` or `n:ty = ...`, `ty` no function type.
     pub(crate) fn assign(&mut self, n: Sym, ty: Option<Ty>, rhs: &Syn) -> Result<Pipe, CheckError> {
-        if let Some(d) = self.defs.get(n).filter(|d| d.run && crate::parse::names::own_has(n)) {
-            return Err(format!("{n} is a function and cannot be assigned: {}", d.sig).into());
-        }
         if self.param(n).is_some() {
             return Err(format!("parameter {n} cannot be assigned").into());
+        }
+        if let Some(d) = self.defs.get(n).filter(|d| d.run && !self.own_local(n) && crate::parse::names::own_has(n)) {
+            return Err(format!("{n} is a function and cannot be assigned: {}", d.sig).into());
         }
         let global = self.assigned_var(n);
         let shown = global.map_or_else(|| n.to_string(), |i| crate::interp::vars::var(i).shown());
@@ -860,7 +867,7 @@ impl<'a> Elab<'a> {
             }
             // An assignment is a step, which only a function taken runs; to a function's name it is none.
             let step = matches!(p.ty, Ty::Fn(..)) || open && matches!(p.ty, Ty::Var(_));
-            let function = |y: &Syn| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if crate::parse::names::own_has(*n) && (get(*n).is_some() || self.defs.contains_key(*n)));
+            let function = |y: &Syn| matches!(&y.node, Node::Assign(Lhs::Name(n) | Lhs::Typed(n, _), _) if !self.own_local(*n) && crate::parse::names::own_has(*n) && (get(*n).is_some() || self.defs.contains_key(*n)));
             if matches!(&x.node, Node::Assign(lhs, _) if !matches!(lhs, Lhs::Field(_))) && !step || function(x) || x.paren().and_then(|p| p.single()).is_some_and(function) {
                 return Err(self.about(x, NO_ASSIGN));
             }

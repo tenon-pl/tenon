@@ -219,12 +219,12 @@ pub fn shown_alias(f: Full) -> String {
 
 /// The constructor of the tag of full name `f`.
 pub(crate) fn ctor_of(f: Full) -> Option<crate::host::builtins::BuiltinRef> {
-    crate::parse::names::with(|s| s.tags.get(&f).map(|(a, i)| a.tags[*i].ctor.clone()))
+    crate::parse::names::with(|s| s.tags.get(&f).map(|(a, i, _)| a.tags[*i].ctor.clone()))
 }
 
 /// The tag of full name `f`: its alias and its place there.
 fn tag_of(f: Full) -> Option<(Arc<Alias>, usize)> {
-    crate::parse::names::with(|s| s.tags.get(&f).cloned())
+    crate::parse::names::with(|s| s.tags.get(&f).map(|(a, i, _)| (a.clone(), *i)))
 }
 
 /// Whether `b` is the constructor of a tag whose positions have names.
@@ -457,6 +457,19 @@ pub struct Branch {
     pub pat: String,
     pub binds: bool,
     pub fields: Option<Arc<[Sym]>>,
+    /// The names `pat` binds with no type written, each with where it ends in `pat`.
+    pub(crate) names: Vec<(usize, Sym)>,
+}
+
+impl Branch {
+    /// The pattern, a name that would be read as a tag here written `NAME:_`.
+    pub(crate) fn shown(&self) -> std::borrow::Cow<'_, str> {
+        let mut out = std::borrow::Cow::Borrowed(self.pat.as_str());
+        for (end, _) in self.names.iter().rev().filter(|(_, n)| !matches!(crate::parse::names::with(|s| s.pattern_tag(*n)), Ok(None))) {
+            out.to_mut().insert_str(*end, ":_");
+        }
+        out
+    }
 }
 
 /// A `case` of one shape: its branches, whether they give no value (`case` then passes on
@@ -701,21 +714,27 @@ struct Tagged<'s> {
 impl Pat<'_> {
     fn text(&self) -> String {
         let mut out = String::new();
-        self.write(&mut out);
+        self.write(&mut out, &mut Vec::new());
         out
     }
 
-    /// `text`, written into `out`: the text of each part is written once, not copied into each around it.
-    fn write(&self, out: &mut String) {
+    /// `text`, written into `out`, with the names it binds with no type written and where each ends in it
+    /// added to `names`: the text of each part is written once, not copied into each around it.
+    fn write(&self, out: &mut String, names: &mut Vec<(usize, Sym)>) {
         deep(|| match self {
             Pat::Blank => out.push('_'),
-            Pat::Name(n, None) => _ = write!(out, "{n}"),
+            Pat::Name(n, None) => {
+                out.push_str(n);
+                if *n != Sym::UNDERSCORE {
+                    names.push((out.len(), *n));
+                }
+            }
             Pat::Name(n, Some(t)) => _ = write!(out, "{n}:{}", t.text()),
             Pat::Tuple(ps) => {
                 out.push('(');
                 for (k, p) in ps.iter().enumerate() {
                     out.push_str(if k == 0 { "" } else { ", " });
-                    p.write(out);
+                    p.write(out, names);
                 }
                 out.push(')');
             }
@@ -723,7 +742,7 @@ impl Pat<'_> {
                 (None, _) => _ = write!(out, "{}", t.name),
                 (Some(p), None) => {
                     _ = write!(out, "({} ", t.name);
-                    p.write(out);
+                    p.write(out, names);
                     out.push(')');
                 }
                 (Some(p), Some(fs)) => {
@@ -731,7 +750,7 @@ impl Pat<'_> {
                     _ = write!(out, "({} (", t.name);
                     for (j, k) in fs.iter().enumerate() {
                         out.push_str(if j == 0 { "" } else { ", " });
-                        of(*k).write(out);
+                        of(*k).write(out, names);
                         _ = write!(out, " = .{}", t.alias.tags[t.at].fields[*k]);
                     }
                     out.push_str("))");
@@ -1245,7 +1264,8 @@ impl<'a> crate::sema::elab::Elab<'a> {
     }
 
     fn named<'s>(&self, n: Sym, t: Option<&'s TypeToks<'s>>) -> Result<Pat<'s>, CheckError> {
-        let tag = t.is_none() && crate::parse::names::with(|s| s.resolve_tag(n))?.and_then(tag_of).is_some();
+        // A hidden tag that the pattern cannot bind as a name either is `tagged`'s error.
+        let tag = t.is_none() && (self.param(n).is_some() || !self.own_local(n)) && crate::parse::names::with(|s| s.pattern_tag(n))?.is_some();
         if tag { self.tagged(n, None, None) } else { Ok(Pat::Name(n, t)) }
     }
 
@@ -1298,7 +1318,15 @@ impl<'a> crate::sema::elab::Elab<'a> {
     /// The pattern of the tag written as `tag`, with the pattern `carries` of what it carries, or those of the
     /// fields `taken`.
     fn tagged<'s>(&self, tag: Sym, carries: Option<Pat<'s>>, taken: Option<Vec<(Pat<'s>, Sym)>>) -> Result<Pat<'s>, CheckError> {
-        let found = crate::parse::names::with(|s| s.resolve_tag(tag))?.and_then(tag_of);
+        let found = crate::parse::names::with(|s| match s.pattern_tag(tag)? {
+            None => s.resolve_tag(tag),
+            found => Ok(found),
+        })?;
+        if let Some(f) = found.filter(|_| self.own_local(tag)) {
+            let what = if self.param(tag).is_some() { "parameter" } else { "variable" };
+            return Err(format!("{tag} is a {what} here, which hides the tag: write {f}").into());
+        }
+        let found = found.and_then(tag_of);
         if found.is_none() && crate::parse::names::resolve(tag).is_some() {
             return Err(format!("{tag} is no tag: expected TAG or (TAG PATTERN)").into());
         }
@@ -1420,7 +1448,8 @@ impl<'a> crate::sema::elab::Elab<'a> {
         let outer = self.apart.len();
         let mut out: Vec<(Branch, Option<Ty>, Pipe)> = Vec::with_capacity(pats.len());
         for ((p, shape), pair) in pats.iter().zip(shapes).zip(branches.chunks(2)) {
-            let text = p.text();
+            let (mut text, mut names) = (String::new(), Vec::new());
+            p.write(&mut text, &mut names);
             let (form, on, part) = match p {
                 Pat::Tag(t) => match of.carried(t.alias.tags[t.at].name) {
                     Some(c) => (Form::Carried, Some(c), t.carries.as_ref()),
@@ -1458,7 +1487,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
             self.values.end_branch(values);
             self.fns.end_branch(fns, &own);
             let fields = if let Pat::Tag(t) = p { t.fields.as_ref().map(|_| t.alias.tags[t.at].fields.clone()) } else { None };
-            out.push((Branch { shape, form, pat: text, binds, fields }, on, body));
+            out.push((Branch { shape, form, pat: text, binds, fields, names }, on, body));
         }
         let nothing_at: Vec<bool> = out.iter().map(|(s, _, b)| !crate::sema::judge::gives(b, s.form != Form::Bare)).collect();
         let nothing = nothing_at.iter().all(|n| *n);

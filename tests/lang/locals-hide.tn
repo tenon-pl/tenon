@@ -1,0 +1,471 @@
+# A parameter hides a global variable of its module, which its full name still reads.
+n = 5
+(def (f n:num) n + program.n)
+(print (f 1) n)
+
+# expect stderr: 6 5
+
+# ---
+(def (f n:num) n + program.n)
+n = 5
+(print (f 1) n)
+
+# expect stderr: 6 5
+
+# ---
+# It hides a function, called by its full name; also one a step or a value takes.
+(def (g n:num) n * 2)
+(def (f g:num) (program.g g) + g)
+(def (call k:num->num n:num) (k n))
+(def (both g:num->num n:num) (call g n) + (call program.g n))
+(def (up n:num) n + 1)
+(print (f 1) (g 5) (both up 10))
+
+# expect stderr: 3 10 31
+
+# ---
+(def (both g:num->num n:num) (call g n) + (call program.g n))
+(def (call k:num->num n:num) (k n))
+(def (f g:num) (program.g g) + g)
+(def (up n:num) n + 1)
+(def (g n:num) n * 2)
+(print (f 1) (g 5) (both up 10))
+
+# expect stderr: 3 10 31
+
+# ---
+# It hides an @inline one,
+(def @inline (g n:num) n * 2)
+(def (f g:num) (program.g g) + g)
+(print (f 1))
+
+# expect stderr: 3
+
+# ---
+# which an item before it may hide too.
+(def (f g:num) g + 1)
+(def (h o) (case (some g) g none 0 o))
+(def @inline (g n:num) n * 2)
+(print (f 1) (h (some 3)) (g 4))
+
+# expect stderr: 2 3 8
+
+# ---
+# It hides the def itself, which calls itself by its full name.
+(import imports.flow)
+(def (f f:num) f + 1)
+(def (fact fact n) n |> (if (n > 1) (program.fact (fact * n) (n - 1)) fact))
+(print (f 1) (fact 1 4))
+
+# expect stderr: 2 24
+
+# ---
+# It has the name of a type, of its own type too.
+(type size <small | big>)
+(def (f size:size) (case small 1 big 2 size))
+(def (g size:num s:size) size + (f s))
+(print (f big) (g 10 small))
+
+# expect stderr: 2 11
+
+# ---
+(def (g size:num s:size) size + (f s))
+(type size <small | big>)
+(def (f size:size) (case small 1 big 2 size))
+(print (f big) (g 10 small))
+
+# expect stderr: 2 11
+
+# ---
+# A hidden name is no use of the global variable: nothing reads n, and k is read.
+n = 5
+k = 6
+(def (f n:num k:num) n + k + program.k)
+(def (g o) (case (some n) n none 0 o))
+(print (f 1 2) (g (some 3)))
+
+# expect stderr: 9 3
+# expect warning: n is defined and never read
+
+# ---
+# A name of a pattern of case hides a global variable and a function in its branch.
+n = 5
+(def (g k:num) k * 2)
+(def (f o) (case (some n) n + program.n none n o))
+(def (h o) (case (some g) (program.g g) none (g 50) o))
+(print (f (some 1)) (f none) (h (some 1)) (h none))
+
+# expect stderr: 6 5 2 100
+
+# ---
+(def (f o) (case (some n) n + program.n none n o))
+(def (h o) (case (some g) (program.g g) none (g 50) o))
+n = 5
+(def (g k:num) k * 2)
+(print (f (some 1)) (f none) (h (some 1)) (h none))
+
+# expect stderr: 6 5 2 100
+
+# ---
+# So does one at any depth, taken from a field, with its type written, or a function variable; also at
+# the top level.
+(type box <box: num | pair: (num, num)>)
+(type two <two: (a: num, b: num)>)
+(type act <act: num->num>)
+n = 5
+m = 6
+(def (g k:num) k * 2)
+(def (deep x:box) (case (some (pair (n, m))) (case (box g) g (pair (m, g)) m * 10 + g (pair (m, n))) _ 0 (some x)))
+(def (fields x:two) (case (two (n = .b, g:num = .a)) n - g x))
+(def (run x:act) (case (act g:num->num) (g 1) + (program.g 1) x))
+(def (up k:num) k + 1)
+(print (deep (pair (1, 2))) (fields (two (1, 5))) (run (act up)))
+(print (case (some n) n + program.n none 0 (some 1)) n)
+
+# expect stderr: 21 4 4
+# expect stderr: 6 5
+# expect warning: m is defined and never read
+
+# ---
+# A statement that binds a name uses no later function of that name.
+(print (case (some g) g none 0 (some 3)))
+k = 2
+(def (g) k)
+(print (g))
+
+# expect stderr: 3
+# expect stderr: 2
+
+# ---
+# An assignment in the branch is to the name of the pattern, alone or in a tuple.
+n = 5
+(def (f o) (case (some n) (n = n + 1 |> n) none 0 o))
+(def (g o) (case (some n) ((n, k) = (n + 1, 10) |> n + k) none 0 o))
+(print (f (some 1)) (g (some 1)) n)
+
+# expect stderr: 2 12 5
+
+# ---
+(def (f o) (case (some n) (n = n + 1 |> n) none 0 o))
+(def (g o) (case (some n) ((n, k) = (n + 1, 10) |> n + k) none 0 o))
+n = 5
+(print (f (some 1)) (g (some 1)) n)
+
+# expect stderr: 2 12 5
+
+# ---
+(def (g k:num) k)
+(def (f o) (case (some g) (g = g + 1 |> g) none 0 o))
+(print (f (some 1)))
+
+# expect stderr: 2
+# expect warning: (def (g k) ...) is never used: it runs only where a later item calls it
+
+# ---
+# No parameter is assigned, whatever it hides.
+n = 5
+(def (f n) n = 3)
+
+# expect error: 3:12: parameter n cannot be assigned
+
+# ---
+(def (f n) n = 3)
+n = 5
+
+# expect error: 1:12: parameter n cannot be assigned
+
+# ---
+n = 5
+(def (f n) ((n, k) = (3, 4)) |> k)
+
+# expect error: 2:14: parameter n cannot be assigned
+
+# ---
+(def (f n) ((n, k) = (3, 4)) |> k)
+n = 5
+
+# expect error: 1:14: parameter n cannot be assigned
+
+# ---
+n = 5
+(def (f n) (n:num->num = (id + 1)) |> 3)
+
+# expect error: 2:13: parameter n cannot be assigned
+
+# ---
+(def (g) 1)
+(def (f g) g = 3)
+
+# expect error: 2:12: parameter g cannot be assigned
+
+# ---
+(def (f g) g = 3)
+(def (g) 1)
+
+# expect error: 1:12: parameter g cannot be assigned
+
+# ---
+# The global variable is assigned by its full name.
+n = 5
+(def (f n:num) (program.n = n) |> program.n + n)
+(print (f 1) n)
+
+# expect stderr: 2 5
+
+# ---
+# A body put in place keeps its own names, in either direction.
+n = 5
+x = 100
+(def @inline (add_n x:num) x + n)
+(def @inline (put n:num) (case (some x) x + n + program.n none 0 (some n)))
+(def (f n:num) (add_n n))
+(def (g o) (case (some n) (add_n n) none 0 o))
+(def (h x:num) (put x))
+(print (f 1) (g (some 1)) (h 1) (put x) (put n))
+
+# expect stderr: 6 6 7 205 15
+
+# ---
+# The parameters of @junction and @convert definitions.
+(def @junction (apply step x) (step x))
+(def @convert (wrap some) (opt.some some))
+(def (step x:num) x + 1)
+x = 7
+(def (some x:num) x * 2)
+(def (w o:num?) (case (some v) v none 0 o))
+(print (3 |> step) (w 3) (some 2) x)
+
+# expect stderr: 4 3 4 7
+
+# ---
+(print (3 |> step) (w 3))
+(def (w o:num?) (case (some v) v none 0 o))
+(def (some x:num) x * 2)
+(def (step x:num) x + 1)
+(def @convert (wrap some) (opt.some some))
+(def @junction (apply step x) (step x))
+
+# expect stderr: 4 3
+# expect warning: (def (some x) ...) is never used: it runs only where a later item calls it
+
+# ---
+# The parameters of methods of traits and impls.
+(trait (tr a) (go x:a n:num) num)
+(type box <box: num>)
+n = 5
+x = 6
+(def (show k:num) "z")
+(impl (tr num) (def (go x n) x + n + program.n + program.x))
+(impl (show box) (def (show show) (case (box n) (program.show n) show)))
+(print (go 1 2) (box 2))
+
+# expect stderr: 14 z
+# expect warning: def (show k): parameter k is never used in the body
+
+# ---
+(trait (tr a) (go x:a n:num) num)
+(type box <box: num>)
+(impl (tr num) (def (go x n) x + n + program.n + program.x))
+(impl (show box) (def (show show) (case (box n) (program.show n) show)))
+(def (show k:num) "z")
+n = 5
+x = 6
+(print (go 1 2) (box 2))
+
+# expect stderr: 14 z
+# expect warning: def (show k): parameter k is never used in the body
+
+# ---
+# A parameter hides functions that the types would choose among.
+(import dict)
+(def (f length:num) length + (list.length [1, 2]))
+(print (f 1) (length [1]))
+
+# expect stderr: 3 1
+
+# ---
+# A parameter hides a tag in the body, in patterns too.
+(type t <a | b>)
+(def (f a:num) a + 1)
+(def (g a) (case program.a 1 b 2 a))
+(print (f 1) (g a) (g b))
+
+# expect stderr: 2 1 2
+
+# ---
+(def (f a:num) a + 1)
+(def (g o) (case (some a) a none 0 o))
+(type t <a | b>)
+(print (f 1) (g (some 3)) (case a 1 b 2 b))
+
+# expect stderr: 2 3 2
+
+# ---
+(type t <a | b>)
+(def (g a) (case a 1 b 2 a))
+
+# expect error: 2:18: a is a parameter here, which hides the tag: write program.a
+
+# ---
+(type t <a | b>)
+(def (g a o) (case (some a) 1 _ 2 o))
+
+# expect error: 2:26: a is a parameter here, which hides the tag: write program.a
+
+# ---
+(def (g a o) (case (some a) 1 _ 2 o))
+(type t <a | b>)
+
+# expect error: 1:14: parameter a cannot be assigned
+
+# ---
+# Also one of an opened module.
+(def (f none:num o) (case (some v) v opt.none none o))
+(print (f 1 (some 3)) (f 1 (opt.none)))
+
+# expect stderr: 3 1
+
+# ---
+(def (f none:num o) (case (some v) v none none o))
+
+# expect error: 1:38: none is a parameter here, which hides the tag: write opt.none
+
+# ---
+# A name of a pattern that is a tag seen there is that tag; with its type written it is a name, which
+# hides the tag.
+(type t <a | b>)
+(def (f o) (case (some a) 1 _ 2 o))
+(def (g o) (case (some a:t) (case program.a 1 b 2 a) none 3 o))
+(print (f (some a)) (f (some b)) (g (some a)) (g (some b)) (g none))
+
+# expect stderr: 1 2 1 2 3
+
+# ---
+(type t <a | b>)
+(def (g o) (case (some a:t) (case a 1 b 2 a) none 3 o))
+
+# expect error: 2:35: a is a variable here, which hides the tag: write program.a
+
+# ---
+# A tag defined after the item is none in its patterns, whether or not the item uses a later one.
+(def (f o) (case (some a) 1 none 0 o))
+(type t <a | b>)
+(print (f (some a)) (f (some b)))
+
+# expect stderr: 1 1
+# expect warning: f: variable a is bound and never read
+
+# ---
+(def (f o) (case (some a) (one 1) none 0 o))
+(type t <a | b>)
+(def (one n:num) n)
+(print (f (some a)) (f (some b)))
+
+# expect stderr: 1 1
+# expect warning: f: variable a is bound and never read
+
+# ---
+# So is one of a module opened after it.
+(def (f o) (case (some halt) (one halt) none 0 o))
+(import imports.signal)
+(def (one n:num) n)
+(print (f (some 3)))
+
+# expect stderr: 3
+
+# ---
+# The tag of a module opened before it is the tag, and the name in the branch the function defined later.
+(import imports.signal)
+(def (f o) (case (some halt) (halt) _ 0 o))
+(def (halt) 7)
+(print (f (some imports.signal.halt)) (f (some (go 1))))
+
+# expect stderr: 7 0
+
+# ---
+(import imports.signal)
+(def (halt) 7)
+(def (f o) (case (some halt) (halt) _ 0 o))
+(print (f (some imports.signal.halt)) (f (some (go 1))))
+
+# expect stderr: 7 0
+
+# ---
+# A name is written once among the parameters, and no word of the language is one.
+n = 5
+(def (f n n) n)
+
+# expect error: 3:11: def (f n n): parameter n is written twice
+
+# ---
+n = 5
+(def (f case) case)
+
+# expect error: 2:9: def (f case): parameter case is a word of the language
+
+# ---
+# Errors write a name that a local one hides in full.
+(def (g n:text) n)
+(def (f g:num) (program.g g))
+
+# expect error: 3:27: def (f g): program.g takes n:text; g is num, not a text
+
+# ---
+(def (f g:num) (program.g g))
+(def (g n:text) n)
+
+# expect error: 1:27: def (f g): program.g takes n:text; g is num, not a text
+
+# ---
+n = 5
+(def (f n:text) (program.n + n))
+
+# expect error: 2:30: def (f n): program.n + n has operands of two types: num and text
+
+# ---
+n = 5
+(def (f n:text) (program.n = n))
+
+# expect error: 2:30: def (f n): program.n holds num, so it cannot be bound to text: n is text
+
+# ---
+n = 5
+(def (f n:num) (program.n n))
+
+# expect error: 2:17: program.n is a global variable, which holds a value and takes no arguments: write program.n alone
+
+# ---
+n = 5
+(print (case (some n) (program.n + "a") none 0 (some 1)))
+
+# expect error: 2:36: program.n + "a" has operands of two types: num and text
+
+# ---
+n = 5
+(def (f n:num) (program.n = 1) |> (program.n = 2) |> n)
+(print (f 1))
+
+# expect stderr: 1
+# expect warning: f: program.n is assigned again before anything reads it
+
+# ---
+(def (f length:num) length |> (list.length [1]) |> 7)
+(print (f 1))
+
+# expect stderr: 7
+# expect warning: f: (list.length [1]) does not read the previous step's output, which is dropped
+# expect warning: f: 7 does not read the previous step's output, which is dropped
+
+# ---
+(def (shown x) (show x))
+(def (f shown:num->num) (program.shown shown))
+
+# expect error: 2:25: def (f shown): program.shown: num->num has no show: function values have no impls
+
+# ---
+(def (shown x) (show x))
+(def (f shown) (program.shown shown))
+(def (up n:num) n + 1)
+(print (f up))
+
+# expect error: 4:9: f: num->num has no show: function values have no impls

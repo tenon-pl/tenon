@@ -235,11 +235,11 @@ A name without a module is looked up among the local names, then in this module,
   1. the local names where it is written: parameters and local variables;
   2. this module;
   3. the open modules.
-- So a name of this module hides the same name of an open module, and a local name hides the same name of an open module. This holds for every kind of name: functions, global variables, tags, type definitions, traits and foreign types. The hidden one is written with its full name.
+- So a name of this module hides the same name of an open module, and a local name hides the same name of this module and of the open ones. This holds for every kind of name: functions, global variables, tags, type definitions, traits and foreign types. The hidden one is written with its full name.
 - When this module does not have the name and several open modules do, it is an error, and the full name must be written. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
 - The one exception: where every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written, the types at each use choose among them ([Evaluation](evaluation.md#by-types) section 3.7). This module never joins them, and a module read in by `@qualified` is not open. Where one of them is a function with a parameter of no written type, or some of them give no value and others give one, it is an error at the use that names them; any other kind of name (a global variable, a tag, a type, a trait, a method of a trait, an operator) stays ambiguous.
 - A full name `M.n` is looked up only in `M`. `M` must have been read in, but need not be open.
-- A parameter or a local variable cannot have the name of a function, global variable or tag of this module. It may have the name of one of an open module, which it hides where it is visible.
+- A parameter, or a name that a branch of `case` binds, may have any name of this module or of an open one, also that of its own `def`, and hides it where it is visible. The order of the items does not matter: after `n = 5`, or before it, `n` is the parameter in `(def (f n:num) n + program.n)` and `program.n` the global variable. A local variable bound by an assignment or a tuple binding may have the name of one of an open module only ([Variables and scope](variables.md#locals) section 5).
 - An assignment without a module whose name is a global variable, by the lookup above, assigns that variable, also one of an open module. Otherwise it binds a local variable ([Variables and scope](variables.md#locals) section 5): so `map = 3` in a body is a local variable that hides `list.map`.
 - Where a type is written only type definitions and foreign types are looked up, and where a trait is written only traits: a trait of this module does not hide a foreign type of an open module ([Traits and impls](traits.md#trait-names) section 1.1).
 - A field read or changed, `.FIELD` or `(.FIELD = VALUE)`, is looked up among the types of this module, of the open modules and of every module this one imports, also with `@qualified`; where several of them have it, the check tells which it is of ([Sum types, case and type definitions](sums.md#fields) section 8). It conflicts with no other name.
@@ -254,8 +254,9 @@ With the `m.tn` of section 3:
 (def (twice n:num) n)
 (print (twice 3) (m.twice 3))   # m runs, then 3 6: twice is program.twice
 (def (f step:num) step + 1)     # the parameter step hides m.step in the body
+(def (h twice:num) (program.twice twice) + 1)   # and twice hides the program's own
 (def (g n:num) keep = n |> (step 1))
-(print (f 1) (g 4) keep)        # 2 4 2: keep = n assigns m.keep in the run of g, which step reads
+(print (f 1) (h 1) (g 4) keep)  # 2 2 4 2: keep = n assigns m.keep in the run of g, which step reads
 ```
 
 </details>
@@ -272,7 +273,6 @@ With the `m.tn` of section 3:
 - `shared is ambiguous: a.shared and b.shared are both visible; write one of them`: the program opens `a` and `b`, which both have `shared`, does not define its own, and writes `shared` without a module; one of them is not a function
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`: both are functions, and `m` defines `(def (length n) ...)`
 - `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`: `m` defines `(def (say x:num) (print x))`, `n` defines `(def (say x:text) x)`
-- `def (f index): parameter index is the name of a variable, function or definition`: the program defines its own `index`
 - `index is a function and cannot be assigned: (index n:num) num`: `index = 3` in a body, the program defining its own `index`
 - `a local name has no '.': a.b`
 - `no module lst; did you mean list?`; `list has no indx; did you mean list.index?`
@@ -319,7 +319,7 @@ m.keep = 5
   - the signature or the kind of value does not change;
   - it is replaced in place;
   - binding is late: calls inside that module also take the new definition.
-- Builtin functions cannot be redefined, by their full names either. Without a module, a `def` or global variable with a builtin function's name is a name of this module (section 4), which hides the builtin function; parameters and local variables cannot then take it. The words of the language (`def`, `case`, `type`, ...) are no names ([Lexical structure and syntax](syntax.md#lexical) section 1).
+- Builtin functions cannot be redefined, by their full names either. Without a module, a `def` or global variable with a builtin function's name is a name of this module (section 4), which hides the builtin function. The words of the language (`def`, `case`, `type`, ...) are no names ([Lexical structure and syntax](syntax.md#lexical) section 1).
 
 **Errors**
 

@@ -235,11 +235,11 @@ keep = 2
   1. 写它的地方的局部名字：参数和局部变量；
   2. 本模块；
   3. 打开的模块。
-- 所以本模块的名字盖过打开的模块的同名名字，局部名字也盖过打开的模块的同名名字。每种名字都这样：函数、全局变量、标签、类型定义、trait 和外部类型。被盖过的写全名。
+- 所以本模块的名字盖过打开的模块的同名名字，局部名字盖过本模块和打开的模块的同名名字。每种名字都这样：函数、全局变量、标签、类型定义、trait 和外部类型。被盖过的写全名。
 - 本模块没有这个名字、几个打开的模块有时报错，要写全名。冲突在用到时才报；打开两个有同名成员的模块没有错。
 - 唯一的例外：这些定义全是函数（`def` 或 `extern`），而且每个参数都写了类型时，由每处用法的类型在它们中选一个（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。本模块从不加入其中；`@qualified` 读入的模块没有打开。其中有函数的某个参数没写类型，或者有的不给值、有的给值时，在用到的地方报错并指出它们；别的名字（全局变量、标签、类型、trait、trait 的方法、运算符）仍然有歧义。
 - 全名 `M.n` 只在 `M` 里找。`M` 要已读入，不用打开。
-- 参数和局部变量不能和本模块的函数、全局变量、标签同名。可以和打开的模块的同名，在看得见它的地方盖过那个名字。
+- 参数和 `case` 分支绑定的名字可以和本模块、打开的模块的任何名字同名，也可以和自己的 `def` 同名，在看得见它的地方盖过那个名字。和各项的先后无关：`n = 5` 写在前面或后面，`(def (f n:num) n + program.n)` 里的 `n` 都是参数，`program.n` 都是全局变量。赋值或元组绑定绑定的局部变量只能和打开的模块的名字同名（《[变量与作用域](variables_cn.md#locals)》 第 5 节）。
 - 不带模块的赋值，名字照上面找到的是全局变量时就给那个变量赋值，打开的模块的也一样。否则绑定一个局部变量（《[变量与作用域](variables_cn.md#locals)》 第 5 节）：所以函数体里的 `map = 3` 是盖过 `list.map` 的局部变量。
 - 写类型的地方只找类型定义和外部类型，写 trait 的地方只找 trait：本模块的 trait 不盖过打开的模块的外部类型（《[trait 和 impl](traits_cn.md#trait-names)》 第 1.1 节）。
 - 取字段 `.FIELD` 或换字段 `(.FIELD = VALUE)` 时，在本模块、打开的模块和本模块导入的每个模块（带 `@qualified` 的也算）的类型里查找；其中几个有它时，由检查定出是哪个（《[和类型、case 和类型定义](sums_cn.md#fields)》 第 8 节）。它不和别的名字冲突。
@@ -254,8 +254,9 @@ keep = 2
 (def (twice n:num) n)
 (print (twice 3) (m.twice 3))   # m runs，然后 3 6：twice 是 program.twice
 (def (f step:num) step + 1)     # 参数 step 在函数体里盖过 m.step
+(def (h twice:num) (program.twice twice) + 1)   # twice 盖过程序自己的
 (def (g n:num) keep = n |> (step 1))
-(print (f 1) (g 4) keep)        # 2 4 2：keep = n 在 g 的这次运行里给 m.keep 赋值，step 读到它
+(print (f 1) (h 1) (g 4) keep)  # 2 2 4 2：keep = n 在 g 的这次运行里给 m.keep 赋值，step 读到它
 ```
 
 </details>
@@ -272,7 +273,6 @@ keep = 2
 - `shared is ambiguous: a.shared and b.shared are both visible; write one of them`：程序打开了都有 `shared` 的 `a` 和 `b`，自己没有定义，又不带模块写 `shared`；其中有一个不是函数
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`：两个都是函数，`m` 定义的是 `(def (length n) ...)`
 - `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`：`m` 定义 `(def (say x:num) (print x))`，`n` 定义 `(def (say x:text) x)`
-- `def (f index): parameter index is the name of a variable, function or definition`：程序定义了自己的 `index`
 - `index is a function and cannot be assigned: (index n:num) num`：程序定义了自己的 `index`，函数体里又写 `index = 3`
 - `a local name has no '.': a.b`
 - `no module lst; did you mean list?`；`list has no indx; did you mean list.index?`
@@ -319,7 +319,7 @@ m.keep = 5
   - 签名或值的种类不变；
   - 原位替换；
   - 晚绑定：那个模块里的调用也取新的定义。
-- 内置函数不能重新定义，写全名也不能。不带模块时，和内置函数同名的 `def`、全局变量是本模块的名字（第 4 节），盖过内置函数；这时参数和局部变量不能用这个名字。语言的词（`def`、`case`、`type` 等）不是名字（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
+- 内置函数不能重新定义，写全名也不能。不带模块时，和内置函数同名的 `def`、全局变量是本模块的名字（第 4 节），盖过内置函数。语言的词（`def`、`case`、`type` 等）不是名字（《[词法和语法](syntax_cn.md#lexical)》 第 1 节）。
 
 **报错**
 

@@ -40,8 +40,8 @@ pub struct Space {
     types: std::sync::Arc<FastMap<Sym, Vec<Sym>>>,
     /// The aliases by full name.
     pub(crate) aliases: std::sync::Arc<Aliases>,
-    /// The tags by full name: the alias and the place of the tag in it.
-    pub(crate) tags: std::sync::Arc<FastMap<Full, (std::sync::Arc<crate::types::sums::Alias>, usize)>>,
+    /// The tags by full name.
+    pub(crate) tags: std::sync::Arc<FastMap<Full, Tag>>,
     /// The traits by full name.
     pub(crate) traits: std::sync::Arc<FastMap<Full, std::sync::Arc<crate::types::traits::Trait>>>,
     /// The methods of the traits by full name.
@@ -60,6 +60,9 @@ pub struct Space {
     /// The number the next text read is given.
     pub(crate) next_text: usize,
 }
+
+/// A tag: its alias, its place in it, and the place of the item that defines them.
+type Tag = (std::sync::Arc<crate::types::sums::Alias>, usize, Place);
 
 /// Where an item stands: the number of its text, in the order the texts started to be read,
 /// and its position among the items of that text.
@@ -450,7 +453,7 @@ impl Space {
         std::sync::Arc::make_mut(&mut self.types).entry(a.name).or_default().push(m);
         for (i, t) in a.tags.iter().enumerate() {
             self.define(m, t.name);
-            std::sync::Arc::make_mut(&mut self.tags).insert(Full::new(m, t.name), (a.clone(), i));
+            std::sync::Arc::make_mut(&mut self.tags).insert(Full::new(m, t.name), (a.clone(), i, self.at));
         }
         RESOLVED.with(|r| r.borrow_mut().fields.clear());
         let all = std::sync::Arc::make_mut(&mut self.aliases);
@@ -528,6 +531,20 @@ impl Space {
         }
         let f = Full::new(m, n);
         Ok(self.tags.contains_key(&f).then_some(f))
+    }
+
+    /// The tag a name `w` in a pattern is: one `resolve_tag` finds that an item before the one read gives,
+    /// its type definition or the import that opens its module.
+    pub(crate) fn pattern_tag(&self, w: Sym) -> Result<Option<Full>, String> {
+        if split_sym(w).is_some() {
+            return self.resolve_tag(w);
+        }
+        let found: Vec<Full> = self.first(|m| self.tags.get(&Full::new(m, w)).is_some_and(|(.., at)| self.seen_from(m, *at, m, self.at))).map(|m| Full::new(m, w)).collect();
+        match found[..] {
+            [] => Ok(None),
+            [f] => Ok(Some(f)),
+            _ => Err(ambiguous(w, &found)),
+        }
     }
 
     /// The aliases seen here as written with their parameters, `(list a)`, in the order read;
@@ -671,14 +688,14 @@ impl Space {
         Ok(Some(Full::new(m, n)))
     }
 
-    /// How the full name `M.n` is written here: `n` where `M` is seen here and no other module
-    /// seen here has `n`, else in full.
+    /// How the full name `M.n` is written here: `n` where `M` is seen here, no other module seen here
+    /// has `n` and no local name hides it (`hiding`), else in full.
     pub fn shown(&self, m: Sym, n: Sym) -> String {
         if super::lexer::is_field(&n) {
             return self.shown_field(m, n);
         }
         let w = super::lexer::written_name(&n);
-        match m.is_empty() || self.visible().any(|v| v == m) && self.having(n).all(|c| c == m) {
+        match m.is_empty() || self.visible().any(|v| v == m) && self.having(n).all(|c| c == m) && !hidden(n) {
             true => w.to_string(),
             false => full_text(&m, w),
         }
@@ -952,8 +969,40 @@ pub(crate) fn several(w: Sym) -> Option<Vec<Full>> {
     (all.len() > 1).then_some(all)
 }
 
-/// Whether the module of the text being read has the name `n`: a function, variable or tag of its
-/// own, which no local name may take.
+thread_local! {
+    /// The local names of the item read or printed, which hide other names of the same text.
+    static HIDDEN: std::cell::RefCell<crate::hash::ListSet<Sym>> = Default::default();
+}
+
+/// `f`, with `names` and those `hide` adds in it as the local names that `Space::shown` writes no other
+/// name as.
+pub(crate) fn hiding<R>(names: crate::hash::ListSet<Sym>, f: impl FnOnce() -> R) -> R {
+    struct Outer(crate::hash::ListSet<Sym>);
+    impl Drop for Outer {
+        fn drop(&mut self) {
+            HIDDEN.set(std::mem::take(&mut self.0));
+        }
+    }
+    let _outer = Outer(HIDDEN.replace(names));
+    f()
+}
+
+/// Adds the local name `n` (`hiding`).
+pub(crate) fn hide(n: Sym) {
+    HIDDEN.with_borrow_mut(|h| {
+        if !h.has(&n) {
+            h.push(n);
+        }
+    });
+}
+
+/// Whether a local name hides the name `n` (`hiding`).
+pub(crate) fn hidden(n: Sym) -> bool {
+    HIDDEN.with_borrow(|h| h.has(&n))
+}
+
+/// Whether the module of the text being read has the name `n`: a function, variable or tag of its own,
+/// which no assignment may bind as a local variable.
 pub(crate) fn own_has(n: Sym) -> bool {
     with(|s| s.has(s.own, n))
 }

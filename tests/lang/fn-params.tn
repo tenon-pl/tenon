@@ -291,26 +291,29 @@ cap = 0
 # expect warning: def (f p r ns n ... (16 parameters)): parameter y is never used in the body
 
 # ---
-# A parameter's name cannot be a variable's, a function's (inf too), a def's, def, extern or the
-# function's own, and cannot repeat.
+# A parameter's name may be a variable's, a function's (inf too), a def's or the function's own; it
+# cannot be def or extern, and cannot repeat.
 (import imports.flow)
 v = 1
 (def (f v) v)
 
-# expect error: 5:9: def (f v): parameter v is the name of a variable, function or definition
+# expect warning: (def (f v) ...) is never used: it runs only where a later item calls it
+# expect warning: v is defined and never read
 
 # ---
 (def (inf) 1)
 (def (f inf) inf)
 
-# expect error: 2:9: def (f inf): parameter inf is the name of a variable, function or definition
+# expect warning: (def (inf) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (f inf) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import imports.flow)
 (def (g) 1)
 (def (f g) g)
 
-# expect error: 3:9: def (f g): parameter g is the name of a variable, function or definition
+# expect warning: (def (g) ...) is never used: it runs only where a later item calls it
+# expect warning: (def (f g) ...) is never used: it runs only where a later item calls it
 
 # ---
 (import imports.flow)
@@ -328,7 +331,8 @@ v = 1
 (import imports.flow)
 (def (f f) 1)
 
-# expect error: 2:9: def (f f): parameter f is the name of a variable, function or definition
+# expect warning: (def (f f) ...) is never used: it runs only where a later item calls it
+# expect warning: def (f f): parameter f is never used in the body
 
 # ---
 (import imports.flow)

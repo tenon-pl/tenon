@@ -345,7 +345,7 @@ impl Compiled {
     }
 
     fn apply_ordered(&mut self, items: &[(usize, &str)], mut lexed: Vec<Lexed<'_>>, text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
-        let (groups, together, new, deps) = order(items, &lexed, defs).map_err(|(k, e)| (k, e.at(Some(&written(items[k].1)))))?;
+        let (groups, together, new, deps) = order(items, &lexed, defs, &|m, t| defines_tag(m, t, lets.root.as_deref(), lets.registered())).map_err(|(k, e)| (k, e.at(Some(&written(items[k].1)))))?;
         // After the imports the text starts with, which may be libraries (`import`).
         let mut new = Some(new);
         let mut first = None;
@@ -368,7 +368,7 @@ impl Compiled {
             let local = group.iter().find_map(|&k| lets.top.takes_name(items[k].1, lexed[k].as_deref().ok()?).map(|e| (k, e)));
             let r = match local {
                 Some(e) => Err(e),
-                None if together => self.forms(group, items, &lexed, text_at, defs, lets),
+                None if together => super::names::hiding(Default::default(), || self.forms(group, items, &lexed, text_at, defs, lets)),
                 None => {
                     let k = group[0];
                     super::names::read_at((text_at, k));
@@ -387,7 +387,7 @@ impl Compiled {
 
     /// One top-level item; an error a lookup of a name met ends it (`names::checked`).
     fn item(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
-        super::names::checked(|| self.item_read(item, toks, defs, lets))
+        super::names::hiding(Default::default(), || super::names::checked(|| self.item_read(item, toks, defs, lets)))
     }
 
     fn item_read(&mut self, item: &str, toks: Option<&[Token<'_>]>, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
@@ -1613,21 +1613,36 @@ enum Defines {
     Other,
 }
 
-/// The names `f` finds among those the bodies of the item `toks`, a `def` or an `impl`, use and do not bind
-/// themselves; none where a body does not read.
-fn used_in(item: &str, toks: &[Token<'_>], f: &dyn Fn(&str) -> Option<Full>) -> Option<FastMap<Full, ()>> {
+/// The names `f` finds among those the bodies of the item `toks`, a `def`, an `impl`, a statement or the
+/// definition of a variable, use and do not bind themselves, `tag` telling which names are tags; none where a
+/// body does not read.
+fn used_in(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: &dyn Fn(&str) -> Option<Full>) -> Option<FastMap<Full, ()>> {
+    let mut out = FastMap::default();
     let parts = match item_word(item) {
         Some(ItemWord::Impl) => crate::types::traits::inner_token_ranges(toks, 1).0,
-        _ => std::iter::once(0..toks.len()).collect(),
+        Some(_) => std::iter::once(0..toks.len()).collect(),
+        None => {
+            let p = super::reader::statement(toks, item).ok()?;
+            p.names_used(&mut Default::default(), tag, &mut |n| out.extend(f(&n).map(|f| (f, ()))));
+            return Some(out);
+        }
     };
-    let mut out = FastMap::default();
     for p in parts {
         let (params, body) = super::reader::params_and_body(&toks[p], item)?;
         let mut own = crate::sema::scope::Values::default();
         params.into_iter().for_each(|n| own.push(n));
-        body.names_used(&mut own, &mut |n| out.extend(f(&n).map(|f| (f, ()))));
+        body.names_used(&mut own, tag, &mut |n| out.extend(f(&n).map(|f| (f, ()))));
     }
     Some(out)
+}
+
+/// Whether the module `module`, not read yet, defines the tag `tag`.
+fn defines_tag(module: Sym, tag: Sym, root: Option<&std::path::Path>, in_registered: bool) -> bool {
+    let Ok((_, text, _)) = source_of(module, root, in_registered) else { return false };
+    items_of(&text).unwrap_or_default().into_iter().filter(|(_, i)| matches!(item_word(i), Some(ItemWord::Type))).any(|(_, i)| {
+        let after = |w: &[Token<'_>]| matches!(w[0].tok, Tok::Sym(s, _) if s.ends_with(['<', '|'])) && matches!(w[1].tok, Tok::Name(n) if tag == *n);
+        lex(i).is_ok_and(|toks| toks.windows(2).any(after))
+    })
 }
 
 /// The order the items of a source text are read in, as groups: each item after the items it
@@ -1639,10 +1654,10 @@ fn used_in(item: &str, toks: &[Token<'_>], f: &dyn Fn(&str) -> Option<Full>) -> 
 /// of variables and imports keep their order, and an `@inline` function is seen from the items
 /// after it, an item before it that uses one of an earlier text read first. Where an item defines
 /// what one before it does (`Once`), and where items other than functions use each other, an
-/// error for one of them. Two `impl`s of a trait for a type are found where their types are read
+/// error for one of them. `defines_tag` tells the tags of a module not read yet. Two `impl`s of a trait for a type are found where their types are read
 /// (`traits::impl_item`).
 #[allow(clippy::type_complexity)]
-fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(Lists, Vec<bool>, Vec<Full>, Lists), (usize, CheckError)> {
+fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag: &dyn Fn(Sym, Sym) -> bool) -> Result<(Lists, Vec<bool>, Vec<Full>, Lists), (usize, CheckError)> {
     let n = items.len();
     let own = super::names::own();
     let mut kinds = Vec::with_capacity(n);
@@ -1741,6 +1756,15 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
         };
         names.get(&key).copied()
     };
+    // Whether the name `n` in a pattern of the item `k` is a tag (`Space::pattern_tag`).
+    let tag = |k: usize, n: Sym| {
+        let opened = || (0..k).filter(|j| kinds[*j] == Defines::Import).filter_map(|j| import_of(items[j].1).ok()).filter(|(_, qualified)| !qualified);
+        let has = |m: Sym| match super::names::with(|s| s.is_loaded(m)) {
+            true => super::names::with(|s| s.tags.contains_key(&Full::new(m, n))),
+            false => defines_tag(m, n),
+        };
+        defined(&n).is_some() && (super::names::with(|s| s.pattern_tag(n)).is_ok_and(|t| t.is_some()) || opened().any(|(m, _)| has(m)))
+    };
     let operators = names.values().any(|f| super::lexer::is_operator_name(&f.name));
     let mentions: Vec<Vec<Full>> = (0..n)
         .map(|k| {
@@ -1772,6 +1796,13 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                     }
                     _ => {}
                 }
+            }
+            let binds = kinds[k] == Defines::Impl || body.iter().any(|t| matches!(t.tok, Tok::Name("case") | Tok::Colon));
+            let reads = matches!(kinds[k], Defines::Function(_) | Defines::Inline(_) | Defines::Impl | Defines::Global(_)) || item_word(items[k].1).is_none();
+            if binds && reads && !ns.is_empty()
+                && let Some(used) = used_in(items[k].1, toks, &|n| tag(k, n), &defined)
+            {
+                ns.retain(|m| used.contains_key(m) || super::lexer::is_operator_name(&m.name) || kinds[k] == Defines::Global(*m));
             }
             ns.sort_unstable_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
             ns.dedup();
@@ -1817,15 +1848,6 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
             Defines::Inline(f) => deps.items.extend(mentioned.get(f).into_iter().flatten().filter(|j| **j < k)),
             _ => {}
         }
-        let used = std::cell::OnceCell::new();
-        let uses = |m: &Full| {
-            let used = used.get_or_init(|| {
-                let toks = lexed[k].as_deref().unwrap_or(&[]);
-                let names = kinds[k] == Defines::Impl || toks[starts[k].min(toks.len())..].iter().any(|t| matches!(t.tok, Tok::Name("case") | Tok::Colon));
-                if names { used_in(items[k].1, toks, &defined) } else { None }
-            });
-            used.as_ref().is_none_or(|u| u.contains_key(m))
-        };
         for m in &mentions[k] {
             if let Some(&j) = functions.get(m)
                 && defs.get_full(*m).is_none()
@@ -1853,7 +1875,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                 }
                 _ => {}
             }
-            if body && let Some(&j) = globals.get(m).filter(|_| uses(m)) {
+            if body && let Some(&j) = globals.get(m) {
                 deps.push(j);
             }
         }

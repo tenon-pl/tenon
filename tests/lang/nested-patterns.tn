@@ -391,11 +391,12 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 # expect error: 1:24: expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found (a b c)
 
 # ---
-# A function's name is bound by no pattern; a tag's, written wrong, is a name that nothing reads.
+# A pattern binds a function's name, which it hides; a tag's, written wrong, is a name that nothing reads.
 (def (g) 1)
-(def (f x) (case (some (some g)) 1 _ 0 x))
+(def (f x) (case (some (some g)) g + (program.g) _ 0 x))
+(print (f (some (some 3))))
 
-# expect error: 3:12: g is a function defined by def and cannot be assigned
+# expect stderr: 4
 
 # ---
 (def (f x) (case (some nonee) 1 none 0 x))

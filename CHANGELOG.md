@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- A parameter, or a name that a branch of `case` binds, may have the name of a function, global variable, tag,
+  type or `def` of its own module, the `def` it is of included, and hides it where it is visible, as it hides
+  names of opened modules; the full name, `program.n`, still means the other. Before, it was an error where the
+  other was defined before the `def`, and not where it was defined after it. A name printed in a body, a warning
+  or an error is written in full where a local name hides it, and a hidden name counts as no read of a global
+  variable in `n is defined and never read`.
+- A parameter with the name of a tag hides it in patterns too: `(def (f none o) (case (some v) v none none o))` is
+  now an error that asks for `opt.none`.
+- A name in a pattern is a tag only where an item before gives the tag. Before, a tag defined after a `def` was
+  one in its patterns where the `def` used something defined after the tag.
+- `(v, k) = ...` in a branch of `case` that binds `v` now gives that `v` a new value; it bound another variable
+  that nothing read.
 - A name that the pattern of a `case` branch binds, or a parameter of a method of an `impl`, is no use of a
   global variable of that name defined later in the text, which was reported as items that use each other.
 - Among functions of one name of several opened modules, a written argument that reads no value, a variable or a
@@ -54,7 +66,7 @@
   opened modules, and the first that has it decides: a program's own `index`, `none`, `opt` or `num` hides
   std's, which are written in full (`list.index`), and prints short. Where its own module does not have it and
   several opened modules do, it is still ambiguous. A parameter or local variable may have the name of a
-  function, tag or other name of an opened module, which it hides; not one of its own module. An assignment to
+  function, tag or other name of an opened module, which it hides. An assignment to
   the name of a global variable of an opened module assigns it, as before. `:i NAME` also lists the names hidden.
 - Every error with a place in a source is written as one line `PATH:LINE:COL: MESSAGE`, and one without a place
   as `MESSAGE` alone, with no `error: ` before it: read and check errors, errors in an imported file or a

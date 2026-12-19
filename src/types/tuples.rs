@@ -158,7 +158,7 @@ impl<'a> Elab<'a> {
                 Holds::Fn(t, _) => self.fns.push((n, t.clone()), self.here.clone()),
                 _ => {}
             }
-            slots.push(Slot::Local(n.into(), holds));
+            slots.push(Slot::Local(self.local(n), holds));
             written.push(ty);
         }
         Ok((slots.into(), crate::sema::ast::names_written(written)))

@@ -336,11 +336,12 @@ c:nope->num = (case (ok v) v)
 # expect value: 0
 
 # ---
-# A branch binds no name of a function, variable or tag of the program's own module.
-(def (size s:sym) 1)
-(some 3) |> (case (some size) 1 none 0)
+# A branch binds the name of a function of the program's own module, which it hides.
+(def (size n:num) 1)
+(case (some size) size + (program.size 1) none 0 (some 3))
 
-# expect error: 3:13: size is a function defined by def and cannot be assigned
+# expect warning: def (size n): parameter n is never used in the body
+# expect value: 4
 
 # ---
 # Types print in messages by the type definition, short where it is seen.

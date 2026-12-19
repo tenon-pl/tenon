@@ -760,7 +760,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         return Err(CheckError::about(named_at, format!("{what}: {} is a method of {tr}; impls give it, not a definition", b.name)));
     }
     if let Some(b) = crate::types::sums::ctor_of(full).filter(|_| named) {
-        let alias = crate::parse::names::with(|s| s.tags.get(&full).map(|(a, _)| a.name.as_str())).unwrap_or_default();
+        let alias = crate::parse::names::with(|s| s.tags.get(&full).map(|(a, ..)| a.name.as_str())).unwrap_or_default();
         return Err(CheckError::about(named_at, format!("{what}: {} is defined in module {} as a tag of {alias} and as a def", b.name, b.module)));
     }
     let op = match method {
@@ -807,17 +807,14 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         if n.contains('.') {
             return Err(CheckError::about(at, format!("{what}: a local name has no '.': {n}")));
         }
-        let taken = crate::parse::names::own_has(*n) || *n == name;
         if reserved(n) {
             return Err(CheckError::about(at, format!("{what}: parameter {n} is a word of the language")));
         }
-        if taken {
-            return Err(CheckError::about(at, format!("{what}: parameter {n} is the name of a variable, function or definition")));
-        }
-        if *n == name || places.of(params, |p| *p, *n) != Some(i) {
+        if places.of(params, |p| *p, *n) != Some(i) {
             return Err(CheckError::about(at, format!("{what}: parameter {n} is written twice")));
         }
     }
+    params.iter().for_each(|n| crate::parse::names::hide(*n));
     let mut p = Elab::new(toks, s, defs);
     if let Some(b) = &item.body {
         b.assigned(&mut p.assigned);
@@ -981,6 +978,27 @@ fn def_head(d: &Def) -> String {
     format!("{}({head})", prefix_of(d))
 }
 
+/// `f`, with `params` and the local variables `ps` bind as local names (`names::hiding`).
+pub(crate) fn under_locals<R>(params: &[Sym], ps: &[&Pipe], f: impl FnOnce() -> R) -> R {
+    let mut all = crate::hash::ListSet::default();
+    all.extend(params.iter().copied());
+    any_of(ps.iter().copied(), &mut |q| {
+        let mut add = |x: &Slot| {
+            x.any(&mut |n| {
+                all.push(n.written_sym());
+                false
+            });
+        };
+        match q {
+            Pipe::Bind(x, ..) => add(x),
+            Pipe::Unpack(xs, ..) => xs.iter().for_each(add),
+            _ => {}
+        }
+        false
+    });
+    crate::parse::names::hiding(all, f)
+}
+
 /// `(def (NAME PARAM ...) body)` on one line.
 pub fn show_def(d: &Def) -> String {
     if let Some(r) = &d.role {
@@ -988,7 +1006,7 @@ pub fn show_def(d: &Def) -> String {
     }
     match &*d.body {
         Pipe::Seq(ps) if ps.is_empty() => format!("(def {})", def_head(d)),
-        body => format!("(def {} {})", def_head(d), show(body)),
+        body => format!("(def {} {})", def_head(d), under_locals(&d.bound(), &[body], || show(body))),
     }
 }
 
@@ -998,7 +1016,7 @@ pub fn pretty_def(d: &Def) -> String {
     if one.len() <= WIDTH || d.role.is_some() {
         return one;
     }
-    format!("(def {}\n  {})", def_head(d), pretty_at(&d.body, 2))
+    format!("(def {}\n  {})", def_head(d), under_locals(&d.bound(), &[&d.body], || pretty_at(&d.body, 2)))
 }
 
 /// What a body read in a group of functions that call each other runs once the group is
@@ -1088,7 +1106,7 @@ fn names(p: &Pipe, n: Name, reads: bool) -> bool {
 }
 
 /// Whether `f` holds for `p` or a term inside it.
-fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
+pub(crate) fn any(p: &Pipe, f: &mut dyn FnMut(&Pipe) -> bool) -> bool {
     if crate::interp::eval::stack_low() {
         return crate::interp::eval::on_new_stack(|| any(p, f));
     }

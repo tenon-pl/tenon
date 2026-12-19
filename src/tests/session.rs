@@ -774,3 +774,38 @@ fn a_module_imported_again_changes_nothing() {
         assert_eq!(shown(&mut s, "(f64.floor 2.5)"), "2.0", "{imports:?}");
     }
 }
+
+#[test]
+fn local_names_hide_names_of_the_session() {
+    let mut s = session();
+    s.feed("n = 5").unwrap();
+    s.feed("(def (g n:num) n + program.n)").unwrap();
+    assert_eq!(shown(&mut s, "(g 1)"), "6");
+    s.feed("(def (g n:num) n * program.n)").unwrap();
+    assert_eq!(shown(&mut s, "(g 2)"), "10", "defined again");
+    s.feed("n = 7").unwrap();
+    assert_eq!(shown(&mut s, "(g 2)"), "14");
+    assert_eq!(s.info("g").unwrap(), "g is a function of module program\n# (g n:num) num\n(def (g n:num) n * program.n)\n");
+    s.feed("(def (f f:num) (inc f))\n(def (h f:num) (program.f f) + f)").unwrap();
+    assert_eq!(shown(&mut s, "(h 2)"), "5");
+    assert_eq!(s.info("h").unwrap(), "h is a function of module program\n# (h f:num) num\n(def (h f:num) (program.f f) + f)\n");
+    s.feed("(def (inc inc:num) inc + 10)").unwrap();
+    assert_eq!(shown(&mut s, "(h 2)"), "14");
+    assert_eq!(shown(&mut s, "(case (some n) n + program.n none 0 (some 1))"), "8");
+    assert_eq!(shown(&mut s, "n"), "7");
+}
+
+#[test]
+fn a_tag_defined_later_changes_no_function_read() {
+    let mut s = session();
+    s.feed("(def (k o) (case (some red) red none 0 o))\n(def (m red:num) red + 1)").unwrap();
+    s.feed("(type color <red | green>)").unwrap();
+    assert_eq!(shown(&mut s, "(k (some 4))"), "4");
+    assert_eq!(shown(&mut s, "(m 4)"), "5");
+    assert_eq!(s.info("k").unwrap(), "k is a function of module program\n# (k o:num?) num\n(def (k o:num?) (case (some red:_) red none 0 o))\n");
+    let text = s.show();
+    let mut again = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap_or_else(|e| panic!("{e}"));
+    again.feed(text.clone()).unwrap();
+    assert_eq!(again.show(), text, "the program shown reads back the same");
+    assert_eq!(shown(&mut s, "(def (k o) (case (some red) red none 0 o))"), "error: case on color? has no branch for (some green): write (some green) BODY, or _ BODY", "a definition after the tag takes it");
+}

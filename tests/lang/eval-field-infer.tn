@@ -128,6 +128,7 @@ bob = (acc ("bob", 5))
 # expect signature p: (p a:person n:num) text
 # expect signature q: (q b:person n:num) text
 # expect signature r: (r c:person) text
+# expect warning: bob is defined and never read
 
 # ---
 # The uses of what the field holds tell it last, what it is given too.
@@ -345,6 +346,7 @@ rex = (dog ("rex", ann))
 (print (f few) (g few) (h rex) (k rex) (few |> (.age = 3)))
 
 # expect stderr: ann ann 30 (rex, rex) (per (.name = ann, .age = 3))
+# expect warning: bob is defined and never read
 
 # ---
 # A change takes what it is given by the definition of the type told: a type variable takes it as it is.

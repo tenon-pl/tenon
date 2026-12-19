@@ -930,6 +930,16 @@ pub(crate) enum Who {
     Named(crate::sym::Full),
 }
 
+impl Who {
+    /// The function `f`, as a text where a local name hides it, which only its item knows.
+    pub(crate) fn named(f: crate::sym::Full) -> Who {
+        match crate::parse::names::hidden(f.name) {
+            true => Who::Text(crate::parse::names::shown(f.module, f.name).into()),
+            false => Who::Named(f),
+        }
+    }
+}
+
 impl std::fmt::Display for Who {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {

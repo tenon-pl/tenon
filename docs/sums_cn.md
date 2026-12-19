@@ -244,7 +244,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
 - std 的 `(type @written "_?" (opt a) <none | some: a>)` 定义了 `opt.none`、`opt.some`，每个程序都看得见。
 - 两个打开的模块都有 `just` 时写 `opt2.just`。程序自己的类型定义有标签 `some` 时，不带模块写的 `some` 是程序的，std 的写 `opt.some`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 一个模块里名字不重复：两个类型定义不能有同名的标签，标签不能和函数、变量、`def` 同名，也不能重新定义。
-- 局部变量和参数不能用自己模块的标签的名字；打开的模块的标签的名字可以用，并盖过它。
+- 参数可以用标签的名字，并盖过它（第 4 节）。赋值或元组绑定绑定的局部变量不能用自己模块的标签的名字；打开的模块的标签的名字可以用，并盖过它。
 
 **接点**
 
@@ -285,7 +285,7 @@ rules |> (apply_rule 5)               # [(double, 10), (add one, 6)]
   - `(TAG P)`：这个标签的值，它带的值符合模式 `P`；
   - `(TAG (P = .FIELD, ...))`：标签有字段时，写出的那几个字段的模式（第 8 节）；
   - `(P, P, ...)`：元组，各位置符合这些模式。
-- 在 `P` 的位置，`NAME` 接受任何值，把它绑定到局部变量 `NAME`；`_` 接受任何值，不绑定：`(TAG _)` 和 `TAG` 一样，`(TAG (a, _))` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。名字是看得见的标签时就是那个标签：`(some none)` 是带着 `none` 的 `some`。
+- 在 `P` 的位置，`NAME` 接受任何值，把它绑定到局部变量 `NAME`；`_` 接受任何值，不绑定：`(TAG _)` 和 `TAG` 一样，`(TAG (a, _))` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。名字是看得见的标签时就是那个标签：`(some none)` 是带着 `none` 的 `some`。别的名字可以和函数、全局变量、它所在的 `def` 同名，在分支里盖过它。
 - 模式照写的次序试，取第一个相符的。
 - 整个模式写 `_` 是**默认分支**，管剩下的所有值，只能写在最后。**写全**：每个值都有分支，或者有 `_`。
 - **BODY** 是一项，同参数：名字、调用、表达式（`v + 1` 是一项）、字符串、元组、括号里的管线（`(some v) (v |> inc)`）。带值的标签的分支读这个值：没写最后一个参数的调用由它填入（`x |> (case some show none "none")`）。
@@ -341,7 +341,10 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - 写在里层模式里的名字，或元组一个位置上的名字，类型就是它那个地方的类型，那里不做转换。
 - 标签写错时，`(some nonee)` 是一个名字：绑定了没读的警告会指出它。
 - 一个模式里写两次的名字绑定两次，后面的位置在后。
-- 标签只在标签里查找，写法同函数名（可以写 `m.some`）；同名的函数（如 `@convert some`）不遮住标签。
+- 标签只在标签里查找，写法同函数名（可以写 `m.some`）；同名的函数（如 `@convert some`）不遮住标签，赋值绑定的局部变量也不遮住。
+- 参数在函数体里盖过同名的标签，在模式里也一样：在 `(type t <a | b>)` 之后，`(def (f a) ...)` 的函数体里这个标签写 `program.a`，在模式里和别处都这样。
+- 模式里的名字是标签，要有写在这一项之前的项给出它：类型定义，或打开它的模块的导入。写在这一项之后的标签不改变它：写在 `(type t <a | b>)` 之前的 `def` 里，`(some a)` 绑定 `a`，不论这个 `def` 还用到什么。
+- 写了类型的名字，`(some a:t)` 或 `(some a:_)`，不会是标签：它绑定 `a`，在分支里盖过标签 `a`。打印程序时，那时已有同名的标签的名字就这样写。
 - 总是相符的元组也可以用 `(a, b) = X` 拆开（《[元组](tuples_cn.md#binding)》 第 3 节）。
 
 **拆哪个类型、写全**
@@ -394,6 +397,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 - `f holds num->num; the value it is bound to is num`（写的类型和带的值的类型不同）；`g holds num->num->num; the value it is bound to is num->(num->num)`（对 `(op (num->num))` 写 `(run g:num->num->num)`：要写 `g:num->(num->num)`）
 - `expected a branch of case: TAG, (TAG PATTERN), (PATTERN, ...) or _; found (some v w)`；在里层是 `expected a pattern: NAME, _, TAG, (TAG PATTERN) or (PATTERN, ...); found 3`（`(some (some 3))`）
 - `expected one pattern at each position of (PATTERN, ...), found some`（`(some x, some y)`：写 `((some x), (some y))`）
+- `a is a parameter here, which hides the tag: write program.a`（`(type t <a | b>)` 之后的 `(def (f a) (case a 1 b 2 a))`）
 - `inc is no tag: ...`；`unknown name somee; did you mean some?`
 - `none carries no value: write none, not (none v)`；`(none _)` 也这样
 - `_:num in (some _:num): _ binds nothing, so no type is written for it`

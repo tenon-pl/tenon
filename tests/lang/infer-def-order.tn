@@ -283,6 +283,10 @@ k = 7
 f = 8
 
 # expect stderr: 21 4 2 7
+# expect warning: n is defined and never read
+# expect warning: m is defined and never read
+# expect warning: k is defined and never read
+# expect warning: f is defined and never read
 
 # ---
 # A parameter of a method is no use of one either.
@@ -294,6 +298,9 @@ m = 6
 k = 7
 
 # expect stderr: 1
+# expect warning: n is defined and never read
+# expect warning: m is defined and never read
+# expect warning: k is defined and never read
 
 # ---
 # The name read in another branch is the global variable,

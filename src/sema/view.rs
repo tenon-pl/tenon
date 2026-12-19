@@ -2,7 +2,7 @@
 //! of its functions, the names it sees, and the declarations of the installed modules.
 
 use super::ast::{Pipe, Slot, show, show_assigned, stage};
-use super::defs::{Def, pretty_def, sig_comment};
+use super::defs::{Def, pretty_def, sig_comment, under_locals};
 use super::program::{Compiled, Import};
 use crate::host::registry::{Registry, Source};
 use crate::parse::source::top_assignment;
@@ -27,14 +27,15 @@ pub(crate) enum Item {
 /// A part of a program, written with the names the program sees.
 #[derive(Clone, Copy)]
 pub struct Expr<'a> {
-    pipe: &'a Pipe,
+    def: &'a Def,
     names: &'a Compiled,
 }
 
 impl Expr<'_> {
     /// On one line.
     pub fn text(&self) -> String {
-        self.names.in_names(|| show(self.pipe))
+        let p = &self.def.pipeline;
+        self.names.in_names(|| under_locals(&self.def.bound(), &[p], || show(p)))
     }
 }
 
@@ -75,7 +76,7 @@ impl Compiled {
             }
             let n = 1 + steps[i + 1..].iter().take_while(|t| t.joins).count();
             if n > 1 {
-                let shown: Vec<String> = steps[i..i + n].iter().enumerate().map(|(k, t)| if k == 0 { lead(&t.pipe, false) } else { stage(&t.pipe) }).collect();
+                let shown: Vec<String> = steps[i..i + n].iter().enumerate().map(|(k, t)| if k == 0 { lead(&t.pipe, false) } else { under_locals(&[], &[&t.pipe], || stage(&t.pipe)) }).collect();
                 out.push(Item::Statement(shown.join(" |> ")));
                 i += n;
                 continue;
@@ -87,7 +88,7 @@ impl Compiled {
                         true => crate::parse::names::shown_defined(v.module, v.name),
                         false => v.shown(),
                     };
-                    Item::Assign { shown: crate::sema::ast::typed_name(&shown, t.as_deref()), value: show_assigned(val) }
+                    Item::Assign { shown: crate::sema::ast::typed_name(&shown, t.as_deref()), value: under_locals(&[], &[val], || show_assigned(val)) }
                 }
                 p => Item::Statement(lead(p, true)),
             });
@@ -110,8 +111,8 @@ impl Compiled {
 
     /// The body of the function of full name `full`, without the last parameter it starts from.
     pub fn def_body(&self, full: &str) -> Option<Expr<'_>> {
-        let pipe = self.body(full)?;
-        Some(Expr { pipe, names: self })
+        let full = crate::sym::Full::find(full)?;
+        Some(Expr { def: self.defs.iter().find(|d| d.is_full(full))?, names: self })
     }
 
     /// The full names the name `n`, written without a module, stands for in this program.
@@ -215,10 +216,14 @@ impl Registry {
 /// The first step of a statement, written as a stage or, `alone`, as the whole statement: a
 /// binding of a local variable that would read as `NAME = VALUE`, a global, in parentheses.
 fn lead(p: &Pipe, alone: bool) -> String {
+    under_locals(&[], &[p], || lead_here(p, alone))
+}
+
+fn lead_here(p: &Pipe, alone: bool) -> String {
     let s = if alone { show(p) } else { stage(p) };
     match p {
         _ if top_assignment(&s).is_none() => s,
-        Pipe::Seq(ps) => std::iter::once(lead(&ps[0], false)).chain(ps[1..].iter().map(stage)).collect::<Vec<_>>().join(" |> "),
+        Pipe::Seq(ps) => std::iter::once(lead_here(&ps[0], false)).chain(ps[1..].iter().map(stage)).collect::<Vec<_>>().join(" |> "),
         _ => format!("({s})"),
     }
 }

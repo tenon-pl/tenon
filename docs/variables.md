@@ -186,7 +186,14 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]: n 
 - The conversions in an `@inline` body are chosen once, at the definition.
 - Value variables and function variables cannot be swapped.
 - A function variable bound again has the type it had: after `h:num->num = inc`, `h:_->_ = (id + 1)` is the same type and `h:text->num = ...` an error.
-- A local variable cannot have the name of a function, a global variable, a `def` or a tag of its own module, or of a parameter. It may have the name of a function or tag of an opened module, which it hides where it is visible ([Names and modules](modules.md#lookup) section 4). An assignment to the name of a global variable, also one of an opened module, assigns that variable; a tuple binding of such a name is an error (`limit is a global variable; (limit, n) = ... binds local variables`), and a parameter or a name a branch of `case` binds hides it. Nor is it named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
+- **Names**: an assignment or a tuple binding binds no local variable with the name of a function, a `def` or a tag of its own module, or of a parameter. It may have the name of a function or tag of an opened module, which it hides where it is visible ([Names and modules](modules.md#lookup) section 4). An assignment to the name of a global variable, also one of an opened module, assigns that variable; a tuple binding of such a name is an error (`limit is a global variable; (limit, n) = ... binds local variables`).
+- A parameter, or a name a branch of `case` binds, may have any of these names and hides it, in its own module as in an opened one. Where it is visible, an assignment or a tuple binding of the name is to it, not to the global variable: an error for a parameter (`parameter n cannot be assigned`), and a new value for the name of a branch. The global variable is assigned by its full name. After `n = 5`, or before it:
+  ```text
+  (def (f n:num) n + program.n)                        # (f 1) is 6
+  (def (g o) (case (some n) (n = n + 1 |> n) none n o))   # (g (some 1)) is 2, (g none) is 5; the global n stays 5
+  (def (h n:num) (program.n = n) |> program.n)         # assigns the global n in its run
+  ```
+- No variable is named by a word of the language: `_ = 3` is an error, and `(a, _) = t` binds only `a` ([Lexical structure and syntax](syntax.md#call-or-group) section 6).
 
 **Reading a value variable**
 

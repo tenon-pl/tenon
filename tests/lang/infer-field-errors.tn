@@ -337,6 +337,8 @@ bob = (acc ("bob", 5))
 
 # expect warning: (def (f a) ...) is never used: it runs only where a later item calls it
 # expect warning: def (takes_people l): parameter l is never used in the body
+# expect warning: ann is defined and never read
+# expect warning: bob is defined and never read
 
 # ---
 (import imports.flow)

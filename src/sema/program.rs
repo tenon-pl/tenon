@@ -59,12 +59,6 @@ pub struct Import {
 }
 
 impl Compiled {
-    /// The body of the function of the full name `name`, without the last parameter it starts from.
-    pub(crate) fn body(&self, name: &str) -> Option<&super::ast::Pipe> {
-        let name = crate::sym::Full::find(name)?;
-        self.defs.iter().find(|d| d.is_full(name)).map(|d| &*d.pipeline)
-    }
-
     /// The signature of the latest `def` named `name` (short or full), else the type of the global variable a top-level item of that name defines or of the
     /// function variable a top-level step binds.
     pub fn signature(&self, name: &str) -> Option<String> {

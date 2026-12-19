@@ -186,7 +186,14 @@ l |> n = empty |> (if (any (id > 1)) (n = (filter (id > 1))) id) |> n  # [2]：n
 - `@inline` 函数体里的转换在定义处选一次。
 - 值变量和函数变量之间不能互换。
 - 再绑定的函数变量类型不变：`h:num->num = inc` 之后，`h:_->_ = (id + 1)` 是同一个类型，`h:text->num = ...` 是错误。
-- 局部变量不能和自己模块的函数、全局变量、`def`、标签同名，也不能和参数同名。可以和打开的模块的函数、标签同名，在看得见它的地方盖过它（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。给全局变量的名字赋值，打开的模块的也一样，是给那个变量赋值；元组绑定这样的名字报错（`limit is a global variable; (limit, n) = ... binds local variables`），参数或 `case` 分支绑定的名字盖过它。也不能用语言的词作名字：`_ = 3` 报错，`(a, _) = t` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
+- **名字**：赋值和元组绑定不能绑定和自己模块的函数、`def`、标签同名的局部变量，也不能和参数同名。可以和打开的模块的函数、标签同名，在看得见它的地方盖过它（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。给全局变量的名字赋值，打开的模块的也一样，是给那个变量赋值；元组绑定这样的名字报错（`limit is a global variable; (limit, n) = ... binds local variables`）。
+- 参数和 `case` 分支绑定的名字可以用上面任何一个名字，并盖过它，自己模块的和打开的模块的都一样。在看得见它的地方，给这个名字赋值或用元组绑定它，是对它、不是对全局变量：参数报错（`parameter n cannot be assigned`），分支的名字得到新的值。给全局变量赋值写全名。`n = 5` 写在前面或后面都一样：
+  ```text
+  (def (f n:num) n + program.n)                        # (f 1) 是 6
+  (def (g o) (case (some n) (n = n + 1 |> n) none n o))   # (g (some 1)) 是 2，(g none) 是 5；全局的 n 仍是 5
+  (def (h n:num) (program.n = n) |> program.n)         # 在它的这次运行里给全局的 n 赋值
+  ```
+- 变量不能用语言的词作名字：`_ = 3` 报错，`(a, _) = t` 只绑定 `a`（《[词法和语法](syntax_cn.md#call-or-group)》 第 6 节）。
 
 **读值变量**
 

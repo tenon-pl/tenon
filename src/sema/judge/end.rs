@@ -112,7 +112,7 @@ impl Judge<'_> {
             Need::Own(j) => (Want::Def(self.own[*j].def.wheres.alone()), all(&self.order(s, *j)), self.own[*j].full),
             Need::Role(d, vars) => (Want::Def(d.role.as_ref().expect("a role definition").wheres.alone()), all(vars), d.full()),
         };
-        Ob { want, args, who: Who::Named(who), at: written.cloned() }
+        Ob { want, args, who: Who::named(who), at: written.cloned() }
     }
 
     /// What the body of the function `k` of the group, or the top level, needs of the
