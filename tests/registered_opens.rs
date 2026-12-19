@@ -268,7 +268,7 @@ fn registered_sources_import_each_other_in_no_cycle() {
 fn a_registered_name_may_hold_a_dot() {
     assert_eq!(run("(import geo.shapes)\n((area 3), (twice 4), (geo.shapes.area 2), (geo.shapes.twice 1))"), Ok("(9, 8, 4, 2)".into()));
     let e = run("(import @qualified geo.shapes)\n(area 3)").unwrap_err();
-    assert_eq!(e, "unknown name area; area is not opened: write geo.shapes.area");
+    assert_eq!(e, "unknown name area; area is not opened: write shapes.area");
 }
 
 /// Registered sources with functions of one name install; the types choose among them at each use

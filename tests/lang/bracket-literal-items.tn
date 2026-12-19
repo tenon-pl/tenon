@@ -69,7 +69,7 @@ x:[num?] = {1, none}
 # ---
 (literal "{_}" list.empty list.nothing)
 
-# expect error: 1:27: (literal "{_}" list.empty list.nothing): unknown function list.nothing: the functions of a bracket literal are externs
+# expect error: 1:27: (literal "{_}" list.empty list.nothing): list has no nothing
 
 # ---
 (literal "{_}" opt.none list.push)

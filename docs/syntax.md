@@ -19,7 +19,7 @@ The examples in this file run after the set of junction definitions from [Evalua
 Source text is made of names, symbol strings, numbers, floats, strings and a few other tokens.
 
 - Whitespace only separates. From `#` to the end of the line is a comment. Newlines separate top-level items (section 2).
-- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`, `_x`. `_` alone is no name: it is a word of the language that a pattern writes where it binds nothing (section 6) and a type where the check infers a part (section 4). A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2).
+- A **name** starts with a letter or `_` and contains only letters, digits and `_`: `max_size`, `use_cache`, `x2`, `_x`. `_` alone is no name: it is a word of the language that a pattern writes where it binds nothing (section 6) and a type where the check infers a part (section 4). A name may carry its module, written as a **full name** `MODULE.NAME` ([Names and modules](modules.md#modules) section 2), of whose module the front may be left out ([Names and modules](modules.md#lookup) section 4).
 - The **symbol characters** are `! $ % & * + , - . / : < = > ? @ ^ | ~`. A run of symbol characters is read as one whole token; it is never split. A run that is exactly one of these is a syntax token:
 
   | Token | Use |

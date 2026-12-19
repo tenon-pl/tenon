@@ -128,7 +128,7 @@ impl Alias {
         }
         let or_none = |f: Option<String>| f.unwrap_or_else(|| "none".into());
         if default != self.default {
-            return Some(format!("its @default is {}, not {}", or_none(default.map(|f| f.to_string())), or_none(self.default.map(|f| f.to_string()))));
+            return Some(format!("its @default is {}, not {}", or_none(default.map(crate::parse::names::shown_full)), or_none(self.default.map(crate::parse::names::shown_full))));
         }
         if attrs.written != self.attrs.written {
             return Some(format!("its @written is {}, not {}", or_none(attrs.written.clone()), or_none(self.attrs.written.clone())));
@@ -377,10 +377,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     if let Some(f) = default.as_ref().filter(|_| params.len() != 1) {
         return Err(CheckError::about(places.default.as_ref(), format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)")));
     }
-    let default = default.as_ref().map(|f| match crate::parse::names::qualified(f) {
-        Some((m, n)) => Full::new(Sym::of(m), Sym::of(n)),
-        None => Full::new(own, *f),
-    });
+    let default = default.map(|f| crate::parse::names::named_later(f).map_err(|e| CheckError::about(places.default.as_ref(), format!("{name}: {e}")))).transpose()?;
     let full = Full::new(own, name);
     let (ty, recursive, mut fields) = body(&read, item, full)?;
     let (Ty::Sum(sum) | Ty::Rec(sum)) = &ty else { unreachable!("the type of a definition is a sum") };
@@ -1146,7 +1143,7 @@ fn field_here(w: Sym, verb: &str) -> Result<(Arc<Alias>, Sym), String> {
         }
         let said = format!(".{w}: no type {t} is seen here");
         return Err(match named {
-            Some(g) => format!("{said}; {t} is not opened: write .{g}.{f}"),
+            Some(g) => format!("{said}; {t} is not opened: write .{}.{f}", crate::parse::names::shown_full_type(g)),
             None => crate::sema::warn::unknown(said, &t, known.iter().map(String::as_str)),
         });
     };
@@ -1333,7 +1330,7 @@ impl<'a> crate::sema::elab::Elab<'a> {
         })?;
         if let Some(f) = found.filter(|_| self.own_local(tag)) {
             let what = if self.param(tag).is_some() { "parameter" } else { "variable" };
-            return Err(format!("{tag} is a {what} here, which hides the tag: write {f}").into());
+            return Err(format!("{tag} is a {what} here, which hides the tag: write {}", crate::parse::names::shown_full(f)).into());
         }
         let found = found.and_then(tag_of);
         if found.is_none() && crate::parse::names::resolve(tag).is_some() {

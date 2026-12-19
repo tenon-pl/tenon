@@ -500,7 +500,7 @@ fn check_finds_the_names_of_the_other_sources_it_is_given() {
         (format!("(import @qualified t1)\n{full}"), "fits"),
         (uses.to_string(), "u/t2.tn:4:54: f: unknown trait weighed"),
         (format!("(import @qualified t1)\n{uses}"), "u/t2.tn:5:54: f: unknown trait weighed"),
-        (full.to_string(), "u/t2.tn:7:8: no module t1"),
+        (full.to_string(), "u/t2.tn:7:8: no module t1; this program does not import t1: (import t1)"),
         (wrong.to_string(), misfit),
     ] {
         let one = e.replacen("u/", "t/", 1);

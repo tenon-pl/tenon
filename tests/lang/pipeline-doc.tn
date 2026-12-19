@@ -62,7 +62,7 @@
 # ---
 (def (f x:toy.tally) 1)
 
-# expect error: 1:11: type toy.tally of parameter x: no module toy
+# expect error: 1:11: type toy.tally of parameter x: no module toy; this program does not import toy: (import toy)
 
 # ---
 # (X) is only grouping; a function type as a type parameter needs parentheses.

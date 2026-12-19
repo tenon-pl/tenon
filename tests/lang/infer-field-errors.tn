@@ -156,7 +156,7 @@ ann = (per ("ann", 30))
 bob = (acc ("bob", 5))
 (def (f a) (.name a))
 
-# expect error: 7:12: def (f a): .name is a field of imports.zoo.dog, person and account, and nothing tells which it is here: write a:TYPE or .TYPE.name
+# expect error: 7:12: def (f a): .name is a field of zoo.dog, person and account, and nothing tells which it is here: write a:TYPE or .TYPE.name
 
 # ---
 # The uses of the field leave several, or fit none.

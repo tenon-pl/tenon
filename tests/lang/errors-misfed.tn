@@ -10,7 +10,7 @@
 (import imports.flow)
 "a" |> f64.round
 
-# expect error: 3:8: no module f64
+# expect error: 3:8: no module f64; this program does not import f64: (import f64)
 
 # ---
 # A def, a def without a result and an @inline one.

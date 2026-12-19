@@ -233,7 +233,7 @@ c:nope->num = (case (ok v) v)
 (import imports.optderived)
 (just 3)
 
-# expect error: 4:2: just is ambiguous: imports.opt2.just and imports.optderived.just are both visible; write one of them
+# expect error: 4:2: just is ambiguous: opt2.just and optderived.just are both visible; write one of them
 
 # ---
 # case: the patterns.
@@ -274,7 +274,7 @@ c:nope->num = (case (ok v) v)
 (type color <halt | green>)
 (def (f x:color) (case green 1 imports.signal.halt 2 x))
 
-# expect error: 5:18: case takes color; imports.signal.halt is a tag of imports.signal.signal
+# expect error: 5:18: case takes color; signal.halt is a tag of signal.signal
 
 # ---
 (some 3) |> (case (some v) v (some w) w none 0)

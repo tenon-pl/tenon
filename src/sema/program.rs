@@ -68,7 +68,7 @@ impl Compiled {
         let is = |n: crate::sym::Full| n == full || full.module().is_empty() && n.name() == full.name();
         self.in_names(|| {
             if let Some(d) = self.defs.iter().rev().find(|d| !d.method && is(d.full())) {
-                return Some(super::defs::sig_comment(d, false));
+                return Some(super::defs::sig_comment(d, None));
             }
             self.program.iter().rev().find_map(|t| match &*t.pipe {
                 Pipe::Bind(Slot::Global(i), ..) if t.defines && is(var(*i).full()) => crate::interp::vars::type_of(*i).map(|t| t.to_string()),

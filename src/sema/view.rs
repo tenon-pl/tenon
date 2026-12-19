@@ -62,7 +62,7 @@ impl Compiled {
         };
         let imported = |j: usize| self.imports.iter().any(|m| gave(m, j));
         let mut defs = self.defs.iter().zip(&self.def_at).enumerate().filter(|(j, (d, _))| (*j >= self.default_defs || self.redefined.contains(j)) && !imported(*j) && !d.method).map(|(_, (d, at))| (*at, d)).peekable();
-        let def_item = |d: &Def| Item::Def { comment: sig_comment(d, false), pretty: pretty_def(d) };
+        let def_item = |d: &Def| Item::Def { comment: sig_comment(d, None), pretty: pretty_def(d) };
         let mut imports = self.imports.iter().filter(|m| m.steps.start >= from).peekable();
         let mut i = 0;
         while i < steps.len() {
@@ -146,10 +146,11 @@ impl Compiled {
     }
 
     /// The comment `:browse` writes for each function this program defines in a module
-    /// `keep` accepts, with its full name.
+    /// `keep` accepts, its name written with its module.
     pub fn def_signatures(&self, keep: impl Fn(&str) -> bool) -> Vec<String> {
         let defs = self.defs.iter().filter(|d| keep(&d.module) && !d.method);
-        defs.map(|d| sig_comment(d, true)).collect()
+        let name = |d: &Def| self.in_names(|| crate::parse::names::with(|s| s.written_full(d.module, d.name)));
+        defs.map(|d| sig_comment(d, Some(&name(d)))).collect()
     }
 }
 
@@ -187,7 +188,7 @@ impl Registry {
             out += &format!("{d}\n");
         }
         for s in crate::host::builtins::all().iter().filter(|s| s.module == m) {
-            out += &format!("# {}\n{}\n", s.doc, s.decl_full());
+            out += &c.in_names(|| format!("# {}\n{}\n", s.doc, s.decl_here()));
         }
         let items = || {
             [crate::sym::Sym::find(m).map_or_else(Vec::new, crate::types::sums::items_of), crate::types::traits::items_of(m)].concat()

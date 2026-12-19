@@ -1800,10 +1800,13 @@ fn registered_trait(full: Full) -> Option<Arc<Trait>> {
 /// The trait a `where` of a declaration read (`declared::reading`) names `w`: by its full name,
 /// or by its name in the source's module or a module it imports.
 pub(crate) fn registered_named(w: &str) -> Result<Option<Arc<Trait>>, String> {
-    if crate::parse::names::qualified(w).is_some() {
-        return Ok(Full::find(w).and_then(registered_trait));
-    }
-    let mut seen: Vec<&Arc<Trait>> = registered().iter().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect();
+    let mut seen: Vec<&Arc<Trait>> = match crate::parse::names::split_sym(Sym::of(w)) {
+        Some((m, n)) => {
+            let all = crate::types::declared::at(m, |o| registered_trait(Full::new(o, n)).is_some()).unwrap_or_default();
+            registered().iter().filter(|t| t.name == n && all.contains(&t.module)).collect()
+        }
+        None => registered().iter().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect(),
+    };
     if let Some(own) = crate::types::declared::own()
         && seen.iter().any(|t| t.module == own)
     {
@@ -1812,7 +1815,7 @@ pub(crate) fn registered_named(w: &str) -> Result<Option<Arc<Trait>>, String> {
     match seen[..] {
         [] => Ok(None),
         [t] => Ok(Some(t.clone())),
-        [a, b, ..] => Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", a.full_name(), b.full_name())),
+        _ => Err(crate::types::ambiguous_type(w, seen.iter().map(|t| t.full_name()))),
     }
 }
 

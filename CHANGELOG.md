@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A name with a module may leave out the front of the module's name: `geo.step` is `lib.a.geo.step`. `M.n` is looked up
+  in the modules read whose name is `M` or ends in `.M`: the one named exactly `M` first, then the module it is written
+  in, then the others, among which the types choose as they do for a name of several opened modules. Full names work as
+  before. Messages, signatures and the listings of `:browse` write as little of the module's name as names it there.
 - A `@junction` or a `@convert` counts only in its own module, unless it is written with the new attribute `@export`:
   `(def @export @junction (apply step x) (step x))`. An exported one counts also in each module that writes
   `(import M)` itself, and for a module every program opens in all programs and files; `(import @qualified M)` brings

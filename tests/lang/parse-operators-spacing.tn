@@ -238,7 +238,7 @@ k=-1
 (import @qualified imports.prefixop)
 (print (imports.prefixop.~~!1))
 
-# expect error: 3:9: imports.prefixop has no @prefix ~~!; did you mean @prefix imports.prefixop.~~~?
+# expect error: 3:9: imports.prefixop has no @prefix ~~!; did you mean @prefix prefixop.~~~?
 
 # ---
 (import @qualified imports.prefixop)

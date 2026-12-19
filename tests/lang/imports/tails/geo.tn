@@ -1,0 +1,7 @@
+# A file that reads a/geo.tn and names it, itself and what it opens by their ends.
+
+(import @qualified imports.tails.a.geo)
+near = 4
+origin = 8
+(def (first) geo.origin)
+(def (second) geo.keep + geo.near)

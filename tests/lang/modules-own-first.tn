@@ -91,7 +91,7 @@ keep = 3
 (import imports.md_shared2)
 (print shared)
 
-# expect error: 4:8: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
+# expect error: 4:8: shared is ambiguous: md_shared1.shared and md_shared2.shared are both visible; write one of them
 
 # ---
 # A parameter may have the name of a function of an opened module, which it hides in the body.

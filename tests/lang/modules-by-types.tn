@@ -113,7 +113,7 @@ names |> length |> print
 
 # expect stderr: 1
 # expect stderr: 1
-# expect warning: (imports.pick_b.pair "x") == "x" does not read the previous step's output, which is dropped
+# expect warning: (pick_b.pair "x") == "x" does not read the previous step's output, which is dropped
 # expect value: 1
 
 # ---
@@ -125,7 +125,7 @@ names |> length |> print
 
 # expect stderr: 1
 # expect stderr: 1
-# expect warning: (imports.pick_b.pair "x") == "x" does not read the previous step's output, which is dropped
+# expect warning: (pick_b.pair "x") == "x" does not read the previous step's output, which is dropped
 # expect value: 1
 
 # ---
@@ -141,9 +141,9 @@ names |> length |> print
 # expect stderr: x
 # expect stderr: 5
 # expect stderr: z
-# expect warning: (imports.pick_b.pair "x") does not read the previous step's output, which is dropped
-# expect warning: (imports.pick_a.lead [5, 6]) does not read the previous step's output, which is dropped
-# expect warning: f: (imports.pick_b.pair "z") does not read the previous step's output, which is dropped
+# expect warning: (pick_b.pair "x") does not read the previous step's output, which is dropped
+# expect warning: (pick_a.lead [5, 6]) does not read the previous step's output, which is dropped
+# expect warning: f: (pick_b.pair "z") does not read the previous step's output, which is dropped
 # expect value: 5
 
 # ---
@@ -158,9 +158,9 @@ names |> length |> print
 # expect stderr: x
 # expect stderr: 5
 # expect stderr: z
-# expect warning: (imports.pick_b.pair "x") does not read the previous step's output, which is dropped
-# expect warning: (imports.pick_a.lead [5, 6]) does not read the previous step's output, which is dropped
-# expect warning: f: (imports.pick_b.pair "z") does not read the previous step's output, which is dropped
+# expect warning: (pick_b.pair "x") does not read the previous step's output, which is dropped
+# expect warning: (pick_a.lead [5, 6]) does not read the previous step's output, which is dropped
+# expect warning: f: (pick_b.pair "z") does not read the previous step's output, which is dropped
 # expect value: 5
 
 # ---
@@ -200,7 +200,7 @@ names |> length |> print
 (import imports.pick_b)
 (def (h xs) (list.map (join3 1) xs))
 
-# expect error: 4:23: def (h xs): map takes f:a->b; (imports.pick_a.join3 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write xs:TYPE
+# expect error: 4:23: def (h xs): map takes f:a->b; (pick_a.join3 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write xs:TYPE
 
 # ---
 (import imports.flow)
@@ -208,7 +208,7 @@ names |> length |> print
 (import imports.pick_b)
 (def (h xs) (list.map (imports.pick_a.join3 1) xs))
 
-# expect error: 4:23: def (h xs): map takes f:a->b; (imports.pick_a.join3 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write xs:TYPE
+# expect error: 4:23: def (h xs): map takes f:a->b; (pick_a.join3 1) lacks 2 parameters, and nothing tells whether it is given (num, num) or num: write xs:TYPE
 
 # ---
 # What the rest of the function tells decides, in whatever order it is written.
@@ -246,7 +246,7 @@ names |> length |> print
 (def (f x) (size x))
 (print (f "a"))
 
-# expect error: 5:13: def (f x): size is sym.size (s:sym) num, imports.pick_a.size (l:[a]) num or imports.pick_b.size (t:text) num here, and the types do not tell which: write one of them, or x:TYPE
+# expect error: 5:13: def (f x): size is sym.size (s:sym) num, pick_a.size (l:[a]) num or pick_b.size (t:text) num here, and the types do not tell which: write one of them, or x:TYPE
 
 # ---
 (import imports.flow)
@@ -254,7 +254,7 @@ names |> length |> print
 (import imports.pick_b)
 (def (h y) y |> pair)
 
-# expect error: 4:17: def (h y): pair is imports.pick_a.pair (x:num y:num) num or imports.pick_b.pair (x:text) text here, and the types do not tell which: write one of them, or y:TYPE
+# expect error: 4:17: def (h y): pair is pick_a.pair (x:num y:num) num or pick_b.pair (x:text) text here, and the types do not tell which: write one of them, or y:TYPE
 
 # ---
 # None fits.
@@ -263,7 +263,7 @@ names |> length |> print
 (import imports.pick_b)
 (print (wide [1]))
 
-# expect error: 5:9: wide fits none of its functions here: imports.pick_a.wide (x:num) [num] takes x:num, and it gets [num]; imports.pick_b.wide (x:text) [text] takes x:text, and it gets [num]
+# expect error: 5:9: wide fits none of its functions here: pick_a.wide (x:num) [num] takes x:num, and it gets [num]; pick_b.wide (x:text) [text] takes x:text, and it gets [num]
 
 # ---
 (import imports.flow)
@@ -271,7 +271,7 @@ names |> length |> print
 (import imports.pick_b)
 (print (pair 1 2 3))
 
-# expect error: 4:9: pair fits none of its functions here: imports.pick_a.pair (x:num y:num) num takes 2 arguments, and it gets 3; imports.pick_b.pair (x:text) text takes 1 argument, and it gets 3
+# expect error: 4:9: pair fits none of its functions here: pick_a.pair (x:num y:num) num takes 2 arguments, and it gets 3; pick_b.pair (x:text) text takes 1 argument, and it gets 3
 
 # ---
 (import imports.flow)
@@ -279,7 +279,7 @@ names |> length |> print
 (import imports.pick_b)
 (sym "a") |> wide
 
-# expect error: 4:14: wide fits none of its functions here: imports.pick_a.wide (x:num) [num] lacks x:num, and the value before is sym; imports.pick_b.wide (x:text) [text] lacks x:text, and the value before is sym
+# expect error: 4:14: wide fits none of its functions here: pick_a.wide (x:num) [num] lacks x:num, and the value before is sym; pick_b.wide (x:text) [text] lacks x:text, and the value before is sym
 
 # ---
 # Where one of them has a parameter with no type written, the types do not choose.
@@ -288,7 +288,7 @@ names |> length |> print
 (import imports.pick_b)
 (print (loose 3))
 
-# expect error: 5:9: loose is imports.pick_a.loose and imports.pick_b.loose; imports.pick_b.loose has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in imports.pick_b
+# expect error: 5:9: loose is pick_a.loose and pick_b.loose; pick_b.loose has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in imports.pick_b
 
 # ---
 # Where some of them give no value and some give one, the types do not choose either.
@@ -298,7 +298,7 @@ names |> length |> print
 (print 1)
 7 |> (say 1) |> print
 
-# expect error: 6:7: say is imports.pick_a.say and imports.pick_b.say; imports.pick_a.say gives no value and the others one, so the types do not choose between them: write the full name
+# expect error: 6:7: say is pick_a.say and pick_b.say; pick_a.say gives no value and the others one, so the types do not choose between them: write the full name
 
 # ---
 # Those that all give no value are chosen by the types; the step passes the value before on.
@@ -336,7 +336,7 @@ names |> length |> print
 (import imports.pick_b)
 (print (shared 1))
 
-# expect error: 5:9: shared is ambiguous: imports.pick_a.shared and imports.pick_b.shared are both visible; write one of them
+# expect error: 5:9: shared is ambiguous: pick_a.shared and pick_b.shared are both visible; write one of them
 
 # ---
 (import imports.flow)
@@ -344,7 +344,7 @@ names |> length |> print
 (import imports.pick_b)
 (print (mark 1))
 
-# expect error: 4:9: mark is ambiguous: imports.pick_a.mark and imports.pick_b.mark are both visible; write one of them
+# expect error: 4:9: mark is ambiguous: pick_a.mark and pick_b.mark are both visible; write one of them
 
 # ---
 (import imports.flow)
@@ -409,7 +409,7 @@ names |> length |> print
 (print (desc [1, 2]) (desc 3))
 (print (desc [inc1]))
 
-# expect error: 7:9: imports.pick_a.desc: num->num has no show: function values have no impls
+# expect error: 7:9: pick_a.desc: num->num has no show: function values have no impls
 
 # ---
 (import imports.flow)
@@ -418,7 +418,7 @@ names |> length |> print
 l = [inc1]
 (print (desc l))
 
-# expect error: 5:9: desc fits none of its functions here: imports.pick_a.desc (l:[a]) [text] needs show, and num->num has no show; imports.pick_b.desc (x:num) text takes x:num, and it gets [num->num]
+# expect error: 5:9: desc fits none of its functions here: pick_a.desc (l:[a]) [text] needs show, and num->num has no show; pick_b.desc (x:num) text takes x:num, and it gets [num->num]
 
 # ---
 # The example of docs/evaluation.md section 3.7.
@@ -458,7 +458,7 @@ also:[num]->[num] = (v 1)
 (import imports.pick_c)
 (def (g n:num) (filter (f64 n)))
 
-# expect error: 3:17: def (g n): filter fits none of its functions here: list.filter (c:a->num l:[a]) [a] takes c:a->num, and it gets f64; imports.pick_c.filter (s:text) text takes s:text, and it gets f64
+# expect error: 3:17: def (g n): filter fits none of its functions here: list.filter (c:a->num l:[a]) [a] takes c:a->num, and it gets f64; pick_c.filter (s:text) text takes s:text, and it gets f64
 
 # ---
 # A function that needs an implementation that the type has none of is none of them: pick_d's tally and
@@ -482,7 +482,7 @@ also:[num]->[num] = (v 1)
 (import imports.pick_e)
 (print (tally [1]))
 
-# expect error: 5:9: tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+# expect error: 5:9: tally is pick_d.tally (l:[a]) num or pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
 
 # ---
 # Nor does a type variable, which can have the constraint.
@@ -491,7 +491,7 @@ also:[num]->[num] = (v 1)
 (import imports.pick_e)
 (def (f l:[_]) (tally l))
 
-# expect error: 5:17: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+# expect error: 5:17: def (f l): tally is pick_d.tally (l:[a]) num or pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
 
 # ---
 # The type has no mass where what it holds has none, and lists have no ord.
@@ -501,7 +501,7 @@ also:[num]->[num] = (v 1)
 l = [["a"]]
 (print (tally l))
 
-# expect error: 6:9: tally fits none of its functions here: imports.pick_d.tally (l:[a]) num needs mass, and text has no mass; imports.pick_e.tally (l:[a]) num needs ord, and [text] has no ord
+# expect error: 6:9: tally fits none of its functions here: pick_d.tally (l:[a]) num needs mass, and text has no mass; pick_e.tally (l:[a]) num needs ord, and [text] has no ord
 
 # ---
 # An impl of the program counts wherever it is written: after the uses,
@@ -536,7 +536,7 @@ l = [(a 1)]
 (type t <a: num>)
 (def (f l:[t]) (tally l))
 
-# expect error: 5:17: def (f l): tally fits none of its functions here: imports.pick_d.tally (l:[a]) num needs mass, and t has no mass; imports.pick_e.tally (l:[a]) num needs ord, and t has no ord
+# expect error: 5:17: def (f l): tally fits none of its functions here: pick_d.tally (l:[a]) num needs mass, and t has no mass; pick_e.tally (l:[a]) num needs ord, and t has no ord
 
 # ---
 # What an impl needs of the parameters of its type is told once its source is read, so in that source
@@ -550,7 +550,7 @@ l = [(a 1)]
 (impl (mass (w a)) (def (mass_of x) (case (w v) (mass_of v) x)))
 (impl (ord (w a)) (def (< x y) 0) (def (<= x y) 1))
 
-# expect error: 7:24: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+# expect error: 7:24: def (f l): tally is pick_d.tally (l:[a]) num or pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
 
 # ---
 # or before it.
@@ -563,7 +563,7 @@ l = [(a 1)]
 (def (f l:[(w text)]) (tally l))
 (print (f [(w "a")]))
 
-# expect error: 8:24: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+# expect error: 8:24: def (f l): tally is pick_d.tally (l:[a]) num or pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
 
 # ---
 # In a later source it does.
@@ -601,7 +601,7 @@ l = [(a 1)]
 (impl (mass (w a)) (def (mass_of x) 7))
 (def (f l:[(w num)]) (tally l))
 
-# expect error: 6:23: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+# expect error: 6:23: def (f l): tally is pick_d.tally (l:[a]) num or pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
 
 # ---
 # An impl is of the type it names: here of the program's own opt, not of X?, which is std's and has show.
@@ -636,7 +636,7 @@ l = [(a 1)]
 (import imports.pick_e)
 [["a"], ["b"]] |> tally
 
-# expect error: 5:19: imports.pick_e.tally gets [[text]] by @junction apply and @junction map alike: write (imports.pick_e.tally X), X the whole [[text]]
+# expect error: 5:19: pick_e.tally gets [[text]] by @junction apply and @junction map alike: write (pick_e.tally X), X the whole [[text]]
 
 # ---
 # One that fits as it is while a type is unknown is not chosen for that where one that takes a @convert may
@@ -689,7 +689,7 @@ t = ("a", 2)
 (print (lits [(opt.some 1)]) (lits ["a"]))
 (print (lits [1]))
 
-# expect error: 6:9: lits fits none of its functions here: imports.pick_f.lits (l:[num?]) num takes l:[num?], and it gets [num]; imports.pick_g.lits (o:[text]?) num takes o:[text]?, and it gets [num]
+# expect error: 6:9: lits fits none of its functions here: pick_f.lits (l:[num?]) num takes l:[num?], and it gets [num]; pick_g.lits (o:[text]?) num takes o:[text]?, and it gets [num]
 
 # ---
 (import imports.flow)
@@ -698,7 +698,7 @@ t = ("a", 2)
 l = [1]
 (print (lits l))
 
-# expect error: 5:9: lits fits none of its functions here: imports.pick_f.lits (l:[num?]) num takes l:[num?], and it gets [num]; imports.pick_g.lits (o:[text]?) num takes o:[text]?, and it gets [num]
+# expect error: 5:9: lits fits none of its functions here: pick_f.lits (l:[num?]) num takes l:[num?], and it gets [num]; pick_g.lits (o:[text]?) num takes o:[text]?, and it gets [num]
 
 # ---
 # No @convert is between two types of one constructor, so num? goes to [num?] and to no num??.
@@ -718,7 +718,7 @@ l = [1]
 (def (f x) (thrice x x 1))
 1
 
-# expect error: 6:13: def (f x): thrice is imports.pick_f.thrice (l:[num] n:num m:[num]) num or imports.pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them, or x:TYPE
+# expect error: 6:13: def (f x): thrice is pick_f.thrice (l:[num] n:num m:[num]) num or pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them, or x:TYPE
 
 # ---
 (import imports.flow)
@@ -727,7 +727,7 @@ l = [1]
 (def (f x:num) (thrice x x 1))
 1
 
-# expect error: 4:17: def (f x): thrice is imports.pick_f.thrice (l:[num] n:num m:[num]) num or imports.pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them
+# expect error: 4:17: def (f x): thrice is pick_f.thrice (l:[num] n:num m:[num]) num or pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them
 
 # ---
 # What the one left gives goes to its place through a @convert too, however late the arguments tell it.

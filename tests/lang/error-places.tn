@@ -238,14 +238,14 @@ q = 1
 (import imports.optderived)
 (def (f x:(maybe num)) x)
 
-# expect error: 4:12: type (maybe num) of parameter x: maybe is ambiguous: imports.opt2.maybe and imports.optderived.maybe are both visible; write one of them
+# expect error: 4:12: type (maybe num) of parameter x: maybe is ambiguous: opt2.maybe and optderived.maybe are both visible; write one of them
 
 # ---
 (import imports.opt2)
 (import imports.optderived)
 (trait (tr a) (m x:a y:(maybe num)) num)
 
-# expect error: 3:25: maybe is ambiguous: imports.opt2.maybe and imports.optderived.maybe are both visible; write one of them
+# expect error: 3:25: maybe is ambiguous: opt2.maybe and optderived.maybe are both visible; write one of them
 
 # ---
 (trait (tr a) (m x:a y:(opt zz)) num)

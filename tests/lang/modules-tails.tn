@@ -1,0 +1,304 @@
+# docs/modules.md section 4: M.n is the n of a module named M or whose name ends in .M.
+(import @qualified imports.tails.a.geo)
+(print (geo.step 3) (a.geo.step 3) (tails.a.geo.step 3) (imports.tails.a.geo.step 3) geo.keep)
+
+# expect stderr: 6 6 6 6 2
+
+# ---
+# Of several such modules, the one that has the name.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print (geo.step 3) geo.far (geo.edge 1))
+
+# expect stderr: 6 7 2
+
+# ---
+# Opened modules are named so too, beside the names written without a module.
+(import imports.tails.a.geo)
+(print (step 3) (geo.step 3) (measure (pt (3, 4))) (geo.measure (geo.pt (3, 4))))
+
+# expect stderr: 6 6 7 7
+
+# ---
+# A module named exactly M comes first.
+(import toy)
+(import @qualified imports.tails.toy)
+(print toy.keep tails.toy.keep imports.tails.toy.keep)
+
+# expect stderr: 2 50 50
+
+# ---
+# The module named exactly M has no such name, the other does.
+(import toy)
+(import @qualified imports.tails.toy)
+(print toy.only_here)
+
+# expect stderr: 51
+
+# ---
+# Of several functions with every parameter typed, the types choose.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print (geo.area 3) (geo.area "ab"))
+(def (f x) (geo.area x) + (a.geo.area x))
+(print (f 1) (list.map geo.area [1, 2]))
+
+# expect stderr: 6 7
+# expect stderr: 4 [2, 4]
+
+# ---
+# The types do not tell which.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(def (f x) (geo.area x))
+
+# expect error: 4:13: def (f x): geo.area is a.geo.area (n:num) num or b.geo.area (s:text) num here, and the types do not tell which: write one of them, or x:TYPE
+
+# ---
+# No function fits.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print (geo.area [1]))
+
+# expect error: 4:9: geo.area fits none of its functions here: a.geo.area (n:num) num takes n:num, and it gets [num]; b.geo.area (s:text) num takes s:text, and it gets [num]
+
+# ---
+# A function with a parameter of no written type.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print (geo.side 1))
+
+# expect error: 4:9: geo.side is a.geo.side and b.geo.side; a.geo.side has a parameter with no written type (x), so the types do not choose between them: write the full name, or the type of x in imports.tails.a.geo
+
+# ---
+# A variable of several modules.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print geo.origin)
+
+# expect error: 4:8: geo.origin is ambiguous: a.geo.origin and b.geo.origin are both visible; write one of them
+
+# ---
+# More of the name tells them apart.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print a.geo.origin b.geo.origin)
+
+# expect stderr: 1 100
+
+# ---
+# Types, tags and patterns.
+(import @qualified imports.tails.a.geo)
+(def (f s:geo.side_of) (case (geo.off n) n geo.near 0 s))
+(print (f (geo.off 3)) (f geo.near))
+
+# expect stderr: 3 0
+
+# ---
+# A type of several modules.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(def (f p:geo.point) p)
+
+# expect error: 4:11: type geo.point of parameter p: geo.point is ambiguous: a.geo.point and b.geo.point are both visible; write one of them
+
+# ---
+# Such types in a signature are written with as much as tells them apart.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(def (f p:a.geo.point q:b.geo.point) (p, q))
+(print (f (geo.pt (.x = 1, .y = 2)) (geo.dot 3)))
+
+# expect stderr: ((pt (.x = 1, .y = 2)), (dot 3))
+
+# ---
+# A field with its type.
+(import @qualified imports.tails.a.geo)
+p = (geo.pt (.x = 3, .y = 4))
+(def (f p) (.geo.point.x p))
+(print (f p) (.a.geo.point.y p))
+
+# expect stderr: 3 4
+
+# ---
+# Traits: in an impl and in a where.
+(import @qualified imports.tails.a.geo)
+(type box <box: num>)
+(impl (geo.sized box) (def (measure b) (case (box n) n b)))
+(def (f x) (geo.measure x))
+(print (f (box 1)) (f (geo.pt (3, 4))))
+
+# expect stderr: 1 7
+
+# ---
+# A trait of several modules.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(type box <box: num>)
+(impl (geo.sized box) (def (measure b) (case (box n) n b)))
+
+# expect error: 5:8: geo.sized is ambiguous: a.geo.sized and b.geo.sized are both visible; write one of them
+
+# ---
+# Operators.
+(import @qualified imports.tails.a.geo)
+(print 1 geo.<+> 2 (1 a.geo.<+> 2))
+
+# expect stderr: 12 12
+
+# ---
+# An operator of several modules.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print (1 geo.<+> 2))
+
+# expect error: 4:11: geo.<+> is ambiguous: a.geo.<+> and b.geo.<+> are both visible; write one of them
+
+# ---
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(print (1 a.geo.<+> 2) (1 b.geo.<+> 2))
+
+# expect stderr: 12 102
+
+# ---
+# An assignment in a body assigns the variable.
+(import @qualified imports.tails.a.geo)
+(def (f n:num) geo.keep = n |> (geo.step 1))
+(print (f 5) geo.keep)
+
+# expect stderr: 5 2
+
+# ---
+# A redefinition names the module by the end of its name; the module's own calls take it.
+(import @qualified imports.tails.a.geo)
+(def (geo.step n:num) n + geo.keep)
+geo.keep = 10
+(print (geo.twice 1))
+
+# expect stderr: 21
+
+# ---
+# The module of a redefinition is read by an import below another item.
+x = 1
+(import @qualified imports.tails.a.geo)
+(def (geo.step n:num) n + x)
+(print (geo.twice 1))
+
+# expect stderr: 3
+
+# ---
+# The text reads the module only through another one.
+(import @qualified imports.tails.geo)
+(def (a.geo.step n:num) n + 7)
+(print (a.geo.twice 1))
+
+# expect stderr: 15
+
+# ---
+# One text redefines a function once, however it writes the module.
+(import @qualified imports.tails.a.geo)
+(def (geo.step n:num) n)
+(def (a.geo.step n:num) n + 1)
+
+# expect error: 4:1: geo.step is already defined at <test>:3:1: a source text defines a name once
+
+# ---
+# An @inline function redefined counts after it.
+(import @qualified imports.tails.a.geo)
+(print (geo.plus_keep 1))
+(def @inline (geo.plus_keep n) n + 30)
+(print (a.geo.plus_keep 1))
+
+# expect stderr: 3
+# expect stderr: 31
+
+# ---
+# A redefinition names one module, whatever its types.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(def (geo.area n:num) n)
+
+# expect error: 4:7: def (geo.area n): geo.area is ambiguous: a.geo.area and b.geo.area are both visible; write one of them
+
+# ---
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+geo.origin = 5
+
+# expect error: 3:1: geo.origin = 5: geo.origin is ambiguous: a.geo.origin and b.geo.origin are both visible; write one of them
+
+# ---
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.b.geo)
+(def (a.geo.area n:num) n)
+b.geo.origin = 5
+(print (geo.area 4) b.geo.origin)
+
+# expect stderr: 4 5
+
+# ---
+# A definition makes no new name in another module.
+(import @qualified imports.tails.a.geo)
+(def (geo.fresh n:num) n)
+
+# expect error: 3:7: def (geo.fresh n): geo has no fresh: a program defines new names only in its own module
+
+# ---
+# A @junction of another module redefined.
+(import imports.tails.a.geo)
+(def @junction @export (geo.apply step x) (step (step x)))
+3 |> step
+
+# expect value: 12
+
+# ---
+# In a module its own name by the end M hides that of the modules it reads, as without a module.
+(import @qualified imports.tails.geo)
+(print (geo.first) (geo.second))
+
+# expect stderr: 8 6
+
+# ---
+# The modules a name may be of are those its own text reads, so a module's names do not turn on the program.
+(import @qualified imports.tails.a.geo)
+(import @qualified imports.tails.sees)
+(print (sees.seen) (sees.named) geo.keep)
+
+# expect stderr: 100 1 2
+
+# ---
+# No module is named so.
+(import @qualified imports.tails.a.geo)
+(print (eo.step 1))
+
+# expect error: 3:9: no module eo
+
+# ---
+(import @qualified imports.tails.a.geo)
+(print (geo.stap 1))
+
+# expect error: 2:9: geo has no stap; did you mean geo.step?
+
+# ---
+# Names are shown with as much of the module as it takes.
+(import @qualified imports.tails.a.geo)
+(print (step 1))
+
+# expect error: 3:9: unknown name step; step is not opened: write geo.step
+
+# ---
+(import imports.tails.a.geo)
+(import imports.tails.geo)
+(print origin)
+
+# expect error: 3:8: origin is ambiguous: a.geo.origin and tails.geo.origin are both visible; write one of them
+
+# ---
+# The function of a @default, named by the end of its module's name and defined below the type.
+(import @qualified imports.tails.a.maybe)
+x = (maybe.yes 3)
+(print (a.maybe.other 0 x))
+(print (x + 1))
+
+# expect error: 5:13: x + 1 has operands of two types: (maybe.maybe num) and num: write (a.maybe.other D x)

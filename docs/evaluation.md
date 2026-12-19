@@ -593,9 +593,9 @@ A junction or conversion body is checked once and, at runtime, called at each ju
 <a id="by-types"></a>
 ### 3.7 Choosing among functions of one name
 
-Where a name written without a module is a function of several opened modules, the types of each use of it choose one of them.
+Where a name is a function of several modules, the types of each use of it choose one of them.
 
-- This is where neither the local names nor this module have the name and more than one opened module does ([Names and modules](modules.md#lookup) section 4), and every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written: a type variable (`a` of an `extern`) or a type with `_` in it (`l:[_]`) counts, `x:_` does not; the result type need not be written. Either all of them give no value or all give one: where they differ, it is an error at the use that names those giving none, since whether a step gives a value is known before the types. A global variable, a tag, a type, a trait, a method of a trait, an operator, a `@junction` or a `@convert` definition never takes part.
+- This is where neither the local names nor this module have the name and more than one opened module does ([Names and modules](modules.md#lookup) section 4), or where a name is written with a module `M` and several of the modules it may mean have it, none of them named exactly `M` or this one; and every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written: a type variable (`a` of an `extern`) or a type with `_` in it (`l:[_]`) counts, `x:_` does not; the result type need not be written. Either all of them give no value or all give one: where they differ, it is an error at the use that names those giving none, since whether a step gives a value is known before the types. A global variable, a tag, a type, a trait, a method of a trait, an operator, a `@junction` or a `@convert` definition never takes part.
 - At a use with `n` arguments written:
   1. A function with fewer than `n` parameters is not one; a `TYPE...` parameter takes any number. Where only one is left, the use is that one, as if its full name were written.
   2. Each one left is tried with the types known so far, as if it alone were written: its parameters take the written arguments; where it lacks parameters and a value comes before the step, that value fills them as a written last argument would, as it is or the tuple of them; its result goes where the use goes. Where no value comes before, one that lacks parameters gives the function of them (section 8).
@@ -612,7 +612,7 @@ Where a name written without a module is a function of several opened modules, t
 - Several still left once all the types are known is an error that names them: nothing is chosen by the order of the modules, by the module or by which is more specific.
 - It is decided within the item, or the group of `def`s that call each other (section 3.5), by the types of all of it. A `def` that uses such a name is never itself one of several: what nothing in its group tells is an error that asks for a type or a full name.
 - While it waits, a value of unknown type does not take the type of a parameter of one of these functions (section 3.5): only the types decide.
-- A name alone where a function is taken, a call that lacks arguments, a step of a pipeline and a reading call of an expression (section 3.4) all choose so. A full name (`list.length`, `program.x`) names its function and never chooses.
+- A name alone where a function is taken, a call that lacks arguments, a step of a pipeline and a reading call of an expression (section 3.4) all choose so. A name with a module that means one module (`list.length`, `program.x`) names its function and never chooses.
 - Each use is decided on its own, by eliminating those that do not fit: no combination of the choices at several uses is tried. Where the choice at one use waits for that at another and no type tells either, it is an error.
 
 <details>

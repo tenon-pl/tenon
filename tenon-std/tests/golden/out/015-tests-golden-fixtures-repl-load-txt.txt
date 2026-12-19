@@ -12,7 +12,7 @@ tenon repl < tests/golden/fixtures/repl/load.txt
 dbl is a function of module tests.golden.fixtures.repl.lib
 # Doubles n.
 # (dbl n:num) num
-(def (tests.golden.fixtures.repl.lib.dbl n:num) n * 2)
+(def (lib.dbl n:num) n * 2)
 > :i rounds
 rounds is a variable of module tests.golden.fixtures.repl.lib
 # How many rounds a run makes.
@@ -23,10 +23,10 @@ tests.golden.fixtures.repl.lib.rounds is a variable of module tests.golden.fixtu
 tests.golden.fixtures.repl.lib.rounds:num = 3
 > :browse tests.golden.fixtures.repl.lib
 # defined by def:
-@export @junction (tests.golden.fixtures.repl.lib.apply step:a->b x:a) b
-(tests.golden.fixtures.repl.lib.dbl n:num) num
+@export @junction (lib.apply step:a->b x:a) b
+(lib.dbl n:num) num
 # variables:
-tests.golden.fixtures.repl.lib.rounds:num
+lib.rounds:num
 > :browse
 > :browse nosuch
 > :t dbl

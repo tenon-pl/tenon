@@ -95,6 +95,17 @@ pub(crate) struct TypeCx<'v> {
     pub(crate) fields: Vec<(Sym, Vec<Sym>)>,
 }
 
+/// The type definition whose body is read where `w` names it: by its name, or with its module as
+/// `names::by_tail` finds it.
+fn this_named(cx: &TypeCx<'_>, w: &str) -> Option<Named> {
+    let (this, n) = cx.this?;
+    let named = match super::names::qualified(w) {
+        None => this.name == w,
+        Some((m, name)) => this.name == name && super::names::is_tail(&this.module, m) && (this.module == m || !super::names::types_at_here(Sym::of(m), this.name).iter().any(|o| *o == m)),
+    };
+    named.then_some(Named::This(n))
+}
+
 /// What a name in a type names besides a foreign type.
 enum Named {
     /// The alias whose body is read, which has that many parameters.
@@ -591,11 +602,11 @@ pub(crate) enum Literals {
     /// `(literal integer TYPE)`, `(literal float TYPE)`.
     Numbers(NumForm, Sym),
     /// `(literal integer SUFFIX MODULE.FN)`, `(literal float SUFFIX MODULE.FN)`.
-    Suffix(NumForm, Sym, Full),
+    Suffix(NumForm, Sym, Sym),
     /// `(literal string TYPE MODULE.FN)`.
-    Strings(Sym, Full),
+    Strings(Sym, Sym),
     /// `(literal "[_]" MODULE.EMPTY MODULE.PUSH)` and `(literal "{_}" ...)`, by the opening delimiter.
-    Brackets(u8, Full, Full),
+    Brackets(u8, Sym, Sym),
 }
 
 impl Literals {
@@ -627,7 +638,7 @@ pub(crate) fn literal_item(toks: &[Token<'_>], item: &str) -> Result<LiteralItem
     let about = |w: &str, e: String| CheckError::about(Some(&super::source::written(w)), e);
     let parts = toks.get(2..toks.len().saturating_sub(1)).unwrap_or(&[]).iter().map(|t| super::source::written(&item[t.start as usize..t.end as usize])).collect();
     let full = |f: &str| match super::names::qualified(f) {
-        Some(_) => Ok(Full::of_text(f)),
+        Some(_) => Ok(Sym::of(f)),
         None => Err(about(f, format!("{f}: the function that converts literals is written MODULE.FN"))),
     };
     let form = |n: &str| match n {
@@ -647,7 +658,7 @@ pub(crate) fn literal_item(toks: &[Token<'_>], item: &str) -> Result<LiteralItem
             _ => return Err(about(w, format!("(literal {w} ...): a bracket literal is written \"[_]\" or \"{{_}}\""))),
         };
         let built = |f: &str| match super::names::qualified(f) {
-            Some(_) => Ok(Full::of_text(f)),
+            Some(_) => Ok(Sym::of(f)),
             None => Err(about(f, format!("{f}: the functions that build a bracket literal are written MODULE.FN"))),
         };
         return Ok(LiteralItem { binds: Literals::Brackets(open, built(e)?, built(p)?), written: super::source::written(item), parts });
@@ -1891,6 +1902,11 @@ impl<'t> Reader<'t> {
     /// The type the name `w` names: a foreign type, or an alias or trait (`named`); an error
     /// where both are seen.
     fn type_named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Result<Named, Elem>>, CheckError> {
+        if super::names::qualified(w).is_some()
+            && let Some(this) = this_named(cx, w)
+        {
+            return Ok(Some(Ok(this)));
+        }
         let foreign = crate::types::foreign_named(w)?;
         let alias = match foreign {
             Some(e) if crate::parse::names::qualified(w).is_some() => return Ok(Some(Err(e))),
@@ -1899,11 +1915,11 @@ impl<'t> Reader<'t> {
         match (foreign, alias) {
             (Some(e), Some(n)) => {
                 let other = match &n {
-                    Named::This(_) => format!("{}.{w}", super::names::own()),
-                    Named::Alias(a) => a.full().to_string(),
-                    Named::Declared(f, ..) => f.to_string(),
+                    Named::This(_) => Full::new(super::names::own(), Sym::of(w)),
+                    Named::Alias(a) => a.full(),
+                    Named::Declared(f, ..) => *f,
                 };
-                Err(format!("{w} is ambiguous: {} and {other} are both visible; write one of them", e.full()).into())
+                Err(crate::types::ambiguous_type(w, [e.full(), other].into_iter()).into())
             }
             (Some(e), None) => Ok(Some(Err(e))),
             (None, n) => Ok(n.map(Ok)),
@@ -1914,10 +1930,8 @@ impl<'t> Reader<'t> {
         if w.is_empty() {
             return Ok(None);
         }
-        if let Some((this, n)) = cx.this
-            && (w == this.name.as_str() || super::names::split(w) == (this.module.as_str(), this.name.as_str()))
-        {
-            return Ok(Some(Named::This(n)));
+        if let Some(this) = this_named(cx, w) {
+            return Ok(Some(this));
         }
         if let Some(found) = crate::types::declared::lookup(w) {
             return found.map(|d| d.map(|(f, letters, ty)| Named::Declared(f, letters, ty)));

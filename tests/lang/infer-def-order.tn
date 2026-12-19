@@ -1146,7 +1146,7 @@ n = 1
 (import imports.again)
 (def (g x) x)
 
-# expect error: 2:13: unknown name keep; keep is not opened: write imports.again.keep
+# expect error: 2:13: unknown name keep; keep is not opened: write again.keep
 
 # ---
 (import imports.conv_inline)
@@ -1156,7 +1156,7 @@ n = 1
 (def (g x) x)
 (print h)
 
-# expect error: 2:14: unknown name kept; kept is not opened: write imports.again.kept
+# expect error: 2:14: unknown name kept; kept is not opened: write again.kept
 
 # ---
 (def (f) (g imports.again.keep))

@@ -161,7 +161,7 @@ mine = (3 |> oj_inc)
 (def (f a:imports.accounts.account) a)
 (new "ann")
 
-# expect error: 4:2: unknown name new; new is not opened: write imports.accounts.new
+# expect error: 4:2: unknown name new; new is not opened: write accounts.new
 
 # ---
 # So are its operators and the types of a registered module.

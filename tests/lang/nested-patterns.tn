@@ -411,7 +411,7 @@ h:(num?, num)->num = (case ((some v), n) v * n (none, n) n)
 (import imports.optderived)
 (def (f x) (case (some (just v)) v _ 0 x))
 
-# expect error: 4:25: just is ambiguous: imports.opt2.just and imports.optderived.just are both visible; write one of them
+# expect error: 4:25: just is ambiguous: opt2.just and optderived.just are both visible; write one of them
 
 # ---
 (import imports.opt2)

@@ -212,7 +212,7 @@
 # ---
 (literal integer w io.zz)
 
-# expect error: 1:20: (literal integer w io.zz): unknown function io.zz
+# expect error: 1:20: (literal integer w io.zz): io has no zz
 
 # ---
 (literal integer zz)

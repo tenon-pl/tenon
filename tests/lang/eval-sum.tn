@@ -208,7 +208,7 @@ r = (rose (1, (one (rose (2, empty)))))
 (def (get x:(maybe num)) x |> (case (just v) v nothing 0))
 (print (get (just 6)) (get (imports.opt2.just 5)))
 
-# expect error: 7:28: get takes x:(maybe num); (imports.opt2.just 5) gives (imports.opt2.maybe num)
+# expect error: 7:28: get takes x:(maybe num); (opt2.just 5) gives (opt2.maybe num)
 
 # ---
 # A name bound in a branch, in a branch inside it and around both.

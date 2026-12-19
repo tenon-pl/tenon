@@ -1,0 +1,5 @@
+# geo is b/geo.tn here, whichever modules the program reads.
+
+(import @qualified imports.tails.b.geo)
+(def (seen) geo.origin)
+(def (named) imports.tails.a.geo.origin)

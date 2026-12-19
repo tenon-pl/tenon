@@ -1,0 +1,16 @@
+# A module named by the end geo, beside b/geo.tn.
+
+(type @derive show point <pt: (x: num, y: num)>)
+(type @derive show side_of <near | off: num>)
+(trait (sized a) (measure x:a) num)
+(impl (sized point) (def (measure p) (.x p) + (.y p)))
+(infix left 6 <+>)
+(def (<+> a:num b:num) a * 10 + b)
+keep = 2
+origin = 1
+(def (step n:num) n * keep)
+(def (twice n:num) (step (step n)))
+(def (area n:num) n * 2)
+(def (side x) x)
+(def @junction @export (apply step x) (step x))
+(def @inline (plus_keep n) n + keep)

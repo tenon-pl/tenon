@@ -62,7 +62,7 @@ A sum type is written `<TAG | TAG: TYPE | ...>` only as the right side of a type
 **Printing**
 
 - A sum type is written by its type definition: `(list num)`, `(list text?)`, `result`. A type definition with a notation is written by it: `num?`, `(num->num)?`.
-- The name is written in the shortest form that reads back: the full name where its module is not visible or another visible module has a type definition of that name (`signal.signal`) ([Names and modules](modules.md#printing-names) section 6). So two types of one name in two modules print apart: `(maybe num)` and `(opt2.maybe num)`.
+- The name is written in the shortest form that reads back: with its module where its module is not visible or another visible module has a type definition of that name (`signal.signal`) ([Names and modules](modules.md#printing-names) section 6). So two types of one name in two modules print apart: `(maybe num)` and `(opt2.maybe num)`.
 
 **Errors**
 

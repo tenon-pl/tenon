@@ -344,7 +344,7 @@ impl Compiled {
 
     fn apply_ordered(&mut self, items: &[(usize, &str)], mut lexed: Vec<Lexed<'_>>, text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
         let at = |(k, e): (usize, CheckError)| (k, e.at(Some(&written(items[k].1))));
-        let mut uses = order(items, &lexed, defs, &|m, t| defines_tag(m, t, lets.root.as_deref(), lets.registered())).map_err(at)?;
+        let mut uses = order(items, &lexed, defs, &|m| source_of(m, lets.root.as_deref(), lets.registered()).ok().map(|(_, text, _)| text)).map_err(at)?;
         let mut waits = FastMap::default();
         let mut order = uses.plan(items, &lexed, &waits).map_err(at)?;
         let mut before = (uses.reads_early() && !lets.trying && !lets.registered())
@@ -1771,9 +1771,10 @@ impl Once {
     /// definition of a global variable, which `order` tells, nor an `impl`.
     fn of(item: &str, toks: &[Token<'_>]) -> Vec<Once> {
         use super::{names, reader};
+        let own = |n: Sym| Full::new(names::own(), n);
         let one = match item_word(item) {
-            Some(ItemWord::Type) => reader::type_item(toks, item).ok().map(|t| Once::Type(names::written_full(t.name))),
-            Some(ItemWord::Trait) => reader::trait_item(toks, item).ok().map(|t| Once::Type(names::written_full(t.name))),
+            Some(ItemWord::Type) => reader::type_item(toks, item).ok().map(|t| Once::Type(own(t.name))),
+            Some(ItemWord::Trait) => reader::trait_item(toks, item).ok().map(|t| Once::Type(own(t.name))),
             Some(ItemWord::Infix | ItemWord::Prefix) => {
                 let Ok((f, syms)) = reader::fixity_item(toks, item) else { return Vec::new() };
                 return syms.into_iter().map(|s| Once::Operator(s, f.assoc == names::Assoc::Prefix)).collect();
@@ -1789,7 +1790,7 @@ impl Once {
     fn again(self, at: &str) -> String {
         match self {
             Once::Name(f) | Once::Role(f) | Once::Type(f) => {
-                let name = if f.module == super::names::own() { f.name.to_string() } else { f.to_string() };
+                let name = if f.module == super::names::own() { f.name.to_string() } else { super::names::shown_full(f) };
                 format!("{name} is already defined at {at}: a source text defines a name once")
             }
             Once::Operator(s, prefix) => {
@@ -1823,7 +1824,7 @@ enum Defines {
 /// The names `f` finds among those the bodies of the item `toks`, a `def`, an `impl`, a statement or the
 /// definition of a variable, use and do not bind themselves, `tag` telling which names are tags; none where a
 /// body does not read.
-fn used_in<'n>(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: impl Fn(&str) -> &'n [Full]) -> Option<FastMap<Full, ()>> {
+fn used_in<'n>(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: impl Fn(&str) -> std::borrow::Cow<'n, [Full]>) -> Option<FastMap<Full, ()>> {
     let mut out = FastMap::default();
     let parts = match item_word(item) {
         Some(ItemWord::Impl) => crate::types::traits::inner_token_ranges(toks, 1).0,
@@ -1843,27 +1844,87 @@ fn used_in<'n>(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: imp
     Some(out)
 }
 
+/// The modules the imports of a source text read in, itself or through others, and that are not read yet.
+struct Unread<'a> {
+    /// The modules it imports, with the places of the imports.
+    imports: Vec<(Sym, usize)>,
+    /// The text of a module an import names.
+    text: &'a dyn Fn(Sym) -> Option<Text>,
+    found: std::cell::OnceCell<Vec<UnreadModule>>,
+}
+
+struct UnreadModule {
+    module: Sym,
+    text: Text,
+    /// The place of the first import that reads it.
+    import: usize,
+}
+
+impl Unread<'_> {
+    /// The full names the name `m.n` in the item `k` stands for once the imports above it are read, as
+    /// `Space::named`, those of `@junction` and `@convert` definitions where `roles` gives the ones read;
+    /// `here` tells the modules the text itself gives `n`.
+    fn named(&self, m: Sym, n: Sym, k: usize, roles: Option<&Defs>, here: impl Fn(Sym) -> bool) -> Vec<Full> {
+        let reached = super::names::with(|s| s.reached());
+        let unread = self.found.get_or_init(|| {
+            let mut unread: Vec<UnreadModule> = Vec::new();
+            for &(m, import) in &self.imports {
+                let mut left = vec![m];
+                while let Some(module) = left.pop() {
+                    if reached.contains(&module) || unread.iter().any(|u| u.module == module) {
+                        continue;
+                    }
+                    let Some(text) = (self.text)(module) else { continue };
+                    let imported = |i: &str| matches!(item_word(i), Some(ItemWord::Import)).then(|| import_of(i).ok()).flatten();
+                    left.extend(items_of(&text).unwrap_or_default().into_iter().filter_map(|(_, i)| imported(i)).map(|(m, _)| m));
+                    unread.push(UnreadModule { module, text, import });
+                }
+            }
+            unread
+        });
+        let own = super::names::own();
+        let read = |m: Sym| here(m) || match roles {
+            Some(defs) => defs.get_role(Full::new(m, n)).is_some(),
+            None => super::names::with(|s| s.has(m, n)),
+        };
+        let built = |m: Sym| roles.is_none() && crate::host::builtins::modules_of(n).contains(&m);
+        let gives = |m: Sym| read(m) || built(m) || unread.iter().any(|u| u.module == m && gives_name(&u.text, n, roles.is_some()));
+        let all = reached.iter().copied().chain(unread.iter().filter(|u| u.import < k).map(|u| u.module));
+        let found = match super::names::by_tail(&m, own, all, gives) {
+            none if none.is_empty() => super::names::with(|s| s.at(m, read)),
+            found => found,
+        };
+        found.into_iter().map(|m| Full::new(m, n)).collect()
+    }
+}
+
 /// The names the items of a source text define, found as the text writes them.
-struct DefinedNames {
+struct DefinedNames<'a> {
     own: Sym,
+    /// The modules of `all`, each once.
+    modules: Vec<Sym>,
+    unread: &'a Unread<'a>,
     all: Vec<Full>,
     /// The places in `all`, by module and name.
     names: FastMap<(&'static str, &'static str), usize>,
     /// Those of opened modules by the name alone, where the text's own module has none.
     opened: FastMap<&'static str, Vec<Full>>,
-    /// The first bytes of the modules, and of the names written without one.
+    /// The first bytes of what the modules may be written as, and of the names written without one.
     firsts: [bool; 256],
     bare_firsts: [bool; 256],
 }
 
-impl DefinedNames {
+impl<'a> DefinedNames<'a> {
     /// `imported` gives the modules the text opens.
-    fn of<I: Iterator<Item = Sym>>(own: Sym, all: Vec<Full>, imported: impl Fn() -> I) -> DefinedNames {
+    fn of<I: Iterator<Item = Sym>>(own: Sym, all: Vec<Full>, unread: &'a Unread<'a>, imported: impl Fn() -> I) -> DefinedNames<'a> {
         let names = all.iter().enumerate().map(|(i, f)| ((f.module.as_str(), f.name.as_str()), i)).collect();
-        let mut d = DefinedNames { own, all: Vec::new(), names, opened: FastMap::default(), firsts: [false; 256], bare_firsts: [false; 256] };
+        let mut d = DefinedNames { own, modules: Vec::new(), unread, all: Vec::new(), names, opened: FastMap::default(), firsts: [false; 256], bare_firsts: [false; 256] };
         let mut opened = None;
         for f in &all {
-            d.firsts[f.module.as_bytes().first().map_or(b'.', |b| *b) as usize] = true;
+            if !d.modules.contains(&f.module) {
+                d.modules.push(f.module);
+                f.module.split('.').for_each(|p| d.firsts[p.as_bytes().first().map_or(b'.', |b| *b) as usize] = true);
+            }
             let seen = f.module == own || {
                 let opened = opened.get_or_insert_with(|| super::names::with(|s| s.opened.iter().copied().chain(imported()).map(|m| (m, ())).collect::<FastMap<Sym, ()>>()));
                 let seen = opened.contains_key(&f.module) && !super::names::own_has(f.name);
@@ -1880,36 +1941,70 @@ impl DefinedNames {
         d
     }
 
-    fn get(&self, w: &str) -> &[Full] {
-        let key = match super::names::qualified(w) {
-            Some(_) if !self.firsts[w.as_bytes()[0] as usize] => return &[],
-            Some(mn) => mn,
-            None if !w.is_empty() && !self.bare_firsts[w.as_bytes()[0] as usize] => return &[],
-            None => (self.own.as_str(), w),
-        };
-        match self.names.get(&key) {
-            Some(i) => std::slice::from_ref(&self.all[*i]),
-            None => self.opened.get(w).map_or(&[], Vec::as_slice),
+    fn get(&self, w: &str) -> std::borrow::Cow<'_, [Full]> {
+        match super::names::qualified(w) {
+            Some(_) if !self.firsts[w.as_bytes()[0] as usize] => Default::default(),
+            Some((m, n)) => match self.names.get(&(m, n)) {
+                Some(i) => std::slice::from_ref(&self.all[*i]).into(),
+                None => self.by_tail(m, n).into(),
+            },
+            None if !w.is_empty() && !self.bare_firsts[w.as_bytes()[0] as usize] => Default::default(),
+            None => match self.names.get(&(self.own.as_str(), w)) {
+                Some(i) => std::slice::from_ref(&self.all[*i]).into(),
+                None => self.opened.get(w).map_or(&[][..], Vec::as_slice).into(),
+            },
         }
+    }
+
+    /// Those of `all` that `m.n` stands for, `m` the whole name of no module that defines `n` here.
+    fn by_tail(&self, m: &str, n: &str) -> Vec<Full> {
+        let here = |o: &Sym| super::names::is_tail(o, m) && self.names.contains_key(&(o.as_str(), n));
+        if !self.modules.iter().any(here) {
+            return Vec::new();
+        }
+        let mut found = self.unread.named(Sym::of(m), Sym::of(n), usize::MAX, None, |o| self.modules.contains(&o) && here(&o));
+        found.retain(|f| here(&f.module));
+        found
     }
 }
 
-/// Whether the module `module`, not read yet, defines the tag `tag`.
-fn defines_tag(module: Sym, tag: Sym, root: Option<&std::path::Path>, in_registered: bool) -> bool {
-    let Ok((_, text, _)) = source_of(module, root, in_registered) else { return false };
-    items_of(&text).unwrap_or_default().into_iter().filter(|(_, i)| matches!(item_word(i), Some(ItemWord::Type))).any(|(_, i)| {
-        let after = |w: &[Token<'_>]| matches!(w[0].tok, Tok::Sym(s, _) if s.ends_with(['<', '|'])) && matches!(w[1].tok, Tok::Name(n) if tag == *n);
-        lex(i).is_ok_and(|toks| toks.windows(2).any(after))
-    })
+/// Whether the type item `item` has the tag `tag`.
+fn has_tag(item: &str, tag: Sym) -> bool {
+    let after = |w: &[Token<'_>]| matches!(w[0].tok, Tok::Sym(s, _) if s.ends_with(['<', '|'])) && matches!(w[1].tok, Tok::Name(n) if tag == *n);
+    lex(item).is_ok_and(|toks| toks.windows(2).any(after))
+}
+
+/// Whether an item of the source `text` gives its module the name `n`: a function, a global variable, a tag
+/// or a method of a trait; a `@junction` or a `@convert` where `role`.
+fn gives_name(text: &str, n: Sym, role: bool) -> bool {
+    use super::reader;
+    let short = super::lexer::written_name(&n);
+    let gives = |item: &str| match item_word(item) {
+        Some(ItemWord::Def) => lex(item).is_ok_and(|toks| reader::head_at(&toks, item).is_some_and(|(h, _)| h.role.is_some() == role && h.name == n)),
+        _ if role => false,
+        Some(ItemWord::Type) => has_tag(item, n),
+        Some(ItemWord::Trait) => lex(item).and_then(|toks| reader::trait_item(&toks, item)).is_ok_and(|t| t.methods.iter().any(|m| m.name == n)),
+        Some(_) => false,
+        None => lex(item).is_ok_and(|toks| match top_assignment(item) {
+            Some(a) => n == *a.name && reader::statement(&toks, item).is_ok_and(|p| p.stages.len() == 1),
+            None => reader::typed_name(&toks, item) == Some(n),
+        }),
+    };
+    items_of(text).unwrap_or_default().into_iter().any(|(_, i)| i.contains(short) && gives(i))
+}
+
+/// Whether the source text being read gives its module the name `n` (`gives_name`).
+pub(crate) fn text_defines(n: Sym) -> bool {
+    READING.with_borrow(|r| r.clone()).is_some_and(|text| gives_name(&text, n, false))
 }
 
 /// What the items of a source text define and use. The functions (`def` without `@inline`) of the text are
 /// seen from every item, and a global variable's definition from the bodies of `def`s; statements, definitions
 /// of variables and imports keep their order, and an `@inline` function is seen from the items
 /// after it, an item before it that uses one of an earlier text or of another module read first. Where an item defines
-/// what one before it does (`Once`), an error. `defines_tag` tells the tags of a module not read yet. Two
+/// what one before it does (`Once`), an error. `text` gives the text of a module an import names. Two
 /// `impl`s of a trait for a type are found where their types are read (`traits::impl_item`).
-fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag: &dyn Fn(Sym, Sym) -> bool) -> Result<Uses, (usize, CheckError)> {
+fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, text: &dyn Fn(Sym) -> Option<Text>) -> Result<Uses, (usize, CheckError)> {
     let n = items.len();
     let own = super::names::own();
     let mut kinds = Vec::with_capacity(n);
@@ -1920,14 +2015,23 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
     let mut once: FastMap<Once, usize> = FastMap::default();
     let mut roles = Vec::with_capacity(n);
     let mut import = false;
+    let imports = || items.iter().enumerate().filter(|(_, (_, i))| matches!(item_word(i), Some(ItemWord::Import))).filter_map(|(k, (_, i))| Some((import_of(i).ok()?.0, k)));
+    let unread = Unread { imports: imports().collect(), text, found: Default::default() };
     for (k, (_, item)) in items.iter().enumerate() {
         let toks = lexed[k].as_deref().unwrap_or(&[]);
         let mut own_params = Vec::new();
         let mut role = false;
         let mut defines = Vec::new();
         let word = item_word(item);
-        // A function of a module an import before may read in: whether it does is known once that is read.
-        let redefined = |f: Full| Some(f).filter(|f| import && !super::names::with(|s| s.own == f.module || s.is_loaded(f.module)));
+        // The full name a definition of `w` defines, which a module that an import before reads in may have.
+        let defined = |w: Sym, role: bool| match super::names::split_sym(w) {
+            Some((m, n)) if import && m != own => match unread.named(m, n, k, role.then_some(defs), |m| m == own && !role && text_defines(n))[..] {
+                [f] => Some(f),
+                _ => None,
+            },
+            _ => crate::sema::defs::role_defined(w, role, defs).ok(),
+        };
+        let full_of = |w: Sym| defined(w, false).unwrap_or_else(|| super::names::written_full(w));
         let (kind, start) = if matches!(word, Some(ItemWord::Import)) {
             import = true;
             (Defines::Import, 0)
@@ -1936,25 +2040,26 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
         } else if matches!(word, Some(ItemWord::Def)) {
             match super::reader::head_at(toks, item) {
                 Some((h, at)) => {
-                    let full = super::names::written_full(h.name);
                     role = h.role.is_some();
-                    defines.push(if role { Once::Role(full) } else { Once::Name(full) });
-                    match redefined(full).map_or_else(|| super::names::defined(h.name), Ok) {
-                        Ok(f) => {
+                    let full = defined(h.name, role);
+                    let named = full.unwrap_or_else(|| super::names::written_full(h.name));
+                    defines.push(if role { Once::Role(named) } else { Once::Name(named) });
+                    match full {
+                        Some(f) => {
                             own_params = h.params;
                             (if h.kind == DefKind::Run { Defines::Function(f) } else { Defines::Inline(f) }, at)
                         }
-                        Err(_) => (Defines::Other, 0),
+                        None => (Defines::Other, 0),
                     }
                 }
                 None => (Defines::Other, 0),
             }
         } else if let Some((name, value)) = top_assignment(item).map(|a| (Sym::of(a.name), a.value)).filter(|(name, _)| {
-            let full = super::names::written_full(*name);
+            let full = full_of(*name);
             let known = once.contains_key(&Once::Name(full)) || parsed_defines(full) || super::names::qualified(name).is_some() || super::names::with(|s| s.sees(*name));
             known || !super::reader::statement(toks, item).is_ok_and(|p| p.stages.len() > 1)
         }) {
-            defines.push(Once::Name(super::names::written_full(name)));
+            defines.push(Once::Name(full_of(name)));
             match super::names::defined(name) {
                 Ok(f) => {
                     let at = value.as_ptr() as usize - item.as_ptr() as usize;
@@ -1997,7 +2102,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
     let all: Vec<Full> = functions.keys().chain(globals.keys()).chain(inline.keys()).copied().collect();
     let imported = || (0..n).filter(|j| kinds[*j] == Defines::Import).filter_map(|j| import_of(items[j].1).ok()).filter(|(_, qualified)| !qualified).map(|(m, _)| m);
     let operators = all.iter().any(|f| super::lexer::is_operator_name(&f.name));
-    let names = DefinedNames::of(own, all, imported);
+    let names = DefinedNames::of(own, all, &unread, imported);
     let defined = |w: &str| names.get(w);
     // A function of another module has its signature, which a definition here keeps, from that module.
     let known = |f: &Full| f.module != own || defs.get_full(*f).is_some();
@@ -2006,7 +2111,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
         let opened = || (0..k).filter(|j| kinds[*j] == Defines::Import).filter_map(|j| import_of(items[j].1).ok()).filter(|(_, qualified)| !qualified);
         let has = |m: Sym| match super::names::with(|s| s.is_loaded(m)) {
             true => super::names::with(|s| s.tags.contains_key(&Full::new(m, n))),
-            false => defines_tag(m, n),
+            false => text(m).is_some_and(|t| items_of(&t).unwrap_or_default().into_iter().any(|(_, i)| matches!(item_word(i), Some(ItemWord::Type)) && has_tag(i, n))),
         };
         !defined(&n).is_empty() && (super::names::with(|s| s.pattern_tag(n)).is_ok_and(|t| t.is_some()) || opened().any(|(m, _)| has(m)))
     };
@@ -2030,13 +2135,13 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
             let mut prefixed = String::new();
             for t in body {
                 match &t.tok {
-                    Tok::Name(m) if !local(m) => ns.extend(defined(m)),
+                    Tok::Name(m) if !local(m) => ns.extend(defined(m).iter()),
                     Tok::Sym(m, _) if operators => {
-                        ns.extend(defined(m));
+                        ns.extend(defined(m).iter());
                         prefixed.clear();
                         prefixed.push_str(m);
                         prefixed.push(super::lexer::PREFIX_MARK);
-                        ns.extend(defined(&prefixed));
+                        ns.extend(defined(&prefixed).iter());
                     }
                     _ => {}
                 }
@@ -2954,21 +3059,15 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
     // The part `k` after `literal` (`LiteralItem::parts`).
     let about = |k: usize, e: String| CheckError::about(item.parts.get(k), e);
     let ty = |t: Sym| crate::types::Ty::parse_sym_at(t, None, item.parts.get(1)).map_err(|e| e.map(|e| format!("{}: {e}", w())));
-    let found = |f: Full, k: usize| {
-        let m = f.module;
-        if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
-            return Err(about(k, format!("{}: no module {m}", w())));
-        }
-        crate::host::builtins::builtin(f).ok_or_else(|| about(k, format!("{}: unknown function {f}: the functions of a bracket literal are externs", w())))
+    let function = |f: Sym, k: usize| {
+        let found = super::names::with(|s| s.resolve(f)).map_err(|e| about(k, format!("{}: {e}", w())))?;
+        Ok::<_, CheckError>(found.and_then(|f| Some((f, crate::host::builtins::builtin(f)?))))
     };
-    let conv = |f: Full, k: usize| {
-        let m = f.module;
-        if !super::names::with(|s| s.is_loaded(m) || s.own == m) {
-            return Err(about(k, format!("{}: no module {m}", w())));
-        }
-        let b = crate::host::builtins::builtin(f).ok_or_else(|| about(k, format!("{}: unknown function {f}", w())))?;
+    let found = |f: Sym, k: usize| function(f, k)?.ok_or_else(|| about(k, format!("{}: unknown function {f}: the functions of a bracket literal are externs", w())));
+    let conv = |f: Sym, k: usize| {
+        let (full, b) = function(f, k)?.ok_or_else(|| about(k, format!("{}: unknown function {f}", w())))?;
         match b.sig.converts_literals() {
-            true => Ok(b.sig.result.clone()),
+            true => Ok((full, b.sig.result.clone())),
             false => Err(about(k, format!("{}: {f} converts no literals: a function that does is a @pure extern with one @literal parameter", w()))),
         }
     };
@@ -2984,16 +3083,19 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
             }
             Binds::Numbers(*n, t)
         }
-        Literals::Suffix(n, s, f) => Binds::Suffix(*n, *s, *f, conv(*f, 2)?),
+        Literals::Suffix(n, s, f) => {
+            let (full, t) = conv(*f, 2)?;
+            Binds::Suffix(*n, *s, full, t)
+        }
         Literals::Strings(t, f) => {
-            let (t, r) = (ty(*t)?, conv(*f, 2)?);
+            let (t, (full, r)) = (ty(*t)?, conv(*f, 2)?);
             if r != t {
                 return Err(about(2, format!("{}: {f} gives {r}, not {t}", w())));
             }
-            Binds::Strings(t, *f)
+            Binds::Strings(t, full)
         }
         Literals::Brackets(o, e, p) => {
-            let (eb, pb) = (found(*e, 1)?, found(*p, 2)?);
+            let ((empty, eb), (push, pb)) = (found(*e, 1)?, found(*p, 2)?);
             let (es, ps) = (&eb.sig, &pb.sig);
             if !es.params.is_empty() || es.last.is_some() || es.gives_nothing() {
                 return Err(about(1, format!("{}: {e} is {es}: it takes no parameters and gives the empty value", w())));
@@ -3005,7 +3107,7 @@ fn literal_binds(item: &super::reader::LiteralItem) -> Result<super::names::Bind
             if es.result != ps.result {
                 return Err(about(1, format!("{}: {e} gives {}, where {p} takes and gives {}", w(), es.result, ps.result)));
             }
-            Binds::Brackets(*o, *e, *p)
+            Binds::Brackets(*o, empty, push)
         }
     })
 }

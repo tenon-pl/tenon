@@ -62,7 +62,7 @@
 **打印**
 
 - 和类型照它的类型定义写：`(list num)`、`(list text?)`、`result`。有写法的类型定义照写法写：`num?`、`(num->num)?`。
-- 名字写最短的读得回的写法：它的模块看不见、或别的看得见的模块有同名的类型定义时写全名（`signal.signal`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。所以两个模块里同名的两个类型打印得不一样：`(maybe num)` 和 `(opt2.maybe num)`。
+- 名字写最短的读得回的写法：它的模块看不见、或别的看得见的模块有同名的类型定义时带上模块（`signal.signal`）（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。所以两个模块里同名的两个类型打印得不一样：`(maybe num)` 和 `(opt2.maybe num)`。
 
 **报错**
 

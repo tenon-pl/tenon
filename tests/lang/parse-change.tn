@@ -39,7 +39,7 @@
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: 3:17: def (f a): .name is a field of imports.zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:17: def (f a): .name is a field of zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (type account <acc: (name: text, balance: num)>)

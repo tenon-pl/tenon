@@ -153,6 +153,50 @@ pub(crate) fn types_having(n: Sym) -> Option<Vec<Sym>> {
     scope().map(|s| having(&s, n))
 }
 
+/// The modules the declarations of the scope `s` name with a module: their own and those its source imports,
+/// itself or through others.
+fn reached(s: &Scope) -> Vec<Sym> {
+    let mut out: Vec<Sym> = visible(s).collect();
+    let mut i = 0;
+    while i < out.len() {
+        for m in crate::host::registry::installed_now().map_or_else(Vec::new, |r| r.imports_of(out[i])) {
+            if !out.contains(&m) {
+                out.push(m);
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Where declarations are read, the modules the name `w.n` written there names the `n` of, `has` telling which
+/// have it (`names::by_tail`), else the module `w` of any source; `None` elsewhere.
+pub(crate) fn at(w: Sym, has: impl Fn(Sym) -> bool) -> Option<Vec<Sym>> {
+    let s = scope()?;
+    Some(match crate::parse::names::by_tail(&w, s.0, reached(&s), &has) {
+        none if none.is_empty() && has(w) => vec![w],
+        found => found,
+    })
+}
+
+/// `at` of the alias or foreign type `m.n`.
+pub(crate) fn types_at(m: Sym, n: Sym) -> Option<Vec<Sym>> {
+    let s = scope()?;
+    at(m, |o| find(Full::new(o, n), &s).is_some() || crate::types::has_foreign(o, n))
+}
+
+/// Where declarations are read, the type `f` written with as little of its module's name as names it there;
+/// `None` elsewhere.
+pub(crate) fn shown_full(f: Full) -> Option<String> {
+    let s = scope()?;
+    let all = reached(&s);
+    if !all.contains(&f.module) {
+        return Some(f.to_string());
+    }
+    let has = |m: Sym| m == f.module || find(Full::new(m, f.name), &s).is_some() || crate::types::has_foreign(m, f.name);
+    Some(Full::new(Sym::of(crate::parse::names::shortest(f.module, s.0, &all, has)), f.name).to_string())
+}
+
 /// Where declarations are read, the module whose declarations they are; `None` elsewhere.
 pub(crate) fn own() -> Option<Sym> {
     scope().map(|s| s.0)
@@ -165,7 +209,10 @@ type Alias = (Full, Vec<Sym>, Ty);
 pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, CheckError>> {
     let s = scope()?;
     let found: Vec<Full> = match crate::parse::names::qualified(w) {
-        Some((m, n)) => vec![Full::new(Sym::of(m), Sym::of(n))],
+        Some((m, n)) => {
+            let n = Sym::of(n);
+            types_at(Sym::of(m), n)?.into_iter().map(|m| Full::new(m, n)).collect()
+        }
         None => having(&s, Sym::of(w)).into_iter().map(|m| Full::new(m, Sym::of(w))).collect(),
     };
     let found: Vec<&Declared> = found.into_iter().filter_map(|f| find(f, &s)).collect();
@@ -174,8 +221,8 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, CheckError>> {
         [d] => ty(d, &s).map(|t| Some((d.full, d.params.clone(), t))),
         _ => {
             let (last, rest) = found.split_last().expect("two");
-            let rest: Vec<String> = rest.iter().map(|d| d.full.to_string()).collect();
-            Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", rest.join(", "), last.full).into())
+            let rest: Vec<String> = rest.iter().map(|d| crate::parse::names::shown_full_type(d.full)).collect();
+            Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", rest.join(", "), crate::parse::names::shown_full_type(last.full)).into())
         }
     })
 }
@@ -191,7 +238,7 @@ pub(crate) fn names(w: Sym) -> Option<bool> {
 pub(crate) fn shown(f: Full) -> String {
     match scope().is_some_and(|s| having(&s, f.name) == [f.module]) {
         true => f.name.to_string(),
-        false => f.to_string(),
+        false => crate::parse::names::shown_full_type(f),
     }
 }
 

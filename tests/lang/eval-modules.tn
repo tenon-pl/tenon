@@ -41,14 +41,14 @@ imports.modf.hits = 5
 (import @qualified imports.modf)
 (sym "y") |> f
 
-# expect error: 2:14: unknown name f; f is not opened: write imports.modf.f
+# expect error: 2:14: unknown name f; f is not opened: write modf.f
 
 # ---
 # The module's name is its whole path: the file's name alone names no module.
 (import imports.modf)
 (print modf.count)
 
-# expect error: 3:8: no module modf
+# expect error: 3:8: modf has no count
 
 # ---
 # A module names itself by its path.

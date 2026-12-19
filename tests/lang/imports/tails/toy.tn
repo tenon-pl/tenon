@@ -1,0 +1,4 @@
+# A module named by the end toy, as the toy host's module is named.
+
+keep = 50
+only_here = 51

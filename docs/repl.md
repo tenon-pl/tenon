@@ -131,7 +131,7 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 - A name that means several things writes each of them, in this order: the program's variable or function, then types and traits, then `@junction` and `@convert` definitions, then the module. A name in several visible modules writes each, where a program must write the full name ([Names and modules](modules.md#lookup) section 4) or the types choose among its functions ([Evaluation](evaluation.md#by-types) section 3.7).
 - How the program reads a module is its import (`(import f64)`, `(import @qualified lib.util)`), `# every program opens it`, or `# imported by a, b` for one only other modules import.
 - `NAME` is written as the program writes it: `map` or `list.map`, and `@prefix -` for an operator written before its operand.
-- Names are found as in the program: a name of a module not opened is written in full (`lib.util.color`), and a module by its full name (`lib.util`).
+- Names are found as in the program: a name of a module not opened is written with its module (`util.color`, `lib.util.color`), and a module by its name or the end of it (`util`, `lib.util`), also after `:browse`. One written by the end of its name is told whole: `util is the module lib.util`.
 - A name that means nothing here is an error: `unknown name nosuch`; `unknown name stats; stats is a module this program does not import: (import stats)`.
 
 ```text

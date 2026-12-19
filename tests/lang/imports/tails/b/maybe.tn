@@ -1,0 +1,3 @@
+# Has a function of the name a/maybe.tn defines too.
+
+(def (other d:num x:num) d + x)

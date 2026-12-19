@@ -155,7 +155,7 @@ k:num->num->num = (mk 1)
 (import imports.td_pretty2)
 (impl (pretty num) (def (pretty x) "n"))
 
-# expect error: 4:8: pretty is ambiguous: imports.td_pretty1.pretty and imports.td_pretty2.pretty are both visible; write one of them
+# expect error: 4:8: pretty is ambiguous: td_pretty1.pretty and td_pretty2.pretty are both visible; write one of them
 
 # ---
 (import imports.td_pretty1)

@@ -719,7 +719,7 @@ pub(crate) fn candidate(f: &Fun) -> String {
     let head = s.written("#");
     let rest = head.strip_prefix("(#").unwrap_or(&head);
     let rest = rest.strip_prefix(' ').unwrap_or(rest);
-    format!("{} ({rest}", s.full_name())
+    format!("{} ({rest}", crate::parse::names::shown_full(s.full_name()))
 }
 
 /// `all` joined: `a`, `a and b`, `a, b and c`; `and` as `last`.

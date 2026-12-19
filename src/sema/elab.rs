@@ -737,16 +737,16 @@ impl<'a> Elab<'a> {
     fn by_types(&self, n: Sym, k: usize) -> Result<Option<Result<Sym, Vec<Fun>>>, CheckError> {
         let Some(all) = crate::parse::names::several(n) else { return Ok(None) };
         let Some(funs) = all.iter().map(|f| self.function_named(*f)).collect::<Option<Vec<Fun>>>() else { return Ok(None) };
+        let shown = |fs: &mut dyn Iterator<Item = usize>| super::ast::listed(fs.map(|i| crate::parse::names::shown_full(all[i])).collect(), " and ");
+        let names = || shown(&mut (0..all.len()));
         if let Some((f, x)) = all.iter().zip(&funs).find_map(|(f, g)| untyped(g).map(|x| (f, x))) {
-            let names = all.iter().map(Full::to_string).collect();
-            return Err(format!("{n} is {}; {f} has a parameter with no written type ({x}), so the types do not choose between them: write the full name, or the type of {x} in {}", super::ast::listed(names, " and "), f.module).into());
+            return Err(format!("{n} is {}; {} has a parameter with no written type ({x}), so the types do not choose between them: write the full name, or the type of {x} in {}", names(), crate::parse::names::shown_full(*f), f.module).into());
         }
         let (none, some): (Vec<usize>, Vec<usize>) = (0..funs.len()).partition(|i| funs[*i].sig().gives_nothing());
         if !none.is_empty() && !some.is_empty() {
-            let names = all.iter().map(Full::to_string).collect();
             let verb = if none.len() == 1 { "gives" } else { "give" };
-            let none = super::ast::listed(none.iter().map(|i| all[*i].to_string()).collect(), " and ");
-            return Err(format!("{n} is {}; {none} {verb} no value and the others one, so the types do not choose between them: write the full name", super::ast::listed(names, " and ")).into());
+            let none = shown(&mut none.iter().copied());
+            return Err(format!("{n} is {}; {none} {verb} no value and the others one, so the types do not choose between them: write the full name", names()).into());
         }
         let (fit, out): (Vec<usize>, Vec<usize>) = (0..funs.len()).partition(|i| takes(funs[*i].sig(), k));
         match fit[..] {

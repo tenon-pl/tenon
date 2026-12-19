@@ -366,10 +366,11 @@ impl std::ops::Index<Sym> for Defs {
 /// The full name a definition of `w` defines (`names::defined`); for a `@junction` or `@convert`
 /// one, which is no name of its module, also one of another module defined so before.
 pub(crate) fn role_defined(w: Sym, role: bool, defs: &Defs) -> Result<Full, CheckError> {
-    match crate::parse::names::split_sym(w).filter(|_| role) {
-        Some((m, n)) if defs.get_role(Full::new(m, n)).is_some() => Ok(Full::new(m, n)),
-        _ => crate::parse::names::defined(w).map_err(CheckError::from),
-    }
+    let earlier = match crate::parse::names::split_sym(w).filter(|_| role) {
+        Some((m, n)) => crate::parse::names::with(|s| s.one_at(m, n, |o| defs.get_role(Full::new(o, n)).is_some()))?,
+        None => None,
+    };
+    earlier.map_or_else(|| crate::parse::names::defined(w).map_err(CheckError::from), Ok)
 }
 
 /// How a definition item defines its name.
@@ -439,17 +440,17 @@ pub fn sig_of(d: &Def) -> Sig {
 }
 
 /// The comment written before a `def` (`:browse`, a session's `show`): its signature, after its
-/// attribute where it has one; `full`: the name with its module.
-pub fn sig_comment(d: &Def, full: bool) -> String {
+/// attribute where it has one; `named`, where given, is its name there.
+pub fn sig_comment(d: &Def, named: Option<&str>) -> String {
     let (attr, s) = match &d.role {
         Some(r) => (format!("{}{}", if r.export { "@export " } else { "" }, r.role.attr()), r.sig()),
         None => (if d.inline { "@inline" } else { "" }.to_string(), sig_of(d)),
     };
-    let s = match (full, &d.role) {
-        (true, _) => s.full_written(),
+    let s = match (named, &d.role) {
+        (Some(n), _) => s.written(n),
         // Junctions and conversions are not looked up by name, so no other name is mistaken for one.
-        (false, Some(_)) => s.written(crate::parse::lexer::written_name(&s.name)),
-        (false, None) => s.to_string(),
+        (None, Some(_)) => s.written(crate::parse::lexer::written_name(&s.name)),
+        (None, None) => s.to_string(),
     };
     format!("{attr} {s}").trim_start().to_string()
 }
@@ -764,7 +765,7 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
         return Err(CheckError::about(named_at, format!("{what}: {name} is a word of the language")));
     }
     if function.is_some() {
-        return Err(CheckError::about(named_at, format!("{what}: {full} is a built-in function")));
+        return Err(CheckError::about(named_at, format!("{what}: {} is a built-in function", crate::parse::names::shown_full(full))));
     }
     if crate::interp::vars::defined_at(full).is_some() {
         return Err(CheckError::about(named_at, variable_name(&item.head)));

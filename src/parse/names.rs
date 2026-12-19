@@ -316,10 +316,8 @@ impl Space {
     /// where the item read stands; `None` where no declaration of it is seen there.
     pub(crate) fn fixity_here(&self, w: Sym, prefix: bool) -> Result<Option<Fixity>, String> {
         if let Some((m, sym)) = split_sym(w) {
-            if !self.is_loaded(m) && self.own != m {
-                return Err(crate::sema::warn::unknown(format!("no module {m}"), &m, self.modules().map(Sym::as_str)));
-            }
-            return Ok(self.declared.iter().find(|d| d.module == m && d.sym == sym && (d.fixity.assoc == Assoc::Prefix) == prefix).map(|d| d.fixity));
+            let of = |o: Sym| self.declared.iter().find(|d| d.module == o && d.sym == sym && (d.fixity.assoc == Assoc::Prefix) == prefix);
+            return Ok(self.one_at(m, sym, |o| of(o).is_some())?.and_then(|f| of(f.module)).map(|d| d.fixity));
         }
         let mut seen = self.seen_decls(w, prefix, self.at);
         match (seen.next(), seen.next()) {
@@ -430,9 +428,13 @@ impl Space {
         }
     }
 
-    /// Whether the module written `m` has been read.
-    pub(crate) fn is_loaded_text(&self, m: &str) -> bool {
-        self.loaded.iter().any(|(n, ..)| *n == m)
+    /// The module a command writes as `w`, as `at` finds it.
+    pub(crate) fn module_at(&self, w: Sym) -> Result<Option<Sym>, String> {
+        match self.at(w, |_| true)[..] {
+            [] => Ok(None),
+            [m] => Ok(Some(m)),
+            ref all => Err(format!("{w} is ambiguous: the modules {} are read in; write one of them", crate::sema::ast::listed(all.iter().map(Sym::to_string).collect(), " and "))),
+        }
     }
 
     /// The modules whose `@export` definitions count at the sites of `m`: those its own text opens by an
@@ -465,6 +467,98 @@ impl Space {
         std::iter::once(self.own).chain(self.opened.iter().copied().filter(move |m| *m != self.own))
     }
 
+    /// The modules whose names the text read writes by the end of the module's name: its own, those it opens
+    /// and those it reads, itself or through others.
+    pub(crate) fn reached(&self) -> Vec<Sym> {
+        self.read_by(self.own).into_iter().filter(|m| *m == self.own || self.is_loaded(*m)).collect()
+    }
+
+    /// The modules whose `n` the name `w.n` names, `has` telling which have `n`: those of `reached` by
+    /// `by_tail`, else the module `w` that another text read in.
+    pub(crate) fn at(&self, w: Sym, has: impl Fn(Sym) -> bool) -> Vec<Sym> {
+        let named: Vec<Sym> = std::iter::once(self.own).chain(self.loaded.iter().map(|(m, ..)| *m).filter(|m| *m != self.own)).filter(|m| is_tail(m, &w) && (*m == self.own || self.is_loaded(*m)) && has(*m)).collect();
+        if named.is_empty() {
+            return named;
+        }
+        let reached = self.reached();
+        let whole = named.iter().copied().find(|m| *m == w);
+        match by_tail(&w, self.own, named.into_iter().filter(|m| reached.contains(m)), |_| true) {
+            none if none.is_empty() => whole.into_iter().collect(),
+            found => found,
+        }
+    }
+
+    /// The full name written `w.n`, `has` telling which modules have `n`; an error where no module is
+    /// written `w` or several are that have `n`.
+    pub(crate) fn one_at(&self, w: Sym, n: Sym, has: impl Fn(Sym) -> bool) -> Result<Option<Full>, String> {
+        match self.at(w, &has)[..] {
+            [m] => Ok(Some(Full::new(m, n))),
+            [] if self.at(w, |_| true).is_empty() => Err(self.no_module(w)),
+            [] => Ok(None),
+            ref all => Err(self.ambiguous(Sym::of(&full_text(&w, &n)), n, all, has)),
+        }
+    }
+
+    /// The error that no module the text read reaches is written `w`.
+    #[cold]
+    pub(crate) fn no_module(&self, w: Sym) -> String {
+        let said = format!("no module {w}");
+        let known = self.reached();
+        if let Some(m) = unread(&w, |m| known.contains(&m)) {
+            return format!("{said}; this program does not import {m}: (import {m})");
+        }
+        crate::sema::warn::unknown(said, &w, known.iter().map(|m| shortest(*m, self.own, &known, |_| true)))
+    }
+
+    /// The error of the name `w` standing for the `n` of each of `found`, `has` telling which modules have it.
+    #[cold]
+    fn ambiguous(&self, w: Sym, n: Sym, found: &[Sym], has: impl Fn(Sym) -> bool) -> String {
+        let found: Vec<String> = found.iter().map(|m| self.with_module(Full::new(*m, n), &has)).collect();
+        let (last, rest) = found.split_last().unwrap();
+        format!("{w} is ambiguous: {} and {last} are both visible; write one of them", rest.join(", "))
+    }
+
+    /// The full name `f` with as much of its module's name as it takes to name it here, `has` telling which
+    /// modules have its name.
+    fn with_module(&self, f: Full, has: impl Fn(Sym) -> bool) -> String {
+        let mut reached = self.reached();
+        if !reached.contains(&f.module) {
+            if self.is_loaded(f.module) {
+                return f.to_string();
+            }
+            reached.push(f.module);
+        }
+        Full::new(Sym::of(shortest(f.module, self.own, &reached, |m| m == f.module || has(m))), f.name).to_string()
+    }
+
+    /// The function, variable or tag `f` written with its module, as little of its name as names it here.
+    pub(crate) fn shown_full(&self, f: Full) -> String {
+        self.with_module(f, |m| self.has(m, f.name))
+    }
+
+    /// The `@junction` or `@convert` definition `f` as `shown_full`, beside those of its name in the modules `has` tells.
+    pub(crate) fn shown_full_role(&self, f: Full, has: impl Fn(Sym) -> bool) -> String {
+        self.with_module(f, |m| has(m) || self.has(m, f.name))
+    }
+
+    /// The type or trait `f` as `shown_full`.
+    pub(crate) fn shown_full_type(&self, f: Full) -> String {
+        self.with_module(f, |m| self.has_type(m, f.name))
+    }
+
+    /// Whether the module `m` has an alias, trait or foreign type named `n`.
+    fn has_type(&self, m: Sym, n: Sym) -> bool {
+        self.types.get(&n).is_some_and(|ms| ms.contains(&m)) && !self.is_below(Full::new(m, n), false) || crate::types::has_foreign(m, n)
+    }
+
+    /// Whether the module `m` has a type `n`, an alias or a foreign one, or a trait where `traits`.
+    fn has_kind(&self, m: Sym, n: Sym, traits: bool) -> bool {
+        match traits {
+            true => self.traits.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), false),
+            false => self.aliases.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), false) || crate::types::has_foreign(m, n),
+        }
+    }
+
     /// The modules a name written without one names something of, `has` telling which have it:
     /// this module alone where it has it, else the opened modules that do.
     fn first<'s>(&'s self, has: impl Fn(Sym) -> bool + 's) -> impl Iterator<Item = Sym> + 's {
@@ -482,10 +576,7 @@ impl Space {
     /// The modules a name `n` written without a module names a type of (`first`): an alias or a
     /// foreign type where a type is written, a trait where `traits`.
     fn kind_having(&self, n: Sym, traits: bool) -> impl Iterator<Item = Sym> + '_ {
-        self.first(move |m| match traits {
-            true => self.traits.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), false),
-            false => self.aliases.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), false) || crate::types::has_foreign(m, n),
-        })
+        self.first(move |m| self.has_kind(m, n, traits))
     }
 
     /// Whether a definition read gives the module `m` the name `n`.
@@ -588,7 +679,7 @@ impl Space {
         let mut found = self.types_having(n);
         match found.next() == Some(m) && found.next().is_none() {
             true => n.to_string(),
-            false => f.to_string(),
+            false => self.shown_full_type(f),
         }
     }
 
@@ -600,31 +691,27 @@ impl Space {
             return match (found.next(), found.next()) {
                 (None, _) => Ok(None),
                 (Some(m), None) => Ok(Some(Full::new(m, w)).filter(|f| traits || self.aliases.contains_key(f))),
-                _ => Err(ambiguous(w, &self.kind_having(w, traits).map(|m| Full::new(m, w)).collect::<Vec<_>>())),
+                _ => Err(self.ambiguous(w, w, &self.kind_having(w, traits).collect::<Vec<_>>(), |m| self.has_kind(m, w, traits))),
             };
         };
-        if !self.is_loaded(m) && m != self.own {
-            return Err(crate::sema::warn::unknown(format!("no module {m}"), &m, self.modules().map(Sym::as_str)));
-        }
-        let f = Full::new(m, n);
-        Ok(Some(f).filter(|f| !self.is_below(*f, false) && if traits { self.traits.contains_key(f) } else { self.aliases.contains_key(f) }))
+        Ok(self.one_at(m, n, |o| self.has_kind(o, n, traits))?.filter(|f| traits || self.aliases.contains_key(f)))
     }
 
     /// The full name of the tag the written name `w` stands for, as `resolve` among tags alone.
     pub fn resolve_tag(&self, w: Sym) -> Result<Option<Full>, String> {
         let Some((m, n)) = split_sym(w) else {
-            let found: Vec<Full> = self.first(|m| self.tags.contains_key(&Full::new(m, w)) && !self.is_below(Full::new(m, w), true)).map(|m| Full::new(m, w)).collect();
+            let found: Vec<Sym> = self.first(|m| self.has_tag(m, w)).collect();
             return match found[..] {
                 [] => Ok(None),
-                [f] => Ok(Some(f)),
-                _ => Err(ambiguous(w, &found)),
+                [m] => Ok(Some(Full::new(m, w))),
+                _ => Err(self.ambiguous(w, w, &found, |m| self.has_tag(m, w))),
             };
         };
-        if !self.is_loaded(m) && m != self.own {
-            return Err(crate::sema::warn::unknown(format!("no module {m}"), &m, self.modules().map(Sym::as_str)));
-        }
-        let f = Full::new(m, n);
-        Ok((self.tags.contains_key(&f) && !self.is_below(f, true)).then_some(f))
+        self.one_at(m, n, |o| self.has_tag(o, n))
+    }
+
+    fn has_tag(&self, m: Sym, n: Sym) -> bool {
+        self.tags.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), true)
     }
 
     /// The tag a name `w` in a pattern is: one `resolve_tag` finds that an item before the one read gives,
@@ -633,11 +720,11 @@ impl Space {
         if split_sym(w).is_some() {
             return self.resolve_tag(w);
         }
-        let found: Vec<Full> = self.first(|m| self.tags.get(&Full::new(m, w)).is_some_and(|(.., at)| self.seen_from(m, *at, m, self.at))).map(|m| Full::new(m, w)).collect();
+        let found: Vec<Sym> = self.first(|m| self.tags.get(&Full::new(m, w)).is_some_and(|(.., at)| self.seen_from(m, *at, m, self.at))).collect();
         match found[..] {
             [] => Ok(None),
-            [f] => Ok(Some(f)),
-            _ => Err(ambiguous(w, &found)),
+            [m] => Ok(Some(Full::new(m, w))),
+            _ => Err(self.ambiguous(w, w, &found, |m| self.has_tag(m, w))),
         }
     }
 
@@ -689,7 +776,7 @@ impl Space {
         let mut found = self.types_having(n);
         match found.next() == Some(m) && found.next().is_none() {
             true => n.to_string(),
-            false => f.to_string(),
+            false => self.shown_full_type(f),
         }
     }
 
@@ -711,12 +798,11 @@ impl Space {
         self.having(n).map(|m| Full::new(m, n)).collect()
     }
 
-    /// The full names of the functions and variables `w` stands for here: each of `candidates`, or
-    /// the one written in full.
+    /// The full names of the functions and variables `w` stands for here, `N` or `M.N`.
     pub(crate) fn named(&self, w: Sym) -> Vec<Full> {
         match split_sym(w) {
             None => self.candidates(w),
-            Some((m, n)) => (self.is_loaded(m) && self.has(m, n)).then(|| Full::new(m, n)).into_iter().collect(),
+            Some((m, n)) => self.at(m, |o| self.has(o, n)).into_iter().map(|o| Full::new(o, n)).collect(),
         }
     }
 
@@ -729,14 +815,13 @@ impl Space {
     }
 
     /// The full names of the types and traits of the modules seen here with the name `w`, also
-    /// those a type of this module hides; the one written in full.
+    /// those a type of this module hides; those `M.N` stands for.
     pub(crate) fn types_named(&self, w: Sym) -> Vec<Full> {
         let (m, n) = split_sym(w).map_or((None, w), |(m, n)| (Some(m), n));
-        let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        let has = |m: &Sym| having.contains(m) && !self.is_below(Full::new(*m, n), false) || crate::types::Elem::of(*m, n).is_some();
+        let has = |m: &Sym| self.has_type(*m, n);
         match m {
             None => self.visible().filter(has).map(|m| Full::new(m, n)).collect(),
-            Some(m) => (self.is_loaded(m) && has(&m)).then(|| Full::new(m, n)).into_iter().collect(),
+            Some(m) => self.at(m, |o| has(&o)).into_iter().map(|o| Full::new(o, n)).collect(),
         }
     }
 
@@ -758,34 +843,30 @@ impl Space {
         self.modules().flat_map(|m| self.members(m).into_iter().map(move |n| self.shown(m, n))).collect()
     }
 
-    /// The full name the written name `w` stands for: `M.n` for a module read that has `n`,
-    /// else the one module seen here that has `n`; `None` where none does. An error for an
-    /// unknown module, a name its module lacks, or a name in more than one module seen here.
+    /// The full name the written name `w` stands for (`named`); `None` for a name without a module that
+    /// none has. An error for an unknown module, a name its module lacks, or a name of several modules.
     pub fn resolve(&self, w: Sym) -> Result<Option<Full>, String> {
         let Some((m, n)) = split_sym(w) else {
             let mut found = self.having(w);
             return match (found.next(), found.next()) {
                 (None, _) => Ok(None),
                 (Some(m), None) => Ok(Some(Full::new(m, w))),
-                _ => Err(ambiguous(w, &self.candidates(w))),
+                _ => Err(self.ambiguous(w, w, &self.having(w).collect::<Vec<_>>(), |m| self.has(m, w))),
             };
         };
-        if !self.is_loaded(m) {
-            return Err(crate::sema::warn::unknown(format!("no module {m}"), &m, self.modules().map(Sym::as_str)));
+        if let Some(f) = self.one_at(m, n, |o| self.has(o, n))? {
+            return Ok(Some(f));
         }
-        if !self.has(m, n) {
-            let members = self.members(m);
-            let near = crate::sema::warn::nearest(&n, members.iter().map(|s| s.as_str())).filter(|_| self.hint(&n).is_none());
-            return Err(match near {
-                Some(g) => format!("{m} has no {n}; did you mean {}?", Full::new(m, Sym::of(g))),
-                None => format!("{m} has no {n}"),
-            });
-        }
-        Ok(Some(Full::new(m, n)))
+        let members: Vec<Full> = self.at(m, |_| true).into_iter().flat_map(|o| self.members(o).into_iter().map(move |g| Full::new(o, g))).collect();
+        let near = crate::sema::warn::nearest(&n, members.iter().map(|f| f.name.as_str())).filter(|_| self.hint(&n).is_none());
+        Err(match near.and_then(|g| members.iter().find(|f| f.name == *g)) {
+            Some(f) => format!("{m} has no {n}; did you mean {}?", self.shown_full(*f)),
+            None => format!("{m} has no {n}"),
+        })
     }
 
     /// How the full name `M.n` is written here: `n` where `M` is seen here, no other module seen here
-    /// has `n` and no local name hides it (`hiding`), else in full.
+    /// has `n` and no local name hides it (`hiding`), else with its module (`with_module`).
     pub fn shown(&self, m: Sym, n: Sym) -> String {
         if super::lexer::is_field(&n) {
             return self.shown_field(m, n);
@@ -793,15 +874,20 @@ impl Space {
         let w = super::lexer::written_name(&n);
         match m.is_empty() || self.visible().any(|v| v == m) && self.having(n).all(|c| c == m) && !hidden(n) {
             true => w.to_string(),
-            false => full_text(&m, w),
+            false => self.written_full(m, n),
         }
+    }
+
+    /// `shown_full` of `m.n` without the `@prefix` of a prefix operator.
+    pub(crate) fn written_full(&self, m: Sym, n: Sym) -> String {
+        let f = self.shown_full(Full::new(m, n));
+        f.strip_prefix(super::lexer::PREFIX).map(str::to_string).unwrap_or(f)
     }
 
     /// How the head of a definition of `M.n` is written here: `n` in the module of the text
     /// read, which a definition written without a module defines.
     pub fn shown_defined(&self, m: Sym, n: Sym) -> String {
-        let n = super::lexer::written_name(&n);
-        if m == self.own || m.is_empty() { n.to_string() } else { full_text(&m, n) }
+        if m == self.own || m.is_empty() { super::lexer::written_name(&n).to_string() } else { self.written_full(m, n) }
     }
 
     /// What a name `n` written without a module that names nothing here may be: a name of a
@@ -814,21 +900,43 @@ impl Space {
         if let Some(s) = Sym::find(n)
             && let Some(m) = self.modules().find(|m| self.has(*m, s) && !self.visible().any(|v| v == *m))
         {
-            return Some(format!("{s} is not opened: write {}", Full::new(m, s)));
+            return Some(format!("{s} is not opened: write {}", self.shown_full(Full::new(m, s))));
         }
         let s = Sym::find(n)?;
         let declared = crate::host::builtins::modules_of(s).iter().copied().find(|m| !self.is_loaded(*m));
         let defined = || crate::host::registry::installed().sources().filter(|r| r.items.defines(&s)).map(|r| Sym::of(r.module)).find(|m| !self.is_loaded(*m));
         let m = declared.or_else(defined)?;
-        Some(format!("{s} is {}, which this program does not import: (import {m})", Full::new(m, s)))
+        Some(format!("{s} is {}, which this program does not import: (import {m})", self.shown_full(Full::new(m, s))))
     }
 }
 
-/// The error of the name `w` written without a module standing for each of `found`.
-fn ambiguous(w: Sym, found: &[Full]) -> String {
-    let found: Vec<String> = found.iter().map(Full::to_string).collect();
-    let (last, rest) = found.split_last().unwrap();
-    format!("{w} is ambiguous: {} and {last} are both visible; write one of them", rest.join(", "))
+/// Whether the module `m` may be written `w`: `w` is its name, or the end of it after a `.`.
+#[inline]
+pub(crate) fn is_tail(m: &str, w: &str) -> bool {
+    m.strip_suffix(w).is_some_and(|before| before.is_empty() || before.ends_with('.'))
+}
+
+/// The modules among `all` whose `n` the name `w.n` names, `has` telling which have `n`: the one named `w`,
+/// else `own`, the module of the text that writes it, where it may be written `w`, else every one that may.
+pub(crate) fn by_tail(w: &str, own: Sym, all: impl IntoIterator<Item = Sym>, has: impl Fn(Sym) -> bool) -> Vec<Sym> {
+    let found: Vec<Sym> = all.into_iter().filter(|m| is_tail(m, w) && has(*m)).collect();
+    match found.iter().find(|m| **m == w).or_else(|| found.iter().find(|m| **m == own)) {
+        Some(m) => vec![*m],
+        None => found,
+    }
+}
+
+/// The least of the module `m`'s name that names it, among `all`, for a name that `has` tells which modules
+/// have, in a text of the module `own`.
+pub(crate) fn shortest(m: Sym, own: Sym, all: &[Sym], has: impl Fn(Sym) -> bool) -> &'static str {
+    let whole = m.as_str();
+    whole.rmatch_indices('.').map(|(i, _)| &whole[i + 1..]).find(|w| by_tail(w, own, all.iter().copied(), &has)[..] == [m]).unwrap_or(whole)
+}
+
+/// The registered module written `w` that `read` tells is not read in, where there is one.
+pub(crate) fn unread(w: &str, read: impl Fn(Sym) -> bool) -> Option<Sym> {
+    let all: Vec<Sym> = crate::host::registry::installed().sources().map(|s| Sym::of_static(s.module)).filter(|m| !read(*m)).collect();
+    by_tail(w, Sym::EMPTY, all, |_| true).first().copied()
 }
 
 /// The error of two declarations `a` and `b` of the operator `sym` seen in one place.
@@ -952,15 +1060,33 @@ pub(crate) fn type_prints_short(m: Sym, n: Sym) -> bool {
     types_having_here(n, true).is_none_or(|ms| ms == [m])
 }
 
-/// Whether the module `m` is read in here, so that its names may be written in full.
-pub(crate) fn reads_module(m: Sym) -> bool {
-    if crate::types::declared::sees(m).is_some() {
-        return true;
+/// The modules whose type `n` the name `m.n` names where a name is read, an alias or a foreign type, as
+/// `types_having_here` for a name without a module.
+pub(crate) fn types_at_here(m: Sym, n: Sym) -> Vec<Sym> {
+    if let Some(found) = crate::types::declared::types_at(m, n) {
+        return found;
+    }
+    let found = |s: &Space| s.at(m, |o| s.has_kind(o, n, false));
+    let installed = || {
+        let all = crate::host::registry::installed_now().map_or_else(Vec::new, |r| r.sources().map(|s| Sym::of_static(s.module)).collect());
+        by_tail(&m, Sym::EMPTY, all, |o| crate::types::has_foreign(o, n))
+    };
+    PARSED.with(|p| match p.try_borrow().as_deref() {
+        Ok(Some(p)) => found(&p.space),
+        Ok(None) => super::source::prelude_names_read().map_or_else(installed, |p| found(&p.space)),
+        Err(_) => installed(),
+    })
+}
+
+/// The type `f` written with its module where a name is read (`Space::shown_full_type`).
+pub(crate) fn shown_full_type(f: Full) -> String {
+    if let Some(shown) = crate::types::declared::shown_full(f) {
+        return shown;
     }
     PARSED.with(|p| match p.try_borrow().as_deref() {
-        Ok(Some(p)) => p.space.is_loaded(m) || p.space.own == m,
-        Ok(None) => super::source::prelude_names_read().is_none_or(|p| p.space.is_loaded(m)),
-        Err(_) => true,
+        Ok(Some(p)) => p.space.shown_full_type(f),
+        Ok(None) => super::source::prelude_names_read().map_or_else(|| f.to_string(), |p| p.space.shown_full_type(f)),
+        Err(_) => f.to_string(),
     })
 }
 
@@ -1029,8 +1155,11 @@ impl Resolved {
     fn forget(&mut self, m: Sym, n: Sym) {
         if !self.found.is_empty() {
             self.found.remove(&n);
-            if let Some(w) = Sym::find_fmt(format_args!("{}", Full::new(m, n))) {
-                self.found.remove(&w);
+            let m = m.as_str();
+            for w in std::iter::once(m).chain(m.match_indices('.').map(|(i, _)| &m[i + 1..])) {
+                if let Some(w) = Sym::find_fmt(format_args!("{w}.{}", n.as_str())) {
+                    self.found.remove(&w);
+                }
             }
         }
     }
@@ -1064,13 +1193,13 @@ pub(crate) fn keep_field(ws: &[Sym], change: bool, b: &crate::host::builtins::Bu
     RESOLVED.with(|m| m.borrow_mut().fields.insert((ws.into(), change), b.clone()));
 }
 
-/// The full names `w`, written without a module, stands for where several opened modules have it and
-/// this module does not; none where one module has it, as a name looked up before tells.
+/// The full names `w` stands for where they are several (`Space::named`); none where one module has it, as
+/// a name looked up before tells.
 pub(crate) fn several(w: Sym) -> Option<Vec<Full>> {
-    if split_sym(w).is_some() || RESOLVED.with(|m| m.borrow().found.contains_key(&w)) {
+    if RESOLVED.with(|m| m.borrow().found.contains_key(&w)) {
         return None;
     }
-    let all = with(|s| s.candidates(w));
+    let all = with(|s| s.named(w));
     (all.len() > 1).then_some(all)
 }
 
@@ -1167,22 +1296,28 @@ pub(crate) fn checked<R>(f: impl FnOnce() -> Result<R, crate::error::CheckError>
     }
 }
 
-/// The full name written as `w` where a definition stands: `M.n` for a name of a module `M`
-/// read where `M` has it or is the module of the text read, else `n` in the module of the
-/// text read.
+/// The full name written as `w` where a definition stands: `n` in the module of the text read, also with
+/// that module's whole name, else the one `M.n` names.
 pub fn defined(w: Sym) -> Result<Full, String> {
     with(|s| match split_sym(w) {
         None => Ok(Full::new(s.own, w)),
         Some((m, n)) if m == s.own => Ok(Full::new(m, n)),
-        Some((m, _)) if !s.is_loaded(m) => Err(crate::sema::warn::unknown(format!("no module {m}"), &m, s.modules().map(Sym::as_str))),
-        Some((m, n)) if !s.has(m, n) => Err(format!("{m} has no {n}: a program defines new names only in its own module")),
-        Some((m, n)) => Ok(Full::new(m, n)),
+        Some((m, n)) => s.one_at(m, n, |o| s.has(o, n))?.ok_or_else(|| format!("{m} has no {n}: a program defines new names only in its own module")),
     })
 }
 
-/// The full name `defined` gives for `w`, whether or not its module is read and has it.
+/// The full name `w` stands for in an item that may stand above the definition of `w` in its text: that of the
+/// text read where none has it.
+pub(crate) fn named_later(w: Sym) -> Result<Full, String> {
+    let Some((m, n)) = split_sym(w) else { return Ok(Full::new(own(), w)) };
+    let here = super::source::text_defines(n);
+    let found = with(|s| s.one_at(m, n, |o| s.has(o, n) || here && o == s.own))?;
+    Ok(found.unwrap_or_else(|| Full::new(m, n)))
+}
+
+/// The full name `defined` gives for `w`, as written where it gives none.
 pub(crate) fn written_full(w: Sym) -> Full {
-    split_sym(w).map_or_else(|| Full::new(own(), w), |(m, n)| Full::new(m, n))
+    defined(w).unwrap_or_else(|_| split_sym(w).map_or_else(|| Full::new(own(), w), |(m, n)| Full::new(m, n)))
 }
 
 /// The built-in function of the full name `f`: a declared one, a tag's constructor or a method.
@@ -1214,6 +1349,11 @@ pub fn step(w: Sym) -> Option<crate::sema::ast::Pipe> {
 /// How the full name of module `m` and name `n` is written in the parse under way.
 pub fn shown(m: Sym, n: Sym) -> String {
     with(|s| s.shown(m, n))
+}
+
+/// The function, variable or tag `f` written with its module in the parse under way (`Space::shown_full`).
+pub fn shown_full(f: Full) -> String {
+    with(|s| s.shown_full(f))
 }
 
 /// How the head of a definition of `m.n` is written in the parse under way.

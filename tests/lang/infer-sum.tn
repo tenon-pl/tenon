@@ -51,7 +51,7 @@ f3:text->result = err
 (def (g x:(opt num)) x |> (case (some v) v none 0))
 (print (g (imports.back.some 4)) (g imports.back.none))
 
-# expect error: 5:11: g takes x:num?; (imports.back.some 4) gives (imports.back.back num)
+# expect error: 5:11: g takes x:num?; (back.some 4) gives (back.back num)
 
 # ---
 # Types of values print by the type definition their tags belong to.
@@ -155,7 +155,7 @@ f3:text->result = err
 (import imports.back)
 (some 3)
 
-# expect error: 4:2: some is ambiguous: opt.some and imports.back.some are both visible; write one of them
+# expect error: 4:2: some is ambiguous: opt.some and back.some are both visible; write one of them
 
 # ---
 # A name a branch of case binds is written as the program writes it in errors, in a def and in
@@ -183,9 +183,9 @@ f3:text->result = err
 (def (s) (imports.signal.start))
 (def (t x:imports.signal.signal) x)
 
-# expect signature r: (r) imports.signal.signal
-# expect signature s: (s) imports.signal.signal
-# expect signature t: (t x:imports.signal.signal) imports.signal.signal
+# expect signature r: (r) signal.signal
+# expect signature s: (s) signal.signal
+# expect signature t: (t x:signal.signal) signal.signal
 # expect warning: (def (r) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (s) ...) is never used: it runs only where a later item calls it
 # expect warning: (def (t x) ...) is never used: it runs only where a later item calls it
@@ -195,4 +195,4 @@ f3:text->result = err
 (import imports.relay)
 (def (bad) (relay) + 1)
 
-# expect error: 3:22: def (bad): relay + 1 has operands of two types: imports.signal.signal and num
+# expect error: 3:22: def (bad): relay + 1 has operands of two types: signal.signal and num

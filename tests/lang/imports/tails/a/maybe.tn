@@ -1,0 +1,5 @@
+# Its @default is the function below, not that of b/maybe.tn.
+
+(import @qualified imports.tails.b.maybe)
+(type @default maybe.other (maybe a) <no | yes: a>)
+(def (other d x) (case (yes v) v no d x))

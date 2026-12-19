@@ -1,0 +1,11 @@
+# A module named by the end geo, beside a/geo.tn.
+
+(type @derive show point <dot: num>)
+(trait (sized a) (extent x:a) num)
+(infix left 6 <+>)
+(def (<+> a:num b:num) a * 100 + b)
+origin = 100
+far = 7
+(def (area s:text) 7 + (s == "x"))
+(def (side x) x)
+(def (edge x:num) x + 1)

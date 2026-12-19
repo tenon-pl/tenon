@@ -69,7 +69,7 @@ c:result->num = (case (ok v) v (err e) 0)
 (def (f x:(maybe num)) x |> (case (just v) v nothing 0))
 (f (imports.opt2.just 3))
 
-# expect error: 7:4: f takes x:(maybe num); (imports.opt2.just 3) gives (imports.opt2.maybe num)
+# expect error: 7:4: f takes x:(maybe num); (opt2.just 3) gives (opt2.maybe num)
 
 # ---
 # Printing: by the type definition, by its notation.

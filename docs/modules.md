@@ -54,6 +54,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 - A module's name is one name or several joined by `.` (`dir.io`, the file `dir/io.tn`, section 3). In a full name everything before the last `.` is the module and the last part is the name: `dir.io.read` is `read` of module `dir.io`. Names themselves never contain `.`.
 - A name of several parts makes no submodule: `dir.io` and a module `dir` are two modules with nothing in common.
+- A program may leave out the front of a module's name: `io.read` is `dir.io.read` where no other module it reads is meant by `io` (section 4). Where this documentation says that the full name is written, a form so shortened will do.
 - Module names are separate from function, variable and type names: `num` is both a type and a module, and `list.filter` is a function of module `list`.
 - The name of a type definition also belongs to the module that defines it, and is looked up and printed by the same rules, but is separate from the names of functions and variables ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - The tags of a type definition are functions of its module.
@@ -80,7 +81,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 - Paths are counted from the directory of the main program's file, whichever file writes the import, so one file has one name in the whole program. A program given as text (`tenon -e`, `tenon -`, `tenon repl`, `Program::new`) counts from the current directory; a host that reads a program's file gives its directory with `Program::in_dir`.
 - Each part of the path is a name: not a word of the language, no `-` or other character outside letters, digits and `_`, not starting with a digit, and no `.` in a directory's or the file's name but that of `.tn`. A file whose path is no module's name, or that lies outside the program's directory (`../x.tn`), cannot be imported.
 - The items of the imported source are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a source is imported only once; writing the import again only opens it here as well. Where it is open already, the import changes nothing, in a registered source too: a source sees the names of every module one of its imports opens, each once, with `@qualified` imports of it before or after.
-- An import reads the source in and opens it; with `@qualified` (`(import @qualified M)`) it only reads it in, and its names are then written in full.
+- An import reads the source in and opens it; with `@qualified` (`(import @qualified M)`) it only reads it in, and its names are then written with their module.
 - One source is one module, and the statement that defines a module's name decides it: a file's module is its path (`dir/io.tn` is module `dir.io`, and names itself `dir.io` too); a registered source's name is the one its registration gives, which may also hold `.` (`toy.geo`); the program being run is module `program`.
 - Every program opens `opt`, `list`, `pipe`, `num`, `io` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
 - A registered source opens nothing it does not import: it sees only the modules it imports itself.
@@ -251,16 +252,21 @@ Warnings about this sequence belong to the module, whatever the program that imp
 <a id="lookup"></a>
 ## 4. Name lookup: names without a module and full names
 
-A name without a module is looked up among the local names, then in this module, then in the open modules; a full name only in its own module.
+A name without a module is looked up among the local names, then in this module, then in the open modules; a name with a module in the modules whose names end so.
 
 - A name without a module is looked up in three places in turn, and the first that has it decides:
   1. the local names where it is written: parameters and local variables;
   2. this module;
   3. the open modules.
-- So a name of this module hides the same name of an open module, and a local name hides the same name of this module and of the open ones. This holds for every kind of name: functions, global variables, tags, type definitions, traits and foreign types. The hidden one is written with its full name.
-- When this module does not have the name and several open modules do, it is an error, and the full name must be written. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
+- So a name of this module hides the same name of an open module, and a local name hides the same name of this module and of the open ones. This holds for every kind of name: functions, global variables, tags, type definitions, traits and foreign types. The hidden one is written with its module.
+- When this module does not have the name and several open modules do, it is an error, and the name must be written with its module. The conflict is reported only when the name is used; opening two modules with members of the same name is not an error.
 - The one exception: where every one of those definitions is a function, a `def` or an `extern`, with the types of all its parameters written, the types at each use choose among them ([Evaluation](evaluation.md#by-types) section 3.7). This module never joins them, and a module read in by `@qualified` is not open. Where one of them is a function with a parameter of no written type, or some of them give no value and others give one, it is an error at the use that names them; any other kind of name (a global variable, a tag, a type, a trait, a method of a trait, an operator) stays ambiguous.
-- A full name `M.n` is looked up only in `M`. `M` must have been read in, but need not be open.
+- A name with a module, `M.n`, is looked up in the modules whose name is `M` or ends in `.M`: `geo.step`, `a.geo.step` and `lib.a.geo.step` are all `step` of module `lib.a.geo`. They are looked for among the modules this one reads: itself, the open ones, those it imports with `@qualified`, and those that these read in turn. Of the ones that have `n`:
+  1. the module named exactly `M` is it;
+  2. else this module;
+  3. else the others; where several have `n`, the rule is that of a name without a module in several open modules: the types at each use choose one where they all are functions with the types of all their parameters written, else it is an error, and more of the module's name must be written.
+- So nothing hides a full name. It also names a module that another module read in, where the lookup above finds none.
+- This holds wherever a name can have a module: calls, variables and assignments, types, the type of a field, traits, also in `impl` and `where`, tags, also in patterns, operators (`a geo.<+> b`), redefinitions (section 5) and the commands of an interactive session.
 - A parameter, or a name that a branch of `case` binds, may have any name of this module or of an open one, also that of its own `def`, and hides it where it is visible. The order of the items does not matter: after `n = 5`, or before it, `n` is the parameter in `(def (f n:num) n + program.n)` and `program.n` the global variable. A local variable bound by an assignment or a tuple binding may have the name of one of an open module only ([Variables and scope](variables.md#locals) section 5).
 - An assignment without a module whose name is a global variable, by the lookup above, assigns that variable, also one of an open module. Otherwise it binds a local variable ([Variables and scope](variables.md#locals) section 5): so `map = 3` in a body is a local variable that hides `list.map`.
 - Where a type is written only type definitions and foreign types are looked up, and where a trait is written only traits: a trait of this module does not hide a foreign type of an open module ([Traits and impls](traits.md#trait-names) section 1.1).
@@ -297,7 +303,9 @@ With the `m.tn` of section 3:
 - `say is m.say and n.say; m.say gives no value and the others one, so the types do not choose between them: write the full name`: `m` defines `(def (say x:num) (print x))`, `n` defines `(def (say x:text) x)`
 - `index is a function and cannot be assigned: (index n:num) num`: `index = 3` in a body, the program defining its own `index`
 - `a local name has no '.': a.b`
+- `geo.origin is ambiguous: a.geo.origin and b.geo.origin are both visible; write one of them`: the program reads `lib.a.geo` and `lib.b.geo`, which both have a variable `origin`
 - `no module lst; did you mean list?`; `list has no indx; did you mean list.index?`
+- `no module f64; this program does not import f64: (import f64)`: a module the host registers
 - `unknown name step; step is not opened: write m.step`: a module that is read in but not open has the name (imported with `@qualified`, or imported by another module)
 - `unknown name NAME; NAME is M.NAME, which this program does not import: (import M)`: a module the host registers, which the program does not import, has the name
 
@@ -306,14 +314,14 @@ With the `m.tn` of section 3:
 <a id="define-in-module"></a>
 ## 5. Defining and redefining names of other modules
 
-A definition without a module always belongs to this module; a full name redefines a name of another module.
+A definition without a module always belongs to this module; a name with a module redefines one of another module.
 
 - `(def (n) ...)` and `n = VALUE` without a module always define `n` of **this module**, even when an open module also has `n`. Then both exist, and `n` without a module names this module's (section 4).
 - When this module already has `n` from an earlier source text, it is a redefinition; one source text defines a name once ([Programs](program.md#define-once) section 1.1). So the redefinitions of this section are those of a program for a module it imports, of a later item of a session, and of a module read again ([Function definitions](functions.md#redefinition-recursion) section 6, [Variables and scope](variables.md#top-level-definitions) section 7).
 - A type, trait, operator declaration or `(literal ...)` item that this module already has is never redefined. Written again alike in a later source text, it is that item read again, and the module keeps the one it has, with the values and functions of it: a type with the same number of parameters, the same tags, what each carries, the same field names and attributes, in any order of its tags; a trait with the same methods, in the same order, with the same signatures; a declaration with the same grouping and level; a literal item that binds the same. Written otherwise, it is an error that names the change: `type account is defined again in module mm, and differently: it adds the tag closed`.
 - An `impl` of the same trait for the same type that this module already has, written again in a later source text, replaces the bodies of its methods, as a `def` defined again does ([Function definitions](functions.md#redefinition-recursion) section 6): every call, also one read before it, runs the later body, and values made before go on. It writes `@structural` as before (else `(impl (show t)) is defined again in module program, and differently: it is @structural`), and each method of the trait, as any `impl` does; a method's body needs no more of the impl's type parameters than before (`def (bulk x) in (impl (sized (box a))): bulk is defined before as (bulk x:(box a)) num; a later definition replaces it only with the same signature, not (bulk x:(box a)) num where a: sized`). One that needs less keeps what it needed.
 - This is how `:load` and `:reload` read a module again ([Interactive sessions](repl.md#commands) section 2).
-- To redefine a name of another module, write the full name. A program that imports `m.tn`, which defines `keep` and `(def (step n:num) ...)`, writes:
+- To redefine a name of another module, write it with its module, as much of the module's name as names one that has it (section 4); types do not choose. A program that imports `m.tn`, which defines `keep` and `(def (step n:num) ...)`, writes:
   ```text
   (def (m.step n:num) n * m.keep)
   m.keep = 5
@@ -357,12 +365,12 @@ m.keep = 5
 
 **Printing** uses the shortest form of a name that reads back as the same thing.
 
-- The short name when the name written without a module names it by section 4; otherwise the full name. So `index`, and when the program defines its own `index`, `index` for it and `list.index` for std's. A `@junction` or `@convert` definition is not looked up by name, so its signature writes its short name: `@convert (one x:a) [a]` beside std's `list.one`. A function the types chose among several of one name ([Evaluation](evaluation.md#by-types) section 3.7) is written in full, as the name alone names none of them: `(text.length x)`.
-- Type definition names are the same: the short name only where the type definition's module is visible (this module or an opened one) and section 4 leaves no other module with a type definition of that name; otherwise the full name. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names follow the same rule, counting type definitions, traits and foreign types alike: `tally`, but `toy.tally` where toy is read in by `@qualified`, and `num` for the program's own and `num.num` for std's where the program defines its own `num`. Outside any program (a message of a tool that reads none), every type name is short.
+- The short name when the name written without a module names it by section 4; otherwise the name with its module, with as little of the module's name as names it there: `geo.step` for that of `lib.a.geo`, and `a.geo.step` where `lib.b.geo` has a `step` too. So `index`, and when the program defines its own `index`, `index` for it and `list.index` for std's. A `@junction` or `@convert` definition is not looked up by name, so its signature writes its short name: `@convert (one x:a) [a]` beside std's `list.one`. A function the types chose among several of one name ([Evaluation](evaluation.md#by-types) section 3.7) is written with its module, as the name alone names none of them: `(text.length x)`.
+- Type definition names are the same: the short name only where the type definition's module is visible (this module or an opened one) and section 4 leaves no other module with a type definition of that name; otherwise with the module, as above. This holds also for a type from a module the program never reads in, as an `extern` of an opened module may give one (`signs.sign`), and for one read in only by `@qualified` or by another module. Foreign type names follow the same rule, counting type definitions, traits and foreign types alike: `tally`, but `toy.tally` where toy is read in by `@qualified`, and `num` for the program's own and `num.num` for std's where the program defines its own `num`. Outside any program (a message of a tool that reads none), every type name is short.
 - A field read or changed is written `.FIELD`; where the fields written together there, looked up as in section 4, do not leave its type alone, with the type's name as above, whether the type was written or the check found it: `.person.name`, `.zoo.dog.name` ([Sum types, case and type definitions](sums.md#fields) section 8).
 - Operator names are the same: `a + b`, and `a ops.<+> b` where `ops` is read in by `@qualified`.
 - Calls of operators are parenthesized by the declarations visible where they are printed ([Lexical structure and syntax](syntax.md#fixity) section 7).
-- The head of a definition follows the definition rules: a name not of this module is written in full (`(def (m.step n) ...)`).
+- The head of a definition follows the definition rules: a name not of this module is written with its module (`(def (m.step n) ...)`).
 
 <a id="registered-only"></a>
 ## 7. Items only registered sources can write: extern; operator names and declarations

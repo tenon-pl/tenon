@@ -582,6 +582,11 @@ impl Registry {
         self.source(module.as_str()).map(|s| &s.items.opens[..])
     }
 
+    /// The modules the registered source of `module` imports, opened or not.
+    pub(crate) fn imports_of(&self, module: Sym) -> Vec<Sym> {
+        self.source(module.as_str()).map_or_else(Vec::new, |s| s.items.imports.iter().map(|(_, m)| *m).collect())
+    }
+
     /// The registered source of `module`.
     pub(crate) fn source(&self, module: &str) -> Option<&Source> {
         self.sources().find(|s| s.module == module)

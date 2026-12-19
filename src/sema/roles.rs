@@ -111,12 +111,13 @@ fn sorted(mut roles: Vec<Arc<Def>>) -> Vec<Arc<Def>> {
 
 /// That the definitions `with` would fit in the module read, why they do not count there and what to write.
 fn why_not(s: &Space, with: &[Arc<Def>]) -> String {
-    let role = |d: &Arc<Def>| format!("{} {}", d.role.as_ref().expect("a role definition").role.attr(), d.full());
+    let full = |d: &Arc<Def>| s.shown_full_role(d.full(), |m| with.iter().any(|e| e.name == d.name && e.module == m));
+    let role = |d: &Arc<Def>| format!("{} {}", d.role.as_ref().expect("a role definition").role.attr(), full(d));
     let opened = s.opened_by(s.own);
     let mut whys: Vec<String> = Vec::new();
     for of in with.chunk_by(|a, b| a.module == b.module) {
         let m = of[0].module;
-        let hidden: Vec<String> = of.iter().filter(|d| !exported(d)).map(|d| d.full().to_string()).collect();
+        let hidden: Vec<String> = of.iter().filter(|d| !exported(d)).map(full).collect();
         match hidden.len() {
             0 => {}
             1 if with.len() == 1 => whys.push(format!("{m} does not export it: write @export on it")),

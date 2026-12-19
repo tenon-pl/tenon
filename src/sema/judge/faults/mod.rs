@@ -304,7 +304,9 @@ impl<'t, 'a> Faults<'t, 'a> {
     /// The names of the definitions at `defs` in `of`, those of one name with their modules.
     fn role_names(&self, defs: &[usize], of: &[usize]) -> Vec<String> {
         let all: Vec<_> = defs.iter().map(|d| &self.roles.defs[of[*d]]).collect();
-        let named = |d: &Def| if all.iter().filter(|e| e.name == d.name).count() > 1 { d.full().to_string() } else { d.name.to_string() };
+        let same = |d: &Def, m: crate::Sym| all.iter().any(|e| e.name == d.name && e.module == m);
+        let full = |d: &Def| crate::parse::names::with(|s| s.shown_full_role(d.full(), |m| same(d, m)));
+        let named = |d: &Def| if all.iter().filter(|e| e.name == d.name).count() > 1 { full(d) } else { d.name.to_string() };
         let mut by: Vec<String> = all.iter().map(|d| named(d)).collect();
         by.sort_unstable();
         by

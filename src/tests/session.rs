@@ -743,7 +743,7 @@ fn a_module_read_again_may_export_more_junctions_and_not_fewer() {
     let mut s = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
     write("@junction");
     s.load(module).unwrap();
-    let hidden = "@junction target.exports.flow.apply would fit, but target.exports.flow does not export it: write @export on it";
+    let hidden = "@junction flow.apply would fit, but target.exports.flow does not export it: write @export on it";
     assert!(shown(&mut s, "1 |> inc").ends_with(hidden), "{}", shown(&mut s, "1 |> inc"));
     assert!(s.type_of("1 |> inc").unwrap_err().to_string().ends_with(hidden));
     write("@junction @export");
@@ -852,4 +852,28 @@ fn a_tag_defined_later_changes_no_function_read() {
     again.feed(text.clone()).unwrap();
     assert_eq!(again.show(), text, "the program shown reads back the same");
     assert_eq!(shown(&mut s, "(def (k o) (case (some red) red none 0 o))"), "error: case on color? has no branch for (some green): write (some green) BODY, or _ BODY", "a definition after the tag takes it");
+}
+
+/// The commands find a name written with the end of its module's name, and a module written so.
+#[test]
+fn commands_find_modules_by_the_end_of_their_names() {
+    let mut s = session();
+    s.feed("(import @qualified tests.lang.imports.tails.a.geo)").unwrap();
+    s.feed("# Added twice.\n(def (geo.step n:num) n + geo.keep)").unwrap();
+    assert_eq!(s.info("geo.step").unwrap(), "geo.step is a function of module tests.lang.imports.tails.a.geo\n# Added twice.\n# (geo.step n:num) num\n(def (geo.step n:num) n + geo.keep)\n");
+    assert_eq!(s.info("a.geo.point").unwrap(), "a.geo.point is a type of module tests.lang.imports.tails.a.geo\n(type @derive show point <pt: (x: num, y: num)>)\n");
+    let module = s.info("geo").unwrap();
+    assert!(module.starts_with("geo is the module tests.lang.imports.tails.a.geo\n"), "{module}");
+    assert!(s.info("geo.apply").unwrap().starts_with("geo.apply is a @junction definition of module tests.lang.imports.tails.a.geo\n"));
+    let listed = s.browse(Some("geo")).unwrap();
+    assert_eq!(listed, s.browse(Some("tests.lang.imports.tails.a.geo")).unwrap());
+    assert!(listed.contains("\n(geo.step n:num) num\n") && listed.ends_with("# variables:\ngeo.keep:num\ngeo.origin:num\n"), "{listed}");
+    assert!(s.complete("geo.s").contains(&"geo.step".to_string()));
+    s.feed("(import @qualified tests.lang.imports.tails.b.geo)").unwrap();
+    assert_eq!(s.info("geo.origin").unwrap().lines().filter(|l| l.contains(" is ")).collect::<Vec<_>>(), ["geo.origin is a variable of module tests.lang.imports.tails.a.geo", "geo.origin is a variable of module tests.lang.imports.tails.b.geo"]);
+    assert_eq!(s.info("geo").unwrap_err().to_string(), "geo is ambiguous: the modules tests.lang.imports.tails.a.geo and tests.lang.imports.tails.b.geo are read in; write one of them");
+    assert!(s.browse(Some("geo")).is_err());
+    let listed = s.browse(Some("a.geo")).unwrap();
+    assert!(listed.contains("\n(geo.step n:num) num\n") && listed.ends_with("# variables:\ngeo.keep:num\na.geo.origin:num\n"), "{listed}");
+    assert_eq!(s.browse(Some("nosuch")).unwrap_err().to_string(), "no module nosuch");
 }

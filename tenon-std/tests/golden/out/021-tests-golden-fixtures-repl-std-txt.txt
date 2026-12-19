@@ -512,4 +512,4 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl @structural (eq (dict k v)) (extern @pure (== x:(dict k v) y:(dict k v)) num where k: eq, v: eq))
 (impl (show (dict k v)) (extern @pure (show d:(dict k v)) text where k: show, v: show))
 ==== stderr
-no module f64
+no module f64; this program does not import f64: (import f64)

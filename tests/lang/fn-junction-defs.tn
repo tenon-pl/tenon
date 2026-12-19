@@ -62,7 +62,7 @@ xs = (list.concat (list.one 1) (list.one 2))
 (import imports.junction_apply)
 (def @junction (apply step x) (step x))
 
-# expect error: 3:1: @junction imports.junction_apply.apply and program.apply both take a step a->b on a; keep one, or write (import @qualified imports.junction_apply) in program
+# expect error: 3:1: @junction junction_apply.apply and program.apply both take a step a->b on a; keep one, or write (import @qualified imports.junction_apply) in program
 
 # ---
 # A step inferred with two parameters does not fit at junction sites; the body hands a tuple.

@@ -275,7 +275,7 @@ f = (.balance = 1)
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1))
 
-# expect error: 5:17: def (f a): (.balance = ...) gets account by @junction imports.flow.apply and @junction toy.apply alike: write f:account->account = (.balance = 1), then (f X), X the whole account
+# expect error: 5:17: def (f a): (.balance = ...) gets account by @junction flow.apply and @junction toy.apply alike: write f:account->account = (.balance = 1), then (f X), X the whole account
 
 # ---
 # What a change reads of a parameter does not hang on its type being written.

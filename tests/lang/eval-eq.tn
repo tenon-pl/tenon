@@ -183,7 +183,7 @@ empty == empty
 (type @derive eq @derive show (maybe a) <nothing | just: a>)
 (print ((imports.optderived.just 1) == (just 1)) (just 2))
 
-# expect error: 4:40: (imports.optderived.just 1) == (just 1) compares (imports.optderived.maybe num) and (maybe num)
+# expect error: 4:40: (optderived.just 1) == (just 1) compares (optderived.maybe num) and (maybe num)
 
 # ---
 # A written impl for the program's maybe is its own; optderived derives eq for its own maybe.

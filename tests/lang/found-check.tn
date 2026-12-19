@@ -495,7 +495,7 @@ ox = (opt.some 4)
 (def @inline (z x:_ y:_) ((case (some v) y none x), (tw2 y x)))
 1
 
-# expect error: 6:54: def @inline (z x y): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
+# expect error: 6:54: def @inline (z x y): tw2 is rnd_a.tw2 (x:num y:num) num or rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
 
 # ---
 (import imports.flow)
@@ -504,7 +504,7 @@ ox = (opt.some 4)
 (def @inline (z x:num y:num) ((case (some v) y none x), (tw2 y x)))
 1
 
-# expect error: 4:58: def @inline (z x y): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them
+# expect error: 4:58: def @inline (z x y): tw2 is rnd_a.tw2 (x:num y:num) num or rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them
 
 # ---
 (import imports.flow)
@@ -513,7 +513,7 @@ ox = (opt.some 4)
 (def (z x y) ([x, y], (tw2 y x)))
 1
 
-# expect error: 4:24: def (z x y): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
+# expect error: 4:24: def (z x y): tw2 is rnd_a.tw2 (x:num y:num) num or rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
 
 # ---
 (import imports.flow)
@@ -522,4 +522,4 @@ ox = (opt.some 4)
 (def (z x) (tw2 x x))
 1
 
-# expect error: 4:13: def (z x): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
+# expect error: 4:13: def (z x): tw2 is rnd_a.tw2 (x:num y:num) num or rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE

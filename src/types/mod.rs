@@ -303,24 +303,32 @@ pub(crate) fn has_foreign(m: Sym, n: Sym) -> bool {
     types_read().iter().any(|t| t.module == m && t.name == n)
 }
 
-/// The foreign type the name `w` names where it is read: `M.NAME` the one of module `M`, read
-/// in there, and `NAME` the one of a module seen there, an error where several are; none before
+/// The foreign type the name `w` names where it is read: `M.NAME` the one of a module
+/// written `M` there, and `NAME` the one of a module seen there, an error where several are; none before
 /// install reads them.
 pub(crate) fn foreign_named(w: &str) -> Result<Option<Elem>, String> {
     if let Some((m, n)) = crate::parse::names::qualified(w) {
-        let (m, n) = (Sym::of(m), Sym::of(n));
-        return Ok(Elem::among(types_read(), m, n).filter(|_| crate::parse::names::reads_module(m)));
+        let n = Sym::of(n);
+        return match crate::parse::names::types_at_here(Sym::of(m), n)[..] {
+            [] => Ok(None),
+            [m] => Ok(Elem::among(types_read(), m, n)),
+            ref all => Err(ambiguous_type(w, all.iter().map(|m| Full::new(*m, n)))),
+        };
     }
     let mut found = seen_named(w);
     match (found.next(), found.next()) {
         (Some(e), None) => Ok(Some(e)),
         (None, _) => Ok(None),
-        _ => {
-            let all: Vec<String> = seen_named(w).map(|e| e.full().to_string()).collect();
-            let (last, rest) = all.split_last().expect("two");
-            Err(format!("{w} is ambiguous: {} and {last} are both visible; write one of them", rest.join(", ")))
-        }
+        _ => Err(ambiguous_type(w, seen_named(w).map(Elem::full))),
     }
+}
+
+/// The error of the type name `w` standing for each of `all`.
+#[cold]
+pub(crate) fn ambiguous_type(w: &str, all: impl Iterator<Item = Full>) -> String {
+    let all: Vec<String> = all.map(crate::parse::names::shown_full_type).collect();
+    let (last, rest) = all.split_last().expect("two");
+    format!("{w} is ambiguous: {} and {last} are both visible; write one of them", rest.join(", "))
 }
 
 impl Elem {
@@ -344,7 +352,7 @@ impl Elem {
         let t = self.ty();
         match crate::parse::names::type_prints_short(t.module, t.name) {
             true => t.name.to_string(),
-            false => self.full().to_string(),
+            false => crate::parse::names::shown_full_type(self.full()),
         }
     }
 }
@@ -1156,7 +1164,7 @@ pub(crate) fn seen_types() -> Vec<String> {
 /// The type that `name`, which names none seen here, may be meant for: the foreign type of that name in a module not
 /// opened, else one seen here whose name is near.
 pub(crate) fn near_type(name: &str) -> Option<String> {
-    let other = foreign_types().iter().find(|t| t.name == name).map(|t| Full::new(t.module, t.name).to_string());
+    let other = foreign_types().iter().find(|t| t.name == name).map(|t| crate::parse::names::shown_full_type(Full::new(t.module, t.name)));
     let seen = seen_types();
     let names = seen.iter().map(|t| t.trim_start_matches('(').split(' ').next().unwrap_or_default());
     other.or_else(|| crate::sema::warn::nearest(name, names).map(String::from))
@@ -1543,9 +1551,9 @@ impl Sig {
         self.decl_as(&self.full_name().written())
     }
 
-    /// `(MODULE.NAME PARAM:TYPE ...) RESULT`.
-    pub(crate) fn full_written(&self) -> String {
-        self.written(&self.full_name().written())
+    /// The declaration with its name as the parse under way writes it with its module.
+    pub(crate) fn decl_here(&self) -> String {
+        self.decl_as(&crate::parse::names::with(|s| s.written_full(self.module, self.name)))
     }
 
     /// The declaration named `name`, its types written as its installed source sees them, else

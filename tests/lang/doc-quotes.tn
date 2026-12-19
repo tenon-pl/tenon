@@ -66,13 +66,13 @@ o = (list.index 5 l)
 (import @qualified imports.quoted.m)
 (print (twice 3))
 
-# expect error: 3:9: unknown name twice; twice is not opened: write imports.quoted.m.twice
+# expect error: 3:9: unknown name twice; twice is not opened: write m.twice
 
 # ---
 (import @qualified imports.quoted.m)
 (print (step 3))
 
-# expect error: 2:9: unknown name step; step is not opened: write imports.quoted.m.step
+# expect error: 2:9: unknown name step; step is not opened: write m.step
 
 # ---
 # evaluation.md: a redefined body's result does not fit the result type known before.

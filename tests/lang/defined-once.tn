@@ -184,14 +184,14 @@ program.k = 2
 imports.shared.k = 3
 imports.shared.k = 4
 
-# expect error: 3:1: imports.shared.k is already defined at <test>:2:1: a source text defines a name once
+# expect error: 3:1: shared.k is already defined at <test>:2:1: a source text defines a name once
 
 # ---
 (import @qualified imports.shared)
 (def (imports.shared.f n:num) n)
 (def (imports.shared.f n:num) n + 1)
 
-# expect error: 3:1: imports.shared.f is already defined at <test>:2:1: a source text defines a name once
+# expect error: 3:1: shared.f is already defined at <test>:2:1: a source text defines a name once
 
 # ---
 # One definition for a name of another module replaces that module's, in its place; the same name in this

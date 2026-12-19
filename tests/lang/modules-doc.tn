@@ -69,7 +69,7 @@ list = 3
 (import imports.a)
 (print imported_b)
 
-# expect error: 3:8: unknown name imported_b; imported_b is not opened: write imports.sub.b.imported_b
+# expect error: 3:8: unknown name imported_b; imported_b is not opened: write b.imported_b
 
 # ---
 (import imports.a)
@@ -100,14 +100,14 @@ list = 3
 (print (1 |> inc))
 [1, 2] |> inc
 
-# expect error: 4:11: inc takes n:num; here it gets [num]: (inc n:num) num; @junction imports.quoted.flow.map would fit, but imports.quoted.flow does not export it: write @export on it
+# expect error: 4:11: inc takes n:num; here it gets [num]: (inc n:num) num; @junction flow.map would fit, but imports.quoted.flow does not export it: write @export on it
 
 # ---
 # modules.md section 3: the junctions of a module imported with @qualified do not count.
 (import imports.md_reads)
 (print (md_once (list.one 1)))
 
-# expect error: imports/md_reads.tn:4:29: def (md_once l): md_add2 takes n:num; here it gets [num]: (md_add2 n:num) num (no @junction here hands a step the value before it); @junction imports.flow.map would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
+# expect error: imports/md_reads.tn:4:29: def (md_once l): md_add2 takes n:num; here it gets [num]: (md_add2 n:num) num (no @junction here hands a step the value before it); @junction flow.map would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
 
 # ---
 # modules.md section 3: an @inline body takes the junctions of its own module, as that of any
@@ -158,7 +158,7 @@ list = 3
 (import imports.md_shared2)
 (print shared)
 
-# expect error: 3:8: shared is ambiguous: imports.md_shared1.shared and imports.md_shared2.shared are both visible; write one of them
+# expect error: 3:8: shared is ambiguous: md_shared1.shared and md_shared2.shared are both visible; write one of them
 
 # ---
 # modules.md section 4: a parameter may have the name of a global name of an open module, which
@@ -219,7 +219,7 @@ imports.quoted.m.keep = "a"
 (import @qualified imports.ops)
 (print (1 imports.ops.<+> 2 == "a"))
 
-# expect error: 3:32: 1 imports.ops.<+> 2 == "a" compares num and text
+# expect error: 3:32: 1 ops.<+> 2 == "a" compares num and text
 
 # ---
 # modules.md section 7: an operator of another module is redefined by its full name; its

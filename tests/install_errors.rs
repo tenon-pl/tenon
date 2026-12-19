@@ -177,7 +177,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(def (f x:w.a) x)",
-        error: "<source>:1:11: type w.a of parameter x: no module w",
+        error: "<source>:1:11: type w.a of parameter x: no module w; this program does not import w: (import w)",
     },
     case("foreign_params_twice", &[("w", "# A type.\n(foreign (w key key) obj)\n")], "lib/w.tn:2:17: w: the parameters of a type are distinct; found key twice"),
     case("declared_alias_params_twice", &[("w", "# A box.\n(type (box item item) <box: item>)\n")], "lib/w.tn:2:17: box: the parameters of a type are distinct; found item twice"),

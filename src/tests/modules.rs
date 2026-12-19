@@ -98,7 +98,7 @@ fn a_definition_of_another_module_shows_in_full_where_it_is_written() {
         let shown = s.show();
         let lines: Vec<&str> = shown.lines().collect();
         let at = |l: &str| lines.iter().position(|x| *x == l).unwrap_or_else(|| panic!("{l} in\n{shown}"));
-        assert!(at("(import tests.lang.imports.quoted.m)") < at("(def (tests.lang.imports.quoted.m.step n:num) n * 3)") && at("(def (tests.lang.imports.quoted.m.step n:num) n * 3)") < at("2"), "{shown}");
+        assert!(at("(import tests.lang.imports.quoted.m)") < at("(def (m.step n:num) n * 3)") && at("(def (m.step n:num) n * 3)") < at("2"), "{shown}");
         let mut again = session();
         again.feed(shown.clone()).unwrap_or_else(|e| panic!("{e} in\n{shown}"));
         assert_eq!(again.show(), shown, "it reads back");

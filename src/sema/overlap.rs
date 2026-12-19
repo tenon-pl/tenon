@@ -35,7 +35,8 @@ fn check_role(role: Role, module: Sym, defs: &[&Arc<Def>]) -> Result<(), CheckEr
     for (i, (a, pa)) in ds.iter().enumerate() {
         for (b, pb) in &ds[i + 1..] {
             let Some(m) = meet(pa, pb) else { continue };
-            let name = |d: &Def| if a.module == b.module { d.shown() } else { d.full().to_string() };
+            let full = |d: &Def| crate::parse::names::with(|s| s.shown_full_role(d.full(), |m| defs.iter().any(|e| e.name == d.name && e.module == m)));
+            let name = |d: &Def| if a.module == b.module { d.shown() } else { full(d) };
             let both = || format!("{} {} and {}", role.attr(), name(a), name(b));
             let mut closed: Vec<String> = [a, b].iter().filter(|d| d.module != module && !every.contains(&d.module)).map(|d| format!("(import @qualified {})", d.module)).collect();
             closed.dedup();

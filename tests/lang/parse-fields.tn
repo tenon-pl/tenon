@@ -472,14 +472,14 @@ make:(text, num)->account = acc
 (type person <per: (name: text)>)
 (def (f p) (.name p))
 
-# expect error: 3:12: def (f p): .name is a field of imports.zoo.dog and person, and nothing tells which it is here: write p:TYPE or .TYPE.name
+# expect error: 3:12: def (f p): .name is a field of zoo.dog and person, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (import imports.zoo)
 (type dog <dog2: (name: text)>)
 (def (f p) (.name p))
 
-# expect error: 3:12: def (f p): .name is a field of imports.zoo.dog and dog, and nothing tells which it is here: write p:TYPE or .TYPE.name
+# expect error: 3:12: def (f p): .name is a field of zoo.dog and dog, and nothing tells which it is here: write p:TYPE or .TYPE.name
 
 # ---
 (import imports.zoo)
@@ -554,7 +554,7 @@ make:(text, num)->account = acc
 (import @qualified imports.zoo)
 (def (f p) (.dog.name p))
 
-# expect error: 2:12: .dog.name: no type dog is seen here; dog is not opened: write .imports.zoo.dog.name
+# expect error: 2:12: .dog.name: no type dog is seen here; dog is not opened: write .zoo.dog.name
 
 # ---
 (type account <acc: (name: text, balance: num)>)
