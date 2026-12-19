@@ -1,0 +1,218 @@
+//! The module `util` of the crate of random libraries (`library_runs.py`): a number read of a value of any
+//! type (`Dig`) and a value of any type made of a number (`Make`), so a function of any signature shows
+//! what it is given.
+#![allow(warnings)]
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tenon_std::List;
+
+pub trait Dig {
+    fn dig(&self) -> i64;
+}
+
+pub trait Make: Sized {
+    fn make(h: i64) -> Self;
+}
+
+pub fn mix(ds: &[i64]) -> i64 {
+    ds.iter().fold(7, |a, d| (a * 31 + d).rem_euclid(9973))
+}
+
+macro_rules! ints {
+    ($($t:ty),*) => {$(
+        impl Dig for $t { fn dig(&self) -> i64 { (*self as i64) % 9973 } }
+        impl Make for $t { fn make(h: i64) -> $t { h.rem_euclid(100) as $t } }
+    )*};
+}
+ints!(i64, u8, u16, u32, u64, i8, i16, i32);
+
+macro_rules! floats {
+    ($($t:ty),*) => {$(
+        impl Dig for $t { fn dig(&self) -> i64 { if self.is_nan() { -1 } else { (*self * 8.0) as i64 % 9973 } } }
+        impl Make for $t { fn make(h: i64) -> $t { if h == 11 { <$t>::NAN } else { h.rem_euclid(100) as $t / 4.0 } } }
+    )*};
+}
+floats!(f64, f32);
+
+impl Dig for str {
+    fn dig(&self) -> i64 {
+        mix(&self.bytes().map(|b| b as i64).collect::<Vec<_>>())
+    }
+}
+
+impl Dig for Path {
+    fn dig(&self) -> i64 {
+        self.to_string_lossy().dig()
+    }
+}
+
+impl Dig for PathBuf {
+    fn dig(&self) -> i64 {
+        self.as_path().dig()
+    }
+}
+
+impl Dig for String {
+    fn dig(&self) -> i64 {
+        self.as_str().dig()
+    }
+}
+
+impl Dig for Cow<'_, str> {
+    fn dig(&self) -> i64 {
+        (**self).dig()
+    }
+}
+
+macro_rules! texts {
+    ($($t:ty),*) => {$(
+        impl Make for $t {
+            fn make(h: i64) -> $t {
+                let s: &'static str = Make::make(h);
+                s.into()
+            }
+        }
+    )*};
+}
+texts!(String, Box<str>, Cow<'static, str>, PathBuf, Arc<str>);
+
+impl Make for &'static str {
+    fn make(h: i64) -> &'static str {
+        ["a", "", "one two", "\u{e9}t\u{e9}", "a/b.c", "\"q\"", "z\\"][h.rem_euclid(7) as usize]
+    }
+}
+
+impl Make for Duration {
+    fn make(h: i64) -> Duration {
+        Duration::from_secs(h.rem_euclid(100) as u64)
+    }
+}
+
+impl Dig for Duration {
+    fn dig(&self) -> i64 {
+        self.as_secs() as i64
+    }
+}
+
+macro_rules! through {
+    ($($t:ty),*) => {$( impl<T: Dig + ?Sized> Dig for $t { fn dig(&self) -> i64 { (**self).dig() } } )*};
+}
+through!(&T, &mut T, Box<T>, Arc<T>, std::rc::Rc<T>);
+
+impl<T: Dig> Dig for [T] {
+    fn dig(&self) -> i64 {
+        mix(&self.iter().map(T::dig).collect::<Vec<_>>())
+    }
+}
+
+impl<T: Dig> Dig for Vec<T> {
+    fn dig(&self) -> i64 {
+        self.as_slice().dig()
+    }
+}
+
+impl<T: Dig> Dig for List<T> {
+    fn dig(&self) -> i64 {
+        (**self).dig()
+    }
+}
+
+impl<T: Dig> Dig for Option<T> {
+    fn dig(&self) -> i64 {
+        self.as_ref().map_or(-7, |x| x.dig() + 1)
+    }
+}
+
+impl<K: Dig, V: Dig> Dig for tenon_std::Dict<K, V> {
+    fn dig(&self) -> i64 {
+        mix(&self.iter().map(|(k, v)| k.dig() * 7 + v.dig()).collect::<Vec<_>>())
+    }
+}
+
+macro_rules! lists {
+    ($($t:ident)*) => {$( impl<T: Make> Make for $t<T> { fn make(h: i64) -> $t<T> { (0..h.rem_euclid(3)).map(|k| T::make(h + k)).collect() } } )*};
+}
+lists!(Vec VecDeque List);
+
+impl<T: Make + Ord> Make for BTreeSet<T> {
+    fn make(h: i64) -> BTreeSet<T> {
+        (0..h.rem_euclid(4)).map(|k| T::make(h + k)).collect()
+    }
+}
+
+impl<K: Make + Ord, V: Make> Make for BTreeMap<K, V> {
+    fn make(h: i64) -> BTreeMap<K, V> {
+        (0..h.rem_euclid(4)).map(|k| (K::make(h + k), V::make(h + 2 * k))).collect()
+    }
+}
+
+impl<T: Make> Make for [T; 2] {
+    fn make(h: i64) -> [T; 2] {
+        [T::make(h), T::make(h + 1)]
+    }
+}
+
+impl<T: Make> Make for Option<T> {
+    fn make(h: i64) -> Option<T> {
+        (h.rem_euclid(3) != 0).then(|| T::make(h + 1))
+    }
+}
+
+macro_rules! tuples {
+    ($(($($t:ident $k:tt),*))*) => {$(
+        impl<$($t: Dig),*> Dig for ($($t,)*) { fn dig(&self) -> i64 { mix(&[$(self.$k.dig()),*]) } }
+        impl<$($t: Make),*> Make for ($($t,)*) { fn make(h: i64) -> Self { ($($t::make(h + $k),)*) } }
+    )*};
+}
+tuples! {
+    (A 0, B 1)
+    (A 0, B 1, C 2)
+    (A 0, B 1, C 2, D 3)
+    (A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11, M 12)
+}
+
+/// A trait whose objects are a library type.
+pub trait Figure: std::fmt::Debug {
+    fn size(&self) -> i64;
+}
+
+#[derive(Debug)]
+pub struct Square(i64);
+
+impl Figure for Square {
+    fn size(&self) -> i64 {
+        self.0
+    }
+}
+
+impl Dig for dyn Figure {
+    fn dig(&self) -> i64 {
+        self.size()
+    }
+}
+
+impl Make for Box<dyn Figure> {
+    fn make(h: i64) -> Box<dyn Figure> {
+        Box::new(Square(h.rem_euclid(100)))
+    }
+}
+
+pub fn count<T>(xs: &[T]) -> i64 {
+    xs.len() as i64
+}
+
+pub fn twice<T: Clone>(x: &T) -> Vec<T> {
+    vec![x.clone(), x.clone()]
+}
+
+pub fn last<T: Clone>(xs: &[T]) -> Option<T> {
+    xs.last().cloned()
+}
+
+pub fn turned<T>(xs: Vec<T>) -> Vec<T> {
+    xs.into_iter().rev().collect()
+}
