@@ -36,6 +36,9 @@ const WIDE: &str = "# A type of many parameters.
 (foreign @written \"{_ _ _ _ _ _ _ _ _ _ _ _ _ _}\" (wide a b c d e f g h i j k l m n) obj)
 ";
 
+/// A source with a sum type, a foreign type and a trait.
+const LIGHTS: &str = "(rust host)\n# A light.\n(type light <red | green>)\n# A lamp.\n(foreign lamp obj)\n# Weighed.\n(trait @rust host::Weighed (weighed a) @pure (w x:a) num)\n";
+
 const CASES: &[Case] = &[
     case("trait_attribute", &[("w", "# Eg.\n(trait @hash (eg a) (m x:a) num)\n")], "the source of w: line 2: unknown attribute @hash; known: @equality @order @display @rust"),
     case("trait_rust_name", &[("w", "(rust host)\n(infix none 4 ==)\n# Equality.\n(trait @rust host::Eq (eq a) @pure (== x:a y:a) num)\n")], "the source of w: line 4: trait eq: == is no Rust name: write @rust NAME before the method"),
@@ -253,6 +256,54 @@ const CASES: &[Case] = &[
         first: false,
         program: "",
         error: "the source of w: line 5: shown is no method of show; its methods: show",
+    },
+    Case {
+        name: "import_twice",
+        sources: &[("w", LIGHTS), ("t", "(import w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        opens: &[],
+        first: false,
+        program: "(import t)\n(def (f x y z) (t.f x y z))",
+        error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
+    },
+    Case {
+        name: "import_qualified_then_open",
+        sources: &[("w", LIGHTS), ("t", "(import @qualified w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        opens: &[],
+        first: false,
+        program: "(import t)\n(def (f x y z) (t.f x y z))",
+        error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
+    },
+    Case {
+        name: "import_open_then_qualified",
+        sources: &[("w", LIGHTS), ("t", "(import w)\n(import @qualified w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        opens: &[],
+        first: false,
+        program: "(import t)\n(def (f x y z) (t.f x y z))",
+        error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
+    },
+    Case {
+        name: "import_twice_in_a_program_too",
+        sources: &[("w", LIGHTS), ("t", "(import w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        opens: &[],
+        first: false,
+        program: "(import t)\n(import w)\n(import w)\n(def (f x y z) (t.f x y z))",
+        error: "(f x:light y:lamp z:a) num where a: weighed",
+    },
+    Case {
+        name: "import_qualified_twice",
+        sources: &[("w", LIGHTS), ("t", "(import @qualified w)\n(import @qualified w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        opens: &[],
+        first: false,
+        program: "",
+        error: "the source of t: line 4: f: unknown trait weighed",
+    },
+    Case {
+        name: "import_twice_in_a_message",
+        sources: &[("t", "(import io)\n(import io)\n(rust host)\n# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern (f x:text y:a) text where a: plain)\n")],
+        opens: &[],
+        first: false,
+        program: "",
+        error: "(extern (t.f x:text y:a) text where a: t.plain): trait t.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source",
     },
     Case {
         name: "closed_without_holes",

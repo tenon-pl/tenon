@@ -763,3 +763,14 @@ fn a_call_made_before_runs_a_definition_put_in_place_whatever_its_body_starts_fr
     assert_eq!(redefined(&format!("{starts}\n{on}"), "(f 1)", reads), ("4".into(), "5".into()), "a function the last parameter");
     assert_eq!(redefined(&format!("{reads}\n{on}"), "(f 1)", starts), ("5".into(), "4".into()), "a function the last parameter");
 }
+
+#[test]
+fn a_module_imported_again_changes_nothing() {
+    for imports in [&["(import f64)", "(import f64)"][..], &["(import @qualified f64)", "(import f64)", "(import @qualified f64)"], &["(import f64)\n(import f64)"]] {
+        let mut s = session();
+        s.feed("(type t <a | b>)").unwrap();
+        imports.iter().for_each(|i| s.feed(*i).map(|_| ()).unwrap());
+        assert_eq!(shown(&mut s, "(floor 2.5)"), "2.0", "{imports:?}");
+        assert_eq!(shown(&mut s, "(f64.floor 2.5)"), "2.0", "{imports:?}");
+    }
+}

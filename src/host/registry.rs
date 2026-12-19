@@ -327,7 +327,7 @@ impl Items {
             if item.starts_with("(import") {
                 let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| format!("line {line}: {}", e.into_message()))?;
                 items.imports.push((line, m));
-                if !qualified {
+                if !qualified && !items.opens.contains(&m) {
                     items.opens.push(m);
                 }
             }

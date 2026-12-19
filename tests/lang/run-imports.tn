@@ -133,3 +133,43 @@ mine = (3 |> oj_inc)
 ((oj_bump 3), imports.own_junction.oj_seen, mine)
 
 # expect value: (4, 4, 5)
+
+# ---
+# A module imported again changes nothing: its names are seen once, with @qualified before or after.
+(import imports.accounts)
+(import imports.accounts)
+(def (f a:account) (deposit 2 a))
+(print (f (new "ann")))
+
+# expect stderr: (acc (.name = ann, .balance = 2))
+# expect signature f: (f a:account) account
+
+# ---
+(import @qualified imports.accounts)
+(import imports.accounts)
+(import @qualified imports.accounts)
+(def (f a:account) (deposit 2 a))
+(print (f (new "ann")))
+
+# expect stderr: (acc (.name = ann, .balance = 2))
+# expect signature f: (f a:account) account
+
+# ---
+(import @qualified imports.accounts)
+(import @qualified imports.accounts)
+(def (f a:imports.accounts.account) a)
+(new "ann")
+
+# expect error: 4:2: unknown name new; new is not opened: write imports.accounts.new
+
+# ---
+# So are its operators and the types of a registered module.
+(import imports.ops)
+(import toy)
+(import imports.ops)
+(import toy)
+(def (f s:sym) (size s))
+(print (1 <+> 2) (f (sym "ab")))
+
+# expect stderr: 12 2
+# expect signature f: (f s:sym) num

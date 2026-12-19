@@ -120,6 +120,8 @@
 - A word in an `impl` that is none of its methods, as in `(impl (eq t) junk (def (== x y) 1))`, or anything after
   the `impl` on its line, is an error at its place, in programs and in library sources; before, it was ignored. This
   holds for a `where` written after the methods too: an `impl`'s constraints are inferred.
+- A library source that imports a module twice sees its names once; before, its types were ambiguous with
+  themselves (`light is ambiguous: w.light and w.light are both visible`).
 
 ## 0.1.0
 
