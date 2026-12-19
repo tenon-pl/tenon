@@ -23,7 +23,7 @@ mod tests;
 extern crate self as tenon_lang;
 #[cfg(test)]
 #[path = "../tenon-std/src/lib.rs"]
-#[allow(dead_code)]
+#[allow(dead_code, unused_imports)]
 mod tenon_std;
 #[cfg(feature = "testing")]
 pub mod testing;

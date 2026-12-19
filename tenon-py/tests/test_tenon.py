@@ -47,6 +47,14 @@ def test_floats():
     assert s.feed("0.1 + 0.2") == 0.1 + 0.2 and s.shown == "0.30000000000000004"
 
 
+def test_a_map_is_a_foreign_value():
+    d = tenon.run('(import dict)\n(of [("b", 2), ("a", 1)])')
+    assert (type(d), d.type_name, str(d), repr(d)) == (tenon.Foreign, "dict", "{a: 1, b: 2}", "<dict {a: 1, b: 2}>")
+    assert d == tenon.run('(import dict)\n(put "b" 2 (of [("a", 1)]))') and d != tenon.run('(import dict)\n(of [("a", 1)])')
+    assert dict(tenon.run('(import dict)\n(entries (of [("b", 2), ("a", 1)]))')) == {"a": 1, "b": 2}
+    assert str(tenon.run('(import dict)\n(of [(1, (some 2)), (2, none)])')) == "{1: (some 2), 2: none}"
+
+
 def test_number_types():
     assert tenon.run("(-1i8, -128i8, 255u8, -9223372036854775808, 9223372036854775807, 4294967295u32, -2i16 * 3i16)") == (-1, -128, 255, -2**63, 2**63 - 1, 2**32 - 1, -6)
     assert tenon.run("(18446744073709551615u64, 0u64, -1u64, 0xffffffffffffffff)") == (2**64 - 1, 0, 2**64 - 1, -1)

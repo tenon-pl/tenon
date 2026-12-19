@@ -6,3 +6,5 @@
 :browse f64
 (import @qualified f64)
 :browse f64
+(import @qualified dict)
+:browse dict

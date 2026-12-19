@@ -26,6 +26,12 @@
   library that defines one of the new names keeps its own, and where an opened library has one too, the types
   choose or the full name is written. A `range` or `repeat` longer than memory holds runs out of memory, which
   ends the process.
+- std gains the module `dict`, not opened by default: `(dict k v)` maps keys to values, in ascending key order.
+  It has `of` (a map of a list of pairs), `get` (giving `v?`), `put`, `remove`, `length`, `entries`, `keys` and
+  `values`, and `==` and `show` (`{a: 1, b: 2}`). Keys need `ord`; NaN keys are the same as none and come last.
+  Maps are immutable and share what they have in common, and `get`, `put` and `remove` take time in the logarithm
+  of the number of entries. A host takes and gives them as `tenon_std::Dict`. A host library with a module
+  named `dict` must rename it.
 - A typed host function may take a function of several parameters as a `Step` or `Cond` on the tuple of them
   (`Data` is implemented for tuples), and a Rust trait of a trait may have a method without parameters, which
   `RunDict::call` calls with `()`. Code compiled to Rust makes dictionaries of a trait without a role from a

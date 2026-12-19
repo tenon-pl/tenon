@@ -2,11 +2,11 @@
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
-- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text`，合称 **std**。
-- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64,text}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
+- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text`、`dict`，合称 **std**。
+- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64,text,dict}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`，`text` 还导入 `io` 和 `list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64` 和 `text` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7、8 节）。
+- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`，`text`、`dict` 还导入 `io` 和 `list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64`、`text`、`dict` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7 到 9 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
@@ -29,7 +29,7 @@ l = [1, 2]                                      # [1, 2]
 
 内置函数的签名用 `extern` 声明在登记的源里，函数体在 Rust 里实现。
 
-- 这些源是 std 的七个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
+- 这些源是 std 的八个源，和宿主登记的源（《[宿主怎样登记](host_cn.md)》）；进程开头 `install` 时全部读入。
 - 宿主用 `Library::opens` 列出每个程序都打开的模块，别的模块的函数要在程序 `import` 它之后才看得见。
 - `extern` 只能写在语言和宿主登记的源里，写在导入的文件或管线里报错。
 
@@ -242,7 +242,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 **`@pure`**
 
-- std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`plus`、`arith`、`bitwise`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty length index distinct map flat_map filter_map one concat push`；`pipe` 的 `id union same`；`f64` 和 `text` 的全部。
+- std 里带它的有：`num` 的 `inf nan !`、数的转换函数、字面量的转换函数和 `eq`、`ord`、`plus`、`arith`、`bitwise`、`number` 的方法；`io` 的 `show` 的方法；`list` 的 `filter any all empty length index distinct map flat_map filter_map one concat push`；`pipe` 的 `id union same`；`f64`、`text`、`dict` 的全部。
 - `first`、`if`、`print`、`assert` 不带。
 
 **`@at`**
@@ -370,7 +370,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - std 的由 crate `tenon-std` 的库 `std` 登记（`list.index`、`num.if`、`num.(ord num).<`……），也给出条件是不是 0、`num`、`text` 的名字。宿主的由宿主的库登记（《[宿主怎样登记](host_cn.md)》）。
 - 核心只经登记表读代码，不叫 `num`、`text` 的名字。
-- std 给 `(eq num)`、`(eq f64)`、十个数类型其余的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)` 标了 `@structural`。
+- std 给 `(eq num)`、`(eq f64)`、十个数类型其余的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(eq (dict k v))`、`(show num)`、`(show text)` 标了 `@structural`。
 - 字面量照它的类型的 `show` 的实现写出；核心经 trait 找这个实现，不按名字。
 - 元组的位置用拆开绑定读出，不经内置函数（《[元组](tuples_cn.md#reading)》 第 2 节）。
 
@@ -467,6 +467,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `num` 的 `(foreign @rust i64 num word)`、`(foreign @rust f64 f64 float)`、`(foreign @rust u8 u8 word)` 等七个整数类型和 `(foreign @rust f32 f32 float)`。
 - `io` 的 `(foreign @rust std::sync::Arc<str> text str)`。
 - `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`。
+- `dict` 的 `(foreign @clone @rust tenon_std::Dict<$k, $v> (dict k v) obj)`，是映射，同列表一样是 `obj`（第 9 节）。
 - 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
 - std 不写接点：列表在接点上怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - `:browse` 先写模块的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。
@@ -487,8 +488,8 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个 std 模块一个模块。
 
-- 这些模块是 `tenon_std::num`、`io`、`list`、`opt`、`pipe`、`text`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。整数类型的在 `tenon_std::int`，`num` 的在 `int::i64`。
-- crate 的根里还有列表的 Rust 类型 `tenon_std::List` 和 std 的登记 `tenon_std::library()`。
+- 这些模块是 `tenon_std::num`、`io`、`list`、`opt`、`pipe`、`text`、`dict`；`f64` 的是 `tenon_std::float`，`f64`、`f32` 的运算符和 `show` 的实现也在那里。整数类型的在 `tenon_std::int`，`num` 的在 `int::i64`。
+- crate 的根里还有列表和映射的 Rust 类型 `tenon_std::List`、`tenon_std::Dict` 和 std 的登记 `tenon_std::library()`。
 - std 的 Rust 同宿主一样只用 `tenon-lang` 公开的名字，用 `tenon_lang::rt`（编译成 Rust 的代码的运行时）也只用它的 `pub` 项（《[宿主怎样登记](host_cn.md)》 开头）。
 - 它们都是有类型的宿主函数（《[宿主怎样登记](host_cn.md)》 第 3 节）；声明是多态的就是泛型的，函数参数和约束的字典也是泛型的类型参数。
 
@@ -1193,5 +1194,79 @@ s = "name: 中文"
 - `contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num`：`(contains 1 "a")`
 - `repeat takes n:num; "a" gives text, not a num`：`(repeat "a" 3)`
 - `import text: the source registered as text and the file text.tn are both module text`：目录里有自己的文件 `text.tn`
+
+</details>
+
+<a id="dict"></a>
+## 9. 模块 dict
+
+从键到值的映射，每个键一次，各项按键从小到大。
+
+- 类型是 `(dict k v)`，有两个参数的外部类型：`(dict text num)` 从文本到数。它没有自己的写法，也没有字面量：`(of [("a", 1)])` 做一个，`(of [])` 是空的。
+- 这个模块和 `text` 一样没有库打开（第 8 节）：程序写 `(import dict)`，或写 `(import @qualified dict)` 后用全名（`dict.get`，类型 `(dict.dict text num)`）。写 `(import dict)` 时，`list.length` 和 `dict.length` 由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。
+- 映射不会变：`put`、`remove` 给出另一个，给它们的那个保持原样。
+
+```text
+(foreign (dict k v) obj)
+(extern @pure (dict.of l:[(k, v)]) (dict k v) where k: ord)
+(extern @pure (dict.get key:k d:(dict k v)) v? where k: ord)
+(extern @pure (dict.put key:k value:v d:(dict k v)) (dict k v) where k: ord)
+(extern @pure (dict.remove key:k d:(dict k v)) (dict k v) where k: ord)
+(extern @pure (dict.length d:(dict k v)) num)
+(extern @pure (dict.entries d:(dict k v)) [(k, v)])
+(extern @pure (dict.keys d:(dict k v)) [k])
+(extern @pure (dict.values d:(dict k v)) [v])
+(impl @structural (eq (dict k v)) (extern @pure (== x:(dict k v) y:(dict k v)) num where k: eq, v: eq))
+(impl (show (dict k v)) (extern @pure (show d:(dict k v)) text where k: show, v: show))
+```
+
+| 函数 | 含义 |
+|---|---|
+| `(of L)` | `L` 的各个键值对组成的映射，同一个接一个 `put` 的结果一样：相同的键里最后一个值算数 |
+| `(get KEY)` | `KEY` 的值，给出 `v?`：映射没有这个键时是 none |
+| `(put KEY VALUE)` | `KEY` 的值是 `VALUE` 的映射：多一项，或这个键的那一项换上新的值 |
+| `(remove KEY)` | 去掉 `KEY` 那一项的映射；没有这个键时是同一个映射 |
+| `length` | 项的个数 |
+| `entries` | 各个键值对，按键从小到大；`(of (entries d))` 就是 `d` |
+| `keys`、`values` | 各个键、各个值，按 `entries` 的顺序 |
+
+- **键**只需要 `ord`：数、文本、它们的元组，以及写了 `@derive ord` 或自己的 `ord` 的程序类型。两个键照 `<` 谁也不在谁之前时是同一个键。
+- **留下第一个键。** `put` 给一项换上新的值时，以及 `of` 收到相同的键时，键是先在那里的那个，同 `group_by`（第 3 节）。只有相同的键写出来不一样时才看得出：`(put (-0.0) "b" (of [(0.0, "a")]))` 是 `{0.0: b}`。
+- **没有顺序的键（比如 NaN）**是不 `<=` 它自己的键，同 `sort_by`（第 3 节）。它和任何键都不相同，和它自己也不相同：`get` 给出 none，`remove` 什么都不改，每次 `put` 都加一项。这些项在所有别的项之后，按加进来的顺序：`(of [(nan, 1), (2.0, 2), (nan, 3)])` 是 `{2.0: 2, nan: 1, nan: 3}`。
+- `==` 需要键和值的 `eq`：两个映射项数相同、每个位置的项相等时相等，和映射是怎样做出来的无关。映射没有 `ord`、`plus`、`zero` 的实现。
+- `show` 需要键和值的 `show`：`{a: 1, b: 2}`，键和值都照在列表里那样写，空的写成 `{}`。它只给人看，语言不把它读回来。
+- **集合**是值不说明什么的映射：`(of (list.map (id, 1) l))` 以 `l` 的各个不同的成员为键，`keys` 按顺序给出它们，`(is_some (get x s))` 问有没有一个成员。
+
+```tenon
+(import dict)
+(def (tally seen:(dict text num) w:text) (put w ((else 0 (get w seen)) + 1) seen))
+(print (fold tally (of []) ["b", "a", "b"]))      # 写出 {a: 1, b: 2}
+d = (of [(2, "b"), (1, "a"), (2, "c")])
+(print d (get 2 d) (get 5 d) (length d))          # 写出 {1: a, 2: c} c none 2
+(print (put 5 "e" d) (remove 1 d) d)              # 写出 {1: a, 2: c, 5: e} {2: c} {1: a, 2: c}
+counts = (fold tally (of []) ["b", "c", "a", "b", "c", "b"])
+counts |> entries |> (filter ((_, n) = id |> n > 1)) |> reverse   # [(c, 2), (b, 3)]
+members = (of (list.map (id, 1) ["b", "a", "b"]))
+(print (keys members) (is_some (get "a" members)) (is_some (get "c" members)))   # 写出 [a, b] 1 0
+(of (group_by (id % 3) [5, 4, 3, 2, 1]))          # {0: [3], 1: [4, 1], 2: [5, 2]}
+```
+
+- `get`、`put`、`remove` 比较的键数大约是项数的对数，`of` 的同给列表排序一样；`length` 对每个映射花一样的时间，`entries`、`keys`、`values`、`==`、`show` 把各项走一遍。
+- 没有别处持有映射时，`put`、`remove` 就地改它，比如在 `fold` 里；程序还持有它时，只重做通到改动那一项的路上的结点，个数大约是项数的对数，别的结点两个映射共用，所以留着旧的映射花费很少。
+- 不管程序类型的 `ord` 说什么，哪怕是任何顺序都不会说的，运行照常往下走，每个操作的花费也如上；这时 `get`、`put`、`remove` 找到哪些项没有规定。
+
+<details>
+<summary>细节</summary>
+
+- Rust 代码在 `tenon_std::dict`。类型 `tenon_std::Dict<K, V>` 是结点共用（`Rc`）的平衡搜索树，复制它对每个映射花一样的时间。
+- 进程里映射是存着 `Dict<Value, Value>` 的对象，宿主用 `tenon_std::Dict::of_value` 读它（《[宿主怎样登记](host_cn.md)》 第 7 节）。在 Python 里它是 `Foreign`（《[Python 绑定](python_cn.md#values)》 第 3 节）。
+
+**报错**
+
+- `unknown name of; of is dict.of, which this program does not import: (import dict)`：两种导入都不写时写 `of`
+- `of: [num] has no ord: write (impl (ord [a]) ...)`：`(of [([1], 2)])`，键是列表
+- `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`：`(print (of []))`；`m:(dict num text) = (of [])` 说出了它
+- `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`：`(get "a" (of [(1, 2)]))`
+- `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import dict)` 后写 `(def (f x) (length x))`
 
 </details>

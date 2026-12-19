@@ -120,6 +120,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 '<sourc
 | `X?` | none 是 `None`，`some v` 是 `v` 转成的值 |
 | 别的和类型的值 | `Tagged(tag, value)` |
 | 外部值（宿主的外部类型，载体 `obj`） | `Foreign`：不透明 |
+| std 的 `(dict K V)` | `Foreign`，不是 Python 的 `dict`；`(dict.entries d)` 以列表给出它的键值对，`dict(...)` 收它 |
 | 函数值 | `Function`：不透明，不能调用；`repr(x)` 是 `<tenon function>` |
 
 - 值的类型要有 `show`，同命令 `tenon`：没有时是 `Error`（`the program writes its value red: color has no show: ...`）。
@@ -139,6 +140,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 '<sourc
 **`Foreign`**
 
 - 不能哈希。
+- std 的映射的 `str` 照键和值存着的样子写它们，不经它们类型的 `show`：`{1: (some 2), 2: none}`，语言写成 `{1: 2, 2: none}`。要语言写的文本时给出 `(show d)`。
 - `tenonc python` 登记的库的类型（`rt::Held`）照源里的 `impl (show T)`、`impl (eq T)`（《[宿主怎样登记](host_cn.md#tenonc-tenon)》 第 10.1 节）：
   - 没写 `show` 时 `str(x)` 是类型名；
   - 没写 `eq` 时只有同一个值相等。

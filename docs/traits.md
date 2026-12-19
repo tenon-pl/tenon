@@ -462,6 +462,7 @@ The sources also write `@rust` for each (section 1):
 | `text` | the same text | byte-by-byte lexicographic order, prefixes first | joins, `x` first | none | as is | same as above |
 | `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | joins, `x` first, as `list.concat` | none | `[x, y, ...]`; needs `a: show` | same as above |
 | `a?` (the type definition of `opt`) | equal when both are none, not equal when one is none, otherwise by `a`'s; needs `a: eq` | none | none | none | values written as `a`'s, none written `none`; needs `a: show` | same as above |
+| `(dict k v)` (module `dict`) | as many entries, and the keys and values at each position equal by `k`'s and `v`'s; needs `k: eq`, `v: eq` | none | none | none | `{a: 1, b: 2}`, `{}`; needs `k: show`, `v: show` | `tenon-std/src/dict.tn` |
 | tuples | the language's rule: present when every position's type has `eq`; compared position by position | the language's rule: present when every position's type has `ord`; looked at position by position: a position where `<` holds gives 1, one where `<=` does not hold (after, or no order, as with `nan`) gives 0, otherwise go to the next; at the end `<` gives 0 and `<=` gives 1 (`(nan, 1) < (nan, 2)` is 0, as with Rust tuples) | none | none | the same, written `(a, b, ...)` | none |
 | host foreign types | the impls the source registering it writes (there may be none) | as left | as left | as left | as left | the source registering it |
 | type definitions | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type definition |
@@ -522,7 +523,7 @@ The sources also write `@rust` for each (section 1):
 - An impl of `eq` or `show` is **structural** when it is marked `@structural` (section 2), derived, or the tuple rule, and the impls it carries are structural too. The derived `show` of a type with a tag that has field names is not: a value does not hold their names.
 - A derived sum type that carries itself (`(type @derive eq nums <nil | cons: (num, nums)>)`, `<leaf | node: [tree]>`) counts itself as structural, so only the other impls it carries are looked at.
 - With a structural impl, comparing and writing look only at the value and run no method: `==`, `distinct`, `same` and `first` compare by structure, and `print` and the program's value write by structure. All other impls run their methods.
-- The default is not structural. Registered sources mark it; the core does not go by name. std marks `eq` of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`. `show` of the number types other than `num`, `(show [a])` and `(show a?)` (values written without tags) are not marked and run their methods.
+- The default is not structural. Registered sources mark it; the core does not go by name. std marks `eq` of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(eq (dict k v))`, `(show num)` and `(show text)`. `show` of the number types other than `num`, `(show [a])`, `(show a?)` (values written without tags) and `(show (dict k v))` are not marked and run their methods.
 - How a call runs an impl's code: [How a host registers](host.md) section 3.
 
 **Errors**

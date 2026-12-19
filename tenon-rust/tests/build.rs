@@ -57,7 +57,7 @@ const LONG: &str = "4294967303 a b 4 5 4294967303 Some(\"c\") [\"d\", \"e\"] 9 1
 const LONG_ERROR: &str = "long_prog.tn:24:1: long.pieces: invalid digit found in string\n";
 
 /// What `tests/plain/aware_prog.tn` writes to stderr.
-const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n";
+const AWARE: &str = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n3 {a: 1, b: 2} 10\n";
 
 /// What `tests/plain/fails.tn` writes to stderr before its error, `PARSE` compiled and
 /// `FAILS_ERROR` in process.

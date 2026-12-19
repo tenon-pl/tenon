@@ -462,6 +462,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 | `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 接起来，`x` 在前 | 没有 | 原样 | 同上 |
 | `[a]` | 长度相同、逐个位置按 `a` 的相等，要 `a: eq` | 没有 | 接起来，`x` 在前，同 `list.concat` | 没有 | `[x, y, ...]`，要 `a: show` | 同上 |
 | `a?`（`opt` 的类型定义） | 都是 none 为相等，一个是 none 不等，否则按 `a` 的，要 `a: eq` | 没有 | 没有 | 没有 | 值照 `a` 的写，none 写 `none`，要 `a: show` | 同上 |
+| `(dict k v)`（模块 `dict`） | 项数相同，每个位置的键和值照 `k`、`v` 的相等；需要 `k: eq`、`v: eq` | 没有 | 没有 | 没有 | `{a: 1, b: 2}`、`{}`；需要 `k: show`、`v: show` | `tenon-std/src/dict.tn` |
 | 元组 | 语言的规则：每个位置的类型有 `eq` 时有，逐个位置比 | 语言的规则：每个位置的类型有 `ord` 时有，逐个位置看：`<` 成立的位置给出 1，`<=` 不成立的（在后，或比不出先后，如 `nan`）给出 0，否则看下一个；到头时 `<` 给出 0、`<=` 给出 1（`(nan, 1) < (nan, 2)` 是 0，同 Rust 的元组） | 没有 | 没有 | 同样，写成 `(a, b, ...)` | 无 |
 | 宿主的外部类型 | 登记它的源写的实现（可以没有） | 同左 | 同左 | 同左 | 同左 | 登记它的源 |
 | 类型定义 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 类型定义所在的模块 |
@@ -522,7 +523,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 - `eq`、`show` 的实现是**结构化的**，指它标了 `@structural`（第 2 节）、是 derive 的或是元组的规则，而且所带的实现也是结构化的。有标签带字段名的类型 derive 的 `show` 除外：值里没有字段名。
 - derive 的和类型带着自己时（`(type @derive eq nums <nil | cons: (num, nums)>)`、`<leaf | node: [tree]>`），它自己算作结构化的，所以只看所带的别的实现。
 - 实现是结构化的时，比较和写出只看值，不运行方法：`==`、`distinct`、`same`、`first` 按结构比较，`print` 和程序的值按结构写。别的实现都运行方法。
-- 默认不是结构化的，由登记的源标出，核心不按名字认。std 标了十个数类型的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。`num` 以外的数类型的 `show`、`(show [a])`、`(show a?)`（值不写标签）没有标，运行它们的方法。
+- 默认不是结构化的，由登记的源标出，核心不按名字认。std 标了十个数类型的 `eq`、`(eq text)`、`(eq [a])`、`(eq a?)`、`(eq (dict k v))`、`(show num)`、`(show text)`。`num` 以外的数类型的 `show`、`(show [a])`、`(show a?)`（值不写标签）、`(show (dict k v))` 没有标，运行它们的方法。
 - 调用怎样运行实现的代码：《[宿主怎样登记](host_cn.md)》 第 3 节。
 
 **报错**

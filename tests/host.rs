@@ -270,6 +270,19 @@ fn time_limit_ends_with_its_sequence() {
 }
 
 #[test]
+fn a_host_reads_the_entries_of_a_map() {
+    let p = read("(import dict)\nd = (of [(2, \"b\"), (1, \"a\")])\n(put 3 \"c\" d)").unwrap();
+    let words = |v: &Value| {
+        let d = tenon_std::Dict::of_value(v).expect("a map");
+        (d.len(), d.iter().map(|(k, v)| (matches!(k, Value::Word(_)), matches!(v, Value::Str(_)))).collect::<Vec<_>>())
+    };
+    let d = p.global("program.d").unwrap();
+    let (ran, held) = execute_then(&p, &Options::default(), || words(&d.value())).unwrap();
+    assert_eq!((words(&ran.value.unwrap()), held), ((3, vec![(true, true); 3]), (2, vec![(true, true); 2])));
+    assert!(tenon_std::Dict::of_value(&Value::Word(1)).is_none());
+}
+
+#[test]
 fn switches_reach_the_runs_started_inside() {
     let v = value("inner = (use_upper = 0 |> (use_upper, keep))\n(inner, use_upper)");
     assert_eq!(v.unwrap().as_deref(), Some("((0, 2), 1)"), "an assignment binds for the steps after it, to the end of its sequence");

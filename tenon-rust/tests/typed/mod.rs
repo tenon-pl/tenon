@@ -7,8 +7,8 @@
 use std::fmt::Debug;
 use std::sync::Arc;
 use tenon_lang::{Apply, Arg, Carrier, Cond, Cx, Error, Foreign, Library, Rep, RunCond, RunDict, RunStep, Shape, Step, Tail, TailParam, Value, rt, typed};
-use tenon_std::List;
-use tenon_std::num::Eq;
+use tenon_std::num::{Eq, Ord};
+use tenon_std::{Dict, List};
 
 /// A foreign type stored directly (`@clone`).
 #[derive(Clone, Debug)]
@@ -198,6 +198,25 @@ impl<T: Edge> Edge for List<T> {
     }
 }
 
+/// The order of Rust's `PartialOrd`.
+struct Natural;
+
+impl<T: PartialOrd> Ord<T> for Natural {
+    fn lt(&self, _: &Cx, x: &T, y: &T) -> Result<i64, Error> {
+        Ok((x < y) as i64)
+    }
+    fn le(&self, _: &Cx, x: &T, y: &T) -> Result<i64, Error> {
+        Ok((x <= y) as i64)
+    }
+}
+
+impl<K: Edge + PartialOrd, V: Edge> Edge for Dict<K, V> {
+    fn edges() -> Vec<Dict<K, V>> {
+        let pairs = (0..14).map(|i| (edge(i), edge(i + 1))).collect();
+        vec![Dict::default(), tenon_std::dict::of(&Cx::new(), &Natural, pairs).expect("an order that gives no error")]
+    }
+}
+
 macro_rules! tuple_edges {
     ($(($($a:ident $k:literal),*)),*) => {$(
         impl<$($a: Edge),*> Edge for ($($a,)*) {
@@ -255,7 +274,7 @@ impl Host {
     }
 
     fn case(&mut self, name: String, source: String) {
-        self.cases.push(Case { name, source: format!("(import typed)\n{}", source.trim_start_matches("(import carriers)\n")) });
+        self.cases.push(Case { name, source: format!("(import typed)\n(import @qualified dict)\n{}", source.trim_start_matches("(import carriers)\n")) });
     }
 }
 
@@ -270,6 +289,9 @@ fn value(t: &str, i: &str, defs: &mut String) -> String {
         let name = format!("part_{}", defs.lines().count());
         *defs += &format!("(def ({name} i:num) {e})\n");
         return format!("(list.map {name} (places {i}))");
+    }
+    if let Some((k, v)) = t.strip_prefix("(dict.dict ").and_then(|t| t.strip_suffix(')')?.split_once(' ')) {
+        return format!("(dict.of {})", value(&format!("[({k}, {v})]"), i, defs));
     }
     if let Some(x) = t.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
         let (mut parts, mut depth) = (vec![String::new()], 0);
@@ -503,6 +525,15 @@ takes! {
     p3: (i64, Option<i64>, List<i64>), one("(num, num?, [num])");
     p4: (u8, f64, Arc<str>, i64), one("(u8, f64, text, num)");
     p12: (u8, u16, u32, u64, i8, i16, i32, i64, f32, &str, Option<&Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
+    d_arc: Dict<Arc<str>, i64>, one("(dict.dict text num)");
+    d_string: Dict<String, u8>, one("(dict.dict text u8)");
+    d_f64: Dict<f64, List<String>>, one("(dict.dict f64 [text])");
+    d_mark: Dict<i64, Mark>, one("(dict.dict num mark)");
+    d_thing: Dict<String, Thing>, one("(dict.dict text thing)");
+    dd: Dict<i64, Dict<String, i64>>, one("(dict.dict num (dict.dict text num))");
+    ld: List<Dict<String, i64>>, one("[(dict.dict text num)]");
+    od: Option<Dict<u8, i64>>, one("(dict.dict u8 num)?");
+    pd: (Dict<String, i64>, u8), one("((dict.dict text num), u8)");
     p12_same: (i64, i64, i64, i64, i64, i64, i64, i64, f64, Arc<str>, Option<&Mark>, List<i64>), one("(num, num, num, num, num, num, num, num, f64, text, mark?, [num])");
 }
 
@@ -533,6 +564,9 @@ steps! {
     s_l_thing: List<Thing>, one("[thing]");
     s_lo_u8: List<Option<u8>>, one("[u8?]");
     s_ol_f32: Option<List<f32>>, one("[f32]?");
+    s_d_arc: Dict<Arc<str>, i64>, one("(dict.dict text num)");
+    s_d_string: Dict<String, Option<String>>, one("(dict.dict text text?)");
+    s_d_thing: Dict<i16, Thing>, one("(dict.dict i16 thing)");
 }
 
 gives! {
@@ -603,6 +637,10 @@ gives! {
     G74: (u8, f64, Arc<str>, i64), one("(u8, f64, text, num)");
     G75: (u8, u16, u32, u64, i8, i16, i32, i64, f32, String, Option<Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
     G76: (u8, u16, u32, u64, i8, i16, i32, i64, f32, Arc<str>, Option<Mark>, List<u8>), one("(u8, u16, u32, u64, i8, i16, i32, num, f32, text, mark?, [u8])");
+    G77: Dict<Arc<str>, i64>, one("(dict.dict text num)");
+    G78: Dict<String, List<String>>, one("(dict.dict text [text])");
+    G79: Dict<f64, Thing>, one("(dict.dict f64 thing)");
+    G80: Option<Dict<String, Dict<i8, String>>>, one("(dict.dict text (dict.dict i8 text))?");
 }
 
 // Functions generic over types, registered at `Value`.
@@ -689,6 +727,10 @@ pub fn pair_lists<A>(x: (List<A>, List<i64>)) -> Option<(List<A>, i64)> {
     x.1.first().copied().map(|n| (x.0, n))
 }
 
+pub fn values_of<A>(d: Dict<String, A>) -> Dict<String, A> {
+    d
+}
+
 pub fn on_values<A, B, S: Step<A, B>>(cx: &Cx, f: &S, x: A) -> Result<B, Error> {
     f.call(cx, x)
 }
@@ -755,6 +797,7 @@ generics! {
     opt_ref_with_num::<V>, "x:(_, num)?) num)", "@ (some (_, 255))";
     opt_list::<V>, "x:[_]?) [_?])", "@ (some (one _))";
     pair_lists::<V>, "x:([_], [num])) ([_], num)?)", "@ ((one _), (one 65537))";
+    values_of::<V>, "x:(dict.dict text _)) (dict.dict text _))", "@ (dict.of (one (\"é\", _)))";
     on_values::<V, V, RunStep<V, V>>, "f:_->_ x:_) _)", "@ id _";
     on_opt::<V, RunStep<Option<V>, List<i64>>>, "f:_?->[num] x:_) [num])", "@ (case some 259 none 0 |> one) _";
     if_held::<V, RunCond<List<V>>>, "c:[_]->num x:[_]) num)", "@ (any 1) (one _)";
@@ -778,6 +821,7 @@ const TYPES: &str = "\
 (import opt)
 (import list)
 (import pipe)
+(import @qualified dict)
 
 (def @junction (apply step x) (step x))
 

@@ -145,6 +145,20 @@ pub fn second(t: &Twin<i64>) -> i64 {
     t.1
 }
 
+type Counts = tenon_std::Dict<std::sync::Arc<str>, i64>;
+
+pub fn total(d: &Counts) -> i64 {
+    d.iter().map(|(_, n)| n).sum()
+}
+
+pub fn counts(d: Counts) -> Counts {
+    d
+}
+
+pub fn totals(ds: Vec<Counts>) -> i64 {
+    ds.iter().map(total).sum()
+}
+
 /// Types carried by `word`, `float` and `str`: `tests/plain/carriers.tn`.
 pub mod carriers {
     #[derive(Clone, Copy)]

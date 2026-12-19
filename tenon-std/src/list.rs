@@ -100,7 +100,7 @@ impl Foreign for Values {
 }
 
 /// `v` as the structural `show` writes it.
-fn written(v: &Value) -> String {
+pub(super) fn written(v: &Value) -> String {
     match v {
         Value::Word(n) => (*n as i64).to_string(),
         Value::Float(x) => format!("{x:?}"),
@@ -116,7 +116,7 @@ fn written(v: &Value) -> String {
 
 /// `a` as a `B` where `A` is `B`, so a list of values passes without a walk over its elements.
 #[inline(always)]
-fn same_type<A: 'static, B: 'static>(a: A) -> Result<B, A> {
+pub(super) fn same_type<A: 'static, B: 'static>(a: A) -> Result<B, A> {
     let mut a = Some(a);
     if let Some(b) = (&mut a as &mut dyn Any).downcast_mut::<Option<B>>() {
         return Ok(b.take().expect("a value just put in"));
@@ -655,7 +655,7 @@ fn keyed<A: Clone, B, S: Step<A, B>>(cx: &Cx, key: &S, l: List<A>) -> Result<Vec
 /// The elements of `v` sorted by the key `key` gives of each, and apart from them, in the order
 /// of `v`, those whose key is not `<=` itself, as NaN is not.
 #[inline]
-fn sorted<A, B, O: Ord<B>>(cx: &Cx, ord: &O, v: Vec<A>, key: impl Fn(&A) -> &B) -> Result<(Vec<A>, Vec<A>), Error> {
+pub(super) fn sorted<A, B, O: Ord<B>>(cx: &Cx, ord: &O, v: Vec<A>, key: impl Fn(&A) -> &B) -> Result<(Vec<A>, Vec<A>), Error> {
     let (mut ordered, mut unordered) = (Vec::with_capacity(v.len()), Vec::new());
     for x in v {
         match ord.le(cx, key(&x), key(&x))? {

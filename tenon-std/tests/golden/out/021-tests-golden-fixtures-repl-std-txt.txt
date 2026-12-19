@@ -489,5 +489,27 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (f64.exp x:f64) f64)
 # The natural logarithm of x: -inf for 0.0, NaN below it.
 (extern @pure (f64.ln x:f64) f64)
+> (import @qualified dict)
+> :browse dict
+# Maps from keys of k to values of v, each key once, in ascending key order; written {a: 1, b: 2}.
+(foreign (dict k v) obj)
+# The map of the pairs of key and value of l; of equal keys the first with the value of the last.
+(extern @pure (dict.of l:[(a, b)]) (dict a b) where a: ord)
+# The value of key in d; none where d does not have it.
+(extern @pure (dict.get key:a d:(dict a b)) b? where a: ord)
+# d with value for key, in place of the value it has, whose key stays; a key not <= itself is added each time.
+(extern @pure (dict.put key:a value:b d:(dict a b)) (dict a b) where a: ord)
+# d without key and its value; d where it does not have it.
+(extern @pure (dict.remove key:a d:(dict a b)) (dict a b) where a: ord)
+# The number of entries of d.
+(extern @pure (dict.length d:(dict a b)) num)
+# The pairs of key and value of d in ascending key order, keys not <= themselves last, in the order they were added.
+(extern @pure (dict.entries d:(dict a b)) [(a, b)])
+# The keys of d in the order of entries.
+(extern @pure (dict.keys d:(dict a b)) [a])
+# The values of d in the order of entries.
+(extern @pure (dict.values d:(dict a b)) [b])
+(impl @structural (eq (dict k v)) (extern @pure (== x:(dict k v) y:(dict k v)) num where k: eq, v: eq))
+(impl (show (dict k v)) (extern @pure (show d:(dict k v)) text where k: show, v: show))
 ==== stderr
 no module f64

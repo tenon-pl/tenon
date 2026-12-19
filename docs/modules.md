@@ -67,6 +67,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 | `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | std (`tenon-std/src/io.tn`) |
 | `f64` | `round`, `floor`, `ceil` | std (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
 | `text` | `length`, `split`, `join`, `find`, `slice` | std (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
+| `dict` | the foreign type `dict`, `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | std (`tenon-std/src/dict.tn`); not opened in every program: read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>
@@ -143,7 +144,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 **Opening**
 
-- std's `f64` is not opened and needs an `import` ([The standard library (std)](std.md#f64) section 7).
+- std's `f64`, `text` and `dict` are not opened and need an `import` ([The standard library (std)](std.md#f64) sections 7 to 9).
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, which `none` without a module then names (section 4); std's is `opt.none`.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
 - A registered source opens only the modules it imports, never those every program opens or another library opens: std's own sources import `num` where they use it. So a host that opens a module declaring `a`, as a foreign type, a type definition or a trait, leaves std's `a` a type variable.

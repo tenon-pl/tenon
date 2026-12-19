@@ -120,6 +120,7 @@ The program's value and a session's values are converted to Python values by the
 | `X?` | none is `None`; `some v` is the converted value of `v` |
 | values of other sum types | `Tagged(tag, value)` |
 | foreign values (the host's foreign types, carrier `obj`) | `Foreign`: opaque |
+| std's `(dict K V)` | `Foreign`, not a Python `dict`; `(dict.entries d)` gives its pairs as a list, which `dict(...)` takes |
 | function value | `Function`: opaque, cannot be called; `repr(x)` is `<tenon function>` |
 
 - The type of the value needs a `show`, as for the command `tenon`: without one, `Error` (`the program writes its value red: color has no show: ...`).
@@ -139,6 +140,7 @@ The program's value and a session's values are converted to Python values by the
 **`Foreign`**
 
 - It is not hashable.
+- `str` of a map of std writes its keys and values as they are held, not by the `show` of their types: `{1: (some 2), 2: none}`, where the language writes `{1: 2, 2: none}`. Give `(show d)` for the language's text.
 - Types of libraries registered by `tenonc python` (`rt::Held`) follow the source's `impl (show T)` and `impl (eq T)` ([How a host registers](host.md#tenonc-tenon) section 10.1):
   - without `show`, `str(x)` is the type name;
   - without `eq`, only the same value is equal.

@@ -414,7 +414,7 @@ fn sample(s: &crate::types::Sig) -> String {
     };
     let import = match crate::host::registry::installed().opened().contains(&s.module) {
         true => String::new(),
-        false => format!("(import @qualified {})\n", s.module),
+        false => format!("(import {})\n", s.module),
     };
     format!("{import}(def (probe {}) {body})", params.join(" "))
 }

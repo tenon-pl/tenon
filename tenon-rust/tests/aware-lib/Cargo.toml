@@ -5,5 +5,6 @@ edition = "2024"
 
 [dependencies]
 tenon-lang = { path = "../../..", default-features = false }
+tenon-std = { path = "../../../tenon-std", default-features = false }
 
 [workspace]

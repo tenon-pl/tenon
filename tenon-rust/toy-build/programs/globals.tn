@@ -1,7 +1,8 @@
-# Global variables of other types than num, which the host reads from Rust: a text and a tally; and
+# Global variables of other types than num, which the host reads from Rust: a text, a tally and a map; and
 # floats, which Settings can bind as it binds the text.
 (import toy)
 (import f64)
+(import dict)
 rate = 1.5_f32
 ratio:f64 = 0.5
 (print rate ratio)
@@ -9,3 +10,5 @@ ratio:f64 = 0.5
 toy.mode:text = "fancy"
 toy.budget = (new_tally 7)
 (print mode_seen budget_seen)
+counts = (of [("b", 2), ("a", 1)])
+(print counts)

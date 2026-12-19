@@ -71,7 +71,7 @@ A library source declares a Rust package and the types and functions Tenon calls
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The standard library (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
 - `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The standard library (std)](std.md#rust-paths) section 1).
 - Methods and associated functions are written with their full Rust path, with `self` as the first parameter.
-- `(foreign @rust PATH NAME obj)` declares a library type (section 4). A library may also use std's types directly: `num`, the other integer types, `f64`, `f32`, `text`, `[X]`, `X?`, tuples.
+- `(foreign @rust PATH NAME obj)` declares a library type (section 4). A library may also use std's types directly: `num`, the other integer types, `f64`, `f32`, `text`, `[X]`, `X?`, tuples, and `(dict K V)`, as `tenon_std::Dict` ([How a host registers](host.md) section 7).
 
 <details>
 <summary>Examples</summary>

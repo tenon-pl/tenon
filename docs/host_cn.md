@@ -153,6 +153,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
 | `array` | `tenon_std::List<$a>`（`$a` 代表参数的 Rust 类型；进程里是对象里的 `List<Value>`） | `obj` |
+| `dict` | `tenon_std::Dict<$k, $v>`（进程里是对象里的 `Dict<Value, Value>`） | `obj` |
 
 **登记表的查询**
 
@@ -509,7 +510,7 @@ tenon_lang::run_dict! {
 - `eq`、`show` 的实现是不是结构化的由源里的 `impl` 项标出（`(impl @structural (eq sym) (extern ...))`，《[trait 和实现](traits_cn.md)》 第 2 节），和怎样登记代码无关。
 - 没标的都运行它的代码。
 - 玩具宿主的 `(eq sym)`、`(show sym)`、`(show tally)` 的代码就是 `Foreign::same`、`Foreign::show`，所以标了。
-- std 标了 `(eq num)`、其他每个数类型 `T` 的 `(eq T)`（`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32`、`f64`）、`(eq text)`、`(eq [a])`、`(eq a?)`、`(show num)`、`(show text)`。
+- std 标了 `(eq num)`、其他每个数类型 `T` 的 `(eq T)`（`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32`、`f64`）、`(eq text)`、`(eq [a])`、`(eq a?)`、`(eq (dict k v))`、`(show num)`、`(show text)`。
 
 **报错**
 
@@ -1000,18 +1001,24 @@ pub fn show_sym(s: &Sym) -> String {
 | `f64`、`f32` | `float`：和这个 Rust 类型一起登记的类型的值（std 的 `f64`、`f32`） |
 | `Arc<str>`、`String` | `str` |
 | std 的 `List<T: Data>` | std 的列表（`obj`），每个元素按 `T` 读 |
+| std 的 `Dict<K: Data, V: Data>` | std 的映射（`obj`），每个键按 `K` 读，每个值按 `V` 读 |
 | `Value` | 任何值，泛型的函数在它上面实例化 |
-| `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、std 的 `&List<Value>`、`&Value` |
+| `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、std 的 `&List<Value>` 和 `&Dict<Value, Value>`、`&Value` |
 | `Option<A>` | `X?` |
 | `(A, B)`…… | 元组，至多 12 个位置（更长的 Rust 没有实现它的 trait）；在 `Value` 上的泛型函数收更长的 |
 
 `Ret`（结果）：
 
-- 任何 `Rep` 的类型（std 的 `List<T>` 也是）、`Value`。
+- 任何 `Rep` 的类型（std 的 `List<T>`、`Dict<K, V>` 也是）、`Value`。
 - `Option<T>`：`None` 是 none，`Some(x)` 是 `x` 的 `some`。
 - `(A, B)`……（至多 12 个位置）。
 - `()`：没有结果的声明（`print`、`assert`）。
 - `Result<T, Error>`：代码自己的失败；是整个结果，不是结果的一部分。
+
+**std 的映射**（`tenon_std::Dict`）
+
+- `Dict::of_value(&v)` 给出一个是映射的值（比如全局变量的值，第 8 节）的 `Dict<Value, Value>`；`iter()` 按顺序给出它的各项，`len()` 给出项数。
+- 宿主用 `tenon_std::dict` 的函数做映射、改映射，它们收键的顺序，一个 `tenon_std::num::Ord<K>`：宿主函数收到的 `where k: ord` 的字典，或宿主自己的。只有声明的库收、给编译后代码的 Rust 类型的 `Dict<K, V>`。
 
 **值不跨线程**
 
@@ -1065,7 +1072,7 @@ pub fn show_sym(s: &Sym) -> String {
 `Rep` 有实现的类型：
 
 - `i64`、`u64`、`u32`、`u8`、`u16`、`i8`、`i16`、`i32`（`word`，字是 `x as u64`）；
-- `f64`、`f32`（`float`）；`Arc<str>`、`String`（`str`）；`Foreign + Clone`（`obj`）；库为自己的类型实现它（std 的 `List<T>`，`obj`）；带类型参数、编译后的代码按另一种参数的 Rust 类型存的（`[text]` 的 `List<String>`），再实现 `rt::Each`，它逐个重造各部分（第 10.6 节）。
+- `f64`、`f32`（`float`）；`Arc<str>`、`String`（`str`）；`Foreign + Clone`（`obj`）；库为自己的类型实现它（std 的 `List<T>`、`Dict<K, V>`，`obj`）；带类型参数、编译后的代码按另一种参数的 Rust 类型存的（`[text]` 的 `List<String>`），再实现 `rt::Each`，它逐个重造各部分（第 10.6 节）。
 - `from_value` 不会失败：检查已经保证实参是参数的类型。
 
 **值不跨线程**
@@ -1419,7 +1426,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 | 函数类型 | `rt::FnVal<A, B>`（`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`，加上名字和号；几个参数时 `A` 是它们的元组的类型） |
 
 - 所以 `rt::Long` 嵌套的深度是组数的对数，不管多长，rustc 检查它的类型都在默认的 `recursion_limit` 之内（每层 12 个位置的链在约 1500 个位置时会到上限）。
-- std 的外部类型：`num` 是 `i64`，别的数类型是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`。
+- std 的外部类型：`num` 是 `i64`，别的数类型是同名的 Rust 类型，`text` 是 `std::sync::Arc<str>`，`[X]` 是 `tenon_std::List<X>`，`(dict K V)` 是 `tenon_std::Dict<K, V>`。
 
 <details>
 <summary>细节</summary>

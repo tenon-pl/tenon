@@ -71,7 +71,7 @@ r = (compile "a+b")
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` 是库的 Rust 包，写进生成的 crate 的 `Cargo.toml`（《[标准库](std_cn.md#crates)》 第 1 节）。它来自 crates.io、一个目录（`@path`）或一个 git 仓库（`@git`，可带 `@branch`、`@tag` 或 `@rev`）。
 - `(rust MODULE)` 给出 `extern` 和 `foreign` 默认的 Rust 路径 `MODULE::NAME`；`@rust PATH` 给一项另写路径（《[标准库](std_cn.md#rust-paths)》 第 1 节）。
 - 方法和关联函数照 Rust 的完整路径写，`self` 是第一个参数。
-- `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、别的整数类型、`f64`、`f32`、`text`、`[X]`、`X?`、元组。
+- `(foreign @rust PATH NAME obj)` 声明库的类型（第 4 节）。库也可以直接用 std 的类型：`num`、别的整数类型、`f64`、`f32`、`text`、`[X]`、`X?`、元组，和 `(dict K V)`，它是 `tenon_std::Dict`（《[宿主怎样登记](host_cn.md)》 第 7 节）。
 
 <details>
 <summary>例子</summary>

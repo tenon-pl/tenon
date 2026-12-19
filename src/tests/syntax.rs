@@ -124,8 +124,8 @@ fn number_pipelines_and_written_last_parameters() {
     let gt = args(&read("(table num num)", "(if (((put 1 2) |> entries) > 3) id id)"))[0].clone();
     let Some((o, ops)) = op_written(&gt) else { panic!("{gt:?}") };
     let (">", [Pipe::Seq(steps), three]) = (o.as_str(), &ops[..]) else { panic!("{gt:?}") };
-    let put = app("put", vec![word(1), word(2)]);
-    assert_eq!((&steps[..], three), (&[put, app("entries", vec![])][..], &word(3)), "a pipeline that ends in a number is a sequence");
+    let put = app("table.put", vec![word(1), word(2)]);
+    assert_eq!((&steps[..], three), (&[put, app("table.entries", vec![])][..], &word(3)), "a pipeline that ends in a number is a sequence");
     let distinct = || app("distinct", vec![]);
     let index = |mut a: Vec<Pipe>| {
         a.insert(0, word(0));
@@ -135,7 +135,7 @@ fn number_pipelines_and_written_last_parameters() {
     let same = app("same", vec![index(vec![]), index(vec![g])]);
     let p = read("[num]", "g = distinct |> (if (same (index 0) (index 0 g)) distinct distinct)");
     assert_eq!(p, Pipe::Seq([bind("g", distinct()), app("if", vec![same, distinct(), distinct()])].into()), "the written last parameter follows the other arguments");
-    assert_eq!(args(&read("(table num num)", "(if (entries (id)) id id)"))[0], app("entries", vec![app("id", vec![])]));
+    assert_eq!(args(&read("(table num num)", "(if (entries (id)) id id)"))[0], app("table.entries", vec![app("id", vec![])]));
 }
 
 /// The operator `p` is a call of, as written, and its operands.
@@ -176,7 +176,7 @@ fn operators_nest_by_precedence() {
 #[test]
 fn numbers_and_hyphens() {
     let (c, p) = probe("k = 0", "(table num num)", "id |> k = entries-entries").unwrap();
-    assert_eq!(steps(&p)[1], Pipe::assign(global(&c, "k"), None, op("-", vec![app("entries", vec![]), app("entries", vec![])])));
+    assert_eq!(steps(&p)[1], Pipe::assign(global(&c, "k"), None, op("-", vec![app("table.entries", vec![]), app("table.entries", vec![])])));
     assert_eq!(probe("k = 0", "(table num num)", "id |> (if (k-1 > entries-entries) id id)").unwrap().1, probe("k = 0", "(table num num)", "id |> (if (k - 1 > entries - entries) id id)").unwrap().1);
     let p = read("[num]", "(if 1 empty distinct distinct)");
     let resolve = |n: &str| crate::host::builtins::resolve(crate::sym::Full::of_text(n)).unwrap();

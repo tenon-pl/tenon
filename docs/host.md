@@ -153,6 +153,7 @@ std registers through the same route (`word`, `carried`, `foreign`):
 | `f32` | `f32` | `float` |
 | `text` | `std::sync::Arc<str>` | `str` |
 | `array` | `tenon_std::List<$a>` (`$a` stands for the parameter's Rust type; in process `List<Value>` in an object) | `obj` |
+| `dict` | `tenon_std::Dict<$k, $v>` (in process `Dict<Value, Value>` in an object) | `obj` |
 
 **Registry queries**
 
@@ -509,7 +510,7 @@ Code made by `NativeFn::of` keeps a description of its Rust function, given by `
 - Whether an implementation of `eq` or `show` is structural is marked by the `impl` item in the source (`(impl @structural (eq sym) (extern ...))`, [Traits and impls](traits.md) section 2), independent of how the code is registered.
 - Unmarked ones always run their code.
 - The code of the toy host's `(eq sym)`, `(show sym)` and `(show tally)` is just `Foreign::same` and `Foreign::show`, so they are marked.
-- std marks `(eq num)`, `(eq T)` for each other number type `T` (`u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `f32`, `f64`), `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)`.
+- std marks `(eq num)`, `(eq T)` for each other number type `T` (`u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `f32`, `f64`), `(eq text)`, `(eq [a])`, `(eq a?)`, `(eq (dict k v))`, `(show num)` and `(show text)`.
 
 **Errors**
 
@@ -1000,18 +1001,24 @@ pub fn show_sym(s: &Sym) -> String {
 | `f64`, `f32` | `float`: the values of the types registered with this Rust type (std's `f64` and `f32`) |
 | `Arc<str>`, `String` | `str` |
 | std's `List<T: Data>` | std's lists (`obj`), each element read as `T` |
+| std's `Dict<K: Data, V: Data>` | std's maps (`obj`), each key read as `K` and each value as `V` |
 | `Value` | any value; generic functions are instantiated on it |
-| `&T` (`T: RepRef`) | borrowed, not copied: `&Sym`, `&str`, std's `&List<Value>`, `&Value` |
+| `&T` (`T: RepRef`) | borrowed, not copied: `&Sym`, `&str`, std's `&List<Value>` and `&Dict<Value, Value>`, `&Value` |
 | `Option<A>` | `X?` |
 | `(A, B)`, ... | tuples, at most 12 positions (Rust implements its traits for no longer ones); a generic function at `Value` takes longer ones |
 
 `Ret` (results):
 
-- Any `Rep` type (std's `List<T>` among them), `Value`.
+- Any `Rep` type (std's `List<T>` and `Dict<K, V>` among them), `Value`.
 - `Option<T>`: `None` is none, `Some(x)` is the `some` of `x`.
 - `(A, B)`, ... (at most 12 positions).
 - `()`: declarations with no result (`print`, `assert`).
 - `Result<T, Error>`: the code's own failures; the whole result, not a part of one.
+
+**std's maps** (`tenon_std::Dict`)
+
+- `Dict::of_value(&v)` gives the `Dict<Value, Value>` of a value that is a map, as that of a global variable (section 8); `iter()` gives its entries in order, `len()` their number.
+- A host makes and changes one with the functions of `tenon_std::dict`, which take the order of the keys, a `tenon_std::num::Ord<K>`: the dictionary of `where k: ord` the host function is given, or one of the host's own. A declaration-only library takes and gives a `Dict<K, V>` of the Rust types of compiled code.
 
 **Values do not cross threads**
 
@@ -1065,7 +1072,7 @@ pub fn show_sym(s: &Sym) -> String {
 Types that implement `Rep`:
 
 - `i64`, `u64`, `u32`, `u8`, `u16`, `i8`, `i16`, `i32` (`word`; the word is `x as u64`);
-- `f64`, `f32` (`float`); `Arc<str>`, `String` (`str`); `Foreign + Clone` (`obj`); a library implements it for its own types (std's `List<T>`, `obj`), and, for one with type parameters that compiled code holds at another Rust type of them (`List<String>` for `[text]`), `rt::Each`, which makes each part anew (section 10.6).
+- `f64`, `f32` (`float`); `Arc<str>`, `String` (`str`); `Foreign + Clone` (`obj`); a library implements it for its own types (std's `List<T>` and `Dict<K, V>`, `obj`), and, for one with type parameters that compiled code holds at another Rust type of them (`List<String>` for `[text]`), `rt::Each`, which makes each part anew (section 10.6).
 - `from_value` does not fail: the check already ensures the argument has the parameter's type.
 
 **Values do not cross threads**
@@ -1419,7 +1426,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is the type of a tuple of them) |
 
 - So an `rt::Long` nests as deep as the logarithm of its number of groups, and rustc's checks of its types stay within the default `recursion_limit` at any length (a chain of 12 positions per level reached it at about 1500 positions).
-- std's foreign types: `num` is `i64`, the other number types are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`.
+- std's foreign types: `num` is `i64`, the other number types are the Rust types of the same names, `text` is `std::sync::Arc<str>`, `[X]` is `tenon_std::List<X>`, `(dict K V)` is `tenon_std::Dict<K, V>`.
 
 <details>
 <summary>Details</summary>

@@ -5,6 +5,7 @@
 //! implemented for), and the Rust types of their foreign types. The `tenon` command
 //! (`src/bin/tenon.rs`) runs programs with it alone.
 
+pub mod dict;
 pub mod float;
 pub mod int;
 pub mod io;
@@ -21,13 +22,14 @@ use tenon_lang::RunDict;
 use tenon_lang::{RunCond, RunStep};
 use std::sync::Arc;
 
+pub use dict::Dict;
 pub use list::List;
 
 /// The sources of the language's modules, which every program opens, in the order they are
 /// read: `opt` first, since `X?` is written in the others; a source settles the constraints of
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
-/// come next; `f64` and `text`, which no library opens, last.
-pub(crate) const SOURCES: [(&str, &str); 7] = [
+/// come next; `f64`, `text` and `dict`, which no library opens, last.
+pub(crate) const SOURCES: [(&str, &str); 8] = [
     ("opt", include_str!("opt.tn")),
     ("num", include_str!("num.tn")),
     ("io", include_str!("io.tn")),
@@ -35,6 +37,7 @@ pub(crate) const SOURCES: [(&str, &str); 7] = [
     ("pipe", include_str!("pipe.tn")),
     ("f64", include_str!("f64.tn")),
     ("text", include_str!("text.tn")),
+    ("dict", include_str!("dict.tn")),
 ];
 
 /// The function `$f` of std's Rust with its path, for `Library::typed`.
@@ -142,6 +145,7 @@ pub fn library() -> Library {
     l.carried::<f64>("f64", "f64", Carrier::Float);
     l.carried::<Arc<str>>("text", "std::sync::Arc<str>", Carrier::Str);
     l.foreign::<list::Values>("tenon_std::List<$a>");
+    l.foreign::<dict::Values>("tenon_std::Dict<$k, $v>");
     l.typed("@prefix num.!", named!(num::not));
     l.typed("num.div", named!(num::div));
     l.typed("num.(eq f64).==", named!(float::eq));
@@ -258,6 +262,16 @@ pub fn library() -> Library {
     l.typed("list.sort", named!(list::sort::<Value, RunDict>));
     l.typed("list.sort_by", named!(list::sort_by::<Value, Value, RunDict, RunStep<Value, Value>>));
     l.typed("list.group_by", named!(list::group_by::<Value, Value, RunDict, RunStep<Value, Value>>));
+    l.typed("dict.of", named!(dict::of::<Value, Value, RunDict>));
+    l.typed("dict.get", named!(dict::get::<Value, Value, RunDict>));
+    l.typed("dict.put", named!(dict::put::<Value, Value, RunDict>));
+    l.typed("dict.remove", named!(dict::remove::<Value, Value, RunDict>));
+    l.typed("dict.length", named!(dict::length::<Value, Value>));
+    l.typed("dict.entries", named!(dict::entries::<Value, Value>));
+    l.typed("dict.keys", named!(dict::keys::<Value, Value>));
+    l.typed("dict.values", named!(dict::values::<Value, Value>));
+    l.typed("dict.(eq (dict k v)).==", named!(dict::eq::<Value, Value, RunDict, RunDict>));
+    l.typed("dict.(show (dict k v)).show", named!(dict::show::<Value, Value, RunDict, RunDict>));
     l.typed("opt.then", named!(opt::then::<Value, Value, RunStep<Value, Option<Value>>>));
     l.typed("opt.is_some", named!(opt::is_some::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));

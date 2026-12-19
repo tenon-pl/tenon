@@ -67,6 +67,7 @@
 | `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | std（`tenon-std/src/io.tn`） |
 | `f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
 | `text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `dict` | 外部类型 `dict`，`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | std（`tenon-std/src/dict.tn`）；不是每个程序都打开，由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |
 
 <a id="import"></a>
@@ -143,7 +144,7 @@ keep = 2
 
 **打开**
 
-- std 的 `f64` 不打开，要 `import`（《[标准库](std_cn.md#f64)》 第 7 节）。
+- std 的 `f64`、`text`、`dict` 不打开，要 `import`（《[标准库](std_cn.md#f64)》 第 7 到 9 节）。
 - 所以 `none`、`some` 在每个程序里看得见：程序自己定义的 `none`（`(def (none) 3)`）是第二个，之后不带模块写的 `none` 就是它（第 4 节）；std 的写 `opt.none`。
 - 要用导入的文件打开的模块，就自己导入，同一个文件只读一次。
 - 登记的源只打开它导入的模块，从不打开每个程序都打开的或别的库打开的：std 自己的源在用到 `num` 的地方导入 `num`。所以宿主打开一个声明了 `a`（外部类型、类型定义或 trait）的模块，std 的 `a` 仍是类型变量。

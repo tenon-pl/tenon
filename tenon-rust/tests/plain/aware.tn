@@ -2,6 +2,7 @@
 
 (import num)
 (import io)
+(import @qualified dict)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib)
@@ -45,5 +46,11 @@
 (extern (twin n:num) (twin num))
 # The second of t.
 (extern (second t:(twin num)) num)
+# The sum of the values of d, a map of std.
+(extern (total d:(dict.dict text num)) num)
+# d as it is.
+(extern (counts d:(dict.dict text num)) (dict.dict text num))
+# The sum of the values of all ds.
+(extern (totals ds:[(dict.dict text num)]) num)
 # cs written by Debug.
 (extern (debugged cs:[coin]) text)

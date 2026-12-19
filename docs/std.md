@@ -2,11 +2,11 @@
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
-- The modules are `opt`, `list`, `pipe`, `num`, `io`, `f64` and `text`, together called **std**.
-- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64,text}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
+- The modules are `opt`, `list`, `pipe`, `num`, `io`, `f64`, `text` and `dict`, together called **std**.
+- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64,text,dict}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, the others import `num`, and `text` also `io` and `list` ([Names and modules](modules.md#import) section 3).
-- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64` and `text` are not opened: a program writes `(import f64)` or `(import @qualified f64)` (sections 7 and 8).
+- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, the others import `num`, and `text` and `dict` also `io` and `list` ([Names and modules](modules.md#import) section 3).
+- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64`, `text` and `dict` are not opened: a program writes `(import f64)` or `(import @qualified f64)` (sections 7 to 9).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
@@ -29,7 +29,7 @@ l = [1, 2]                                      # [1, 2]
 
 A builtin function's signature is declared with `extern` in a registered source, and its body is implemented in Rust.
 
-- The sources are std's seven and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
+- The sources are std's eight and those a host registers ([How a host registers](host.md)); all of them are read when `install` runs at the start of the process.
 - A host lists with `Library::opens` the modules every program opens; functions of other modules are visible only after the program `import`s that module.
 - `extern` may only be written in the sources the language and the host register; writing it in an imported file or a pipeline is an error.
 
@@ -242,7 +242,7 @@ The attributes of an `extern` are `@pure`, `@at`, `@prefix` (Operators, below) a
 
 **`@pure`**
 
-- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith`, `bitwise` and `number`; the `show` methods in `io`; `list`'s `filter any all empty length index distinct map flat_map filter_map one concat push`; `pipe`'s `id union same`; all of `f64` and `text`.
+- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith`, `bitwise` and `number`; the `show` methods in `io`; `list`'s `filter any all empty length index distinct map flat_map filter_map one concat push`; `pipe`'s `id union same`; all of `f64`, `text` and `dict`.
 - `first`, `if`, `print` and `assert` do not.
 
 **`@at`**
@@ -370,7 +370,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 
 - std's are registered by the library `std` of the crate `tenon-std` (`list.index`, `num.if`, `num.(ord num).<`, ...), which also gives whether a condition is 0, and the names of `num` and `text`. A host's are registered by the host's library ([How a host registers](host.md)).
 - The core reads code only through the registry and does not use the names `num` and `text`.
-- std marks `(eq num)`, `(eq f64)`, the other `eq`s of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(show num)` and `(show text)` `@structural`.
+- std marks `(eq num)`, `(eq f64)`, the other `eq`s of the ten number types, `(eq text)`, `(eq [a])`, `(eq a?)`, `(eq (dict k v))`, `(show num)` and `(show text)` `@structural`.
 - A literal is written out by the `show` impl of its type; the core finds this impl through the trait, not by name.
 - The positions of a tuple are read by destructuring binding, not through builtin functions ([Tuples](tuples.md#reading) section 2).
 
@@ -467,6 +467,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 - `num`'s `(foreign @rust i64 num word)`, `(foreign @rust f64 f64 float)`, `(foreign @rust u8 u8 word)` and the other six integer types, and `(foreign @rust f32 f32 float)`.
 - `io`'s `(foreign @rust std::sync::Arc<str> text str)`.
 - `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`.
+- `dict`'s `(foreign @clone @rust tenon_std::Dict<$k, $v> (dict k v) obj)`, a map, an `obj` as a list is (section 9).
 - The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
 - std writes no junctions: how a list is handed to the next step at a junction is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
 - `:browse` writes a module's `(foreign ...)` items first, without the Rust-side `@rust` and `@clone`.
@@ -487,8 +488,8 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 
 The Rust functions and Rust traits declared by std's sources are in the crate `tenon_std`, one module per std module.
 
-- The modules are `tenon_std::num`, `io`, `list`, `opt`, `pipe` and `text`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of the integer types are in `tenon_std::int`, `num`'s in `int::i64`.
-- The crate root also holds the Rust type of lists `tenon_std::List` and std's registration `tenon_std::library()`.
+- The modules are `tenon_std::num`, `io`, `list`, `opt`, `pipe`, `text` and `dict`; `f64`'s is `tenon_std::float`, where the operators and `show` impls of `f64` and `f32` are too. Those of the integer types are in `tenon_std::int`, `num`'s in `int::i64`.
+- The crate root also holds the Rust types of lists and maps, `tenon_std::List` and `tenon_std::Dict`, and std's registration `tenon_std::library()`.
 - Like a host, std's Rust uses only `tenon-lang`'s public names, and of `tenon_lang::rt` (the runtime of code compiled to Rust) only the `pub` items (the start of [How a host registers](host.md)).
 - They are all typed host functions ([How a host registers](host.md) section 3); when a declaration is polymorphic they are generic, and function parameters and constraint dictionaries are generic type parameters too.
 
@@ -1193,5 +1194,79 @@ s = "name: 中文"
 - `contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num`: `(contains 1 "a")`
 - `repeat takes n:num; "a" gives text, not a num`: `(repeat "a" 3)`
 - `import text: the source registered as text and the file text.tn are both module text`: in a directory with a file `text.tn` of its own
+
+</details>
+
+<a id="dict"></a>
+## 9. Module dict
+
+Maps from keys to values, each key once, whose entries are in ascending key order.
+
+- The type is `(dict k v)`, a foreign type with two parameters: `(dict text num)` maps texts to numbers. It has no notation of its own and no literal: `(of [("a", 1)])` makes one, and `(of [])` is the empty one.
+- This module is opened by no library, as `text` (section 8): a program writes `(import dict)`, or `(import @qualified dict)` and then full names (`dict.get`, the type `(dict.dict text num)`). With `(import dict)` the types choose between `list.length` and `dict.length` ([Evaluation](evaluation.md#by-types) section 3.7).
+- A map does not change: `put` and `remove` give another one, and the one they were given stays as it was.
+
+```text
+(foreign (dict k v) obj)
+(extern @pure (dict.of l:[(k, v)]) (dict k v) where k: ord)
+(extern @pure (dict.get key:k d:(dict k v)) v? where k: ord)
+(extern @pure (dict.put key:k value:v d:(dict k v)) (dict k v) where k: ord)
+(extern @pure (dict.remove key:k d:(dict k v)) (dict k v) where k: ord)
+(extern @pure (dict.length d:(dict k v)) num)
+(extern @pure (dict.entries d:(dict k v)) [(k, v)])
+(extern @pure (dict.keys d:(dict k v)) [k])
+(extern @pure (dict.values d:(dict k v)) [v])
+(impl @structural (eq (dict k v)) (extern @pure (== x:(dict k v) y:(dict k v)) num where k: eq, v: eq))
+(impl (show (dict k v)) (extern @pure (show d:(dict k v)) text where k: show, v: show))
+```
+
+| Function | Meaning |
+|---|---|
+| `(of L)` | The map of the pairs of key and value of `L`, as `put` of one after another gives it: of equal keys the last value counts |
+| `(get KEY)` | The value of `KEY`, giving `v?`: none where the map does not have the key |
+| `(put KEY VALUE)` | The map with `VALUE` for `KEY`: an entry more, or the entry of that key with the new value |
+| `(remove KEY)` | The map without the entry of `KEY`; the same map where it does not have the key |
+| `length` | The number of entries |
+| `entries` | The pairs of key and value, in ascending key order; `(of (entries d))` is `d` |
+| `keys`, `values` | The keys, and the values, in the order of `entries` |
+
+- **Keys** need `ord` and nothing else: numbers, texts, tuples of those, and a type of the program with `@derive ord` or an `ord` of its own. Two keys are the same when neither comes before the other by `<`.
+- **The first key stays.** Where `put` gives an entry a new value, and where `of` gets equal keys, the key is the one that was there first, as in `group_by` (section 3). It shows only where keys that are the same are written differently: `(put (-0.0) "b" (of [(0.0, "a")]))` is `{0.0: b}`.
+- **An unordered key, such as NaN,** is one that is not `<=` itself, as in `sort_by` (section 3). It is the same as no key, itself included: `get` gives none, `remove` changes nothing, and each `put` adds an entry. These entries come after all others, in the order they were added: `(of [(nan, 1), (2.0, 2), (nan, 3)])` is `{2.0: 2, nan: 1, nan: 3}`.
+- `==` needs `eq` of the keys and of the values: two maps are equal when they have the same number of entries and the entries at each position are equal. How a map was made does not matter. `ord`, `plus` and `zero` have no impl for maps.
+- `show` needs `show` of the keys and of the values: `{a: 1, b: 2}`, each written as in a list, and `{}` for the empty one. It is for reading only; the language does not read it back.
+- A **set** is a map whose values say nothing: `(of (list.map (id, 1) l))` has each distinct member of `l` as a key, `keys` gives them in order, and `(is_some (get x s))` asks for one.
+
+```tenon
+(import dict)
+(def (tally seen:(dict text num) w:text) (put w ((else 0 (get w seen)) + 1) seen))
+(print (fold tally (of []) ["b", "a", "b"]))      # writes {a: 1, b: 2}
+d = (of [(2, "b"), (1, "a"), (2, "c")])
+(print d (get 2 d) (get 5 d) (length d))          # writes {1: a, 2: c} c none 2
+(print (put 5 "e" d) (remove 1 d) d)              # writes {1: a, 2: c, 5: e} {2: c} {1: a, 2: c}
+counts = (fold tally (of []) ["b", "c", "a", "b", "c", "b"])
+counts |> entries |> (filter ((_, n) = id |> n > 1)) |> reverse   # [(c, 2), (b, 3)]
+members = (of (list.map (id, 1) ["b", "a", "b"]))
+(print (keys members) (is_some (get "a" members)) (is_some (get "c" members)))   # writes [a, b] 1 0
+(of (group_by (id % 3) [5, 4, 3, 2, 1]))          # {0: [3], 1: [4, 1], 2: [5, 2]}
+```
+
+- `get`, `put` and `remove` compare about as many keys as the logarithm of the number of entries, `of` as many as sorting the list does; `length` takes the same time for every map, and `entries`, `keys`, `values`, `==` and `show` go through the entries once.
+- `put` and `remove` change the map in place where nothing else holds it, as in a `fold`; where the program still holds it, only the nodes on the way to the changed entry are made anew, about as many as the logarithm of the number of entries, and both maps share the others, so keeping old maps is cheap.
+- Whatever the `ord` of a program's type says, even what no order says, a run goes on and each operation takes the time above; which entries `get`, `put` and `remove` find is then not told.
+
+<details>
+<summary>Details</summary>
+
+- The Rust code is in `tenon_std::dict`. The type `tenon_std::Dict<K, V>` is a balanced search tree whose nodes are shared (`Rc`); its clone takes the same time for every map.
+- In process a map is an object holding a `Dict<Value, Value>`, which a host reads with `tenon_std::Dict::of_value` ([How a host registers](host.md) section 7). In Python it is a `Foreign` ([Python bindings](python.md#values) section 3).
+
+**Errors**
+
+- `unknown name of; of is dict.of, which this program does not import: (import dict)`: `of` written with neither import
+- `of: [num] has no ord: write (impl (ord [a]) ...)`: `(of [([1], 2)])`, a key that is a list
+- `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`: `(print (of []))`; `m:(dict num text) = (of [])` tells it
+- `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`: `(get "a" (of [(1, 2)]))`
+- `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import dict)`
 
 </details>

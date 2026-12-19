@@ -68,5 +68,5 @@ fn settings_bind_texts_and_floats_in_place_of_their_definitions() {
     assert!(!s.set_float("program.rate", 0.1) && !s.set_float("program.ratio", 0.1f32), "another Rust type");
     assert!(!s.set_str("toy.limit", "3") && !s.set_word("toy.mode", 3i64) && !s.set_float("toy.limit", 3.0) && !s.set_word("limit", 3i64) && !s.set_word("toy.budget", 3i64), "a name in full, of a type with the carrier");
     let got = run(|o| tenon_lang::rt::run(o, |cx| globals::run_with(cx, &s)));
-    assert_eq!(got, "print: 0.1 0.1\nprint: set 7\nprint: set 7\nmemo hits: 0\n");
+    assert_eq!(got, "print: 0.1 0.1\nprint: set 7\nprint: set 7\nprint: {a: 1, b: 2}\nmemo hits: 0\n");
 }
