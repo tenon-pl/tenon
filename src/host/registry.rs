@@ -10,6 +10,7 @@ use super::rep::{Carrier, Native, Shape, of_carrier};
 use crate::sym::{Full, Sym};
 use crate::types::{Sig, Ty};
 use super::value::Foreign;
+use crate::parse::source::{Text, Written, placing, registered_name, registered_text, written};
 use std::any::{Any, TypeId};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -251,9 +252,12 @@ macro_rules! typed {
 }
 
 /// An item of a registered source: the line it starts on, the comment line right before it,
-/// and its code on one line (empty for `extern`, `rust`, `crate` and `impl` items, which are read
-/// from their place in the source).
-pub(crate) type Item = (usize, Option<String>, String);
+/// and the place of its text in the source, from its first code as `source::items_of` starts it.
+pub(crate) struct Item {
+    pub(crate) line: usize,
+    pub(crate) doc: Option<String>,
+    pub(crate) span: std::ops::Range<usize>,
+}
 
 /// The items of a registered source the language reads before any program, by their head.
 #[derive(Default)]
@@ -265,32 +269,24 @@ pub(crate) struct Items {
     pub(crate) impls: Vec<Item>,
     /// Its `(infix ...)` and `(prefix ...)` items.
     pub(crate) fixities: Vec<Item>,
-    /// Each of `fixities` read: its line, whether it is `prefix`, its symbols.
-    fixities_read: std::sync::OnceLock<Vec<(usize, bool, Vec<Sym>)>>,
+    /// Each of `fixities` read (`read_fixities`): its line, whether it is `prefix`, its symbols.
+    fixities_read: Vec<(usize, bool, Vec<Sym>)>,
     /// The source's `(rust MODULE)`, one at most.
     pub(crate) rust: Vec<Item>,
     /// The source's `(crate ...)` items, and each read (`read_names`).
     pub(crate) crates: Vec<Item>,
     pub(crate) crate_read: Vec<crate::parse::reader::CrateItem>,
-    /// The text of each of `externs`, `foreign` and `rust` in the source.
-    pub(crate) extern_spans: Vec<std::ops::Range<usize>>,
-    pub(crate) foreign_spans: Vec<std::ops::Range<usize>>,
-    pub(crate) rust_spans: Vec<std::ops::Range<usize>>,
-    pub(crate) crate_spans: Vec<std::ops::Range<usize>>,
     /// The `extern` items read (`read_externs`), in order.
     pub(crate) read: Vec<crate::parse::reader::Extern>,
     /// What was read of each of `impls`, where it lexes and its parts are those of its text.
     pub(crate) impl_read: Vec<Option<ImplRead>>,
-    /// The place in the source of the text of each of `impls`, from its first code as
-    /// `source::items_of` starts it, so that its tokens' places are the item's.
-    pub(crate) impl_spans: Vec<std::ops::Range<usize>>,
     /// Every item of the source and its line (`source::items_of`), which the prelude reads, and
     /// their tokens where the source lexes (`source::items_lexed`).
     pub(crate) lexed: crate::parse::source::LexedItems<'static>,
     /// The modules its imports open, which its declarations see.
     pub(crate) opens: Vec<Sym>,
-    /// The module of each of its imports and the import's line.
-    imports: Vec<(usize, Sym)>,
+    /// The module of each of its imports and the import's text.
+    imports: Vec<(&'static str, Sym)>,
 }
 
 /// What `install` read of an `impl` item of a registered source, which the prelude's reading of
@@ -311,86 +307,106 @@ pub(crate) struct ImplRead {
 
 type Bucket = fn(&mut Items) -> &mut Vec<Item>;
 
-type Spans = fn(&mut Items) -> Option<&mut Vec<std::ops::Range<usize>>>;
-
 impl Items {
     /// The items of `text`, read once.
-    pub(crate) fn of(text: &'static str) -> Result<Items, String> {
+    pub(crate) fn of(text: &'static str) -> Result<Items, CheckError> {
         let lexed = match crate::parse::source::items_lexed(text) {
             Some(l) => l,
-            None => crate::parse::source::LexedItems::unlexed(crate::parse::source::items_of(text).map_err(|e| e.into_message())?),
+            None => crate::parse::source::LexedItems::unlexed(crate::parse::source::items_of(text)?),
         };
         let mut items = Items::default();
         let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
         for &(line, item) in &lexed.items {
             if item.starts_with("(import") {
-                let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| format!("line {line}: {}", e.into_message()))?;
-                items.imports.push((line, m));
+                let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| e.at(Some(&written(item))))?;
+                items.imports.push((item, m));
                 if !qualified && !items.opens.contains(&m) {
                     items.opens.push(m);
                 }
             }
-            let Some((bucket, spans)) = Items::bucket(item) else { continue };
-            let span = at(item)..at(item) + item.len();
-            if let Some(s) = spans(&mut items) { s.push(span.clone()) }
-            // These are read from their place in the source, `extern`, `rust` and `crate` ones
-            // written on one line only where they do not lex (`read_item`).
-            let from_span = ["(extern", "(rust", "(crate", "(impl"].iter().any(|h| item.starts_with(h));
-            let decl = if from_span { String::new() } else { one_line(item) };
-            bucket(&mut items).push((line, doc_before(text, at(item)), decl));
-            if items.impls.len() > items.impl_spans.len() {
-                items.impl_spans.push(span);
-            }
+            let Some(bucket) = Items::bucket(item) else { continue };
+            bucket(&mut items).push(Item { line, doc: doc_before(text, at(item)), span: at(item)..at(item) + item.len() });
         }
         items.lexed = lexed;
         Ok(items)
     }
 
-    /// Reads the `extern` items of the source `text` into `read`; an error gives the line of the
-    /// item.
-    pub(crate) fn read_externs(&mut self, text: &'static str) -> Result<(), String> {
-        for ((n, ..), span) in self.externs.iter().zip(&self.extern_spans) {
-            let at = |e: String| format!("line {n}: {e}");
-            let e = read_item(text, span.clone(), &self.lexed, crate::parse::reader::extern_item_static, crate::parse::reader::extern_item).map_err(|e| at(e.into_message()))?;
-            self.read.push(e);
-        }
+    /// What `f` reads of the tokens and the text of `item`, one of the source `text`; its error is at the
+    /// item where it names no finer place.
+    pub(crate) fn read_item<T>(&self, text: &'static str, item: &Item, f: impl FnOnce(&[crate::parse::lexer::Token<'static>], &'static str) -> Result<T, CheckError>) -> Result<T, CheckError> {
+        let src = &text[item.span.clone()];
+        let read = match self.lexed.at(item.span.start) {
+            Some(toks) => f(toks, src),
+            None => crate::parse::lexer::lex(src).and_then(|toks| f(&toks, src)),
+        };
+        read.map_err(|e| e.at(Some(&written(src))))
+    }
+
+    /// Reads the `extern` items of the source `text` into `read`.
+    pub(crate) fn read_externs(&mut self, text: &'static str) -> Result<(), CheckError> {
+        self.read = self.externs.iter().map(|i| self.read_item(text, i, crate::parse::reader::extern_item_static)).collect::<Result<_, _>>()?;
+        Ok(())
+    }
+
+    /// Reads the `(infix ...)` and `(prefix ...)` items of the source `text`, which `declares` looks in.
+    pub(crate) fn read_fixities(&mut self, text: &'static str) -> Result<(), CheckError> {
+        let read = |i: &Item| {
+            let (f, syms) = self.read_item(text, i, crate::parse::reader::fixity_item)?;
+            Ok((i.line, f.assoc == crate::parse::names::Assoc::Prefix, syms))
+        };
+        self.fixities_read = self.fixities.iter().map(read).collect::<Result<_, CheckError>>()?;
         Ok(())
     }
 
     /// Whether an `(infix ...)` item, or `(prefix ...)` where `prefix`, before the line `line`
     /// declares the operator `sym`.
     pub(crate) fn declares(&self, sym: &str, prefix: bool, line: usize) -> bool {
-        let read = self.fixities_read.get_or_init(|| {
-            let read = |(n, _, code): &Item| {
-                let (f, syms) = crate::parse::lexer::lex(code).and_then(|t| crate::parse::reader::fixity_item(&t, code)).ok()?;
-                Some((*n, f.assoc == crate::parse::names::Assoc::Prefix, syms))
-            };
-            self.fixities.iter().filter_map(read).collect()
-        });
-        read.iter().any(|(n, p, syms)| *n < line && *p == prefix && syms.iter().any(|s| *s == sym))
+        self.fixities_read.iter().any(|(n, p, syms)| *n < line && *p == prefix && syms.iter().any(|s| *s == sym))
     }
 
-    /// The list an item starting with `code` goes to, by its head, and the list of its text's
-    /// place where it is kept apart from `impl_spans`.
-    fn bucket(code: &str) -> Option<(Bucket, Spans)> {
+    /// The text of the item that declares the `extern` named `name` in the source `text`, its part where it is a
+    /// method of an `impl`; the `nth` of that name.
+    pub(crate) fn extern_text(&self, text: &'static str, name: Sym, nth: usize) -> Option<&'static str> {
+        let items = self.externs.iter().zip(&self.read).filter(|(_, e)| e.name == name).map(|(i, _)| &text[i.span.clone()]);
+        let methods = self.impl_read.iter().zip(&self.impls).filter_map(|(r, i)| Some((r.as_ref()?, &text[i.span.clone()]))).flat_map(|(r, src)| {
+            let parts = r.parts.iter().map(|p| &r.toks[p.clone()]).filter(|t| crate::types::traits::starts_extern(t));
+            let of = move |e: &crate::parse::reader::ExternHead| name == *method_key(r.tr, r.head, e.name);
+            parts.zip(&r.externs).filter(move |(_, e)| of(e)).map(|(t, _)| &src[t[0].start as usize..t[t.len() - 1].end as usize]).collect::<Vec<_>>()
+        });
+        items.chain(methods).nth(nth)
+    }
+
+    /// The list an item starting with `code` goes to, by its head.
+    fn bucket(code: &str) -> Option<Bucket> {
         let head = code.strip_prefix('(')?;
         let end = head.find(|c: char| c.is_whitespace() || c == '(' || c == ')');
         Some(match &head[..end.unwrap_or(head.len())] {
-            "foreign" => (|i| &mut i.foreign, |i| Some(&mut i.foreign_spans)),
-            "trait" => (|i| &mut i.traits, |_| None),
-            "type" => (|i| &mut i.types, |_| None),
-            "extern" => (|i| &mut i.externs, |i| Some(&mut i.extern_spans)),
-            "impl" => (|i| &mut i.impls, |_| None),
-            "infix" | "prefix" => (|i| &mut i.fixities, |_| None),
-            "rust" => (|i| &mut i.rust, |i| Some(&mut i.rust_spans)),
-            "crate" => (|i| &mut i.crates, |i| Some(&mut i.crate_spans)),
+            "foreign" => |i| &mut i.foreign,
+            "trait" => |i| &mut i.traits,
+            "type" => |i| &mut i.types,
+            "extern" => |i| &mut i.externs,
+            "impl" => |i| &mut i.impls,
+            "infix" | "prefix" => |i| &mut i.fixities,
+            "rust" => |i| &mut i.rust,
+            "crate" => |i| &mut i.crates,
             _ => return None,
         })
     }
 }
 
+/// The name of the method `name` of the `impl` of the trait written `tr` for the type written `head`:
+/// `(TRAIT TYPE).NAME`.
+fn method_key(tr: Sym, head: Sym, name: Sym) -> Sym {
+    let t = crate::parse::names::split(&tr).1;
+    let mut full = String::with_capacity(t.len() + head.len() + name.len() + 4);
+    for part in ["(", t, " ", &head, ").", &name] {
+        full.push_str(part);
+    }
+    Sym::of(&full)
+}
+
 /// The code of the lines of `item`, each trimmed, joined by a space.
-fn one_line(item: &str) -> String {
+pub(crate) fn one_line(item: &str) -> String {
     let mut decl = String::with_capacity(item.len());
     for (k, l) in item.split('\n').enumerate() {
         if k > 0 {
@@ -414,28 +430,6 @@ fn doc_before(text: &str, at: usize) -> Option<String> {
     }
 }
 
-/// The item at `span` of the source `text`, read by `of_static` from the text's tokens, or by `of`
-/// from its code on one line where the text does not lex as it does.
-fn read_item<T>(
-    text: &'static str,
-    span: std::ops::Range<usize>,
-    lexed: &crate::parse::source::LexedItems<'static>,
-    of_static: fn(&[crate::parse::lexer::Token<'static>], &'static str) -> Result<T, CheckError>,
-    of: fn(&[crate::parse::lexer::Token<'_>], &str) -> Result<T, CheckError>,
-) -> Result<T, CheckError> {
-    if let Some(t) = lexed.at(span.start) {
-        return of_static(t, &text[span]);
-    }
-    let src = &text[span];
-    match crate::parse::lexer::lex(src) {
-        Ok(t) => of_static(&t, src),
-        Err(_) => {
-            let item = one_line(src);
-            of(&crate::parse::lexer::lex(&item)?, &item)
-        }
-    }
-}
-
 /// A registered source, what its module is, and its items.
 pub(crate) struct Source {
     /// The name of the library that registers it.
@@ -446,6 +440,20 @@ pub(crate) struct Source {
     /// The file it was read from (`Library::source_file`), canonical.
     pub(crate) file: Option<std::path::PathBuf>,
     pub(crate) items: Items,
+}
+
+impl Source {
+    /// What `read` makes of the tokens and the text of its item `item`; an error is at its place.
+    pub(crate) fn read_item<T>(&self, item: &Item, mut read: impl FnMut(&[crate::parse::lexer::Token<'static>], &'static str) -> Result<T, CheckError>) -> Result<T, CheckError> {
+        placing(|| registered_text(self), None, || self.items.read_item(self.text, item, &mut read))
+    }
+
+    /// The error that an item defines `name` again, which its item `first` defines.
+    #[cold]
+    pub(crate) fn defined_at(&self, first: &Item, name: Sym) -> CheckError {
+        let at = Written::within(&registered_text(self), &self.text[first.span.clone()]).and_then(|w| w.position());
+        format!("{name} is already defined at {}: a source text defines a name once", at.map_or_else(String::new, |p| p.to_string())).into()
+    }
 }
 
 /// The libraries installed.
@@ -651,8 +659,8 @@ static INSTALLED: OnceLock<&'static Registry> = OnceLock::new();
 /// on the thread that reads it, it is the error naming it, which ends `install`, not a wait.
 pub(crate) struct Table<T: 'static> {
     what: &'static str,
-    read: fn() -> Result<T, String>,
-    cell: OnceLock<Result<T, String>>,
+    read: fn() -> Result<T, CheckError>,
+    cell: OnceLock<Result<T, CheckError>>,
 }
 
 /// The unwinding from a table asked for while it is read, to the frame reading it.
@@ -664,7 +672,7 @@ thread_local! {
 
 impl<T: Send + Sync + 'static> Table<T> {
     /// The table of `what` (`the prelude`) that `read` reads.
-    pub(crate) const fn new(what: &'static str, read: fn() -> Result<T, String>) -> Table<T> {
+    pub(crate) const fn new(what: &'static str, read: fn() -> Result<T, CheckError>) -> Table<T> {
         Table { what, read, cell: OnceLock::new() }
     }
 
@@ -678,7 +686,7 @@ impl<T: Send + Sync + 'static> Table<T> {
     /// The table, or the error of reading it: that of the libraries being checked (`check`) where
     /// some are.
     #[inline]
-    pub(crate) fn get(&'static self) -> &'static Result<T, String> {
+    pub(crate) fn get(&'static self) -> &'static Result<T, CheckError> {
         match (checking(), self.cell.get()) {
             (None, Some(t)) => t,
             (None, None) => self.read_now(&self.cell),
@@ -686,7 +694,7 @@ impl<T: Send + Sync + 'static> Table<T> {
         }
     }
 
-    fn read_now(&'static self, cell: &'static OnceLock<Result<T, String>>) -> &'static Result<T, String> {
+    fn read_now(&'static self, cell: &'static OnceLock<Result<T, CheckError>>) -> &'static Result<T, CheckError> {
         if let Some(t) = cell.get() {
             return t;
         }
@@ -700,7 +708,7 @@ impl<T: Send + Sync + 'static> Table<T> {
             READING.with_borrow_mut(|r| r.retain(|t| *t != me));
             match read {
                 Ok(t) => t,
-                Err(p) if p.downcast_ref::<Reentered>().is_some_and(|r| r.0 == me) => Err(format!("{} is needed while it is read", self.what)),
+                Err(p) if p.downcast_ref::<Reentered>().is_some_and(|r| r.0 == me) => Err(format!("{} is needed while it is read", self.what).into()),
                 Err(p) => std::panic::resume_unwind(p),
             }
         })
@@ -730,9 +738,9 @@ pub(crate) fn is_checking() -> bool {
 
 impl Checking {
     /// What holds the table `t` of these libraries.
-    fn cell<T: Send + Sync + 'static>(&'static self, t: &'static Table<T>) -> &'static OnceLock<Result<T, String>> {
+    fn cell<T: Send + Sync + 'static>(&'static self, t: &'static Table<T>) -> &'static OnceLock<Result<T, CheckError>> {
         let mut tables = self.tables.borrow_mut();
-        let cell = *tables.entry(t as *const Table<T> as usize).or_insert_with(|| Box::leak(Box::new(OnceLock::<Result<T, String>>::new())));
+        let cell = *tables.entry(t as *const Table<T> as usize).or_insert_with(|| Box::leak(Box::new(OnceLock::<Result<T, CheckError>>::new())));
         cell.downcast_ref().expect("the cell of its table")
     }
 }
@@ -779,9 +787,9 @@ pub(crate) fn items_of_source(text: &str) -> Option<&'static crate::parse::sourc
 pub(crate) fn impl_tokens(module: &str, line: usize, text: &str) -> Option<&'static [crate::parse::lexer::Token<'static>]> {
     let source = installed_now()?.source(module)?;
     let items = &source.items;
-    let i = items.impls.binary_search_by_key(&line, |(n, ..)| *n).ok()?;
+    let i = items.impls.binary_search_by_key(&line, |i| i.line).ok()?;
     let read = items.impl_read[i].as_ref()?;
-    std::ptr::eq(&source.text[items.impl_spans[i].clone()], text).then_some(&read.toks[..])
+    std::ptr::eq(&source.text[items.impls[i].span.clone()], text).then_some(&read.toks[..])
 }
 
 /// What `install` read of the `impl` item it lexed as `toks`, and the text `item` as the installed
@@ -790,7 +798,7 @@ pub(crate) fn impl_read(toks: &[crate::parse::lexer::Token<'_>], item: &str) -> 
     let r = installed_now()?;
     let s = r.sources.iter().find(|s| s.text.as_bytes().as_ptr_range().contains(&item.as_ptr()))?;
     let at = item.as_ptr() as usize - s.text.as_ptr() as usize;
-    let i = s.items.impl_spans.binary_search_by_key(&at, |r| r.start).ok()?;
+    let i = s.items.impls.binary_search_by_key(&at, |i| i.span.start).ok()?;
     let read = s.items.impl_read[i].as_ref().filter(|r| std::ptr::eq(&r.toks[..], toks))?;
     Some((read, &s.text[at..at + item.len()]))
 }
@@ -815,20 +823,12 @@ pub fn install(libs: Vec<Library>) -> Result<(), Error> {
         }
         return r.outcome.get().cloned().unwrap_or(Ok(()));
     }
-    let (sources, paths, modules) = check_names(&libs).map_err(|e| misread(&libs, e))?;
+    let (sources, paths, modules) = check_names(&libs).map_err(CheckError::error)?;
     let r: &'static Registry = Box::leak(Box::new(registry(libs, sources, paths, modules)));
     INSTALLED.set(r).unwrap_or_else(|_| unreachable!("installed under the lock"));
-    let outcome = build().map_err(Error::new);
+    let outcome = build().map_err(CheckError::error);
     r.outcome.set(outcome.clone()).unwrap_or_else(|_| unreachable!("installed under the lock"));
     outcome
-}
-
-/// The error `e` of `check_names`, or that of the first source of `libs` whose text is not split
-/// into items, at its place.
-fn misread(libs: &[Library], e: String) -> Error {
-    let sources = libs.iter().flat_map(|l| l.sources.iter().map(|(m, text, ..)| (l.name, *m, *text)));
-    let split = sources.into_iter().find_map(|(lib, m, text)| crate::parse::source::split_error(lib, m, text));
-    split.map_or_else(|| Error::new(e), CheckError::error)
 }
 
 /// The registry of `libs`, whose sources' items are `sources`, the module of each Rust type
@@ -840,25 +840,30 @@ fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<
 }
 
 /// The language's tables of the installed sources, each read once, the ones a table reads
-/// before it: the foreign types, the aliases, the notations, the traits, the types, the `extern`
-/// items with their code, which is then checked, and the prelude.
-fn read_tables() -> Result<(), String> {
+/// before it: the foreign types, the aliases, the notations, the types of the aliases, the traits, the
+/// `extern` items with their code, which is then checked, and the prelude. So an item is read after every
+/// item it may name, whose error is at that item.
+fn read_tables() -> Result<(), CheckError> {
     crate::types::read_foreign_types()?;
     crate::types::declared::read_installed()?;
     crate::types::notation::read_notations()?;
+    crate::types::declared::read_types()?;
     crate::types::traits::read_registered()?;
-    crate::types::sums::read_rust_option().as_ref().map_err(String::clone)?;
+    crate::types::sums::read_rust_option().as_ref().map_err(CheckError::clone)?;
     crate::types::notation::check()?;
     super::builtins::read_table()?;
     let paths = &installed().paths;
     for (b, full) in super::builtins::builtins().iter().zip(super::builtins::fulls()) {
-        check_code(&b.sig, *full, &b.imp, paths)?;
+        check_code(&b.sig, *full, &b.imp, paths).map_err(|e| {
+            let Some(s) = installed().source(full.module.as_str()) else { return e.into() };
+            at_extern(s.library, s.module, s.text, &s.items, full.name, 0, e)
+        })?;
     }
     crate::parse::source::read_prelude()
 }
 
 /// Reads the sources installed (`read_tables`) and the methods of their implementations.
-fn build() -> Result<(), String> {
+fn build() -> Result<(), CheckError> {
     read_tables()?;
     // Reading the methods of std's implementations would lengthen the start of a program by half,
     // so a release build that runs programs leaves them until first asked for.
@@ -872,17 +877,17 @@ fn build() -> Result<(), String> {
 /// installed, in place of those of their names and modules. Reads every source of theirs, also one
 /// no program opens, as a program that imports it does.
 pub fn check(libs: &[Library]) -> Result<(), Error> {
-    let (sources, paths, types) = check_names(libs).map_err(|e| misread(libs, e))?;
+    let (sources, paths, types) = check_names(libs).map_err(CheckError::error)?;
     let names: Vec<&str> = libs.iter().map(|l| l.name).collect();
     let modules: Vec<&'static str> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| *m)).collect();
     let mut r = INSTALLED.get().map_or_else(Registry::empty, |r| r.without(&names, &modules));
     r.paths.0.extend(paths.0);
     r.add(libs.iter().map(Library::copy).collect(), sources, types);
     let read = || {
-        read_tables()?;
+        read_tables().map_err(CheckError::error)?;
         modules.iter().map(|m| Sym::of_static(m)).filter(|m| !installed().opened().contains(m)).try_for_each(crate::parse::source::read_imported)
     };
-    checked(r, read).map_err(Error::new)
+    checked(r, read)
 }
 
 /// Checks that the modules of the sources of `libs` are distinct, that each library opens only
@@ -890,7 +895,7 @@ pub fn check(libs: &[Library]) -> Result<(), Error> {
 /// code an `extern` item, each once, and that the Rust types are those of the `foreign` items
 /// of their library, each once, with its carrier and the path its item declares; gives the
 /// items of each source and the Rust path each `extern` item declares.
-fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String> {
+fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), CheckError> {
     let mut out = Vec::new();
     let mut type_modules = Vec::new();
     let mut paths = Paths::default();
@@ -901,55 +906,58 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String
         let mut foreign: Vec<(Full, Carrier, Option<Sym>)> = Vec::new();
         for (module, text, ..) in &lib.sources {
             if modules.contains(module) {
-                return Err(format!("library {name}: module {module} has two sources"));
+                return Err(format!("library {name}: module {module} has two sources").into());
             }
             modules.push(module);
-            let at = |e: String| format!("library {name}: the source of {module}: {e}");
-            let mut items = Items::of(text).map_err(at)?;
-            read_names(Sym::of_static(module), text, &mut items, &mut declared, &mut foreign, &mut paths).map_err(at)?;
-            out.push(items);
+            out.push(placing(|| named(name, module, text), None, || {
+                let mut items = Items::of(text)?;
+                read_names(Sym::of_static(module), text, &mut items, &mut declared, &mut foreign, &mut paths)?;
+                Ok(items)
+            })?);
         }
         if let Some(m) = lib.opens.iter().find(|m| !lib.sources.iter().any(|(s, ..)| s == *m)) {
-            return Err(format!("library {name} opens module {m}, which is none of its sources"));
+            return Err(format!("library {name} opens module {m}, which is none of its sources").into());
         }
         let mut seen: FastMap<Full, ()> = FastMap::with_capacity_and_hasher(declared.len(), Default::default());
         if let Some(d) = declared.iter().find(|d| seen.insert(**d, ()).is_some()) {
-            return Err(format!("library {name}: {} is declared twice", d));
+            let sources = lib.sources.iter().zip(&out[out.len() - lib.sources.len()..]);
+            let (&(module, text, ..), items) = sources.into_iter().find(|((m, ..), _)| d.module == *m).expect("the source that declares it");
+            return Err(at_extern(name, module, text, items, d.name, 1, format!("{d} is declared twice")));
         }
         let mut coded: FastMap<Full, ()> = FastMap::with_capacity_and_hasher(lib.defs.len(), Default::default());
         for (n, _) in &lib.defs {
             let shown = || n.to_string();
             if coded.insert(*n, ()).is_some() {
-                return Err(format!("library {name}: the code of {} is registered twice", shown()));
+                return Err(format!("library {name}: the code of {} is registered twice", shown()).into());
             }
             if !seen.contains_key(n) {
                 let n = &shown();
                 let no = format!("its sources declare no extern {n}");
-                return Err(format!("library {name}: the code of {n} is registered, and {no}"));
+                return Err(format!("library {name}: the code of {n} is registered, and {no}").into());
             }
         }
         if lib.declared && let Some((n, _)) = lib.defs.first() {
-            return Err(format!("library {name} is declared without code, and the code of {} is registered", n));
+            return Err(format!("library {name} is declared without code, and the code of {} is registered", n).into());
         }
         if lib.declared && let Some(t) = lib.types.first() {
-            return Err(format!("library {name} is declared without code, and a Rust type is registered for {}", t.name));
+            return Err(format!("library {name} is declared without code, and a Rust type is registered for {}", t.name).into());
         }
         if let Some(d) = declared.iter().find(|d| !lib.declared && !coded.contains_key(*d)) {
-            return Err(format!("library {name}: extern {} has no code: register it", d));
+            return Err(format!("library {name}: extern {} has no code: register it", d).into());
         }
         let mut typed: Vec<Full> = Vec::new();
         for t in &lib.types {
             let (n, path) = (t.name, t.path);
             if t.carrier == Carrier::Word && t.in_width.is_none() {
-                return Err(format!("library {name}: {path} ({n}) is carried as word: register it with Library::word"));
+                return Err(format!("library {name}: {path} ({n}) is carried as word: register it with Library::word").into());
             }
             let named: Vec<&(Full, Carrier, Option<Sym>)> = foreign.iter().filter(|(f, ..)| registered_as(*f, n)).collect();
             if let [a, b, ..] = named[..] {
-                return Err(format!("library {name}: {path} ({n}) names the foreign types {} and {}: register it by its full name", a.0, b.0));
+                return Err(format!("library {name}: {path} ({n}) names the foreign types {} and {}: register it by its full name", a.0, b.0).into());
             }
             if let Some(f) = named.first().map(|f| f.0) {
                 if typed.contains(&f) {
-                    return Err(format!("library {name}: the Rust type of {n} is registered twice"));
+                    return Err(format!("library {name}: the Rust type of {n} is registered twice").into());
                 }
                 typed.push(f);
                 type_modules.push(f.module);
@@ -957,41 +965,56 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), String
             match named.first().copied() {
                 None => {
                     let what = format!("the foreign type {n}, which its sources do not declare");
-                    return Err(format!("library {name}: {path} ({n}) is registered for {what}"));
+                    return Err(format!("library {name}: {path} ({n}) is registered for {what}").into());
                 }
                 Some((_, c, _)) if *c != t.carrier => {
                     let (c, rc) = (c.name(), t.carrier.name());
                     let rust = format!("{c}; its Rust type {path} is carried as {rc}");
                     let msg = format!("the foreign type {n} is carried as {rust}");
-                    return Err(format!("library {name}: {msg}"));
+                    return Err(format!("library {name}: {msg}").into());
                 }
                 Some((_, _, None)) => {
-                    return Err(format!("library {name}: the foreign type {n} declares no Rust path: write (foreign @rust {path} ...)"));
+                    return Err(format!("library {name}: the foreign type {n} declares no Rust path: write (foreign @rust {path} ...)").into());
                 }
                 Some((_, _, Some(d))) if !same_path(d, path) => {
-                    return Err(format!("library {name}: the foreign type {n} is declared @rust {d}, and its Rust type is {path}"));
+                    return Err(format!("library {name}: the foreign type {n} is declared @rust {d}, and its Rust type is {path}").into());
                 }
                 Some(_) => {}
             }
         }
         if let Some((t, ..)) = foreign.iter().find(|(n, ..)| !lib.declared && !typed.contains(n)) {
             let none = "has no Rust type: register it (Library::foreign)";
-            return Err(format!("library {name}: the foreign type {t} {none}"));
+            return Err(format!("library {name}: the foreign type {t} {none}").into());
         }
     }
     check_imports(libs, &out)?;
     Ok((out, paths, type_modules))
 }
 
+/// The text of the source `text` of the module `module` of the library `library`, as positions name it.
+fn named(library: &str, module: &str, text: &'static str) -> Text {
+    Text::from(text).named(registered_name(library, module))
+}
+
+/// The error `e` at the `nth` item or method of an `impl` that declares the `extern` named `name` in the source
+/// `text`, whose items are `items`.
+#[cold]
+fn at_extern(library: &str, module: &str, text: &'static str, items: &Items, name: Sym, nth: usize, e: String) -> CheckError {
+    let at = items.extern_text(text, name, nth).and_then(|t| Written::within(&named(library, module, text), t));
+    CheckError::about(at.as_ref(), e)
+}
+
 /// Checks that the sources of `libs`, whose items are `items`, import only sources of `libs` or of
 /// the libraries installed, and in no cycle.
-fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), String> {
+fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), CheckError> {
+    let texts = libs.iter().flat_map(|l| l.sources.iter().map(|(_, text, ..)| *text));
     let sources: Vec<(&str, &str, &Items)> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| (l.name, *m))).zip(items).map(|((l, m), i)| (l, m, i)).collect();
     let place = |m: Sym| sources.iter().position(|(_, s, _)| *s == m.as_str());
-    for (lib, module, items) in &sources {
-        for (line, m) in &items.imports {
+    for ((lib, module, items), text) in sources.iter().zip(texts) {
+        for (item, m) in &items.imports {
             if place(*m).is_none() && installed_now().is_none_or(|r| r.source(m.as_str()).is_none()) {
-                return Err(format!("library {lib}: the source of {module}: line {line}: import {m}: no source is registered as {m}; a registered source imports only registered sources"));
+                let at = item.rfind(m.as_str()).and_then(|k| Written::within(&named(lib, module, text), &item[k..k + m.len()]));
+                return Err(CheckError::about(at.as_ref(), format!("import {m}: no source is registered as {m}; a registered source imports only registered sources")));
             }
         }
     }
@@ -1017,7 +1040,7 @@ fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), String> {
     for i in 0..sources.len() {
         if visit(i, &mut path, &mut done, &next) {
             let names: Vec<&str> = path.iter().map(|p| sources[*p].1).collect();
-            return Err(format!("library {}: import cycle: {}", sources[path[0]].0, names.join(" -> ")));
+            return Err(format!("library {}: import cycle: {}", sources[path[0]].0, names.join(" -> ")).into());
         }
     }
     Ok(())
@@ -1177,57 +1200,50 @@ fn read_names(
     declared: &mut Vec<Full>,
     foreign: &mut Vec<(Full, Carrier, Option<Sym>)>,
     paths: &mut Paths,
-) -> Result<(), String> {
+) -> Result<(), CheckError> {
     use crate::parse::lexer::lex;
-    use crate::parse::reader::{foreign_item, foreign_item_static, impl_head, impl_head_static, rust_item, rust_item_static};
-    let at = |n: usize| move |e: String| format!("line {n}: {e}");
-    if let Some((n, ..)) = items.rust.get(1) {
-        return Err(at(*n)("a source has one (rust MODULE)".into()));
+    use crate::parse::reader::{foreign_item_static, impl_head, impl_head_static, rust_item_static};
+    let at = |src: &str, e: String| CheckError::about(Some(&written(src)), e);
+    if let Some(i) = items.rust.get(1) {
+        return Err(at(&text[i.span.clone()], "a source has one (rust MODULE)".into()));
     }
-    let module_path = match (items.rust.first(), items.rust_spans.first()) {
-        (Some((n, ..)), Some(span)) => Some(read_item(text, span.clone(), &items.lexed, rust_item_static, rust_item).map_err(|e| at(*n)(e.into_message()))?),
-        _ => None,
-    };
-    for ((n, ..), span) in items.crates.iter().zip(&items.crate_spans) {
-        let src = &text[span.clone()];
-        let one = || one_line(src);
-        let toks = items.lexed.at(span.start).map_or_else(|| lex(src), |t| Ok(t.to_vec()));
-        let c = toks.and_then(|t| crate::parse::reader::crate_item(&t, src)).or_else(|_| lex(&one()).and_then(|t| crate::parse::reader::crate_item(&t, &one()))).map_err(|e| at(*n)(e.into_message()))?;
+    let module_path = items.rust.first().map(|i| items.read_item(text, i, rust_item_static)).transpose()?;
+    for i in &items.crates {
+        let c = items.read_item(text, i, crate::parse::reader::crate_item)?;
         if items.crate_read.iter().any(|d| d.name == c.name) {
-            return Err(at(*n)(format!("crate \"{}\" is written twice", c.name)));
+            return Err(at(&text[i.span.clone()], format!("crate \"{}\" is written twice", c.name)));
         }
         items.crate_read.push(c);
     }
+    items.read_fixities(text)?;
     let mut own = ModulePaths { module: module_path, externs: FastMap::default(), foreign: FastMap::default() };
     items.read_externs(text)?;
     let unnamed = |name: &str| matches!(rust_ident(crate::parse::lexer::written_name(name)), Ok(None));
     let symbol = |name: Sym| format!("extern {name}: {} is no Rust name: write @rust PATH", crate::parse::lexer::written_name(&name));
     let keyword = |name: &str, e: String| format!("extern {name}: {e}: write @rust PATH");
-    for e in &mut items.read {
+    for (e, i) in items.read.iter_mut().zip(&items.externs) {
+        let src = &text[i.span.clone()];
         declared.push(Full::new(module, e.name));
         if e.path.is_none() && unnamed(&e.name) {
-            return Err(symbol(e.name));
+            return Err(at(src, symbol(e.name)));
         }
         if e.path.is_none() && own.module.is_some() {
-            rust_ident(&e.name).map_err(|r| keyword(&e.name, r))?;
+            rust_ident(&e.name).map_err(|r| at(src, keyword(&e.name, r)))?;
         }
         own.externs.insert(e.name, e.path.take());
     }
-    for ((n, ..), span) in items.impls.iter().zip(&items.impl_spans) {
+    for i in &items.impls {
         // Read from its text, as the prelude's reading of it does.
-        let src = &text[span.clone()];
+        let src = &text[i.span.clone()];
+        let here = |e: CheckError| e.at(Some(&written(src)));
         let item = src;
         let head_part = crate::types::traits::impl_head_part(item);
-        let whole = items.lexed.at(span.start).map_or_else(|| lex(src).ok(), |t| Some(t.to_vec())).filter(|_| !head_part.contains('"'));
+        let whole = items.lexed.at(i.span.start).map_or_else(|| lex(src).ok(), |t| Some(t.to_vec())).filter(|_| !head_part.contains('"'));
         let (attrs, written_tr, head) = match &whole {
             Some(t) => impl_head_static(t, src),
-            None => impl_head(&lex(head_part).map_err(|e| at(*n)(e.into_message()))?, head_part),
+            None => impl_head(&lex(head_part).map_err(here)?, head_part),
         }
-        .map_err(|e| at(*n)(e.into_message()))?;
-        let tr = match crate::parse::names::qualified(&written_tr) {
-            Some((_, t)) => Sym::of(t),
-            None => written_tr,
-        };
+        .map_err(here)?;
         let spaced = whole.as_deref().map_or_else(|| crate::types::traits::spaced(item), crate::types::traits::spaced_tokens);
         // Without a string, the parentheses of the tokens are those of the text.
         let texts = (whole.is_none() || spaced || item.contains('"')).then(|| crate::types::traits::inner_items(item, 1));
@@ -1248,22 +1264,21 @@ fn read_names(
                 Some(p) => crate::parse::reader::extern_head_static(p[j], src),
                 None => {
                     let sub = texts.as_ref().expect("the items as written")[j];
-                    crate::parse::reader::extern_head(&lex(sub).map_err(|e| at(*n)(e.into_message()))?, sub)
+                    crate::parse::reader::extern_head(&lex(sub).map_err(here)?, sub)
                 }
             }
-            .map_err(|e| at(*n)(e.into_message()))?;
+            .map_err(here)?;
+            let method = || match (&parts, &texts) {
+                (Some(p), _) => &src[p[j][0].start as usize..p[j][p[j].len() - 1].end as usize],
+                (_, s) => s.as_ref().map_or(src, |s| s[j]),
+            };
             if e.path.is_none() && unnamed(&e.name) {
-                return Err(at(*n)(symbol(e.name)));
+                return Err(at(method(), symbol(e.name)));
             }
             if e.path.is_none() && own.module.is_some() {
-                rust_ident(&e.name).map_err(|r| at(*n)(keyword(&e.name, r)))?;
+                rust_ident(&e.name).map_err(|r| at(method(), keyword(&e.name, r)))?;
             }
-            let (t, h, m) = (tr.as_str(), head.as_str(), e.name.as_str());
-            let mut full = String::with_capacity(t.len() + h.len() + m.len() + 4);
-            for part in ["(", t, " ", h, ").", m] {
-                full.push_str(part);
-            }
-            let name = Sym::of(&full);
+            let name = method_key(written_tr, head, e.name);
             declared.push(Full::new(module, name));
             own.externs.insert(name, e.path.take());
             read.push(e);
@@ -1276,12 +1291,13 @@ fn read_names(
         };
         items.impl_read.push(read);
     }
-    for ((n, ..), span) in items.foreign.iter().zip(&items.foreign_spans) {
-        let f = read_item(text, span.clone(), &items.lexed, foreign_item_static, foreign_item).map_err(|e| at(*n)(e.into_message()))?;
-        let unknown = || at(*n)(format!("{}: unknown carrier {}", f.name, f.carrier));
+    for i in &items.foreign {
+        let src = &text[i.span.clone()];
+        let f = items.read_item(text, i, foreign_item_static)?;
+        let unknown = || at(&src[src.rfind(f.carrier.as_str()).unwrap_or(0)..], format!("{}: unknown carrier {}", f.name, f.carrier));
         let carrier = Carrier::named(&f.carrier).ok_or_else(unknown)?;
         let ident = match (own.module, f.path) {
-            (Some(_), None) => rust_ident(&f.name).map_err(|e| at(*n)(format!("foreign {}: {e}: write @rust PATH", f.name)))?,
+            (Some(_), None) => rust_ident(&f.name).map_err(|e| at(src, format!("foreign {}: {e}: write @rust PATH", f.name)))?,
             _ => None,
         };
         let path = f.path.or_else(|| own.module.zip(ident).map(|(m, i)| Sym::of_fmt(format_args!("{m}::{i}"))));
@@ -1630,7 +1646,8 @@ mod tests {
 
     #[test]
     fn a_table_asked_for_while_it_is_read_is_an_error() {
-        assert_eq!(AFTER.get(), &Err("the loop is needed while it is read".to_string()));
-        assert_eq!(LOOP.get(), &Err("the loop is needed while it is read".to_string()));
+        for t in [&AFTER, &LOOP] {
+            assert_eq!(t.get().as_ref().unwrap_err().message(), "the loop is needed while it is read");
+        }
     }
 }

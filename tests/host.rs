@@ -399,7 +399,7 @@ fn checked(source: &'static str, code: impl FnOnce(&mut Library)) -> String {
     let mut l = Library::new("t");
     l.source("t1", format!("{source}{OPENS}").leak(), "a test");
     code(&mut l);
-    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.report())
 }
 
 #[test]
@@ -427,11 +427,11 @@ fn install_checks_the_rust_paths_the_sources_declare() {
 (rust host)
 # f.
 (extern (f t:sym) num)";
-    assert_eq!(checked(twice, |_| {}), "library t: the source of t1: line 2: a source has one (rust MODULE)");
+    assert_eq!(checked(twice, |_| {}), "t/t1.tn:2:1: a source has one (rust MODULE)");
     let bad = checked("(rust host.f)
 # f.
 (extern (f t:sym) num)", |_| {});
-    assert_eq!(bad, "library t: the source of t1: line 1: a Rust path is written with ::, not .: host.f");
+    assert_eq!(bad, "t/t1.tn:1:7: a Rust path is written with ::, not .: host.f");
 }
 
 /// What `check` reports on the libraries declared by `libs`: each a name and its sources.
@@ -447,7 +447,7 @@ fn checked_libs(libs: &[(&'static str, &[(&'static str, &str)])]) -> String {
             l
         })
         .collect();
-    tenon_lang::check(&libs).err().map_or_else(|| "fits".into(), |e| e.to_string())
+    tenon_lang::check(&libs).err().map_or_else(|| "fits".into(), |e| e.report())
 }
 
 /// A source with a trait, a foreign type and a sum type, each with an impl.
@@ -475,15 +475,15 @@ fn check_finds_the_names_of_its_source() {
         assert_eq!(one(items), "fits", "{items}");
     }
     for (items, e) in [
-        ("# f.\n(extern @rust a::f (f xs:[a]) num where a: nosuch)", "the source of t1: line 13: f: unknown trait nosuch"),
-        ("# f.\n(extern @rust a::f (f t:t1.nosuch) num)", "the source of t1: line 13: f: unknown type t1.nosuch; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text thing light, X?, [X], {X ^ Y}, X!, (A, B) and A->B, in t:t1.nosuch"),
-        ("(impl (weighted light) (extern @rust a::b @pure (weigh x:light) num))", "the source of t1: line 12: unknown trait weighted; did you mean weighed?"),
-        ("(impl (weighed nosuch) (extern @rust a::b @pure (weigh x:nosuch) num))", "the source of t1: line 12: the type of an impl is a type with distinct names as its parameters, as in (opt a); found nosuch"),
-        ("(impl (weighed light) (extern @rust a::b @pure (weigh x:thing) num))", "the source of t1: line 12: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed light) is declared (weigh x:light) num"),
-        ("(impl (eq thing)\n  (extern @rust a::b @pure (== x:thing) num))", "the source of t1: line 13: (extern @rust a::b @pure (== x:thing) num): the method == of (eq thing) is declared (== x:thing y:thing) num"),
-        ("(impl (eq thing))", "the source of t1: line 12: (impl (eq thing)) has no ==: write (def (== x y) ...)"),
-        ("(impl (eq num) (extern @rust a::b @pure (== x:num y:num) num))", "the source of t1: line 12: (impl (eq num)) is written in module t1; an impl is written in the module of eq (num) or of num (num)"),
-        ("# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern @rust a::f (f xs:[a]) num where a: plain)", "(extern (t1.f xs:[a]) num where a: t1.plain): trait t1.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source"),
+        ("# f.\n(extern @rust a::f (f xs:[a]) num where a: nosuch)", "t/t1.tn:13:44: f: unknown trait nosuch"),
+        ("# f.\n(extern @rust a::f (f t:t1.nosuch) num)", "t/t1.tn:13:25: f: unknown type t1.nosuch; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text thing light, X?, [X], {X ^ Y}, X!, (A, B) and A->B, in t:t1.nosuch"),
+        ("(impl (weighted light) (extern @rust a::b @pure (weigh x:light) num))", "t/t1.tn:12:8: unknown trait weighted; did you mean weighed?"),
+        ("(impl (weighed nosuch) (extern @rust a::b @pure (weigh x:nosuch) num))", "t/t1.tn:12:16: the type of an impl is a type with distinct names as its parameters, as in (opt a); found nosuch"),
+        ("(impl (weighed light) (extern @rust a::b @pure (weigh x:thing) num))", "t/t1.tn:12:23: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed light) is declared (weigh x:light) num"),
+        ("(impl (eq thing)\n  (extern @rust a::b @pure (== x:thing) num))", "t/t1.tn:13:3: (extern @rust a::b @pure (== x:thing) num): the method == of (eq thing) is declared (== x:thing y:thing) num"),
+        ("(impl (eq thing))", "t/t1.tn:12:1: (impl (eq thing)) has no ==: write (def (== x y) ...)"),
+        ("(impl (eq num) (extern @rust a::b @pure (== x:num y:num) num))", "t/t1.tn:12:11: (impl (eq num)) is written in module t1; an impl is written in the module of eq (num) or of num (num)"),
+        ("# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern @rust a::f (f xs:[a]) num where a: plain)", "t/t1.tn:15:1: (extern (t1.f xs:[a]) num where a: t1.plain): trait t1.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source"),
     ] {
         assert_eq!(one(items), e, "{items}");
     }
@@ -494,21 +494,22 @@ fn check_finds_the_names_of_the_other_sources_it_is_given() {
     let uses = "# f.\n(extern @rust a::f (f t:thing xs:[a]) light where a: weighed)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:u) num))";
     let full = "# f.\n(extern @rust a::f (f t:t1.thing xs:[a]) t1.light where a: t1.weighed)\n# A u.\n(foreign @rust a::U u obj)\n(impl (t1.weighed u) (extern @rust a::b @pure (weigh x:u) num))";
     let wrong = "(import t1)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:thing) num))";
-    let misfit = "the source of t2: line 6: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed u) is declared (weigh x:u) num";
+    let misfit = "u/t2.tn:6:19: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed u) is declared (weigh x:u) num";
     for (t2, e) in [
         (format!("(import t1)\n{uses}"), "fits"),
         (format!("(import @qualified t1)\n{full}"), "fits"),
-        (uses.to_string(), "the source of t2: line 4: f: unknown trait weighed"),
-        (format!("(import @qualified t1)\n{uses}"), "the source of t2: line 5: f: unknown trait weighed"),
-        (full.to_string(), "the source of t2: line 7: no module t1"),
+        (uses.to_string(), "u/t2.tn:4:54: f: unknown trait weighed"),
+        (format!("(import @qualified t1)\n{uses}"), "u/t2.tn:5:54: f: unknown trait weighed"),
+        (full.to_string(), "u/t2.tn:7:8: no module t1"),
         (wrong.to_string(), misfit),
     ] {
-        assert_eq!(checked_libs(&[("t", &[("t1", OWN), ("t2", &t2)])]), e, "one library: {t2}");
-        assert_eq!(checked_libs(&[("t", &[("t2", &t2), ("t1", OWN)])]), e, "one library, the other order: {t2}");
+        let one = e.replacen("u/", "t/", 1);
+        assert_eq!(checked_libs(&[("t", &[("t1", OWN), ("t2", &t2)])]), one, "one library: {t2}");
+        assert_eq!(checked_libs(&[("t", &[("t2", &t2), ("t1", OWN)])]), one, "one library, the other order: {t2}");
         assert_eq!(checked_libs(&[("t", &[("t1", OWN)]), ("u", &[("t2", &t2)])]), e, "two libraries: {t2}");
         assert_eq!(checked_libs(&[("u", &[("t2", &t2)]), ("t", &[("t1", OWN)])]), e, "two libraries, the other order: {t2}");
     }
-    assert_eq!(checked_libs(&[("u", &[("t2", &format!("(import t1)\n{uses}"))])]), "library u: the source of t2: line 3: import t1: no source is registered as t1; a registered source imports only registered sources");
+    assert_eq!(checked_libs(&[("u", &[("t2", &format!("(import t1)\n{uses}"))])]), "u/t2.tn:3:9: import t1: no source is registered as t1; a registered source imports only registered sources");
 }
 
 /// A library installed is checked in place of the one installed, with the other libraries of the
@@ -521,7 +522,7 @@ fn check_reads_an_installed_library_again() {
     assert_eq!(checked_libs(&[("toy", &[("sym", "# A sym of another kind.\n(foreign @rust a::S (sym a) obj)\n(impl (eq (sym a)) (extern @rust a::b @pure (== x:(sym a) y:(sym a)) num))")])]), "fits");
     assert_eq!(
         checked_libs(&[("toy", &[("sym", "# A sym.\n(foreign @rust a::S sym obj)")]), ("t", &[("t1", "(import sym)\n# f.\n(extern (tally_of s:sym) toy.tally)")])]),
-        "the source of t1: line 5: tally_of: unknown type toy.tally; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], (A, B) and A->B"
+        "t/t1.tn:5:26: tally_of: unknown type toy.tally; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], (A, B) and A->B"
     );
     let program = || tenon_lang::run("(def (f x:sym) x)", &tenon_lang::Options::default()).map(|_| ());
     program().unwrap();
@@ -549,14 +550,14 @@ fn check_reads_code_on_the_types_it_is_given() {
         let mut l = Library::new("t");
         l.source("t1", format!("{SOURCE}{show}").leak(), "a test").foreign::<Thing>(tenon_lang::rust_path!(Thing)).typed("t1.f", typed!(weigh));
         code(&mut l);
-        tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+        tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.report())
     };
     fn shown(_: &Thing) -> String {
         String::new()
     }
     assert_eq!(of(|l| { l.typed("t1.(show thing).show", typed!(shown)); }), "fits");
     let e = of(|l| { l.typed("t1.(show thing).show", typed!(weigh)); });
-    assert!(e.starts_with("the source of t1: line 8: (extern @pure (t1.(show thing).show t:thing) text): host::weigh (") && e.ends_with(") gives a word"), "{e}");
+    assert!(e.starts_with("t/t1.tn:8:20: (extern @pure (t1.(show thing).show t:thing) text): host::weigh (") && e.ends_with(") gives a word"), "{e}");
 }
 
 #[test]
@@ -603,7 +604,7 @@ fn install_checks_the_function_parameters_and_context_of_typed_code() {
 (extern (context_second n:num t:sym) num)", |l| {
         l.typed("t1.context_second", typed!(context_second));
     });
-    assert!(e.starts_with("(extern (t1.context_second n:num t:sym) num): host::context_second (") && e.ends_with(") takes the context as parameter 2: a host function takes it first"), "{e}");
+    assert!(e.starts_with("t/t1.tn:3:1: (extern (t1.context_second n:num t:sym) num): host::context_second (") && e.ends_with(") takes the context as parameter 2: a host function takes it first"), "{e}");
 }
 
 #[test]
@@ -622,20 +623,19 @@ fn install_reads_the_crates_a_source_declares() {
 (crate \"pinned\" @git \"https://example.com/p.git\" @rev \"0a1b2c\" \"0.3\")";
     assert_eq!(checked(ok, |_| {}), "fits");
     let bad = |item: &'static str| checked(item, |_| {});
-    let line = |e: &str| format!("library t: the source of t1: line 1: {e}");
-    assert_eq!(bad("(crate \"regex\" \"1\")\n(crate \"regex\" \"2\")"), "library t: the source of t1: line 2: crate \"regex\" is written twice");
-    assert_eq!(bad("(crate regex \"1\")"), line("expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): the package's name is a string"));
-    assert_eq!(bad("(crate \"regex\")"), line("(crate \"regex\" ...) needs a version, @path or @git"));
-    assert_eq!(bad("(crate \"regex\" @gitt \"x\")"), line("unknown attribute @gitt of crate; known: @path @git @branch @tag @rev @feature @no_default_features"));
-    assert_eq!(bad("(crate \"re gex\" \"1\")"), line("(crate \"re gex\" ...): a package's name has letters, digits, - and _"));
-    assert_eq!(bad("(crate \"regex\" \"1\" \"2\")"), line("expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): (crate \"regex\" ...) has one version"));
-    assert_eq!(bad("(crate \"r\" @git \"u\" @git \"v\")"), line("(crate \"r\" ...): @git is written twice"));
-    assert_eq!(bad("(crate \"r\" \"1\" @no_default_features @no_default_features)"), line("(crate \"r\" ...): @no_default_features is written twice"));
-    assert_eq!(bad("(crate \"r\" \"1\" @feature \"derive\" @feature \"derive\")"), line("(crate \"r\" ...): feature \"derive\" is written twice"));
-    assert_eq!(bad("(crate \"r\" \"1\" @feature x)"), line("(crate \"r\" ...): @feature takes a string"));
-    assert_eq!(bad("(crate \"r\" @path \"d\" @git \"u\")"), line("(crate \"r\" ...): @path and @git are two places for the package; write one"));
-    assert_eq!(bad("(crate \"r\" \"1\" @tag \"v1\")"), line("(crate \"r\" ...): @branch, @tag and @rev choose a commit of @git, which is not written"));
-    assert_eq!(bad("(crate \"r\" @git \"u\" @tag \"v1\" @branch \"b\")"), line("(crate \"r\" ...): a git repository takes one of @branch, @tag and @rev"));
+    assert_eq!(bad("(crate \"regex\" \"1\")\n(crate \"regex\" \"2\")"), "t/t1.tn:2:1: crate \"regex\" is written twice");
+    assert_eq!(bad("(crate regex \"1\")"), "t/t1.tn:1:8: expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): the package's name is a string");
+    assert_eq!(bad("(crate \"regex\")"), "t/t1.tn:1:1: (crate \"regex\" ...) needs a version, @path or @git");
+    assert_eq!(bad("(crate \"regex\" @gitt \"x\")"), "t/t1.tn:1:17: unknown attribute @gitt of crate; known: @path @git @branch @tag @rev @feature @no_default_features");
+    assert_eq!(bad("(crate \"re gex\" \"1\")"), "t/t1.tn:1:8: (crate \"re gex\" ...): a package's name has letters, digits, - and _");
+    assert_eq!(bad("(crate \"regex\" \"1\" \"2\")"), "t/t1.tn:1:20: expected (crate \"NAME\" [\"VERSION\"] ATTRIBUTE ...): (crate \"regex\" ...) has one version");
+    assert_eq!(bad("(crate \"r\" @git \"u\" @git \"v\")"), "t/t1.tn:1:26: (crate \"r\" ...): @git is written twice");
+    assert_eq!(bad("(crate \"r\" \"1\" @no_default_features @no_default_features)"), "t/t1.tn:1:38: (crate \"r\" ...): @no_default_features is written twice");
+    assert_eq!(bad("(crate \"r\" \"1\" @feature \"derive\" @feature \"derive\")"), "t/t1.tn:1:43: (crate \"r\" ...): feature \"derive\" is written twice");
+    assert_eq!(bad("(crate \"r\" \"1\" @feature x)"), "t/t1.tn:1:25: (crate \"r\" ...): @feature takes a string");
+    assert_eq!(bad("(crate \"r\" @path \"d\" @git \"u\")"), "t/t1.tn:1:1: (crate \"r\" ...): @path and @git are two places for the package; write one");
+    assert_eq!(bad("(crate \"r\" \"1\" @tag \"v1\")"), "t/t1.tn:1:1: (crate \"r\" ...): @branch, @tag and @rev choose a commit of @git, which is not written");
+    assert_eq!(bad("(crate \"r\" @git \"u\" @tag \"v1\" @branch \"b\")"), "t/t1.tn:1:39: (crate \"r\" ...): a git repository takes one of @branch, @tag and @rev");
 }
 
 fn tail_first(p: tenon_lang::TailParam<Value>, x: Value) -> tenon_lang::Tail<Value> {
@@ -664,76 +664,76 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         }, "fits"),
         ("(rust host)
 # f.
-(extern (f @tail n:num x:num) num)", tail, "the source of t1: line 3: f: @tail n: only a function parameter is @tail, and n is a value"),
+(extern (f @tail n:num x:num) num)", tail, "t/t1.tn:3:18: f: @tail n: only a function parameter is @tail, and n is a value"),
         ("(rust host)
 # f.
-(extern (f @tail p:a->num x:a) a)", tail, "the source of t1: line 3: f: @tail p: a @tail parameter gives what the function gives, and p gives another type"),
+(extern (f @tail p:a->num x:a) a)", tail, "t/t1.tn:3:18: f: @tail p: a @tail parameter gives what the function gives, and p gives another type"),
         ("(rust host)
 # f.
-(extern (f @tails p:a->a x:a) a)", tail, "the source of t1: line 3: f: unknown attribute @tails of a parameter; known: @tail @closure @mut @rust @literal @signed @nonzero"),
+(extern (f @tails p:a->a x:a) a)", tail, "t/t1.tn:3:29: f: unknown attribute @tails of a parameter; known: @tail @closure @mut @rust @literal @signed @nonzero"),
         ("(rust host)
 # f.
-(extern (f @closure n:num x:num) num)", tail, "the source of t1: line 3: f: @closure n: only a function parameter is @closure, and n is a value"),
+(extern (f @closure n:num x:num) num)", tail, "t/t1.tn:3:21: f: @closure n: only a function parameter is @closure, and n is a value"),
         ("(rust host)
 # f.
-(extern (f @tail @closure p:a->a x:a) a)", tail, "the source of t1: line 3: f: @closure p: a parameter is @tail or @closure, not both"),
+(extern (f @tail @closure p:a->a x:a) a)", tail, "t/t1.tn:3:27: f: @closure p: a parameter is @tail or @closure, not both"),
         ("(rust host)
 # f.
-(extern (f @closure p:a->a... x:a) a)", tail, "the source of t1: line 3: f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type"),
+(extern (f @closure p:a->a... x:a) a)", tail, "t/t1.tn:3:21: f: @closure p: a parameter written ... is not @closure, since its closures have no one Rust type"),
         ("(rust host)
 # f.
-(extern (f @mut p:a->a x:a) a)", tail, "the source of t1: line 3: f: @mut p: only a value parameter is @mut, and p is a function"),
+(extern (f @mut p:a->a x:a) a)", tail, "t/t1.tn:3:17: f: @mut p: only a value parameter is @mut, and p is a function"),
         ("(rust host)
 # f.
-(extern (f @mut n:num @mut m:text) (num, num))", tail, "the source of t1: line 3: f: @mut n, m: the function gives n and m after the call, (num, text), or its own result with them, (R, num, text)"),
+(extern (f @mut n:num @mut m:text) (num, num))", tail, "t/t1.tn:3:36: f: @mut n, m: the function gives n and m after the call, (num, text), or its own result with them, (R, num, text)"),
         ("(rust host)
 # f.
-(extern (f @mut n:num... x:num) num)", tail, "the source of t1: line 3: f: @mut n: a parameter written ... is not @mut"),
+(extern (f @mut n:num... x:num) num)", tail, "t/t1.tn:3:17: f: @mut n: a parameter written ... is not @mut"),
         ("(rust host)
 # f.
-(extern (f @mut n:num x:num) text)", tail, "the source of t1: line 3: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
+(extern (f @mut n:num x:num) text)", tail, "t/t1.tn:3:30: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
         ("(rust host)
 # f.
-(extern (f @mut n:num x:num) (num, text))", tail, "the source of t1: line 3: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
+(extern (f @mut n:num x:num) (num, text))", tail, "t/t1.tn:3:30: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
         ("(rust host)
 # f.
-(extern (f @rust u64 p:a->a x:a) a)", tail, "the source of t1: line 3: f: @rust p: only a value parameter is @rust, and p is a function"),
+(extern (f @rust u64 p:a->a x:a) a)", tail, "t/t1.tn:3:22: f: @rust p: only a value parameter is @rust, and p is a function"),
         ("(rust host)
 # f.
-(extern (f @closure @rust u64 p:a->a x:a) a)", tail, "the source of t1: line 3: f: @rust p: only a value parameter is @rust, and p is a function"),
+(extern (f @closure @rust u64 p:a->a x:a) a)", tail, "t/t1.tn:3:31: f: @rust p: only a value parameter is @rust, and p is a function"),
         ("(rust host)
 # f.
-(extern (f @rust u64 n:num... x:num) num)", tail, "the source of t1: line 3: f: @rust n: a parameter written ... is not @rust"),
+(extern (f @rust u64 n:num... x:num) num)", tail, "t/t1.tn:3:22: f: @rust n: a parameter written ... is not @rust"),
         ("(rust host)
 # f.
-(extern (f @tail p:a->a @rust u64 x:a) a)", tail, "the source of t1: line 3: f: @rust x: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter"),
+(extern (f @tail p:a->a @rust u64 x:a) a)", tail, "t/t1.tn:3:35: f: @rust x: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter"),
         ("(rust host)
 # f.
-(extern @pure (f @literal @rust u64 s) num)", tail, "the source of t1: line 3: f: @rust s: a @literal parameter is not @rust"),
+(extern @pure (f @literal @rust u64 s) num)", tail, "t/t1.tn:3:37: f: @rust s: a @literal parameter is not @rust"),
         ("(rust host)
 # f.
-(extern (f @rust u64 @rust u32 x:num) num)", tail, "the source of t1: line 3: f: @rust is written once on a parameter"),
+(extern (f @rust u64 @rust u32 x:num) num)", tail, "t/t1.tn:3:23: f: @rust is written once on a parameter"),
         ("(rust host)
 # f.
-(extern (f @rust &mut u64 x:num) num)", tail, "the source of t1: line 3: &mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows"),
+(extern (f @rust &mut u64 x:num) num)", tail, "t/t1.tn:3:19: &mut is not written in a Rust type: write @mut before the parameter, and @rust the type it borrows"),
         ("(rust host)
 # f.
-(extern (f @tail p:a->a @mut x:a) a)", tail, "the source of t1: line 3: f: @mut x: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
+(extern (f @tail p:a->a @mut x:a) a)", tail, "t/t1.tn:3:30: f: @mut x: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
         ("(rust host)
 # f.
-(extern (f @tail p:a->a @mut n:a) a)", tail, "the source of t1: line 3: f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
+(extern (f @tail p:a->a @mut n:a) a)", tail, "t/t1.tn:3:30: f: @mut n: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
         ("(rust host)
 # f.
-(extern (f @rust [u64 x:num) num)", tail, "the source of t1: line 3: expected ] after the element type of a Rust slice, found x"),
+(extern (f @rust [u64 x:num) num)", tail, "t/t1.tn:3:23: expected ] after the element type of a Rust slice, found x"),
         ("(rust host)
 # f.
-(extern (f @rust Vec<u64 x:num) num)", tail, "the source of t1: line 3: expected , or > in the type arguments of a Rust path, found x"),
+(extern (f @rust Vec<u64 x:num) num)", tail, "t/t1.tn:3:26: expected , or > in the type arguments of a Rust path, found x"),
         ("(rust host)
 # f.
-(extern (f @rust 1 x:num) num)", tail, "the source of t1: line 3: expected a Rust path, found 1"),
+(extern (f @rust 1 x:num) num)", tail, "t/t1.tn:3:18: expected a Rust path, found 1"),
         ("(rust host)
 # f.
-(extern (f @rust std.String x:num) num)", tail, "the source of t1: line 3: a Rust path is written with ::, not .: std.String"),
+(extern (f @rust std.String x:num) num)", tail, "t/t1.tn:3:18: a Rust path is written with ::, not .: std.String"),
         ("(rust host)
 # f.
 (extern (plain @rust u64 x:a) a)", |l| {
@@ -961,11 +961,11 @@ fn an_extern_takes_at_most_twenty_parameters() {
     let declared = |text: &'static str| {
         let mut l = Library::declared("t");
         l.source("t1", format!("{text}{OPENS}").leak(), "a test");
-        tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+        tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.report())
     };
     assert_eq!(declared(decl(20, "")), "fits");
-    assert_eq!(declared(decl(21, "")), "the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21");
-    assert_eq!(declared(decl(20, " where a: eq")), "the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21");
+    assert_eq!(declared(decl(21, "")), "t/t1.tn:2:10: f: an extern takes at most 20 parameters, its constraints counted; found 21");
+    assert_eq!(declared(decl(20, " where a: eq")), "t/t1.tn:2:10: f: an extern takes at most 20 parameters, its constraints counted; found 21");
 }
 
 #[test]

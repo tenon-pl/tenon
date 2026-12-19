@@ -680,7 +680,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `of_literal: the function that converts literals is written MODULE.FN`（`(literal integer w of_literal)`）
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
-- `the source of units: line 4: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
+- `units/units.tn:4:35: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
 - `of_literal converts literals; a program does not call it`：名字查找查到这种函数
 - `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
 - `push: the functions that build a bracket literal are written MODULE.FN`

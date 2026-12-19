@@ -2,30 +2,30 @@
 # type, nor inside another type there.
 (def (f x:<b: num | a>) 1)
 
-# expect error: 3:22: type <b: num | a> of parameter x: a sum type is defined by (type NAME <b: num | a>) and written by its name
+# expect error: 3:11: type <b: num | a> of parameter x: a sum type is defined by (type NAME <b: num | a>) and written by its name
 
 # ---
 (def (f z:<p: [num]>->num) 1)
 
-# expect error: 1:20: type <p: [num]>->num of parameter z: a sum type is defined by (type NAME <p: [num]>) and written by its name
+# expect error: 1:11: type <p: [num]>->num of parameter z: a sum type is defined by (type NAME <p: [num]>) and written by its name
 
 # ---
 (def (f y:[<c | d>]) 1)
 
-# expect error: 1:18: type [<c | d>] of parameter y: a sum type is defined by (type NAME <c | d>) and written by its name
+# expect error: 1:12: type [<c | d>] of parameter y: a sum type is defined by (type NAME <c | d>) and written by its name
 
 # ---
 # A type cuts what it needs of a run of symbols: >= after a sum is its > and an =, and the
 # sum is no type there.
 y:<a | b>= 3
 
-# expect error: 3:9: y:<a | b>= 3: a sum type is defined by (type NAME <a | b>) and written by its name
+# expect error: 3:3: y:<a | b>= 3: a sum type is defined by (type NAME <a | b>) and written by its name
 
 # ---
 # The type of a function variable is read as any other: its errors are its own.
 c:<ok: num>->num = (case (ok v) v)
 
-# expect error: 2:11: c:<ok: num>->num = ...: a sum type is defined by (type NAME <ok: num>) and written by its name
+# expect error: 2:3: c:<ok: num>->num = ...: a sum type is defined by (type NAME <ok: num>) and written by its name
 
 # ---
 c:nope->num = (case (ok v) v)
@@ -36,7 +36,7 @@ c:nope->num = (case (ok v) v)
 # Nor inside the sum of a type definition, nor with a notation after it.
 (type t <c | d: <e | f2: text>>)
 
-# expect error: 2:30: a sum type is defined by (type NAME <e | f2: text>) and written by its name
+# expect error: 2:17: a sum type is defined by (type NAME <e | f2: text>) and written by its name
 
 # ---
 (type t <a | b>?)
@@ -66,7 +66,7 @@ c:nope->num = (case (ok v) v)
 # A tag appears once in a sum.
 (type t <a | a>)
 
-# expect error: 2:15: tag a appears twice in <a | a>
+# expect error: 2:14: tag a appears twice in <a | a>
 
 # ---
 # A type definition defines a sum.

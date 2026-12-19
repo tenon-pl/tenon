@@ -28,12 +28,12 @@ fn place(full: Full, name: Sym) -> Option<Position> {
     let items = &s.items;
     let at = match items.read.iter().position(|e| e.name == full.name) {
         Some(k) => {
-            let span = items.extern_spans.get(k)?.clone();
+            let span = items.externs.get(k)?.span.clone();
             span.start + in_extern(&lex(&s.text[span]).ok()?, name)?
         }
         None => {
             let (head, method) = full.name.as_str().rsplit_once(").")?;
-            let (r, span) = items.impl_read.iter().zip(&items.impl_spans).filter_map(|(r, s)| Some((r.as_ref()?, s))).find(|(r, _)| head.strip_prefix('(').and_then(|h| h.split_once(' ')).is_some_and(|(_, h)| r.head == h) && r.externs.iter().any(|e| e.name == method))?;
+            let (r, span) = items.impl_read.iter().zip(&items.impls).filter_map(|(r, i)| Some((r.as_ref()?, &i.span))).find(|(r, _)| head.strip_prefix('(').and_then(|h| h.split_once(' ')).is_some_and(|(_, h)| r.head == h) && r.externs.iter().any(|e| e.name == method))?;
             let k = r.externs.iter().position(|e| e.name == method)?;
             let part = r.parts.iter().filter(|p| matches!(r.toks[p.start..p.end], [_, Token { tok: Tok::Name("extern"), .. }, ..])).nth(k)?;
             span.start + in_extern(&r.toks[part.clone()], name)?

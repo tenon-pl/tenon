@@ -231,12 +231,12 @@ pub fn rust_option() -> Option<&'static OptAlias> {
 }
 
 /// The `@rust Option` alias of the registered sources, or the error of their `@rust` items.
-pub(crate) fn read_rust_option() -> &'static Result<Option<OptAlias>, String> {
+pub(crate) fn read_rust_option() -> &'static Result<Option<OptAlias>, CheckError> {
     static P: crate::host::registry::Table<Option<OptAlias>> = crate::host::registry::Table::new("the @rust Option type", read_rust_option_items);
     P.get()
 }
 
-fn read_rust_option_items() -> Result<Option<OptAlias>, String> {
+fn read_rust_option_items() -> Result<Option<OptAlias>, CheckError> {
     let marked = |t: &crate::parse::reader::TypeItem| match t.rust {
         None => Ok(false),
         Some(p) if p == "Option" => Ok(true),
@@ -245,21 +245,19 @@ fn read_rust_option_items() -> Result<Option<OptAlias>, String> {
     let mut found: Option<OptAlias> = None;
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
-        for (n, _, item) in &s.items.types {
-            let read = || -> Result<Option<OptAlias>, CheckError> {
-                let toks = crate::parse::lexer::lex(item)?;
-                let t = crate::parse::reader::type_item(&toks, item)?;
-                if !marked(&t)? {
+        for item in &s.items.types {
+            let read = s.read_item(item, |toks, src| {
+                let t = crate::parse::reader::type_item(toks, src)?;
+                let about = |e: String| CheckError::about(t.at.rust.as_ref(), e);
+                if !marked(&t).map_err(about)? {
                     return Ok(None);
                 }
                 if let Some(o) = &found {
-                    return Err(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name).into());
+                    return Err(about(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name)));
                 }
-                Ok(opt_alias(&t, module).map(Some)?)
-            };
-            if let Some(p) = super::declared::reading(Sym::of_static(module), None, read).map_err(|e| format!("the source of {module}: line {n}: {}", e.into_message()))? {
-                found = Some(p);
-            }
+                opt_alias(&t, module).map(Some).map_err(about)
+            })?;
+            found = read.or(found);
         }
     }
     Ok(found)
@@ -270,13 +268,13 @@ fn read_rust_option_items() -> Result<Option<OptAlias>, String> {
 fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlias, String> {
     let name = t.name;
     let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
-    let [p] = &t.params[..] else { return Err(bad()) };
+    if t.params.len() != 1 {
+        return Err(bad());
+    }
     let alias = Full::new(Sym::of(module), name);
-    let crate::types::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, alias, std::slice::from_ref(p)).map_err(crate::error::CheckError::into_message)?;
-    let tags = match &ty {
-        Ty::Sum(s) if !recursive && s.def == alias => &s.tags,
-        _ => return Err(bad()),
-    };
+    let ty = crate::types::declared::ty_of(alias).map_err(CheckError::into_message)?;
+    let Ty::Sum(sum) = &ty else { return Err(bad()) };
+    let tags = &sum.tags;
     let value_at = match &tags[..] {
         [(_, None), (_, Some(Ty::Var(0)))] => 1,
         [(_, Some(Ty::Var(0))), (_, None)] => 0,
@@ -323,6 +321,28 @@ fn inhabited(t: &Ty, depth: u32, seen: &mut crate::hash::FastMap<(crate::types::
     found
 }
 
+/// The type the `(type ...)` item `t` of the full name `full`, written `item`, defines, whether it refers to
+/// itself, and the names of the fields of its tags.
+pub(crate) fn body(t: &crate::parse::reader::TypeItem<'_>, item: &str, full: Full) -> Result<(Ty, bool, Fields), CheckError> {
+    let crate::types::AliasBody { ty, recursive, fields } = Ty::read_alias(&t.body, full, &t.params).map_err(|e| match e.place().is_none_or(|w| w.is_in(item)) {
+        true => e.map(|e| super::traits::known_in(e, item)),
+        false => e,
+    })?;
+    let about = |e: String| CheckError::about(Some(&crate::parse::source::written(t.body.text())), e);
+    match &ty {
+        Ty::Sum(s) if s.def == full => Ok((if recursive { Ty::Rec(s.clone()) } else { ty }, recursive, fields)),
+        _ if recursive => Err(about(format!("{} refers to itself outside a sum: {}", t.name, crate::parse::source::shown(item)))),
+        _ => {
+            let params: String = t.params.iter().map(|p| format!(" {p}")).collect();
+            let written = if params.is_empty() { t.name.to_string() } else { format!("({}{params})", t.name) };
+            Err(about(format!("(type {written} ...) defines a sum <...>; found {}", t.body.text())))
+        }
+    }
+}
+
+/// The names of the fields of the tags that have some.
+type Fields = Vec<(Sym, Vec<Sym>)>;
+
 /// Reads the item `(type ...)` of the module of the parse under way, `registered` where a
 /// registered source writes it: the alias, its tags as functions of the module; the
 /// implementations its `@derive` attributes make.
@@ -331,7 +351,9 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         Some(t) => std::borrow::Cow::Borrowed(t),
         None => std::borrow::Cow::Owned(crate::parse::lexer::lex(item)?),
     };
-    let crate::parse::reader::TypeItem { name, params, body, derives, written: notation, default, rust, at: places } = crate::parse::reader::type_item(&toks, item)?;
+    let read = crate::parse::reader::type_item(&toks, item)?;
+    let crate::parse::reader::TypeItem { name, params, body: toks, derives, written: notation, default, rust, at: places } = &read;
+    let (name, rust) = (*name, *rust);
     if rust.is_some() && !registered {
         return Err(CheckError::about(places.rust.as_ref(), crate::parse::lexer::NO_RUST));
     }
@@ -344,7 +366,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         true => name.to_string(),
         false => format!("({name} {})", params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" ")),
     };
-    crate::types::head_params(&name, &params, places.names.get(1..).unwrap_or_default())?;
+    crate::types::head_params(&name, params, places.names.get(1..).unwrap_or_default())?;
     let letters = params.clone();
     if crate::types::Elem::of(own, name).is_some() {
         return Err(CheckError::about(name_at, format!("type {name} is a foreign type of module {own}")));
@@ -352,27 +374,16 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
     if let Some(f) = default.as_ref().filter(|_| params.len() != 1) {
         return Err(CheckError::about(places.default.as_ref(), format!("{name}: @default {f} is on a type of one parameter, whose value the function gives with a default, as in (type @default {f} ({name} a) ...)")));
     }
-    let default = default.map(|f| match crate::parse::names::qualified(&f) {
+    let default = default.as_ref().map(|f| match crate::parse::names::qualified(f) {
         Some((m, n)) => Full::new(Sym::of(m), Sym::of(n)),
-        None => Full::new(own, f),
+        None => Full::new(own, *f),
     });
     let full = Full::new(own, name);
-    let crate::types::AliasBody { ty, recursive, mut fields } = Ty::read_alias(&body, full, &letters).map_err(|e| {
-        e.map(|e| match e.split_once("; known:") {
-            Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", crate::parse::source::shown(item)),
-            None if e.starts_with("unknown type") => format!("{e} in {}", crate::parse::source::shown(item)),
-            _ => e,
-        })
-    })?;
-    let sum = match &ty {
-        Ty::Sum(s) if s.def == full => s.clone(),
-        _ if recursive => return Err(CheckError::about(Some(&crate::parse::source::written(body.text())), format!("{name} refers to itself outside a sum: {}", crate::parse::source::shown(item)))),
-        _ => return Err(CheckError::about(Some(&crate::parse::source::written(body.text())), format!("(type {written} ...) defines a sum <...>; found {}", body.text()))),
-    };
+    let (ty, recursive, mut fields) = body(&read, item, full)?;
+    let (Ty::Sum(sum) | Ty::Rec(sum)) = &ty else { unreachable!("the type of a definition is a sum") };
     if notation.is_some() && !registered {
         return Err(CheckError::about(places.written.as_ref(), format!("{name}: @written is declared by a registered source")));
     }
-    let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
     if recursive && !inhabited(&Ty::Sum(sum.clone()), 0, &mut Default::default()) {
         return Err(CheckError::about(name_at, format!("{name} has no finite value: some tag must carry no {name}")));
     }
@@ -399,7 +410,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
                 _ => "a function".to_string(),
             };
             // The tag as its body writes it.
-            let at = body.toks.iter().filter(|k| (k.start as usize) >= body.start).find_map(|k| match k.tok {
+            let at = toks.toks.iter().filter(|k| (k.start as usize) >= toks.start).find_map(|k| match k.tok {
                 crate::parse::lexer::Tok::Name(w) if w == t.as_str() => Some(crate::parse::source::written(w)),
                 _ => None,
             });

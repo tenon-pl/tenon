@@ -604,7 +604,7 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
         ("fn_tag_deep", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: (num, [(num->num)?]) | off>)\n# Its last.\n(extern (last xs:[num]) sw?)\n", "fn_tag_deep.last: a value of type fn_tag_deep.sw? does not run in process"),
         ("fn_stream", "(import num)\n(rust plain_lib::generic)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n# x twice.\n(extern (twice x:stream) [num])\n", "fn_stream.twice: a value of type fn_stream.stream does not run in process"),
         ("fn_result", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) (num->num)?)\n", "fn_result.count: a value of type (num->num)? does not run in process"),
-        ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "the source of inline_sum: line 3: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
+        ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "inline_sum/inline_sum.tn:3:20: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];
     for (name, source, error) in cases {
         let file = format!("{name}.tn");
@@ -783,6 +783,44 @@ fn a_structural_impl_for_a_type_without_clone_is_refused() {
     }
 }
 
+/// A mistake in an item of a library source is an error of that item in every command, whether functions name
+/// what it declares or not, in its source or in another.
+#[test]
+fn a_mistake_in_an_item_of_a_library_is_at_the_item() {
+    let base = root().join("../target/tenon-rust-build/mistakes");
+    std::fs::create_dir_all(&base).unwrap();
+    const HEAD: &str = "(import num)\n(rust plain_lib::none)\n";
+    let uses = "# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:num) [t])\n";
+    let found = "expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found 99";
+    let cases = [
+        ("tag_type", "# T.\n(type t <b | c: [nope]>)\n", uses, "4:18", "unknown type nope in (type t <b | c: [nope]>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 t, X?, [X], (A, B) and A->B"),
+        ("tag_again", "# T.\n(type t <b | c | b>)\n", uses, "4:18", "tag b appears twice in <b | c | b>"),
+        ("derived", "# T.\n(type @derive plus t <b | c>)\n", uses, "4:15", "@derive takes eq, ord or show; found plus: write (impl (plus t) ...)"),
+        ("endless", "# T.\n(type t <b: t>)\n", uses, "4:7", "t has no finite value: some tag must carry no t"),
+        ("carrier", "# T.\n(foreign t words)\n", uses, "4:12", "t: unknown carrier words"),
+        ("trait_again", "# T.\n(trait @rust a::T (t a) (m x:a) num)\n# T.\n(trait @rust a::T (t a) (m x:a) num)\n", "# f.\n(extern (f x:a) num where a: t)\n", "6:1", "t is already defined at PATH:4:1: a source text defines a name once"),
+        ("level", "(infix left 99 ~)\n", "# f.\n(extern @rust a::f (~ x:num y:num) num)\n", "3:13", found),
+    ];
+    for (name, item, uses, at, e) in cases {
+        std::fs::write(base.join(format!("{name}.tn")), format!("{HEAD}{item}")).unwrap();
+        std::fs::write(base.join(format!("{name}_used.tn")), format!("{HEAD}{item}{uses}")).unwrap();
+        std::fs::write(base.join(format!("{name}_by.tn")), format!("(import {name})\n{HEAD}{uses}")).unwrap();
+        for (source, wrong) in [(name.to_string(), name.to_string()), (format!("{name}_used"), format!("{name}_used")), (format!("{name}_by"), name.to_string())] {
+            if name == "level" && source.ends_with("_by") {
+                continue;
+            }
+            std::fs::write(base.join(format!("{source}_prog.tn")), format!("(import {source})\n1\n")).unwrap();
+            for command in ["", "build", "tenon", "python"] {
+                let file = if matches!(command, "" | "build") { format!("{source}_prog.tn") } else { format!("{source}.tn") };
+                let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(Some(command).filter(|c| !c.is_empty())).args([&file, "-o"]).arg(base.join(format!("out-{command}-{source}"))).current_dir(&base));
+                let path = format!("{wrong}/{wrong}.tn");
+                assert!(!out.status.success(), "{command} {source}");
+                assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("{path}:{at}: {}", e.replace("PATH", &path)), "{command} {source}");
+            }
+        }
+    }
+}
+
 /// A method of an impl that does not fit its trait is an error at its place, used or not.
 #[test]
 fn a_method_that_does_not_fit_its_trait_is_named() {
@@ -795,7 +833,7 @@ fn a_method_that_does_not_fit_its_trait_is_named() {
         ("result_type", "@pure (== x:length y:length) text", "5:19", declared("(== x:length y:length) text")),
         ("not_pure", "(== x:length y:length) num", "5:19", "(impl (eq length)): == is @pure in eq, and its extern is not".to_string()),
         ("extra", "@pure (== x:length y:length) num) (extern @rust a::b @pure (same x:length) num", "5:112", "same is no method of eq; its methods: ==".to_string()),
-        ("attribute", "@at @pure (== x:length y:length) num", "5:19", "==: the extern of a method takes the attributes @prefix, @pure and @rust; found @at".to_string()),
+        ("attribute", "@at @pure (== x:length y:length) num", "5:52", "==: the extern of a method takes the attributes @prefix, @pure and @rust; found @at".to_string()),
     ];
     let impls = cases.map(|(name, sig, at, e)| (name, format!("(impl (eq length) (extern @rust tenon_lang::rt::eq {sig}))"), at, e));
     let missing = ("missing", "(impl (eq length))".to_string(), "5:1", "(impl (eq length)) has no ==: write (def (== x y) ...)".to_string());

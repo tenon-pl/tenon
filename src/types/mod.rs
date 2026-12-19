@@ -350,16 +350,16 @@ impl Elem {
 }
 
 /// The foreign types of the installed sources, or the error of reading them.
-pub(crate) fn read_foreign_types() -> Result<(), String> {
-    FOREIGN.get().as_ref().map(|_| ()).map_err(String::clone)
+pub(crate) fn read_foreign_types() -> Result<(), CheckError> {
+    FOREIGN.get().as_ref().map(|_| ()).map_err(CheckError::clone)
 }
 
 static FOREIGN: crate::host::registry::Table<Vec<ForeignType>> = crate::host::registry::Table::new("the foreign types", || {
     let mut out: Vec<ForeignType> = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = Sym::of_static(s.module);
-        for (n, doc, item) in &s.items.foreign {
-            out.push(foreign_type(item, module, doc.clone(), &out).map_err(|e| format!("the source of {module}: line {n}: {e}"))?);
+        for item in &s.items.foreign {
+            out.push(s.read_item(item, |toks, src| foreign_type(toks, src, module, item.doc.as_deref(), &out))?);
         }
     }
     if out.len() > u8::MAX as usize {
@@ -368,33 +368,34 @@ static FOREIGN: crate::host::registry::Table<Vec<ForeignType>> = crate::host::re
     Ok(out)
 });
 
-/// The foreign type the item `item` of the source of `module` declares, after the types
+/// The foreign type the item `toks`, lexed from `src`, of the source of `module` declares, after the types
 /// `before`.
-pub(crate) fn foreign_type(item: &str, module: Sym, doc: Option<String>, before: &[ForeignType]) -> Result<ForeignType, String> {
-    let crate::parse::reader::ForeignItem { attrs, name, params, carrier, written, .. } = crate::parse::reader::foreign_item(&crate::parse::lexer::lex(item).map_err(CheckError::into_message)?, item).map_err(CheckError::into_message)?;
+pub(crate) fn foreign_type(toks: &[crate::parse::lexer::Token<'static>], src: &'static str, module: Sym, doc: Option<&str>, before: &[ForeignType]) -> Result<ForeignType, CheckError> {
+    let crate::parse::reader::ForeignItem { attrs, name, params, carrier, written, .. } = crate::parse::reader::foreign_item_static(toks, src)?;
+    let attr = |a: &str, e: String| CheckError::about(crate::parse::reader::attr_at(toks, src, a).as_ref(), e);
     let doc = doc.ok_or_else(|| format!("{name} has no description: write one comment line right before it"))?;
     if before.iter().any(|t| name == t.name && module == t.module) {
-        return Err(format!("type {name} is declared twice"));
+        return Err(format!("type {name} is declared twice").into());
     }
-    head_params(&name, &params, &[]).map_err(CheckError::into_message)?;
+    head_params(&name, &params, &[]).or_else(|_| head_params(&name, &params, &crate::parse::reader::params_at(toks, src, params.len())))?;
     let carrier = match Carrier::named(&carrier) {
         Some(c) => c,
-        None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj")),
+        None => return Err(format!("{name}: unknown carrier {carrier}; carriers: word float str obj").into()),
     };
     let mut cloned = false;
     for a in &attrs {
         if *a != "clone" {
-            return Err(format!("{name}: unknown attribute @{a}; known: @written @clone @rust"));
+            return Err(attr(a, format!("{name}: unknown attribute @{a}; known: @written @clone @rust")));
         }
         if carrier != Carrier::Obj {
-            return Err(format!("{name}: @clone is for a type carried as obj; found {}", carrier.name()));
+            return Err(attr(a, format!("{name}: @clone is for a type carried as obj; found {}", carrier.name())));
         }
         cloned = true;
     }
     if let Some(p) = written {
-        notation::shape_of(&p, &name, params.len())?;
+        notation::shape_of(&p, &name, params.len()).map_err(|e| attr("written", e))?;
     }
-    Ok(ForeignType { name, params, carrier, module, doc, cloned })
+    Ok(ForeignType { name, params, carrier, module, doc: doc.into(), cloned })
 }
 
 /// A foreign type, by its place in `foreign_types`.

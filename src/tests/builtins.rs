@@ -135,7 +135,7 @@ fn lib(text: &'static str, f: impl FnOnce(&mut Library)) -> Library {
 /// What `check` reports on `libs`.
 fn error(libs: &[Library]) -> String {
     super::install();
-    crate::check(libs).unwrap_err().to_string()
+    crate::check(libs).unwrap_err().report()
 }
 
 const F: &str = "# f.\n(extern @pure (f x:num) num)";
@@ -212,7 +212,7 @@ fn install_reports_a_name_given_twice() {
     let e = error(&[lib("# f.\n(extern (f x:num) num)\n# f.\n(extern (f y:num) num)", |l| {
         l.typed("t1.f", typed!(word));
     })]);
-    assert_eq!(e, "library t: t1.f is declared twice");
+    assert_eq!(e, "t/t1.tn:6:1: t1.f is declared twice");
     let two = [lib(F, |l| {
         l.typed("t1.f", typed!(word));
     }), lib(F, |l| {
@@ -284,11 +284,11 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(text_of));
     })]);
-    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(two_words));
     })]);
-    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::two_words (fn(i64, i64) -> i64) takes 2 parameters");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::two_words (fn(i64, i64) -> i64) takes 2 parameters");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(word_text));
     })]);
@@ -296,11 +296,11 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(unsigned));
     })]);
-    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::unsigned (fn(u64) -> i64) takes as parameter 1 u64 for num: num is i64");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::unsigned (fn(u64) -> i64) takes as parameter 1 u64 for num: num is i64");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(low));
     })]);
-    assert_eq!(e, "(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::low (fn(i64) -> u32) gives u32 for num: num is i64");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::low (fn(i64) -> u32) gives u32 for num: num is i64");
     let e = error(&[lib("(import f64)\n# f.\n(extern @pure (f x:f64?) f64)", |l| {
         l.typed("t1.f", typed!(halves));
     })]);
@@ -318,7 +318,7 @@ fn install_reports_dictionaries_that_do_not_fit() {
 (extern @pure (f l:[a]) [a] where a: eq)", |l| {
         l.typed("t1.f", typed!(no_dictionary));
     })]);
-    assert!(e.starts_with("(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (") && e.ends_with(") takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1"), "{e}");
+    assert!(e.starts_with("t/t1.tn:5:1: (extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (") && e.ends_with(") takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1"), "{e}");
 }
 
 #[test]
@@ -372,7 +372,10 @@ fn install_reports_a_module_opened_by_another_library() {
 fn foreign_declarations_and_literals() {
     super::install();
     use crate::types::{foreign_type, foreign_types};
-    let read = |item: &str, before: &[crate::types::ForeignType]| foreign_type(item, crate::sym::Sym::of_static("m"), Some("d".into()), before);
+    let read = |item: &'static str, before: &[crate::types::ForeignType]| {
+        let toks = crate::parse::lexer::lex(item).map_err(|e| e.into_message())?;
+        foreign_type(&toks, item, crate::sym::Sym::of_static("m"), Some("d"), before).map_err(|e| e.into_message())
+    };
     assert_eq!(read("(foreign int word)", &[]).unwrap().decl(), "(foreign int word)");
     assert_eq!(read("(foreign num word)", &[read("(foreign num word)", &[]).unwrap()]).unwrap_err(), "type num is declared twice");
     for (item, msg) in [
@@ -457,5 +460,5 @@ fn install_reports_a_rust_type_registered_twice_and_an_unknown_carrier() {
     })]);
     assert_eq!(e, "library t: the Rust type of table is registered twice");
     let e = error(&[lib("# A thing.\n(foreign thing words)", |_| {})]);
-    assert_eq!(e, "library t: the source of t1: line 4: thing: unknown carrier words");
+    assert_eq!(e, "t/t1.tn:4:16: thing: unknown carrier words");
 }

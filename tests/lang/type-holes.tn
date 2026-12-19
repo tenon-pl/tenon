@@ -559,7 +559,7 @@ f:_->_ = id
 # What it stands for is a type, not the name of one.
 (def (f x:(_ num)) x)
 
-# expect error: 2:14: type (_ num) of parameter x: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 2:12: type (_ num) of parameter x: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 (def (f x:(num _)) x)

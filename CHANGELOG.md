@@ -4,6 +4,14 @@
 
 - An unknown name in a program that opens two modules with a function of one name is `unknown name kept`; the error
   was that the other name is ambiguous.
+- An error in an item of a library's source is at its place, `PATH:LINE:COL`, at the word it is about, in every command
+  and from `install` and `check`, which wrote `the source of M: line N: ...`. It is at the item that has the mistake:
+  one in a `(type ...)` was reported at an `extern` that takes the type, one in an `(infix ...)` at the operator's
+  `extern`, a trait written twice at an `extern` that names it. A function declared twice, a name that needs
+  `@rust PATH`, a trait without one and code that does not fit its declaration had no place. `Error::message` no longer
+  holds the source and the line; `Error::position` does.
+- A tag or a field written twice, a field without a name among named ones, a sum type written in a type, and the arguments
+  of an unknown type are errors at that word, not after it.
 - A name in an `extern` that names no type, such as a misspelled one, is named where the Rust function does not fit it,
   at its place and with the type it may be meant for: `` ... takes `&Tally` for tallly, and no type of that name is
   known here, so it is a type variable (tenonc.md 3.1); did you mean tally? ``. `tenonc tenon` and `python` say the same of

@@ -289,7 +289,7 @@ x:(num _) = 3
 # ---
 x:(_ num) = 3
 
-# expect error: 1:6: x:(_ num) = 3: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+# expect error: 1:4: x:(_ num) = 3: unknown type (_ num); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
 
 # ---
 # Types that do not read.

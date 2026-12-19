@@ -509,7 +509,7 @@ fn foreign_of(r: &mut Reader<'_>) -> Result<ForeignItem, CheckError> {
     let carrier = r.name_sym(|| format!("a carrier after (foreign {name} ...)"))?;
     r.expect(Tok::Close, || format!(") after the carrier of {name}"))?;
     r.end()?;
-    only_params(path, &params, name)?;
+    only_params(path, &params, name).map_err(|e| e.at(attr_at(r.toks, r.src, "rust").as_ref()))?;
     Ok(ForeignItem { attrs, path, written, name, params, carrier })
 }
 
@@ -661,6 +661,55 @@ pub(crate) fn literal_item(toks: &[Token<'_>], item: &str) -> Result<LiteralItem
     Ok(LiteralItem { binds, written: super::source::written(item), parts })
 }
 
+/// Where the item `toks`, lexed from `src`, writes the attribute `@name`.
+pub(crate) fn attr_at(toks: &[Token<'_>], src: &str, name: &str) -> Option<super::source::Written> {
+    let t = toks.windows(2).find(|w| matches!(w[0].tok, Tok::At) && matches!(w[1].tok, Tok::Name(n) if n == name))?;
+    Some(super::source::written(&src[t[0].start as usize..t[1].end as usize]))
+}
+
+/// Where the item `toks`, lexed from `src`, writes its `n` type parameters: the names before its first `)`
+/// outside attributes.
+pub(crate) fn params_at(toks: &[Token<'_>], src: &str, n: usize) -> Vec<super::source::Written> {
+    let first = after_attrs(toks, 2) + 2;
+    toks.iter().skip(first).take(n).map(|t| super::source::written(&src[t.start as usize..t.end as usize])).collect()
+}
+
+/// A part of an `extern` item, which an error is about.
+#[derive(Clone, Copy)]
+pub(crate) enum ExternPart {
+    Name,
+    /// A parameter, by its place: its name, or its type.
+    Param(usize),
+    Type(usize),
+    Result,
+    Attr(Sym),
+    /// A name after `where`.
+    Where(Sym),
+}
+
+/// Where the `extern` item `toks`, lexed from `src`, writes its part `part`.
+pub(crate) fn extern_part(toks: &[Token<'_>], src: &str, part: ExternPart) -> Option<super::source::Written> {
+    let mut r = Reader::new(toks, src);
+    r.at = after_attrs(toks, 2);
+    let name = r.place_at(r.at + 1);
+    r.signature("(extern").ok()?;
+    match part {
+        ExternPart::Name => Some(name),
+        ExternPart::Type(i) => r.types_at.get(i).cloned(),
+        // What stands before its type, and a `:`.
+        ExternPart::Param(i) => {
+            let ty = r.types_at.get(i)?;
+            (0..r.at).rev().filter(|k| matches!(toks[*k].tok, Tok::Name(_))).map(|k| r.place_at(k)).find(|w| w.before(ty))
+        }
+        ExternPart::Result => Some(r.place_from(r.pos())),
+        ExternPart::Attr(a) => attr_at(toks, src, &a),
+        ExternPart::Where(w) => {
+            let at = (r.at..toks.len()).find(|k| matches!(toks[*k].tok, Tok::Name("where")))?;
+            (at + 1..toks.len()).find(|k| matches!(toks[*k].tok, Tok::Name(n) if w == *n)).map(|k| r.place_at(k))
+        }
+    }
+}
+
 /// The position of the token after the attributes `@ATTR ...` of an item from `at`, a
 /// `@rust PATH` with its path.
 pub(crate) fn after_attrs(toks: &[Token<'_>], at: usize) -> usize {
@@ -677,12 +726,7 @@ pub(crate) fn after_attrs(toks: &[Token<'_>], at: usize) -> usize {
     r.at
 }
 
-/// The Rust path of the item `(rust PATH)` `toks` hold.
-pub(crate) fn rust_item(toks: &[Token<'_>], src: &str) -> Result<Sym, CheckError> {
-    Reader::new(toks, src).run(rust_of)
-}
-
-/// `rust_item` of a registered source's tokens.
+/// The Rust path of the item `(rust PATH)` `toks`, a registered source's, hold.
 pub(crate) fn rust_item_static(toks: &[Token<'static>], src: &'static str) -> Result<Sym, CheckError> {
     Reader::of_static(toks, src).run(rust_of)
 }
@@ -780,13 +824,13 @@ pub(crate) fn crate_item(toks: &[Token<'_>], src: &str) -> Result<CrateItem, Che
         }
         r.end()?;
         if c.path.is_some() && git.is_some() {
-            return Err(format!("{what}: @path and @git are two places for the package; write one").into());
+            return Err(CheckError::about(Some(&super::source::written(src)), format!("{what}: @path and @git are two places for the package; write one")));
         }
         if reference.is_some() && git.is_none() {
-            return Err(format!("{what}: @branch, @tag and @rev choose a commit of @git, which is not written").into());
+            return Err(CheckError::about(Some(&super::source::written(src)), format!("{what}: @branch, @tag and @rev choose a commit of @git, which is not written")));
         }
         if c.version.is_none() && c.path.is_none() && git.is_none() {
-            return Err(format!("{what} needs a version, @path or @git").into());
+            return Err(CheckError::about(Some(&super::source::written(src)), format!("{what} needs a version, @path or @git")));
         }
         c.git = git.map(|url| Git { url, reference });
         Ok(c)
@@ -1593,7 +1637,7 @@ impl<'t> Reader<'t> {
             return Ok(Ty::Nothing);
         }
         match closed(open, &parts) {
-            Some(n) => n.instance(args).map_err(CheckError::from),
+            Some(n) => n.instance(args),
             None => Err(self.unknown_whole().into()),
         }
     }
@@ -1632,7 +1676,7 @@ impl<'t> Reader<'t> {
                 Some(cx) if cx.sum_at != Some(start) => {
                     self.sum(None, start)?;
                     let text = self.text_from(start);
-                    Err(format!("a sum type is defined by (type NAME {text}) and written by its name").into())
+                    Err(CheckError::about(Some(&self.place_from(start)), format!("a sum type is defined by (type NAME {text}) and written by its name")))
                 }
                 cx => Ok((self.sum(cx, start)?, false)),
             };
@@ -1650,12 +1694,16 @@ impl<'t> Reader<'t> {
         if let Some(t) = self.applied(cx.as_deref_mut(), start)? {
             return Ok((t, false));
         }
+        let first = self.at;
         let mut ts = vec![self.ty(cx.as_deref_mut(), "a type after :")?.0];
+        // Arguments of a name that names no type.
+        let unknown = cx.is_some() && self.at == first + 1 && matches!(self.tok(first), Some(Tok::Name(_)));
         while self.type_sym(",") {
             ts.push(self.ty(cx.as_deref_mut(), "a type after :")?.0);
         }
         if !matches!(self.peek(), Some(Tok::Close)) {
-            return Err(self.bad(cx.is_some(), ") after a tuple type").into());
+            let at = if unknown { first } else { self.at };
+            return Err(CheckError::about(Some(&self.place_at(at)), self.bad(cx.is_some(), ") after a tuple type")));
         }
         self.bump();
         if cx.is_none() {
@@ -1745,7 +1793,7 @@ impl<'t> Reader<'t> {
             if cx.is_some() {
                 let tag = self.sym_at(at, w);
                 if tags.iter().any(|(m, _)| *m == tag) {
-                    return Err(format!("tag {w} appears twice in {}", self.whole).into());
+                    return Err(CheckError::about(Some(&self.place_at(at)), format!("tag {w} appears twice in {}", self.whole)));
                 }
                 tags.push((tag, t));
             }
@@ -1777,17 +1825,18 @@ impl<'t> Reader<'t> {
         let (mut names, mut ts): (crate::hash::ListSet<Sym>, Vec<Ty>) = Default::default();
         loop {
             let Some(Tok::Name(n)) = self.tok(self.at).filter(|_| self.typed_at(self.at + 1)) else {
-                return Err(format!("{tag} names some of its positions: name all of them or none").into());
+                return Err(CheckError::about(Some(&self.place_at(self.at)), format!("{tag} names some of its positions: name all of them or none")));
             };
             if !super::names::is_part(n) {
-                return Err(match *n {
-                    "_" => blank(&format!("the name of a field of {tag}")).into(),
-                    n => format!("the name of a field has no '.': {n}").into(),
-                });
+                let e = match *n {
+                    "_" => blank(&format!("the name of a field of {tag}")),
+                    n => format!("the name of a field has no '.': {n}"),
+                };
+                return Err(CheckError::about(Some(&self.place_at(self.at)), e));
             }
             let name = self.sym_at(self.at, n);
             if names.has(&name) {
-                return Err(has_twice(tag, name).into());
+                return Err(CheckError::about(Some(&self.place_at(self.at)), has_twice(tag, name)));
             }
             names.push(name);
             self.bump();
@@ -1871,7 +1920,7 @@ impl<'t> Reader<'t> {
             return Ok(Some(Named::This(n)));
         }
         if let Some(found) = crate::types::declared::lookup(w) {
-            return found.map(|d| d.map(|(f, letters, ty)| Named::Declared(f, letters, ty))).map_err(CheckError::from);
+            return found.map(|d| d.map(|(f, letters, ty)| Named::Declared(f, letters, ty)));
         }
         Ok(crate::types::sums::lookup(w)?.map(Named::Alias))
     }
@@ -1975,7 +2024,7 @@ impl<'t> Reader<'t> {
         self.expect(Tok::Close, || format!(") after the declaration of {name}"))?;
         self.end()?;
         for p in std::iter::once(path).chain(rusts.iter().map(|(_, t)| Some(*t))) {
-            only_params(p, &[], name)?;
+            only_params(p, &[], name).map_err(|e| e.at(attr_at(self.toks, self.src, "rust").as_ref()))?;
         }
         Ok(Extern { attrs, path, name, params, tails, closures, muts, rusts, literals, result, wheres })
     }

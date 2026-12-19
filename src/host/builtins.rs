@@ -6,7 +6,9 @@
 
 use crate::sema::ast::{Fun, Pipe};
 use super::call::Call;
-use crate::error::Error;
+use super::registry::Source;
+use crate::error::{CheckError, Error};
+use crate::parse::reader::ExternPart;
 use crate::interp::eval::{Last, Value};
 use crate::hash::FastMap;
 use crate::sym::{Full, Sym};
@@ -18,34 +20,71 @@ use std::sync::Arc;
 /// that describes it; the other items are read with the module's definitions.
 #[cfg(test)]
 pub fn parse(text: &'static str, module: &'static str) -> Result<Vec<Sig>, String> {
-    let mut items = super::registry::Items::of(text)?;
-    items.read_externs(text)?;
-    if let Some(((n, ..), e)) = items.externs.iter().zip(&items.read).enumerate().find(|(k, (_, e))| items.read[..*k].iter().any(|d| d.name == e.name)).map(|(_, x)| x) {
-        return Err(format!("line {n}: {} is declared twice", e.name));
-    }
-    Ok(sigs_of(&items, Sym::of_static(module))?.into_iter().map(|(s, _)| s).collect())
+    let read = || {
+        let mut items = super::registry::Items::of(text)?;
+        items.read_externs(text)?;
+        items.read_fixities(text)?;
+        if let Some((k, e)) = items.read.iter().enumerate().find(|(k, e)| items.read[..*k].iter().any(|d| d.name == e.name)) {
+            return Err(CheckError::from(format!("line {}: {} is declared twice", items.externs[k].line, e.name)));
+        }
+        let source: &'static Source = Box::leak(Box::new(Source { library: "", module, text, about: "", file: None, items }));
+        let own = crate::types::declared::of_source(source)?;
+        crate::types::declared::reading_opens(Sym::of_static(module), Some(own.into()), source.items.opens.as_slice().into(), || sigs_read(source))
+    };
+    let line = |e: CheckError| match e.place().and_then(|w| w.position()) {
+        Some(at) => format!("line {}: {}", at.line(), e.message()),
+        None => e.into_message(),
+    };
+    Ok(read().map_err(line)?.into_iter().map(|(s, _)| s).collect())
 }
 
-/// The declarations of the `extern` items of `items`, read (`Items::read_externs`), of the module
-/// `module` (`parse`), each with its full name; `install` checks that no name is declared twice.
-pub(crate) fn sigs_of(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Full)>, String> {
-    let own = crate::types::declared::of_items(items, module)?;
-    crate::types::declared::reading_opens(module, Some(own.into()), items.opens.as_slice().into(), || sigs_read(items, module))
-}
-
-fn sigs_read(items: &super::registry::Items, module: Sym) -> Result<Vec<(Sig, Full)>, String> {
+/// The declarations of the `extern` items of the source `s` (`parse`), each with its full name; `install`
+/// checks that no name is declared twice.
+fn sigs_read(s: &Source) -> Result<Vec<(Sig, Full)>, CheckError> {
+    let (items, module) = (&s.items, Sym::of_static(s.module));
     let mut out: Vec<(Sig, Full)> = Vec::with_capacity(items.read.len());
     let mut types = FastMap::with_capacity_and_hasher(items.read.len(), Default::default());
-    for ((n, doc, _), decl) in items.externs.iter().zip(&items.read) {
-        let at = |e: String| format!("line {n}: {e}");
-        let declared = |prefix| items.declares(crate::parse::lexer::written_name(&decl.name), prefix, *n);
-        let mut sig = one(decl, module, &mut types, declared).map_err(at)?;
-        let write = "write one comment line right before it";
-        let undescribed = || at(format!("{} has no description: {write}", sig.name));
-        sig.doc = doc.as_deref().ok_or_else(undescribed)?.into();
+    for (item, decl) in items.externs.iter().zip(&items.read) {
+        let declared = |prefix| items.declares(crate::parse::lexer::written_name(&decl.name), prefix, item.line);
+        let mut sig = one(decl, module, &mut types, declared).map_err(|f| f.placed(s, item, decl))?;
+        let undescribed = || Fault(None, format!("{} has no description: write one comment line right before it", sig.name)).placed(s, item, decl);
+        sig.doc = item.doc.as_deref().ok_or_else(undescribed)?.into();
         out.push((sig, Full::new(module, decl.name)));
     }
     Ok(out)
+}
+
+/// Why a declaration is wrong, and the part of it that is at fault; the whole item where none is.
+struct Fault(Option<ExternPart>, String);
+
+impl From<String> for Fault {
+    fn from(e: String) -> Fault {
+        Fault(Some(ExternPart::Name), e)
+    }
+}
+
+impl Fault {
+    /// The error of it, in the item `item` of `s` that declares `decl`.
+    #[cold]
+    fn placed(self, s: &Source, item: &super::registry::Item, decl: &crate::parse::reader::Extern) -> CheckError {
+        let Fault(part, e) = self;
+        let about = |toks: &[_], src: &'static str| Err::<(), _>(CheckError::about(part.and_then(|p| extern_place(toks, src, decl, p)).as_ref(), e.as_str()));
+        s.read_item(item, about).expect_err("the error it is given")
+    }
+}
+
+/// Where the `extern` item `toks`, lexed from `src` and read as `decl`, writes its part `part`: of a type that
+/// does not read, what is wrong in it.
+#[cold]
+pub(crate) fn extern_place(toks: &[crate::parse::lexer::Token<'_>], src: &str, decl: &crate::parse::reader::Extern, part: ExternPart) -> Option<crate::parse::source::Written> {
+    let at = crate::parse::reader::extern_part(toks, src, part);
+    let ty = match part {
+        ExternPart::Type(i) => Some(decl.params[i].1),
+        ExternPart::Result => decl.result,
+        _ => None,
+    };
+    let finer = ty.and_then(|t| Ty::parse_sym_at(t, Some(&mut Vec::new()), at.as_ref()).err());
+    finer.and_then(|e| e.place().cloned()).or(at)
 }
 
 /// The types of the declarations of a source read so far, by their text: each with its
@@ -101,7 +140,7 @@ const MAX_PARAMS: usize = 20;
 /// The declaration `e` of the module `module`, as the language's reader read it, its types with
 /// the type variables of the declaration (`a`, `b`, ...), its constraints naming the traits the
 /// registered sources declare.
-fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, declared: impl Fn(bool) -> bool) -> Result<Sig, String> {
+fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, declared: impl Fn(bool) -> bool) -> Result<Sig, Fault> {
     let name = e.name;
     let op = operator(&name, e.params.len(), module, declared).map_err(|e| format!("{name}: {e}"))?;
     let (mut pure, mut at) = (false, false);
@@ -109,7 +148,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
         match a.as_str() {
             "pure" => pure = true,
             "at" => at = true,
-            _ => return Err(format!("unknown attribute @{a}; known: @at @pure @prefix @rust")),
+            _ => return Err(Fault(Some(ExternPart::Attr(*a)), format!("unknown attribute @{a}; known: @at @pure @prefix @rust"))),
         }
     }
     let mut vars = Vec::new();
@@ -120,64 +159,68 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
             params.push(Param { name: *n, ty: Ty::Nothing, rep: Rep::One, tail: false, literal: Some(OfLiteral::Text), closure: false, mutable: false, rust: None });
             continue;
         }
-        let ty = parse_type(*t, &mut vars, types).map_err(|e| format!("{name}: {e}, in {n}:{t}"))?;
+        let ty = parse_type(*t, &mut vars, types).map_err(|e| Fault(Some(ExternPart::Type(i)), format!("{name}: {e}, in {n}:{t}")))?;
         params.push(Param { name: *n, ty, rep: if *many { Rep::Many } else { Rep::One }, tail: e.tails.contains(&i), literal, closure: e.closures.contains(&i), mutable: e.muts.contains(&i), rust: e.rusts.iter().find(|(k, _)| *k == i).map(|(_, t)| *t) });
     }
     let result = match &e.result {
-        Some(r) => Some(parse_type(*r, &mut vars, types).map_err(|e| format!("{name}: {e}"))?),
+        Some(r) => Some(parse_type(*r, &mut vars, types).map_err(|e| Fault(Some(ExternPart::Result), format!("{name}: {e}")))?),
         None => None,
     };
     let mut wheres = Vec::new();
     for (v, ts) in &e.wheres {
-        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{name}: {v} in where is no type variable of its signature")) };
+        let Some(k) = vars.iter().position(|c| c == v) else { return Err(Fault(Some(ExternPart::Where(*v)), format!("{name}: {v} in where is no type variable of its signature"))) };
         for t in ts {
-            let t = crate::types::traits::registered_named(t).map_err(|e| format!("{name}: {e}"))?.ok_or_else(|| format!("{name}: unknown trait {t}"))?;
+            let at = |e: String| Fault(Some(ExternPart::Where(*t)), format!("{name}: {e}"));
+            let t = crate::types::traits::registered_named(t).map_err(at)?.ok_or_else(|| at(format!("unknown trait {t}")))?;
             wheres.push((k as u32, t));
         }
     }
     let wheres = crate::types::traits::sorted(wheres);
     let takes = params.len() + wheres.len();
     if takes > MAX_PARAMS {
-        return Err(format!("{name}: an extern takes at most {MAX_PARAMS} parameters, its constraints counted; found {takes}"));
+        return Err(format!("{name}: an extern takes at most {MAX_PARAMS} parameters, its constraints counted; found {takes}").into());
     }
     if params.iter().any(|p| p.literal == Some(OfLiteral::Text)) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
-        return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
+        return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value").into());
     }
     if let (Some(OfLiteral::Text), Some(v)) = (params.first().and_then(|p| p.literal), vars.first()) {
         let near = crate::types::near_type(v).map(|n| format!("; did you mean {n}?")).unwrap_or_default();
-        return Err(format!("{name}: unknown type {v}: the type of a literal has no type variables{near}"));
+        return Err(Fault(Some(ExternPart::Result), format!("{name}: unknown type {v}: the type of a literal has no type variables{near}")));
     }
-    params.iter().try_for_each(|p| literal_fits(&name, p, op))?;
-    for p in params.iter().filter(|p| p.closure) {
+    params.iter().enumerate().try_for_each(|(i, p)| literal_fits(&name, p, op).map_err(|e| Fault(Some(ExternPart::Param(i)), e)))?;
+    for (i, p) in params.iter().enumerate().filter(|(_, p)| p.closure) {
         let n = &p.name;
+        let bad = |why: &str| Err(Fault(Some(ExternPart::Param(i)), format!("{name}: @closure {n}: {why}")));
         match &p.ty {
-            Ty::Fn(..) if p.tail => return Err(format!("{name}: @closure {n}: a parameter is @tail or @closure, not both")),
-            Ty::Fn(..) if p.rep == Rep::Many => return Err(format!("{name}: @closure {n}: a parameter written ... is not @closure, since its closures have no one Rust type")),
+            Ty::Fn(..) if p.tail => return bad("a parameter is @tail or @closure, not both"),
+            Ty::Fn(..) if p.rep == Rep::Many => return bad("a parameter written ... is not @closure, since its closures have no one Rust type"),
             Ty::Fn(..) => {}
-            _ => return Err(format!("{name}: @closure {n}: only a function parameter is @closure, and {n} is a value")),
+            _ => return bad(&format!("only a function parameter is @closure, and {n} is a value")),
         }
     }
     for (i, _) in &e.rusts {
         let p = &params[*i];
         let n = &p.name;
+        let bad = |why: &str| Err(Fault(Some(ExternPart::Param(*i)), format!("{name}: @rust {n}: {why}")));
         match &p.ty {
-            _ if p.literal == Some(OfLiteral::Text) => return Err(format!("{name}: @rust {n}: a @literal parameter is not @rust")),
-            Ty::Fn(..) => return Err(format!("{name}: @rust {n}: only a value parameter is @rust, and {n} is a function")),
-            _ if p.rep == Rep::Many => return Err(format!("{name}: @rust {n}: a parameter written ... is not @rust")),
-            _ if params.iter().any(|p| p.tail) => return Err(format!("{name}: @rust {n}: a function with a @tail parameter is a host function written for the language, so it has no @rust parameter")),
+            _ if p.literal == Some(OfLiteral::Text) => return bad("a @literal parameter is not @rust"),
+            Ty::Fn(..) => return bad(&format!("only a value parameter is @rust, and {n} is a function")),
+            _ if p.rep == Rep::Many => return bad("a parameter written ... is not @rust"),
+            _ if params.iter().any(|p| p.tail) => return bad("a function with a @tail parameter is a host function written for the language, so it has no @rust parameter"),
+            _ => {}
+        }
+    }
+    for (i, p) in params.iter().enumerate().filter(|(_, p)| p.mutable) {
+        let n = &p.name;
+        let bad = |why: &str| Err(Fault(Some(ExternPart::Param(i)), format!("{name}: @mut {n}: {why}")));
+        match &p.ty {
+            Ty::Fn(..) => return bad(&format!("only a value parameter is @mut, and {n} is a function")),
+            _ if params.iter().any(|p| p.tail) => return bad("a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one"),
+            _ if p.rep == Rep::Many => return bad("a parameter written ... is not @mut"),
             _ => {}
         }
     }
     let muts: Vec<&Param> = params.iter().filter(|p| p.mutable).collect();
-    for p in &muts {
-        let n = &p.name;
-        match &p.ty {
-            Ty::Fn(..) => return Err(format!("{name}: @mut {n}: only a value parameter is @mut, and {n} is a function")),
-            _ if params.iter().any(|p| p.tail) => return Err(format!("{name}: @mut {n}: a function with a @tail parameter gives what that parameter's call gives, so it has no @mut one")),
-            _ if p.rep == Rep::Many => return Err(format!("{name}: @mut {n}: a parameter written ... is not @mut")),
-            _ => {}
-        }
-    }
     if !muts.is_empty() {
         let ts: Vec<&Ty> = muts.iter().map(|p| &p.ty).collect();
         let alone = match ts[..] {
@@ -194,15 +237,17 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
             };
             let shown: Vec<String> = ts.iter().map(|t| t.to_string()).collect();
             let with = if names.len() == 1 { "it" } else { "them" };
-            return Err(format!("{name}: @mut {}: the function gives {them} after the call, {alone}, or its own result with {with}, (R, {})", names.join(", "), shown.join(", ")));
+            let at = if result.is_some() { ExternPart::Result } else { ExternPart::Name };
+            return Err(Fault(Some(at), format!("{name}: @mut {}: the function gives {them} after the call, {alone}, or its own result with {with}, (R, {})", names.join(", "), shown.join(", "))));
         }
     }
-    for p in params.iter().filter(|p| p.tail) {
+    for (i, p) in params.iter().enumerate().filter(|(_, p)| p.tail) {
         let n = &p.name;
+        let bad = |why: &str| Err(Fault(Some(ExternPart::Param(i)), format!("{name}: @tail {n}: {why}")));
         match (&p.ty, &result) {
             (f @ Ty::Fn(..), Some(t)) if f.params_of().1 == t => {}
-            (Ty::Fn(..), _) => return Err(format!("{name}: @tail {n}: a @tail parameter gives what the function gives, and {n} gives another type")),
-            _ => return Err(format!("{name}: @tail {n}: only a function parameter is @tail, and {n} is a value")),
+            (Ty::Fn(..), _) => return bad(&format!("a @tail parameter gives what the function gives, and {n} gives another type")),
+            _ => return bad(&format!("only a function parameter is @tail, and {n} is a value")),
         }
     }
     let sig = |params, last, result| Sig { name, params, last, result, pure, at, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), names: crate::types::VarNames::of(&vars), op };
@@ -210,24 +255,25 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
         let s = sig(params, None, Ty::Nothing);
         let each = s.each().map(|_| s.params.len() - 1);
         if s.params.iter().enumerate().any(|(i, p)| (!p.ty.is_argument() || p.rep == Rep::Many) && Some(i) != each) {
-            return Err(format!("{name}: a function without a result takes values and a last x:a... of a type of its own"));
+            return Err(format!("{name}: a function without a result takes values and a last x:a... of a type of its own").into());
         }
         return Ok(s);
     };
     if op.is_some() {
-        return operator_sig(sig(params, None, result));
+        return Ok(operator_sig(sig(params, None, result))?);
     }
     if params.is_empty() {
         return Ok(sig(params, None, result));
     }
     let last = params.pop().unwrap();
     if last.rep != Rep::One || matches!(last.ty, Ty::Fn(..)) {
-        return Err(format!("{name}: the last parameter {last} is a value, written once"));
+        return Err(Fault(Some(ExternPart::Param(params.len())), format!("{name}: the last parameter {last} is a value, written once")));
     }
-    for p in &params {
+    for (i, p) in params.iter().enumerate() {
+        let bad = |why: &str| Err(Fault(Some(ExternPart::Param(i)), format!("{name}: {p}: {why}")));
         match &p.ty {
-            t @ Ty::Fn(..) if !t.is_function() => return Err(format!("{name}: {p}: a function takes values and gives one")),
-            t if p.rep == Rep::Many && !matches!(t, Ty::Fn(..)) => return Err(format!("{name}: {p}: only function parameters take ..., and a last parameter x:a... of a function without a result")),
+            t @ Ty::Fn(..) if !t.is_function() => return bad("a function takes values and gives one"),
+            t if p.rep == Rep::Many && !matches!(t, Ty::Fn(..)) => return bad("only function parameters take ..., and a last parameter x:a... of a function without a result"),
             _ => {}
         }
     }
@@ -279,8 +325,7 @@ static TABLE: super::registry::Table<Table> = super::registry::Table::new("the t
     let mut sigs = Vec::new();
     let mut fulls = Vec::new();
     for s in super::registry::installed().sources() {
-        let module = s.module;
-        for (sig, full) in sigs_of(&s.items, Sym::of_static(module)).map_err(|e| format!("the source of {module}: {e}"))? {
+        for (sig, full) in crate::types::declared::reading(Sym::of_static(s.module), None, || sigs_read(s))? {
             sigs.push(sig);
             fulls.push(full);
         }
@@ -298,8 +343,8 @@ static TABLE: super::registry::Table<Table> = super::registry::Table::new("the t
 });
 
 /// The declarations of the installed sources, or the error of reading them.
-pub(crate) fn read_table() -> Result<(), String> {
-    TABLE.get().as_ref().map(|_| ()).map_err(String::clone)
+pub(crate) fn read_table() -> Result<(), CheckError> {
+    TABLE.get().as_ref().map(|_| ()).map_err(CheckError::clone)
 }
 
 fn table() -> &'static Table {

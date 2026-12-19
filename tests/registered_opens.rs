@@ -228,16 +228,16 @@ fn declared(sources: &[(&'static str, &'static str)]) -> String {
     for (m, text) in sources {
         l.source(m, text, "a test");
     }
-    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.report())
 }
 
 #[test]
 fn a_registered_source_imports_registered_sources_only() {
     assert_eq!(declared(&[("a", "(import b)\n(import j)\n"), ("b", "(import num)\n"), ("c", "(import a)\n(import b)\n")]), "fits");
     let none = "no source is registered as nosuch; a registered source imports only registered sources";
-    assert_eq!(declared(&[("a", "\n(import nosuch)\n")]), format!("library t: the source of a: line 2: import nosuch: {none}"));
-    assert_eq!(declared(&[("a", "(import @qualified nosuch)\n")]), format!("library t: the source of a: line 1: import nosuch: {none}"));
-    assert_eq!(declared(&[("a", "(import \"b.tn\")\n")]), "library t: the source of a: line 1: expected (import MODULE), @qualified after import: (import \"b.tn\")");
+    assert_eq!(declared(&[("a", "\n(import nosuch)\n")]), format!("t/a.tn:2:9: import nosuch: {none}"));
+    assert_eq!(declared(&[("a", "(import @qualified nosuch)\n")]), format!("t/a.tn:1:20: import nosuch: {none}"));
+    assert_eq!(declared(&[("a", "(import \"b.tn\")\n")]), "t/a.tn:1:9: expected (import MODULE), @qualified after import: (import \"b.tn\")");
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn checked(source: &'static str) -> String {
     let mut l = Library::new("t");
     l.source("m", source, "a test");
     l.typed("m.one", typed!(lib::twice));
-    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+    tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.report())
 }
 
 #[test]
@@ -299,9 +299,9 @@ fn a_declaration_sees_the_types_and_traits_its_source_imports() {
     assert_eq!(checked("(import num)\n(rust crate::lib)\n# n twice.\n(extern @pure @rust crate::lib::twice (one n:num) num)\n"), "fits");
     assert_eq!(checked("(rust crate::lib)\n# n twice.\n(extern @pure @rust crate::lib::twice (one n:num.num) num.num)\n"), "fits");
     let e = checked("(rust crate::lib)\n# n twice.\n(extern @pure @rust crate::lib::twice (one n:num) num)\n");
-    assert!(e.starts_with("(extern @pure (m.one n:a) a): "), "num names no type there, so it is a type variable: {e}");
+    assert!(e.starts_with("t/m.tn:3:1: (extern @pure (m.one n:a) a): "), "num names no type there, so it is a type variable: {e}");
     let e = checked("(rust crate::lib)\n# n.\n(extern @pure @rust crate::lib::twice (one n:a) a where a: eq)\n");
-    assert_eq!(e, "the source of m: line 3: one: unknown trait eq");
+    assert_eq!(e, "t/m.tn:3:60: one: unknown trait eq");
     let e = checked("(import num)\n(rust crate::lib)\n# n.\n(extern @pure @rust crate::lib::twice (one n:a) a where a: eq)\n");
     assert!(e.contains(" takes 0 dictionaries "), "eq is seen: {e}");
 }

@@ -1,27 +1,27 @@
 # The names of a tag's fields: all of them or none, each once.
 (type t <a: (x: num, num)>)
 
-# expect error: 2:20: a names some of its positions: name all of them or none
+# expect error: 2:22: a names some of its positions: name all of them or none
 
 # ---
 (type t <a: (num, y: num)>)
 
-# expect error: 1:13: a names some of its positions: name all of them or none
+# expect error: 1:14: a names some of its positions: name all of them or none
 
 # ---
 (type t <a: (x: num, x: text)>)
 
-# expect error: 1:20: a has the field x twice
+# expect error: 1:22: a has the field x twice
 
 # ---
 (type t <a: (_: num, y: num)>)
 
-# expect error: 1:13: expected the name of a field of a, found _, a word of the language, which is no name
+# expect error: 1:14: expected the name of a field of a, found _, a word of the language, which is no name
 
 # ---
 (type t <a: (m.x: num, y: num)>)
 
-# expect error: 1:13: the name of a field has no '.': m.x
+# expect error: 1:14: the name of a field has no '.': m.x
 
 # ---
 (type t <a: (x: num, y: num z)>)

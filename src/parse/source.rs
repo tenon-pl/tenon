@@ -898,7 +898,7 @@ pub(crate) fn libraries_kept() -> usize {
 static PRELUDE: crate::host::registry::Table<(Compiled, Defs)> = crate::host::registry::Table::new("the prelude", || crate::types::declared::outside(read_prelude_sources));
 
 /// What the prelude defines: the sources the installed libraries open, read in their order.
-fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
+fn read_prelude_sources() -> Result<(Compiled, Defs), CheckError> {
     let (mut passes, mut defs, mut lets) = (Compiled::default(), Defs::default(), Lets::default());
     let mut globals = Parsed::default();
     let r = crate::host::registry::installed();
@@ -912,7 +912,7 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
                 r.map_err(|e| in_source(m, e))?;
             }
         }
-        Ok::<_, String>(())
+        Ok::<_, CheckError>(())
     })?;
     (globals.space.own, globals.space.opened) = (super::names::none(), core().to_vec());
     let mut p = Compiled { defaults: passes.program.len(), ..Compiled::default() };
@@ -921,28 +921,35 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
     Ok((p, defs))
 }
 
-/// Reads the registered source of `module` as a program that imports it, its error as `install`
-/// writes one.
-pub(crate) fn read_imported(module: Sym) -> Result<(), String> {
-    let Err(e) = crate::Program::new().read(format!("(import @qualified {module})")) else { return Ok(()) };
-    let source = e.position().and_then(|at| crate::host::registry::installed().sources().find(|s| registered_text(s).name() == at.path()).map(|s| (s.module, at.line())));
-    Err(match source {
-        Some((m, line)) => format!("the source of {m}: line {line}: {}", e.message()),
-        None => format!("the source of {module}: {}", e.message()),
-    })
+/// Reads the registered source of `module` as a program that imports it.
+pub(crate) fn read_imported(module: Sym) -> Result<(), Error> {
+    crate::Program::new().read(format!("(import @qualified {module})")).map(|_| ())
 }
 
-/// The error `e` of the registered source of `module`, as `install` writes it: with its line.
-pub(crate) fn in_source(module: Sym, e: CheckError) -> String {
-    match e.place().and_then(|w| w.position()) {
-        Some(at) => format!("the source of {module}: line {}: {}", at.line(), e.message()),
-        None => format!("the source of {module}: {}", e.message()),
+/// The error `e` of the registered source of `module`, which names the module where it has no place.
+pub(crate) fn in_source(module: Sym, e: CheckError) -> CheckError {
+    match e.place() {
+        Some(_) => e,
+        None => e.map(|e| format!("the source of {module}: {e}")),
     }
 }
 
+/// What `read` makes of `part` of a registered source, whose whole text `text` gives; an error is at its place,
+/// at `part` where it names no finer one: `read` runs again to find it.
+#[inline]
+pub(crate) fn placing<T>(text: impl FnOnce() -> Text, part: Option<&str>, mut read: impl FnMut() -> Result<T, CheckError>) -> Result<T, CheckError> {
+    #[cold]
+    fn again<T>(text: Text, part: Option<&str>, e: CheckError, read: &mut dyn FnMut() -> Result<T, CheckError>) -> CheckError {
+        let _reading = Reading::of(&text);
+        let e = read().err().unwrap_or(e);
+        e.at(part.map(written).as_ref())
+    }
+    read().map_err(|e| again(text(), part, e, &mut read))
+}
+
 /// The prelude, or the error of reading the sources the installed libraries open.
-pub(crate) fn read_prelude() -> Result<(), String> {
-    PRELUDE.get().as_ref().map(|_| ()).map_err(String::clone)
+pub(crate) fn read_prelude() -> Result<(), CheckError> {
+    PRELUDE.get().as_ref().map(|_| ()).map_err(CheckError::clone)
 }
 
 /// The names of the prelude where it has been read.
@@ -992,7 +999,7 @@ pub(crate) fn registered_text(s: &crate::host::registry::Source) -> Text {
 
 /// The path positions in the source of `module` of the library `library` are written with:
 /// `LIBRARY/MODULE.tn` (`std/list.tn`, `lib/a/b.tn` for the module `a.b`).
-fn registered_name(library: &str, module: &str) -> String {
+pub(crate) fn registered_name(library: &str, module: &str) -> String {
     format!("{library}/{}", module_path(module))
 }
 
@@ -1440,6 +1447,22 @@ impl Written {
         self.text.position(self.at as usize)
     }
 
+    /// The part `w` of `text`, where it is one.
+    pub(crate) fn within(text: &Text, w: &str) -> Option<Written> {
+        let at = (w.as_ptr() as usize).checked_sub(text.as_ptr() as usize).filter(|at| at + w.len() <= text.len())?;
+        Some(Written::of(text.clone(), at, at + w.len()))
+    }
+
+    /// Whether it ends before the part `w` of its source starts.
+    pub(crate) fn before(&self, w: &Written) -> bool {
+        self.end <= w.at
+    }
+
+    /// Whether it is in the part `w` of its source.
+    pub(crate) fn is_in(&self, w: &str) -> bool {
+        Written::within(&self.text, w).is_some_and(|w| w.at <= self.at && self.end <= w.end)
+    }
+
     /// Whether it is a part of a source, not a copy of one.
     pub(crate) fn in_source(&self) -> bool {
         !self.text.0.copy
@@ -1526,13 +1549,7 @@ pub(crate) fn place_of(w: &str) -> String {
 
 /// The text `w`: a part of the source text being read where it is one, else a copy.
 pub(crate) fn written(w: &str) -> Written {
-    READING.with_borrow(|r| {
-        let inside = r.as_ref().and_then(|t| (w.as_ptr() as usize).checked_sub(t.as_ptr() as usize).filter(|at| at + w.len() <= t.len()).map(|at| (t, at)));
-        match inside {
-            Some((t, at)) => Written::of(t.clone(), at, at + w.len()),
-            None => w.into(),
-        }
-    })
+    READING.with_borrow(|r| r.as_ref().and_then(|t| Written::within(t, w)).unwrap_or_else(|| w.into()))
 }
 
 /// The names the prelude defines.
@@ -1615,13 +1632,6 @@ fn head(item: &str) -> Option<&str> {
 /// program skips.
 fn declared_only(item: &str) -> bool {
     matches!(item_word(item), Some(ItemWord::Extern | ItemWord::Foreign | ItemWord::Rust | ItemWord::Crate))
-}
-
-/// The error of splitting the source `text` of `module` of the library `library` into items.
-pub(crate) fn split_error(library: &str, module: &str, text: &'static str) -> Option<CheckError> {
-    let text = Text::from(text).named(registered_name(library, module));
-    let _reading = Reading::of(&text);
-    items_of(&text).err()
 }
 
 /// Whether the source `text` is a library's: it has a `(crate ...)` or `(rust ...)` item.

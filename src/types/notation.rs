@@ -2,6 +2,7 @@
 //! its name, declared on its item by `@written "PATTERN"`, as std's `[X]` and `X?`.
 
 use super::{Elem, Ty};
+use crate::error::CheckError;
 use crate::sym::{Full, Sym};
 
 /// The characters a notation opens and closes with, in pairs.
@@ -108,34 +109,39 @@ pub fn notations() -> &'static [Notation] {
 }
 
 /// The notations of the installed sources, or the error of reading them.
-pub(crate) fn read_notations() -> Result<(), String> {
-    NOTATIONS.get().as_ref().map(|_| ()).map_err(String::clone)
+pub(crate) fn read_notations() -> Result<(), CheckError> {
+    NOTATIONS.get().as_ref().map(|_| ()).map_err(CheckError::clone)
 }
 
 static NOTATIONS: crate::host::registry::Table<Vec<Notation>> = crate::host::registry::Table::new("the notations", || {
     let mut out: Vec<Notation> = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
-        let at = |n: usize| move |e: String| format!("the source of {module}: line {n}: {e}");
-        for (n, _, item) in &s.items.foreign {
-            let toks = crate::parse::lexer::lex(item).map_err(|e| at(*n)(e.into_message()))?;
-            let f = crate::parse::reader::foreign_item(&toks, item).map_err(|e| at(*n)(e.into_message()))?;
-            let Some(p) = f.written else { continue };
-            let e = Elem::of(Sym::of_static(module), f.name).expect("a foreign type read");
-            let shape = shape_of(&p, &f.name, f.params.len()).map_err(at(*n))?;
-            add(&mut out, Notation { pattern: p.to_string(), shape, target: Target::Foreign(e), name: f.name, params: f.params.len() }).map_err(at(*n))?;
+        for item in &s.items.foreign {
+            s.read_item(item, |toks, src| {
+                let f = crate::parse::reader::foreign_item_static(toks, src)?;
+                let Some(p) = f.written else { return Ok(()) };
+                let target = Target::Foreign(Elem::of(Sym::of_static(module), f.name).expect("a foreign type read"));
+                read(&mut out, p, f.name, f.params.len(), target).map_err(|e| CheckError::about(crate::parse::reader::attr_at(toks, src, "written").as_ref(), e))
+            })?;
         }
-        for (n, _, item) in &s.items.types {
-            let toks = crate::parse::lexer::lex(item).map_err(|e| at(*n)(e.into_message()))?;
-            let t = crate::parse::reader::type_item(&toks, item).map_err(|e| at(*n)(e.into_message()))?;
-            let Some(p) = t.written else { continue };
-            let shape = shape_of(&p, &t.name, t.params.len()).map_err(at(*n))?;
-            let target = Target::Alias(Full::new(Sym::of(module), t.name));
-            add(&mut out, Notation { pattern: p.to_string(), shape, target, name: t.name, params: t.params.len() }).map_err(at(*n))?;
+        for item in &s.items.types {
+            s.read_item(item, |toks, src| {
+                let t = crate::parse::reader::type_item(toks, src)?;
+                let Some(p) = t.written else { return Ok(()) };
+                let target = Target::Alias(Full::new(Sym::of(module), t.name));
+                read(&mut out, p, t.name, t.params.len(), target).map_err(|e| CheckError::about(t.at.written.as_ref(), e))
+            })?;
         }
     }
     Ok(out)
 });
+
+/// Adds to the notations `all` the pattern `p` of the type `name` of `params` parameters.
+fn read(all: &mut Vec<Notation>, p: String, name: Sym, params: usize, target: Target) -> Result<(), String> {
+    let shape = shape_of(&p, &name, params)?;
+    add(all, Notation { pattern: p, shape, target, name, params })
+}
 
 /// Adds `n` to the notations `all`: an error where it reads as one of them does.
 fn add(all: &mut Vec<Notation>, n: Notation) -> Result<(), String> {
@@ -201,7 +207,7 @@ pub(crate) fn closing(open: u8) -> u8 {
 
 impl Notation {
     /// The type it writes given `args`, one for each hole in order.
-    pub fn instance(&self, args: Vec<Ty>) -> Result<Ty, String> {
+    pub(crate) fn instance(&self, args: Vec<Ty>) -> Result<Ty, CheckError> {
         match self.target {
             Target::Foreign(e) => Ok(Ty::Foreign(e, args.into())),
             Target::Alias(f) => Ok(super::sums::subst(&super::declared::ty_of(f)?, &args)),
@@ -231,22 +237,20 @@ impl Notation {
 
 /// An error where a notation does not read back as the type it prints, given type variables, or
 /// function types, or each notation's type in its holes.
-pub(crate) fn check() -> Result<(), String> {
+pub(crate) fn check() -> Result<(), CheckError> {
     let all = notations();
     let vars = |n: usize| (0..n as u32).map(Ty::Var).collect::<Vec<_>>();
-    // The errors of reading an alias's body name the alias where they are its own.
-    let named = |name: Sym| move |e: String| if e.starts_with(&format!("{name}: ")) { e } else { format!("{name}: {e}") };
     let most = all.iter().map(|n| n.params).max().unwrap_or(0);
     let mut fills: Vec<Vec<Ty>> = Vec::new();
     for n in all {
         fills.push(vars(n.params));
         fills.push((0..n.params as u32).map(|i| Ty::func(Ty::Var(2 * i), Ty::Var(2 * i + 1))).collect());
         for o in all {
-            let inner = o.instance(vars(o.params)).map_err(named(o.name))?;
+            let inner = o.instance(vars(o.params))?;
             fills.push(vec![inner; n.params]);
         }
         for args in fills.drain(..) {
-            let t = n.instance(args).map_err(named(n.name))?;
+            let t = n.instance(args)?;
             let shown = t.to_string();
             // The names it prints are its type variables, whatever aliases are visible.
             let mut names = crate::types::Letters::default();
@@ -254,8 +258,8 @@ pub(crate) fn check() -> Result<(), String> {
             let read = crate::parse::lexer::lex(&shown).and_then(|toks| Ty::read_in(&crate::parse::syntax::TypeToks::whole(&toks, &shown), Some(&mut letters)));
             match read {
                 Ok(u) if u == t => {}
-                Ok(u) => return Err(format!("{}: @written \"{}\": {shown} reads back as {u}", n.name, n.pattern)),
-                Err(e) => return Err(format!("{}: @written \"{}\": {shown} does not read back: {}", n.name, n.pattern, e.into_message())),
+                Ok(u) => return Err(format!("{}: @written \"{}\": {shown} reads back as {u}", n.name, n.pattern).into()),
+                Err(e) => return Err(format!("{}: @written \"{}\": {shown} does not read back: {}", n.name, n.pattern, e.into_message()).into()),
             }
         }
     }

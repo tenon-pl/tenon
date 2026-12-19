@@ -649,7 +649,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 **When the methods of an `impl` are read**
 
 - A method of an `impl` that does not fit its trait is an error of the library's source, whether or not a program uses the `impl`: its parameters, result, `@pure`, attributes, `where`, code and Rust path are checked with it.
-- `install` reads the `impl`s of the sources every program opens (`the source of w: line 5: ...`). Those of any other source are read where a program imports it, an error at its place (`lib/w.tn:5:16: ...`).
+- `install` reads the `impl`s of the sources every program opens (an error is `lib/w.tn:5:16: ...`). Those of any other source are read where a program imports it.
 - A release build whose libraries all have code starts faster: of an `impl` whose methods are all `extern`, in a source every program opens, `install` reads the head, the names and number of the methods, and each `extern`'s name, `@rust` path and `where`. The rest is read when a method of it is first used, with the names as they were when the `impl` was read.
 - There, a method that does not fit fails when a program calls it, with the error `install` gives in a debug build. `ir::lower`, `ir::compile` and `check` read every method first, and give the error. A host tests its libraries in a debug build or with `check`.
 - Things that list method declarations by name or module (`ir::extern_methods`, `ir::module_externs`, `:browse` of `tenon repl`) read them all first, in the order the `impl`s were read.
@@ -688,7 +688,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 - `the libraries std toy are installed; std cannot be installed too`: `install` with another set (first the installed ones, then this call's).
 - `no libraries are installed: call tenon_lang::install first`: the panic of `installed()`.
-- `the source of sym: line 8: ...`: a misread item or a check error in a source, from `install`; from `check`, `the source of t1: line 2: ...`.
+- `toy/sym.tn:8:1: ...`: a misread item or a check error in a source, at its place ([Checks and warnings](errors.md#positions) section 0), from `install` and `check`. Code that does not fit its declaration is an error at the `extern` item.
 
 The consistency checks and their error reports (`NAME` is the library name, `t` is the test's library name and `t1` its module):
 
@@ -696,14 +696,14 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 |---|---|
 | The modules of the sources of all libraries are distinct | `library t: module t1 has two sources` |
 | Sources can be read as items (balanced parentheses, closed strings) | `t/t1.tn:4:1: unclosed form: ...`, `t/t1.tn:4:29: unexpected ): it closes no (` ([Checks and warnings](errors.md#reading) section 1.10) |
-| The carrier of a `foreign` item is known | `library t: the source of t1: line 2: thing: unknown carrier words` |
+| The carrier of a `foreign` item is known | `t/t1.tn:2:16: thing: unknown carrier words` |
 | What `opens` names is one of this library's sources | `library t opens module list, which is none of its sources` |
-| What a source imports is a registered source | `library t: the source of a: line 2: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |
+| What a source imports is a registered source | `t/a.tn:2:9: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |
 | The imports of sources are in no cycle | `library t: import cycle: one -> two -> one` |
-| A full name is declared once | `library t: t1.f is declared twice` |
-| An `extern` whose name is no Rust name, or a Rust keyword without a raw form, writes `@rust PATH` | `extern @prefix ~: ~ is no Rust name: write @rust PATH`, `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
-| An `extern` has at most twenty parameters, its constraints counted | `the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
-| Each `extern` method of an `impl` fits the trait's: parameters, result, `@pure`, and no method missing or extra | `the source of w: line 5: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text`, `... (impl (eq w)): == is @pure in eq, and its extern is not`, `... (impl (ord w)) has no <=: write (def (<= x y) ...)`, `... same is no method of eq; its methods: ==` |
+| A full name is declared once | `t/t1.tn:4:1: t1.f is declared twice` |
+| An `extern` whose name is no Rust name, or a Rust keyword without a raw form, writes `@rust PATH` | `t/t1.tn:3:1: extern @prefix ~: ~ is no Rust name: write @rust PATH`, `... extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
+| An `extern` has at most twenty parameters, its constraints counted | `t/t1.tn:2:10: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
+| Each `extern` method of an `impl` fits the trait's: parameters, result, `@pure`, and no method missing or extra | `lib/w.tn:5:16: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text`, `... (impl (eq w)): == is @pure in eq, and its extern is not`, `... (impl (ord w)) has no <=: write (def (<= x y) ...)`, `... same is no method of eq; its methods: ==` |
 | The code of a full name is registered once | `library t: the code of t1.f is registered twice` |
 | Each piece of code has an `extern` in this library | `library t: the code of t1.g is registered, and its sources declare no extern t1.g` |
 | Each `extern` (methods of an `impl` too) has code | `library t: extern t1.f has no code: register it`, `library t: extern t1.(show num).show has no code: register it` |
@@ -713,8 +713,8 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | A registered Rust type has a `foreign` item in this library | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
 | Each `foreign` item has a Rust type | `library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)` |
-| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `the source of twin: line 4: @written "[_]" is declared on array and on boxed: one type has it` |
-| At most one type definition of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type definitions](sums.md#type-definitions) section 2) | `the source of m: line 3: @rust Option is declared on opt and on maybe: one type has it` |
+| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `twin/twin.tn:4:7: @written "[_]" is declared on array and on boxed: one type has it` |
+| At most one type definition of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type definitions](sums.md#type-definitions) section 2) | `lib/m.tn:3:7: @rust Option is declared on opt and on maybe: one type has it` |
 | The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
 | The code of a declaration with a `@rust TYPE`, `@mut` or `@closure` parameter is registered by `glue` | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`, `... @mut x: ...`, `... @closure f: ...` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
@@ -727,7 +727,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | Code with `Typed` takes `&Cx` only as the first parameter | `(extern (t1.context_second n:num t:sym) num): host::context_second (...) takes the context as parameter 2: a host function takes it first` |
 | The item of code with `Typed` declares a Rust path, equal to the one `typed!` gives (`crate::` is the crate that registers it; type arguments of generic functions are not compared) | `... is registered, and its item declares no Rust path: write (rust MODULE) in its source or @rust PATH on it`, `... is registered, and its item declares the Rust path crate::other::f` |
 | Each `foreign` item with a registered Rust type declares a Rust path, equal to the registered one | `library t: the foreign type thing declares no Rust path: write (foreign @rust host::Thing ...)`, `library t: the foreign type thing is declared @rust crate::Other, and its Rust type is host::Thing` |
-| A source has at most one `(rust MODULE)` item, an item at most one `@rust`, and paths use `::` | `library t: the source of t1: line 2: a source has one (rust MODULE)`, `... @rust is written once`, `... a Rust path is written with ::, not .: host.f` |
+| A source has at most one `(rust MODULE)` item, an item at most one `@rust`, and paths use `::` | `t/t1.tn:2:1: a source has one (rust MODULE)`, `... @rust is written once`, `... a Rust path is written with ::, not .: host.f` |
 
 </details>
 

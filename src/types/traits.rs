@@ -56,16 +56,16 @@ pub enum Core {
 impl Core {
     const NAMES: [(Core, &'static str); 3] = [(Core::Eq, "equality"), (Core::Ord, "order"), (Core::Show, "display")];
 
-    /// The role the attributes `attrs` of the trait `name` give it.
-    fn of(attrs: &[Sym], name: &str) -> Result<Option<Core>, String> {
+    /// The role the attributes `attrs` of the trait `name` give it; an error with the attribute it is about.
+    fn of(attrs: &[Sym], name: &str) -> Result<Option<Core>, (Sym, String)> {
         let mut out = None;
         for a in attrs {
             let Some((c, _)) = Core::NAMES.iter().find(|(_, n)| *a == *n) else {
                 let known: Vec<String> = Core::NAMES.iter().map(|(_, n)| format!("@{n}")).collect();
-                return Err(format!("unknown attribute @{a}; known: {} @rust", known.join(" ")));
+                return Err((*a, format!("unknown attribute @{a}; known: {} @rust", known.join(" "))));
             };
             if let Some(o) = out.replace(*c) {
-                return Err(format!("trait {name} has one role; found @{} and @{a}", o.name()));
+                return Err((*a, format!("trait {name} has one role; found @{} and @{a}", o.name())));
             }
         }
         Ok(out)
@@ -363,14 +363,14 @@ struct Lazy {
     own: Sym,
     space: crate::parse::names::Space,
     /// The error of reading them, where they do not fit.
-    failed: OnceLock<String>,
+    failed: OnceLock<CheckError>,
 }
 
 /// The implementations whose methods are not read yet (`Lazy`), and those whose reading failed.
 static LAZY: std::sync::Mutex<Vec<Arc<ImplDef>>> = std::sync::Mutex::new(Vec::new());
 
 /// Reads the methods of every implementation that waits; the first error of one.
-pub(crate) fn read_all() -> Result<(), String> {
+pub(crate) fn read_all() -> Result<(), CheckError> {
     let failed = |i: &Arc<ImplDef>| i.lazy.as_ref().and_then(|l| l.failed.get().cloned());
     let mut waiting = LAZY.lock().unwrap_or_else(|e| e.into_inner());
     waiting.retain(|i| {
@@ -466,10 +466,10 @@ impl ImplDef {
 
     /// The method `k`, of the signature `sig` in the trait, that fails with the error `e`.
     #[cold]
-    fn failing(&self, sig: &Sig, head: Sym, k: usize, e: &str) -> Method {
+    fn failing(&self, sig: &Sig, head: Sym, k: usize, e: &CheckError) -> Method {
         let name = method_name(&self.tr, head, sig.name);
         let sig = registered_sig(Sig { name, module: self.module, ..instance(sig, &self.head) }, name, (self.seq, k));
-        let e = Error::new(e);
+        let e = e.clone().error();
         Method::Extern { sig, imp: Impl::Native(crate::host::builtins::NativeFn::new(move |_, _| Err(e.clone()))) }
     }
 
@@ -1728,28 +1728,29 @@ static REGISTERED: crate::host::registry::Table<Vec<Arc<Trait>>> = crate::host::
     let mut out = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
-        for (n, _, item) in &s.items.traits {
-            let read = || -> Result<Arc<Trait>, CheckError> {
-                // The item as written where the source lexed, else on one line (`item`).
-                let lexed = s.items.lexed.items.binary_search_by_key(n, |(l, _)| *l).ok().map(|k| s.items.lexed.items[k].1).and_then(|t| Some((s.items.lexed.at(t.as_ptr() as usize - s.text.as_ptr() as usize)?, t)));
-                let decl = match lexed {
-                    Some((toks, text)) => crate::parse::reader::trait_item_static(toks, text)?,
-                    None => crate::parse::reader::trait_item_static(&crate::parse::lexer::lex(item)?, item)?,
-                };
-                let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods, .. } = decl;
-                let param = param_of(&name, Sym::of_static(module), &params)?;
-                let sigs = method_sigs(&name, Sym::of_static(module), param, &methods, item, &|sym, prefix| s.items.declares(sym, prefix, *n))?;
+        let before = out.len();
+        for item in &s.items.traits {
+            let read = |toks: &[Token<'static>], src: &'static str| -> Result<Arc<Trait>, CheckError> {
+                let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods, name_at, .. } = crate::parse::reader::trait_item_static(toks, src)?;
+                let attr = |c: Core| crate::parse::reader::attr_at(toks, src, c.name());
+                let item_text = crate::host::registry::one_line(src);
+                if let Some(k) = out[before..].iter().position(|t: &Arc<Trait>| t.name == name) {
+                    return Err(s.defined_at(&s.items.traits[k], name));
+                }
+                let param = param_of(&name, Sym::of_static(module), &params).map_err(|e| e.at(Some(&name_at)))?;
+                let sigs = method_sigs(&name, Sym::of_static(module), param, &methods, &item_text, &|sym, prefix| s.items.declares(sym, prefix, item.line))?;
                 let rust = match rust {
                     Some(path) => {
                         let mut names = Vec::new();
                         for m in &methods {
+                            let here = |e: String| CheckError::about(Some(&m.name_at), e);
                             let n = match m.rust {
                                 Some(n) if is_rust_name(&n) => n,
-                                Some(n) => return Err(format!("trait {name}: {n} is no Rust name: write @rust NAME before the method").into()),
+                                Some(n) => return Err(here(format!("trait {name}: {n} is no Rust name: write @rust NAME before the method"))),
                                 None => match crate::host::registry::rust_ident(&m.name) {
                                     Ok(Some(n)) => Sym::of(&n),
-                                    Ok(None) => return Err(format!("trait {name}: {} is no Rust name: write @rust NAME before the method", m.name).into()),
-                                    Err(e) => return Err(format!("trait {name}: {e}: write @rust NAME before the method").into()),
+                                    Ok(None) => return Err(here(format!("trait {name}: {} is no Rust name: write @rust NAME before the method", m.name))),
+                                    Err(e) => return Err(here(format!("trait {name}: {e}: write @rust NAME before the method"))),
                                 },
                             };
                             names.push(n);
@@ -1757,21 +1758,21 @@ static REGISTERED: crate::host::registry::Table<Vec<Arc<Trait>>> = crate::host::
                         Some(RustTrait { path, methods: names })
                     }
                     None if let Some(m) = methods.iter().find(|m| m.rust.is_some()) => {
-                        return Err(format!("trait {name}: {} has a Rust name, and the trait no @rust PATH", m.name).into());
+                        return Err(CheckError::about(Some(&m.name_at), format!("trait {name}: {} has a Rust name, and the trait no @rust PATH", m.name)));
                     }
                     None => None,
                 };
-                let core = Core::of(&attrs, &name)?;
+                let core = Core::of(&attrs, &name).map_err(|(a, e)| CheckError::about(crate::parse::reader::attr_at(toks, src, &a).as_ref(), e))?;
                 if let Some(c) = core.filter(|c| !c.fits(&sigs)) {
-                    return Err(format!("trait {name}: @{} is on a trait whose methods are (== x:a y:a), or (< x:a y:a) and (<= x:a y:a), giving a type carried as word, or (show x:a) giving one carried as str", c.name()).into());
+                    return Err(CheckError::about(attr(c).as_ref(), format!("trait {name}: @{} is on a trait whose methods are (== x:a y:a), or (< x:a y:a) and (<= x:a y:a), giving a type carried as word, or (show x:a) giving one carried as str", c.name())));
                 }
                 if let Some(t) = out.iter().find(|t: &&Arc<Trait>| t.core.is_some() && t.core == core) {
-                    return Err(format!("@{} is declared on {} and on {name}: one trait has it", core.unwrap().name(), t.name).into());
+                    let c = core.expect("the role of both");
+                    return Err(CheckError::about(attr(c).as_ref(), format!("@{} is declared on {} and on {name}: one trait has it", c.name(), t.name)));
                 }
-                Ok(made(name, Sym::of_static(module), param, sigs, &item.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
+                Ok(made(name, Sym::of_static(module), param, sigs, &item_text.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
             };
-            let read = crate::types::declared::reading(Sym::of_static(module), None, read);
-            out.push(read.map_err(|e| format!("the source of {module}: line {n}: {}", e.into_message()))?);
+            out.push(s.read_item(item, |toks, src| crate::types::declared::reading(Sym::of_static(module), None, || read(toks, src)))?);
         }
     }
     Ok(out)
@@ -1782,8 +1783,8 @@ fn is_rust_name(n: &str) -> bool {
 }
 
 /// The traits of the installed sources, or the error of reading them.
-pub(crate) fn read_registered() -> Result<(), String> {
-    REGISTERED.get().as_ref().map(|_| ()).map_err(String::clone)
+pub(crate) fn read_registered() -> Result<(), CheckError> {
+    REGISTERED.get().as_ref().map(|_| ()).map_err(CheckError::clone)
 }
 
 /// The traits the registered sources declare.
@@ -1825,7 +1826,8 @@ pub(crate) fn core_for(c: Core, what: &(impl std::fmt::Display + ?Sized)) -> Res
     core(c).ok_or_else(|| format!("{what}: no installed source declares a trait @{}", c.name()))
 }
 
-fn known_in(e: String, item: &str) -> String {
+/// The message `e` of a type read in `item`, which an unknown type is said to be in.
+pub(crate) fn known_in(e: String, item: &str) -> String {
     match e.split_once("; known:") {
         Some((a, b)) if e.starts_with("unknown type") => format!("{a} in {}; known:{b}", shown(item)),
         None if e.starts_with("unknown type") => format!("{e} in {}", shown(item)),
@@ -2245,39 +2247,42 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
 /// The signature of an `extern` method (`extern_method`).
 #[allow(clippy::too_many_arguments)]
 fn extern_sig<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, trait_sig: &Sig, head_ty: &Ty, letters: &[Sym], tr: &Trait, head: Sym, own: &str) -> Result<Sig, CheckError> {
+    use crate::parse::reader::ExternPart;
     let e = &crate::parse::reader::extern_item(toks, src)?;
+    let about = |part: ExternPart, m: String| CheckError::about(crate::host::builtins::extern_place(toks, src, e, part).as_ref(), m);
     if let Some(a) = e.attrs.iter().find(|a| **a != "pure") {
-        return Err(format!("{}: the extern of a method takes the attributes @prefix, @pure and @rust; found @{a}", e.name).into());
+        return Err(about(ExternPart::Attr(*a), format!("{}: the extern of a method takes the attributes @prefix, @pure and @rust; found @{a}", e.name)));
     }
     let text = e.literals.iter().any(|(_, l)| *l == OfLiteral::Text);
     if !e.tails.is_empty() || !e.closures.is_empty() || !e.muts.is_empty() || !e.rusts.is_empty() || text {
         let a = if !e.tails.is_empty() { "@tail" } else if !e.closures.is_empty() { "@closure" } else if !e.muts.is_empty() { "@mut" } else if text { "@literal" } else { "@rust" };
-        return Err(format!("{}: {a}: the parameters of a method take no attributes but @signed and @nonzero", e.name).into());
+        return Err(about(ExternPart::Attr(Sym::of(&a[1..])), format!("{}: {a}: the parameters of a method take no attributes but @signed and @nonzero", e.name)));
     }
     let mut vars: Vec<Sym> = letters.to_vec();
     let mut params = Vec::new();
     for (i, (n, t, many)) in e.params.iter().enumerate() {
         let literal = e.literals.iter().find(|(k, _)| *k == i).map(|(_, l)| *l);
-        let p = Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal, closure: false, mutable: false, rust: None };
+        let p = Param { name: *n, ty: Ty::parse_sym(*t, Some(&mut vars)).map_err(|m| about(ExternPart::Type(i), m))?, rep: if *many { Rep::Many } else { Rep::One }, tail: false, literal, closure: false, mutable: false, rust: None };
         // A literal has the type it is written with, which tells the implementation only there.
         if let Some(l) = literal
             && let Some(q) = trait_sig.param(i).filter(|q| q.ty != Ty::Var(0))
         {
-            return Err(format!("{}: @{} {n}: trait {} writes {} for this parameter, and a literal tells the implementation only where it writes {}", e.name, l.name(), tr.name, q.ty, tr.param).into());
+            return Err(about(ExternPart::Param(i), format!("{}: @{} {n}: trait {} writes {} for this parameter, and a literal tells the implementation only where it writes {}", e.name, l.name(), tr.name, q.ty, tr.param)));
         }
-        crate::host::builtins::literal_fits(&e.name, &p, trait_sig.op)?;
+        crate::host::builtins::literal_fits(&e.name, &p, trait_sig.op).map_err(|m| about(ExternPart::Param(i), m))?;
         params.push(p);
     }
     let result = match &e.result {
-        Some(r) => Ty::parse_sym(*r, Some(&mut vars))?,
+        Some(r) => Ty::parse_sym(*r, Some(&mut vars)).map_err(|m| about(ExternPart::Result, m))?,
         None => Ty::Nothing,
     };
     let last = if trait_sig.last.is_none() { None } else { params.pop() };
     let mut wheres = Vec::new();
     for (v, ts) in &e.wheres {
-        let Some(k) = vars.iter().position(|c| c == v) else { return Err(format!("{v} in where is no type variable of {}", crate::parse::source::shown(sub())).into()) };
+        let Some(k) = vars.iter().position(|c| c == v) else { return Err(about(ExternPart::Where(*v), format!("{v} in where is no type variable of {}", crate::parse::source::shown(sub())))) };
         for t in ts {
-            let t = lookup(*t)?.ok_or_else(|| format!("unknown trait {t}"))?;
+            let at = |m: String| about(ExternPart::Where(*t), m);
+            let t = lookup(*t).map_err(at)?.ok_or_else(|| at(format!("unknown trait {t}")))?;
             wheres.push((k as u32, t));
         }
     }

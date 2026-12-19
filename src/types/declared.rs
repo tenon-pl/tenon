@@ -4,34 +4,39 @@
 //! is looked up here, among the items, not in a parse.
 
 use super::Ty;
+use crate::error::CheckError;
+use crate::host::registry::{Item, Source};
 use crate::sym::{Full, Sym};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
 /// An alias a registered source declares: its full name, its parameters, its
-/// notation, its item, and its type, read where first named.
+/// notation, its item in its source, and its type, read where first named.
 pub(crate) struct Declared {
     full: Full,
     params: Vec<Sym>,
     written: Option<String>,
-    item: String,
-    ty: OnceLock<Result<Ty, String>>,
+    item: (&'static Source, &'static Item),
+    ty: OnceLock<Result<Ty, CheckError>>,
 }
 
-/// The aliases of the items `items` of the module `module`, in their order.
-pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Result<Vec<Declared>, String> {
-    let mut out = Vec::with_capacity(items.types.len());
-    for (n, _, item) in &items.types {
-        let read = || -> Result<Declared, String> {
-            let toks = crate::parse::lexer::lex(item).map_err(crate::error::CheckError::into_message)?;
-            let t = crate::parse::reader::type_item(&toks, item).map_err(crate::error::CheckError::into_message)?;
-            crate::types::head_params(&t.name, &t.params, &[]).map_err(crate::error::CheckError::into_message)?;
-            if crate::host::registry::installed_now().is_some() && crate::types::read_foreign_types().is_ok() && crate::types::Elem::of(module, t.name).is_some() {
-                return Err(format!("type {} is a foreign type of module {module}", t.name));
+/// The aliases the source `s` declares, in their order.
+pub(crate) fn of_source(s: &'static Source) -> Result<Vec<Declared>, CheckError> {
+    let module = Sym::of_static(s.module);
+    let mut out: Vec<Declared> = Vec::with_capacity(s.items.types.len());
+    for item in &s.items.types {
+        let read = s.read_item(item, |toks, src| {
+            let t = crate::parse::reader::type_item(toks, src)?;
+            if let Some(d) = out.iter().find(|d| d.full.name == t.name) {
+                return Err(s.defined_at(d.item.1, t.name));
             }
-            Ok(Declared { full: Full::new(module, t.name), params: t.params, written: t.written, item: item.clone(), ty: OnceLock::new() })
-        };
-        out.push(read().map_err(|e| format!("line {n}: {e}"))?);
+            crate::types::head_params(&t.name, &t.params, t.at.names.get(1..).unwrap_or_default())?;
+            if crate::host::registry::installed_now().is_some() && crate::types::read_foreign_types().is_ok() && crate::types::Elem::of(module, t.name).is_some() {
+                return Err(CheckError::about(t.at.names.first(), format!("type {} is a foreign type of module {module}", t.name)));
+            }
+            Ok(Declared { full: Full::new(module, t.name), params: t.params, written: t.written, item: (s, item), ty: OnceLock::new() })
+        })?;
+        out.push(read);
     }
     Ok(out)
 }
@@ -39,15 +44,19 @@ pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Res
 static INSTALLED: crate::host::registry::Table<Vec<Declared>> = crate::host::registry::Table::new("the type definitions", || {
     let mut out = Vec::new();
     for s in crate::host::registry::installed().sources() {
-        let module = s.module;
-        out.extend(of_items(&s.items, Sym::of_static(module)).map_err(|e| format!("the source of {module}: {e}"))?);
+        out.extend(of_source(s)?);
     }
     Ok(out)
 });
 
 /// The aliases of the installed sources, or the error of reading their items.
-pub(crate) fn read_installed() -> Result<(), String> {
-    INSTALLED.get().as_ref().map(|_| ()).map_err(String::clone)
+pub(crate) fn read_installed() -> Result<(), CheckError> {
+    INSTALLED.get().as_ref().map(|_| ()).map_err(CheckError::clone)
+}
+
+/// Reads the type of every alias of the installed sources: the first error of one.
+pub(crate) fn read_types() -> Result<(), CheckError> {
+    installed().iter().try_for_each(|d| ty(d, &(d.full.module, None, installed_opens(d.full.module))).map(|_| ()))
 }
 
 fn installed() -> &'static [Declared] {
@@ -153,7 +162,7 @@ pub(crate) fn own() -> Option<Sym> {
 type Alias = (Full, Vec<Sym>, Ty);
 
 /// Where declarations are read, the alias the written name `w` names; `None` elsewhere.
-pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, String>> {
+pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, CheckError>> {
     let s = scope()?;
     let found: Vec<Full> = match crate::parse::names::qualified(w) {
         Some((m, n)) => vec![Full::new(Sym::of(m), Sym::of(n))],
@@ -166,7 +175,7 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, String>> {
         _ => {
             let (last, rest) = found.split_last().expect("two");
             let rest: Vec<String> = rest.iter().map(|d| d.full.to_string()).collect();
-            Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", rest.join(", "), last.full))
+            Err(format!("{w} is ambiguous: {} and {} are both visible; write one of them", rest.join(", "), last.full).into())
         }
     })
 }
@@ -202,23 +211,24 @@ pub(crate) fn seen() -> Option<Vec<String>> {
 
 /// The type of the alias of full name `f` of an installed source, its parameters the variables
 /// in order.
-pub(crate) fn ty_of(f: Full) -> Result<Ty, String> {
+pub(crate) fn ty_of(f: Full) -> Result<Ty, CheckError> {
     let s: Scope = (f.module, None, installed_opens(f.module));
     let d = find(f, &s).ok_or_else(|| format!("unknown type {f}"))?;
     ty(d, &s)
 }
 
 /// The type of `d`, an alias the scope `s` sees.
-fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
+fn ty(d: &Declared, s: &Scope) -> Result<Ty, CheckError> {
     if let Some(t) = d.ty.get() {
         return t.clone();
     }
     let name = d.full.name;
     if READING.with_borrow(|r| r.contains(&d.full)) {
-        return Err(match &d.written {
+        let e = match &d.written {
             Some(p) => format!("{name}: the body of a type with a notation does not write it by \"{p}\""),
             None => format!("{name}: its body names a type whose body names {name}"),
-        });
+        };
+        return Err(e.into());
     }
     READING.with_borrow_mut(|r| r.push(d.full));
     let read = match s.1.clone().filter(|_| d.full.module == s.0) {
@@ -230,12 +240,10 @@ fn ty(d: &Declared, s: &Scope) -> Result<Ty, String> {
     d.ty.get().expect("set").clone()
 }
 
-fn read_body(d: &Declared) -> Result<Ty, String> {
-    let toks = crate::parse::lexer::lex(&d.item).map_err(crate::error::CheckError::into_message)?;
-    let t = crate::parse::reader::type_item(&toks, &d.item).map_err(crate::error::CheckError::into_message)?;
-    let super::AliasBody { ty, recursive, .. } = Ty::read_alias(&t.body, d.full, &d.params).map_err(crate::error::CheckError::into_message)?;
-    match &ty {
-        Ty::Sum(s) if s.def == d.full => Ok(if recursive { Ty::Rec(s.clone()) } else { ty }),
-        _ => Err(format!("(type {} ...) defines a sum <...>; found {}", d.full.name, t.body.text())),
-    }
+fn read_body(d: &Declared) -> Result<Ty, CheckError> {
+    let (s, item) = d.item;
+    s.read_item(item, |toks, src| {
+        let t = crate::parse::reader::type_item(toks, src)?;
+        Ok(super::sums::body(&t, src, d.full)?.0)
+    })
 }

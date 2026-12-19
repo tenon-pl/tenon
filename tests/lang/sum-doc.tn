@@ -58,7 +58,7 @@ c:result->num = (case (ok v) v (err e) 0)
 # A sum written in place of a type is an error.
 (def (f r:<err: text | ok: num>) 1)
 
-# expect error: 2:31: type <err: text | ok: num> of parameter r: a sum type is defined by (type NAME <err: text | ok: num>) and written by its name
+# expect error: 2:11: type <err: text | ok: num> of parameter r: a sum type is defined by (type NAME <err: text | ok: num>) and written by its name
 
 # ---
 # Tags belong to the type definition that declares them: another module's definition of the
