@@ -19,6 +19,8 @@ pub(super) struct Types {
     valueless_memo: Vec<Option<bool>>,
     /// The name of each type written by a `type` item, by the text it names.
     aliases: FxHashMap<String, String>,
+    /// The shape of each type that holds a recursive sum.
+    shapes: FxHashMap<Ty, std::rc::Rc<(Shapes, usize)>>,
     /// The tags, by their sum's definition, whose value holds the positions of a tuple (`Sum::positions`).
     positions: FxHashSet<(Full, Sym)>,
 }
@@ -102,6 +104,19 @@ impl Types {
             self.of.insert(p, (t.clone(), n));
         }
         Ok(n)
+    }
+
+    /// The shape of `t`, which holds a recursive sum, its nodes merged, and the node `t` is there.
+    fn shape(&mut self, t: &Ty) -> R<std::rc::Rc<(Shapes, usize)>> {
+        if let Some(s) = self.shapes.get(t) {
+            return Ok(s.clone());
+        }
+        let mut g = Shapes::default();
+        let root = g.build(self, t, &mut Vec::new(), &mut FxHashMap::default())?;
+        g.minimize();
+        let s = std::rc::Rc::new((g, root));
+        self.shapes.insert(t.clone(), s.clone());
+        Ok(s)
     }
 
     fn add(&mut self, k: Key, n: Node) -> usize {
@@ -222,10 +237,8 @@ impl<'p> Gen<'p> {
         let r = match self.types.node(t)? {
             Some(n) => self.node_text(n)?.0,
             None => {
-                let mut g = Shapes::default();
-                let root = g.build(&mut self.types, t, &mut Vec::new())?;
-                g.minimize();
-                self.render(&g, root)?.0
+                let s = self.types.shape(t)?;
+                self.render(&s.0, s.1)?.0
             }
         };
         self.rtys.insert(t.clone(), r.clone());
@@ -238,10 +251,8 @@ impl<'p> Gen<'p> {
         if let Some(n) = self.types.node(t)? {
             return Ok(format!("g{n}"));
         }
-        let mut g = Shapes::default();
-        let root = g.build(&mut self.types, t, &mut Vec::new())?;
-        g.minimize();
-        Ok(g.key(root))
+        let s = self.types.shape(t)?;
+        Ok(s.0.key(s.1))
     }
 
     /// Whether a value of `t` can hold one that has no `Value`: a function value or a foreign
@@ -250,9 +261,8 @@ impl<'p> Gen<'p> {
         if let Some(n) = self.types.node(t)? {
             return Ok(self.types.valueless(n));
         }
-        let mut g = Shapes::default();
-        let root = g.build(&mut self.types, t, &mut Vec::new())?;
-        Ok(g.valueless_at(&mut self.types, root))
+        let s = self.types.shape(t)?;
+        Ok(s.0.valueless_at(&mut self.types, s.1))
     }
 
     /// The parameter and result types of a function type: one parameter as it is, several as a tuple.
@@ -272,16 +282,15 @@ impl<'p> Gen<'p> {
                 _ => return Err(format!("{} is no function type", ty_text(t))),
             },
             None => {
-                let mut g = Shapes::default();
-                let root = g.build(&mut self.types, t, &mut Vec::new())?;
-                g.minimize();
-                match g.nodes[root].clone() {
+                let s = self.types.shape(t)?;
+                let g = &s.0;
+                match g.nodes[s.1].clone() {
                     Node::Fn(ps, r) => {
                         let mut args = Vec::new();
                         for p in &ps {
-                            args.push(self.render(&g, *p)?);
+                            args.push(self.render(g, *p)?);
                         }
-                        (params(args), self.render(&g, r)?.0)
+                        (params(args), self.render(g, r)?.0)
                     }
                     _ => return Err(format!("{} is no function type", ty_text(t))),
                 }
@@ -470,16 +479,7 @@ fn params(args: Vec<Text>) -> String {
 
 /// Whether `t` names a type variable.
 pub(super) fn has_vars(t: &Ty) -> bool {
-    if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| has_vars(t));
-    }
-    match t {
-        Ty::Var(_) => true,
-        Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.iter().any(has_vars),
-        Ty::Fn(ps, r) => ps.iter().any(has_vars) || has_vars(r),
-        Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, c)| c.as_ref().is_some_and(has_vars)),
-        _ => false,
-    }
+    t.holds(false, &mut |t| matches!(t, Ty::Var(_)).then_some(true))
 }
 
 /// Whether values of `t` are carried by `word`.
@@ -518,23 +518,8 @@ pub(super) fn sum_of(t: &Ty) -> Option<&Sum> {
 /// The type a tag of `whole` carries, `whole` put for its references to itself.
 pub(super) fn unfold(c: &Ty, whole: &Ty) -> Ty {
     match whole {
-        Ty::Rec(_) => put_rec(c, 0, whole),
+        Ty::Rec(_) => c.unrolled(whole),
         _ => c.clone(),
-    }
-}
-
-fn put_rec(t: &Ty, depth: u32, whole: &Ty) -> Ty {
-    if tenon_lang::rt::stack_low() {
-        return tenon_lang::rt::on_new_stack(|| put_rec(t, depth, whole));
-    }
-    match t {
-        Ty::RecVar(k) if *k == depth => whole.clone(),
-        Ty::Rec(s) => Ty::Rec(s.map(&mut |c, arg| put_rec(c, if arg { depth } else { depth + 1 }, whole)).shared()),
-        Ty::Sum(s) => Ty::Sum(s.map(&mut |c, _| put_rec(c, depth, whole)).shared()),
-        Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
-        Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|x| put_rec(x, depth, whole)).collect()),
-        Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|x| put_rec(x, depth, whole)).collect(), put_rec(r, depth, whole).into()),
-        t => t.clone(),
     }
 }
 
@@ -565,26 +550,32 @@ impl Shapes {
         self.nodes.len() - 1
     }
 
-    fn build(&mut self, types: &mut Types, t: &Ty, recs: &mut Vec<usize>) -> R<usize> {
+    /// The node of `t` in the sums `recs`, the innermost last; `done`, those of the large types read that refer
+    /// to none of these.
+    fn build(&mut self, types: &mut Types, t: &Ty, recs: &mut Vec<usize>, done: &mut FxHashMap<tenon_lang::ir::KeptAt, usize>) -> R<usize> {
         if tenon_lang::rt::stack_low() {
-            return tenon_lang::rt::on_new_stack(|| self.build(types, t, recs));
+            return tenon_lang::rt::on_new_stack(|| self.build(types, t, recs, done));
         }
         if let Some(k) = types.node(t)? {
             return Ok(self.add(Node::Global(k)));
         }
-        Ok(match t {
+        let at = t.closed_at();
+        if let Some(n) = at.and_then(|at| done.get(&at)) {
+            return Ok(*n);
+        }
+        let n = match t {
             Ty::Nothing => self.add(Node::Nothing),
             Ty::Foreign(_, args) => {
                 let mut ks = Vec::new();
                 for x in args.iter() {
-                    ks.push(self.build(types, x, recs)?);
+                    ks.push(self.build(types, x, recs, done)?);
                 }
                 self.add(Node::Foreign(t.clone(), ks))
             }
             Ty::Tuple(ts) => {
                 let mut ks = Vec::new();
                 for x in ts.iter() {
-                    ks.push(self.build(types, x, recs)?);
+                    ks.push(self.build(types, x, recs, done)?);
                 }
                 self.add(Node::Tuple(ks))
             }
@@ -592,9 +583,9 @@ impl Shapes {
                 let (ps, r) = t.params_of();
                 let mut ks = Vec::new();
                 for x in ps {
-                    ks.push(self.build(types, x, recs)?);
+                    ks.push(self.build(types, x, recs, done)?);
                 }
-                let r = self.build(types, r, recs)?;
+                let r = self.build(types, r, recs, done)?;
                 self.add(Node::Fn(ks, r))
             }
             Ty::Sum(s) => {
@@ -602,7 +593,7 @@ impl Shapes {
                 let mut tags = Vec::new();
                 for (n, c) in s.tags.iter() {
                     tags.push((*n, match c {
-                        Some(c) => Some(self.build(types, c, recs)?),
+                        Some(c) => Some(self.build(types, c, recs, done)?),
                         None => None,
                     }));
                 }
@@ -615,7 +606,7 @@ impl Shapes {
                 let mut tags = Vec::new();
                 for (n, c) in s.tags.iter() {
                     let c = match c {
-                        Some(c) => Some(self.build(types, c, recs)?),
+                        Some(c) => Some(self.build(types, c, recs, done)?),
                         None => None,
                     };
                     tags.push((*n, c));
@@ -626,7 +617,9 @@ impl Shapes {
             }
             Ty::RecVar(k) => *recs.iter().rev().nth(*k as usize).ok_or("a recursive reference outside its sum")?,
             Ty::Var(_) => return Err("a type variable after mono".into()),
-        })
+        };
+        at.map(|at| done.insert(at, n));
+        Ok(n)
     }
 
     fn label(&self, n: usize) -> String {

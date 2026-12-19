@@ -34,6 +34,9 @@
   a global variable of one of them was an error; where another program had imported the same module first at another
   place of its text, a pattern above the import took a tag of it for the tag; and which of several names a warning
   suggests, and the order of `Compiled::variables`, followed the programs before.
+- Types nested deep take time in proportion to the different types in them: with
+  `(type (tree a) <leaf | node: ((tree a), a)>)`, every level of `(tree (tree ... num))` doubled the time to read,
+  check and compile a program, and so did a tuple of one part twice that functions give on to each other.
 - What a type needs of the implementations is looked up once for each trait and type: where the `impl`s for `(box a)`
   of two traits each need both of `a`, every level of a nested type doubled the time to check, run and compile.
 - An `impl` written after the definition of a global variable that needs it counts for it, as for a statement.

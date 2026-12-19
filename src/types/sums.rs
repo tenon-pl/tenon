@@ -142,24 +142,7 @@ impl Alias {
 
 /// `t` with each type variable `k` replaced by `args[k]`, moved past the `Rec`s around it.
 pub(crate) fn subst(t: &Ty, args: &[Ty]) -> Ty {
-    if !t.has_vars() {
-        return t.clone();
-    }
-    t.walk(0, &mut |t, d| match t {
-        Ty::Var(k) => Some(shift(&args[*k as usize], d)),
-        _ => None,
-    })
-}
-
-/// `t` put inside `by` more `Rec`s: its references to sums outside it moved out by `by`.
-fn shift(t: &Ty, by: u32) -> Ty {
-    if by == 0 {
-        return t.clone();
-    }
-    t.walk(0, &mut |t, d| match t {
-        Ty::RecVar(k) if *k >= d => Some(Ty::RecVar(k + by)),
-        _ => None,
-    })
+    t.given(args)
 }
 
 /// The type `t` holds where it is a value of a type definition with a `@default`, `X` of `X?`,
@@ -314,18 +297,30 @@ pub fn opt_ids() -> (Sym, Sym) {
 }
 
 /// Whether a value of `t` can be made of finitely many tags, a reference to the sum `depth`
-/// `Rec`s out taken as none.
-fn inhabited(t: &Ty, depth: u32) -> bool {
+/// `Rec`s out taken as none; `seen`, what was found for each large part.
+fn inhabited(t: &Ty, depth: u32, seen: &mut crate::hash::FastMap<(crate::types::KeptAt, u32), bool>) -> bool {
+    crate::types::came_to();
+    // It refers to none of them.
+    if t.outer() <= depth {
+        return true;
+    }
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| inhabited(t, depth));
+        return crate::interp::eval::on_new_stack(|| inhabited(t, depth, seen));
     }
-    match t {
+    let at = t.kept_at().map(|at| (at, depth));
+    if let Some(found) = at.and_then(|at| seen.get(&at)) {
+        return *found;
+    }
+    let mut some = |s: &crate::types::Sum, depth: u32| s.tags.iter().any(|(_, c)| c.as_ref().is_none_or(|c| inhabited(c, depth, seen)));
+    let found = match t {
         Ty::RecVar(k) => *k != depth,
-        Ty::Tuple(ts) => ts.iter().all(|t| inhabited(t, depth)),
-        Ty::Sum(s) => s.tags.iter().any(|(_, c)| c.as_ref().is_none_or(|c| inhabited(c, depth))),
-        Ty::Rec(s) => s.tags.iter().any(|(_, c)| c.as_ref().is_none_or(|c| inhabited(c, depth + 1))),
+        Ty::Sum(s) => some(s, depth),
+        Ty::Rec(s) => some(s, depth + 1),
+        Ty::Tuple(ts) => ts.iter().all(|t| inhabited(t, depth, seen)),
         _ => true,
-    }
+    };
+    at.map(|at| seen.insert(at, found));
+    found
 }
 
 /// Reads the item `(type ...)` of the module of the parse under way, `registered` where a
@@ -378,7 +373,7 @@ pub(crate) fn item(item: &str, toks: Option<&[crate::parse::lexer::Token<'_>]>, 
         return Err(CheckError::about(places.written.as_ref(), format!("{name}: @written is declared by a registered source")));
     }
     let ty = if recursive { Ty::Rec(sum.clone()) } else { Ty::Sum(sum.clone()) };
-    if recursive && !inhabited(&Ty::Sum(sum.clone()), 0) {
+    if recursive && !inhabited(&Ty::Sum(sum.clone()), 0, &mut Default::default()) {
         return Err(CheckError::about(name_at, format!("{name} has no finite value: some tag must carry no {name}")));
     }
     let mut sorted = derives.clone();

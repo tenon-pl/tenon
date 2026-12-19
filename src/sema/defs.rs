@@ -928,18 +928,13 @@ impl Definition {
     }
 }
 
-/// An error for a tuple type with a position that holds no value a tuple holds.
+/// An error for a tuple type with a position, in tuples in it too, that holds no value.
 fn check_tuple(t: &Ty) -> Result<(), CheckError> {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| check_tuple(t));
-    }
-    match t.positions() {
-        Some(ts) => {
-            ts.iter().try_for_each(check_tuple)?;
-            Ty::tuple(ts.to_vec()).map(|_| ())
-        }
-        None => Ok(()),
-    }
+    let empty = t.holds(false, &mut |t| match t.positions() {
+        Some(ts) => ts.contains(&Ty::Nothing).then_some(true),
+        None => Some(false),
+    });
+    if empty { Ty::tuple(vec![Ty::Nothing]).map(|_| ()) } else { Ok(()) }
 }
 
 /// The signature of a function `(def (NAME PARAM ...) p)` before its body is checked: its

@@ -976,7 +976,7 @@ fn literals(c: &Compiled) -> Vec<LitDef> {
 /// The type a tag of the sum `whole` carries, a reference to the recursive sum made `whole`.
 pub(crate) fn unfold(t: &Ty, whole: &Ty) -> Ty {
     match whole {
-        Ty::Rec(_) => t.walk(0, &mut |u, d| matches!(u, Ty::RecVar(k) if *k == d).then(|| whole.clone())),
+        Ty::Rec(_) => t.unrolled(whole),
         _ => t.clone(),
     }
 }
@@ -984,9 +984,19 @@ pub(crate) fn unfold(t: &Ty, whole: &Ty) -> Ty {
 /// Matches the type `p` of a signature against `a`, writing into `s` what its variables stand
 /// for; a variable bound keeps its first type.
 pub(crate) fn match_ty(p: &Ty, a: &Ty, s: &mut [Option<Ty>]) {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| match_ty(p, a, s));
+    match_in(p, a, s, &mut Default::default())
+}
+
+/// `match_ty`, `seen` the pairs of large parts come to.
+fn match_in(p: &Ty, a: &Ty, s: &mut [Option<Ty>], seen: &mut rustc_hash::FxHashSet<(KeptAt, KeptAt)>) {
+    crate::types::came_to();
+    if !p.has_vars() || p.kept_at().zip(a.kept_at()).is_some_and(|at| !seen.insert(at)) {
+        return;
     }
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| match_in(p, a, s, seen));
+    }
+    let mut match_ty = |p: &Ty, a: &Ty, s: &mut [Option<Ty>]| match_in(p, a, s, seen);
     match (p, a) {
         (Ty::Var(k), _) if (*k as usize) < s.len() => {
             if s[*k as usize].is_none() && !matches!(a, Ty::Nothing) {

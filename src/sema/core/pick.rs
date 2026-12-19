@@ -47,16 +47,10 @@ impl M {
     }
 
     fn occurs(&self, k: u32, t: &Ty) -> bool {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.occurs(k, t));
-        }
-        match self.top(t) {
-            Ty::Var(j) => *j == k,
-            Ty::Fn(ps, r) => ps.iter().any(|t| self.occurs(k, t)) || self.occurs(k, r),
-            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| self.occurs(k, t)),
-            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().any(|t| self.occurs(k, t)),
-            _ => false,
-        }
+        t.holds(true, &mut |t| match t {
+            Ty::Var(j) => Some(*j == k || self.binds[*j as usize].as_ref().is_some_and(|t| self.occurs(k, t))),
+            t => (!t.has_vars()).then_some(false),
+        })
     }
 
     fn bind(&mut self, k: u32, t: &Ty) -> bool {
@@ -73,7 +67,7 @@ impl M {
         }
         let (a, b) = (self.top(a).clone(), self.top(b).clone());
         match (&a, &b) {
-            (Ty::Var(x), Ty::Var(y)) if x == y => true,
+            _ if a == b => true,
             (Ty::Var(x), t) if !self.rigid[*x as usize] => self.bind(*x, t),
             (t, Ty::Var(x)) if !self.rigid[*x as usize] => self.bind(*x, t),
             (Ty::Var(_), _) | (_, Ty::Var(_)) => false,

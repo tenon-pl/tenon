@@ -290,16 +290,7 @@ fn shown(t: crate::types::Ty, cell: &super::ast::Cell, who: &str) -> Result<(), 
 
 /// Whether a value of type `t` is or holds a function value, which has no `show`.
 fn holds_fn(t: &crate::types::Ty) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| holds_fn(t));
-    }
-    use crate::types::Ty;
-    match t {
-        Ty::Fn(..) => true,
-        Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts.iter().any(holds_fn),
-        Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, t)| t.as_ref().is_some_and(holds_fn)),
-        Ty::Var(_) | Ty::Nothing | Ty::RecVar(_) => false,
-    }
+    t.holds(false, &mut |t| matches!(t, crate::types::Ty::Fn(..)).then_some(true))
 }
 
 /// The global variables `p` reads into `read` and binds into `bound`, also in the bodies of the

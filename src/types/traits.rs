@@ -1455,23 +1455,41 @@ fn heads(t: &Trait, con: Con, tr: Sym, ty: Sym) -> bool {
 
 /// Whether `ty` is `head` with its variables standing for the types `got` gives them.
 pub(crate) fn matches(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| matches(head, ty, got));
-    }
-    match (head, ty) {
-        (Ty::Var(k), t) => match &got[*k as usize] {
-            Some(u) => u == t,
+    matches_in(head, ty, got, &mut Default::default())
+}
+
+/// `matches`, `seen` the pairs of large parts found to match.
+fn matches_in(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>, seen: &mut rustc_hash::FxHashSet<(crate::types::KeptAt, crate::types::KeptAt)>) -> bool {
+    crate::types::came_to();
+    if let Ty::Var(k) = head {
+        return match &got[*k as usize] {
+            Some(u) => u == ty,
             None => {
-                got[*k as usize] = Some(t.clone());
+                got[*k as usize] = Some(ty.clone());
                 true
             }
-        },
-        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => ps.len() == qs.len() && ps.iter().zip(qs.iter()).all(|(a, b)| matches(a, b, got)) && matches(r, s, got),
-        (Ty::Tuple(xs), Ty::Tuple(ys)) => xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| matches(x, y, got)),
-        (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| matches(x, y, got)),
-        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && a.args.iter().zip(b.args.iter()).all(|(x, y)| matches(x, y, got)),
-        (a, b) => a == b,
+        };
     }
+    if !head.has_vars() {
+        return head == ty;
+    }
+    if crate::interp::eval::stack_low() {
+        return crate::interp::eval::on_new_stack(|| matches_in(head, ty, got, seen));
+    }
+    let at = head.kept_at().zip(ty.kept_at());
+    if at.is_some_and(|at| seen.contains(&at)) {
+        return true;
+    }
+    let mut all = |xs: &[Ty], ys: &[Ty]| xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| matches_in(x, y, got, seen));
+    let is = match (head, ty) {
+        (Ty::Fn(ps, r), Ty::Fn(qs, s)) => all(ps, qs) && all(std::slice::from_ref(r), std::slice::from_ref(s)),
+        (Ty::Tuple(xs), Ty::Tuple(ys)) => all(xs, ys),
+        (Ty::Foreign(e, xs), Ty::Foreign(f, ys)) => e == f && all(xs, ys),
+        (Ty::Sum(a), Ty::Sum(b)) | (Ty::Rec(a), Ty::Rec(b)) => a.same_def(b) && all(&a.args, &b.args),
+        _ => false,
+    };
+    at.filter(|_| is).map(|at| seen.insert(at));
+    is
 }
 
 /// Whether the heads `a` and `b` of two implementations have an instance in common.

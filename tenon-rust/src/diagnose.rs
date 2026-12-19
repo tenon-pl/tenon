@@ -155,16 +155,8 @@ fn written_type(t: &DeclaredType) -> String {
 
 /// Whether a type of the declaration `sig` is or holds one of the foreign type `full`.
 fn names_type(sig: &tenon_lang::Sig, full: Full) -> bool {
-    fn holds(t: &Ty, full: Full) -> bool {
-        match t {
-            Ty::Foreign(e, ts) => e.full() == full || ts.iter().any(|t| holds(t, full)),
-            Ty::Tuple(ts) => ts.iter().any(|t| holds(t, full)),
-            Ty::Fn(ps, r) => ps.iter().any(|t| holds(t, full)) || holds(r, full),
-            Ty::Sum(s) | Ty::Rec(s) => s.tags.iter().any(|(_, t)| t.as_ref().is_some_and(|t| holds(t, full))),
-            Ty::Nothing | Ty::Var(_) | Ty::RecVar(_) => false,
-        }
-    }
-    sig.params.iter().chain(&sig.last).any(|p| holds(&p.ty, full)) || holds(&sig.result, full)
+    let holds = |t: &Ty| t.holds(false, &mut |t| matches!(t, Ty::Foreign(e, _) if e.full() == full).then_some(true));
+    sig.params.iter().chain(&sig.last).any(|p| holds(&p.ty)) || holds(&sig.result)
 }
 
 fn canonical(p: &Path) -> std::path::PathBuf {

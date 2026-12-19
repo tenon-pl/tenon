@@ -814,3 +814,78 @@ fn a_program_is_read_as_if_no_other_was() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Types nested deep hold one part several times: a sum in its tags and its arguments, a tuple in each position.
+#[test]
+fn types_nested_deep_take_work_in_proportion() {
+    super::install();
+    let tree = "(type (tree a) <leaf | node: ((tree a), a)>)\n";
+    let nest = |t: &str, of: &str, n: usize| (0..n).fold(of.to_string(), |of, _| t.replace('_', &of));
+    let trees = |n: usize| nest("(tree _)", "num", n);
+    let twice = |n: usize| (0..n).map(|k| format!("(def (g{} x) (g{k} (x, x)))\n", k + 1)).collect::<String>();
+    type Source<'a> = Box<dyn Fn(usize) -> String + 'a>;
+    let used = |def: &'static str, t: &'static str, none: &'static str| -> Source<'_> {
+        Box::new(move |n| {
+            let t = nest(t, "num", n);
+            format!("{def}\nv:{t} = {none}\n(def (z x:{t}) x)\n(def (w x) (case {none} 1 _ 2 x))\n(print (w (z v)))")
+        })
+    };
+    let sources: Vec<(&str, Source<'_>, &str)> = vec![
+        ("a recursive sum", used("(type (tree a) <leaf | node: ((tree a), a)>)", "(tree _)", "leaf"), "1\n"),
+        ("the first of two parameters", used("(type (two a b) <no | some2: (a, (two a b), b)>)", "(two _ num)", "no"), "1\n"),
+        ("the second", used("(type (two a b) <no | some2: (a, (two a b), b)>)", "(two num _)", "no"), "1\n"),
+        ("several tags", used("(type (many a) <no | b: a | c: (a, a) | d: [a] | f: a->a>)", "(many _)", "no"), "1\n"),
+        ("a part twice in a recursive sum", used("(type (three a) <no | n3: ((three a), a, a)>)", "(three _)", "no"), "1\n"),
+        ("a function in a sum", used("(type (fs a) <no | f: ((fs a)->a) | g: ((a, a)->a)>)", "(fs _)", "no"), "1\n"),
+        ("a type of several uses", used("(type (tree a) <leaf | node: ((tree a), a)>)\n(type (uses a) <no | u: ((tree (tree a)), (tree a))>)", "(uses _)", "no"), "1\n"),
+        ("in a definition", Box::new(|n| format!("{tree}(type (deep a) <no | d: {}>)\nv:(deep num) = no\n(print (case no 1 _ 2 v))", nest("(tree _)", "a", n))), "1\n"),
+        ("round itself", Box::new(|n| format!("(type (pair2 a) <p2: (a, a)>)\n(type deep <no | d: {}>)\n(print (case no 1 _ 2 no))", nest("(pair2 _)", "deep", n))), "1\n"),
+        ("a chain of definitions", Box::new(|n| {
+            let defs: String = (0..n).map(|k| format!("(type (t{0} a) <no{0} | s{0}: ((t{0} a), (t{k} a), (t{k} a))>)\n", k + 1)).collect();
+            format!("(type (t0 a) <no0 | s0: (a, a)>)\n{defs}v:(t{n} num) = no{n}\n(print (case no{n} 1 _ 2 v))")
+        }), "1\n"),
+        ("told by the values", Box::new(|n| format!("{tree}(def (up x) (node (leaf, x)))\n(print (case leaf 1 _ 2 {}))", nest("(up _)", "1", n))), "2\n"),
+        ("both of two parameters", Box::new(|n| format!("(type (two a b) <no | some2: (a, (two a b), b)>)\n(def (up x) (some2 (x, no, x)))\n(print (case no 1 _ 2 {}))", nest("(up _)", "1", n))), "2\n"),
+        ("a tuple of one part twice", Box::new(|n| format!("(def (g0 x) x)\n{}(print (case (a, b) 1 (g{n} 1)))", twice(n))), "1\n"),
+        ("in a function type", Box::new(|n| format!("(def (g0 x) x)\n{}(def (h f:num->_) (f 1))\n(print (case (a, b) 1 (h g{n})))", twice(n))), "1\n"),
+        ("taken by a function", Box::new(|n| {
+            let defs: String = (0..n).map(|k| format!("(def (t{} p) (case (a, b) (t{k} a) + (a == b) p))\n", k + 1)).collect();
+            format!("(def (t0 x:num) x)\n(def (g0 x) x)\n{defs}{}(def (all) (t{n} (g{n} 1)))\n(print 1)", twice(n))
+        }), "1\n"),
+        ("derived", Box::new(|n| format!("{}v:{} = leaf\n(print v (v == v))", tree.replace("(type ", "(type @derive eq @derive show "), trees(n))), "leaf 1\n"),
+        ("through a trait", Box::new(|n| format!("{tree}(trait (tr a) (mm x:a) num)\n(impl (tr num) (def (mm x) x))\n(impl (tr (tree a)) (def (mm x) (case leaf 0 (node (l, v)) (mm v) x)))\nv:{} = leaf\n(print (mm v))", trees(n))), "0\n"),
+    ];
+    for (name, source, gives) in sources {
+        let steps = |n: usize| {
+            let before = crate::types::CAME_TO.get();
+            let p = passes(&source(n));
+            let out = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+            let to = out.clone();
+            execute(&p, &Options { output: Some(std::rc::Rc::new(move |s: &str| to.borrow_mut().push_str(s))), ..Options::default() }).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(*out.borrow(), gives, "{name}");
+            crate::types::CAME_TO.get() - before
+        };
+        // What is made once for the process is made by the first.
+        let [_, a, b, c] = [2, 12, 24, 48].map(steps);
+        // Each of `n` functions has a type of its own, `n` deep.
+        let times = if matches!(name, "a tuple of one part twice" | "in a function type" | "taken by a function") { 4 } else { 2 };
+        assert!((c - b) * 10 <= (b - a) * (times * 10 + 1), "{name}: {a}, {b} and {c} steps for types nested 12, 24 and 48 deep");
+    }
+}
+
+/// A thread compares the types another made by their parts, each pair once.
+#[test]
+fn types_made_on_two_threads_are_compared_in_proportion() {
+    super::install();
+    let compared = |n: usize| {
+        let twice: String = (0..n).map(|k| format!("(def (g{} x) (g{k} (x, x)))\n", k + 1)).collect();
+        let p = passes(&format!("(def (g0 x) x)\n{twice}(case (a, b) 1 (g{n} 1))"));
+        std::thread::spawn(move || {
+            let written = execute(&p, &Options::default()).unwrap().written;
+            assert_eq!(written.as_deref(), Some("1"));
+            crate::types::CAME_TO.get()
+        }).join().unwrap()
+    };
+    let (one, two) = (compared(20), compared(40));
+    assert!(two <= 4 * one, "{one} then {two}");
+}

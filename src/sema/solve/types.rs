@@ -3,7 +3,7 @@
 
 use crate::hash::FastMap;
 use crate::interp::eval::{on_new_stack, stack_low};
-use crate::types::{Elem, Sum, Ty, Tys};
+use crate::types::{Elem, KeptAt, Sum, Ty, Tys};
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -441,33 +441,44 @@ impl Types {
 
     /// The type `t`, its variable `k` the type `vars` gives it.
     pub(crate) fn of(&mut self, t: &Ty, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+        self.of_in(t, &mut FastMap::default(), vars)
+    }
+
+    /// `of`, `done` the large types with variables read so far, by their places.
+    fn of_in(&mut self, t: &Ty, done: &mut FastMap<KeptAt, T>, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+        crate::types::came_to();
         if stack_low() {
-            return on_new_stack(|| self.of(t, vars));
+            return on_new_stack(|| self.of_in(t, done, vars));
         }
         let closed = !t.has_vars();
         if closed && let Some(r) = self.read.get(t) {
             return *r;
         }
+        let at = if closed { None } else { t.kept_at() };
+        if let Some(r) = at.and_then(|at| done.get(&at)) {
+            return *r;
+        }
         let r = match t {
             Ty::Var(k) => return vars(self, *k),
-            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts.iter(), vars),
-            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts.iter(), vars),
-            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &*s.args, vars),
-            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &*s.args, vars),
-            Ty::Fn(ps, r) => self.of_all(Head::Fn, ps.iter().chain([&**r]), vars),
+            Ty::Foreign(e, ts) => self.of_all(Head::Foreign(*e), ts.iter(), done, vars),
+            Ty::Tuple(ts) => self.of_all(Head::Tuple, ts.iter(), done, vars),
+            Ty::Sum(s) => self.of_all(Head::Sum(s.clone()), &*s.args, done, vars),
+            Ty::Rec(s) => self.of_all(Head::Rec(s.clone()), &*s.args, done, vars),
+            Ty::Fn(ps, r) => self.of_all(Head::Fn, ps.iter().chain([&**r]), done, vars),
             Ty::Nothing => self.made(Head::Nothing, &[]),
             Ty::RecVar(_) => unreachable!("a type inside a recursive sum"),
         };
         if closed && self.trials == 0 {
             self.read.insert(t.clone(), r);
         }
+        at.map(|at| done.insert(at, r));
         r
     }
 
-    fn of_all<'t>(&mut self, head: Head, ts: impl IntoIterator<Item = &'t Ty>, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
+    fn of_all<'t>(&mut self, head: Head, ts: impl IntoIterator<Item = &'t Ty>, done: &mut FastMap<KeptAt, T>, vars: &mut dyn FnMut(&mut Types, u32) -> T) -> T {
         let from = self.parts.len();
         for t in ts {
-            let t = self.of(t, vars);
+            let t = self.of_in(t, done, vars);
             self.parts.push(t);
         }
         let parts = std::mem::take(&mut self.parts);
@@ -645,10 +656,14 @@ impl Types {
     /// Whether `a` and `b` differ, and only where both are unknown.
     pub(super) fn both_unknown(&self, a: T, b: T) -> bool {
         let (mut left, mut differ) = (vec![(a, b)], false);
+        let mut seen = rustc_hash::FxHashSet::default();
         while let Some((a, b)) = left.pop() {
             let (a, b) = (self.root(a), self.root(b));
             if a == b || self.is_open(a) && self.is_open(b) {
                 differ |= a != b;
+                continue;
+            }
+            if !seen.insert((a, b)) {
                 continue;
             }
             if self.is_open(a) || self.is_open(b) || !self.alike(a, b) || self.own_parts(a).len() != self.own_parts(b).len() {
@@ -722,32 +737,29 @@ impl Types {
         (self.shape.len() < MOST).then_some(&self.shape)
     }
 
-    /// `t` with an unknown of its own for each of it, which `vars` gives.
-    pub(super) fn copied(&mut self, t: T, vars: &mut FastMap<T, T>) -> T {
+    /// `t` with an unknown of its own for each of it; `done`, what each part that holds one became.
+    pub(super) fn copied(&mut self, t: T, done: &mut FastMap<T, T>) -> T {
+        crate::types::came_to();
         if stack_low() {
-            return on_new_stack(|| self.copied(t, vars));
+            return on_new_stack(|| self.copied(t, done));
         }
         let r = self.root(t);
         if self.nodes[r.0 as usize].closed {
             return r;
         }
-        match self.nodes[r.0 as usize].head.clone() {
-            None => match self.made_among(r).cloned() {
-                _ if vars.contains_key(&r) => vars[&r],
-                all => {
-                    let t = match all {
-                        Some(all) => self.one_of(&all),
-                        None => self.unknown(),
-                    };
-                    vars.insert(r, t);
-                    t
-                }
-            },
-            Some(head) => {
-                let parts: Vec<T> = self.own_parts(r).to_vec().into_iter().map(|t| self.copied(t, vars)).collect();
+        if let Some(t) = done.get(&r) {
+            return *t;
+        }
+        let t = match (self.nodes[r.0 as usize].head.clone(), self.made_among(r).cloned()) {
+            (Some(head), _) => {
+                let parts: Vec<T> = self.own_parts(r).to_vec().into_iter().map(|t| self.copied(t, done)).collect();
                 self.made(head, &parts)
             }
-        }
+            (None, Some(all)) => self.one_of(&all),
+            (None, None) => self.unknown(),
+        };
+        done.insert(r, t);
+        t
     }
 
     /// `f` on each unknown in `ts`; notes the types found without any, and of each other one the part
@@ -1054,6 +1066,7 @@ impl<'s> Written<'s> {
     }
 
     pub(crate) fn ty(&mut self, t: T) -> Ty {
+        crate::types::came_to();
         if stack_low() {
             return on_new_stack(|| self.ty(t));
         }
@@ -1111,6 +1124,7 @@ impl<'s> Written<'s> {
 
     /// Puts in `vars` what each variable of `pattern` is where the whole is `t`.
     fn vars_of(&mut self, pattern: &Ty, t: T, vars: &mut Vec<(u32, Ty)>) {
+        crate::types::came_to();
         if !pattern.has_vars() {
             return;
         }

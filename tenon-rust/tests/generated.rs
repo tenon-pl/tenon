@@ -255,3 +255,13 @@ fn a_closure_wrapping_a_function_parameter_on_a_cycle_is_passed_as_dyn_and_not_e
     let m = module("(def (nest f:num->num n:num) (if (n == 0) (f 0) ((nest (f |> (id + n)) (n - 1)) + 1) 0))\n(nest (id * 2) 5)");
     assert!(m.contains("as &dyn rt::Func<i64, i64>") && !m.contains("as &dyn Fn() -> rt::FnVal<i64, i64>)"), "{m}");
 }
+
+#[test]
+fn a_type_nested_deep_is_written_in_proportion() {
+    let size = |n: usize| {
+        let t = (0..n).fold("num".to_string(), |t, _| format!("(three {t})"));
+        module(&format!("(type @derive eq (three a) <no | n3: ((three a), a, a)>)\nv:{t} = no\n(def (f x) (case no 1 (n3 (_, a, b)) (a == b) x))\n(print (f v) (v == v))")).len()
+    };
+    let [a, b, c] = [10, 20, 40].map(size);
+    assert!((c - b) * 10 <= (b - a) * 23, "{a}, {b} and {c} bytes for a type nested 10, 20 and 40 deep");
+}

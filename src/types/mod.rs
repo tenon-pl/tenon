@@ -35,8 +35,8 @@ pub(crate) fn no_args() -> Tys {
     Tys::default()
 }
 
-/// The types a foreign type or a tuple holds, with what is known of them together: whether they
-/// hold a type variable and their hash, so neither walks them; none for no types.
+/// The types a foreign type or a tuple holds, with what is known of them together, which no walk of them
+/// finds: their variables, the references to sums outside them and their hash; none for no types.
 #[derive(Clone, Default)]
 pub struct Tys(Option<Arc<TysData>>);
 
@@ -48,8 +48,38 @@ pub(crate) struct Mapped {
     sums: crate::hash::FastMap<usize, (Arc<Sum>, Arc<Sum>)>,
 }
 
+/// Where a large type is kept (`Ty::kept_at`).
+#[doc(hidden)]
+pub type KeptAt = (std::mem::Discriminant<Ty>, usize, usize);
+
+/// What `Ty::walk` made of the large parts.
+#[derive(Default)]
+struct Walked {
+    /// What it makes of a part that refers to no sum around it is the same at every depth.
+    closed: bool,
+    /// By the place of the part and the `Rec`s around it: the part, held so that its place stays its own, and
+    /// what it became.
+    made: crate::hash::FastMap<(KeptAt, u32), (Ty, Ty)>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a walk of types came to a part.
+    pub(crate) static CAME_TO: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a part that a walk of types comes to.
+#[inline(always)]
+pub(crate) fn came_to() {
+    #[cfg(test)]
+    CAME_TO.set(CAME_TO.get() + 1);
+}
+
 struct TysData {
-    vars: bool,
+    /// The largest variable they hold, plus 1; 0 without any.
+    vars: u32,
+    /// How many `Rec`s around them they refer to the outermost of; 0 where to none.
+    outer: u32,
     size: u32,
     hash: u64,
     items: Items,
@@ -80,9 +110,11 @@ impl Tys {
         if ts.is_empty() {
             return Tys(None);
         }
-        let vars = ts.iter().any(Ty::has_vars);
-        let (hash, size) = ts.iter().fold((ts.len() as u64, 0u32), |(h, n), t| (mix(h, t.shape_hash()), n.saturating_add(t.size())));
-        let data = TysData { vars, size, hash, items };
+        let (mut vars, mut outer, mut size, mut hash) = (0, 0, 0u32, ts.len() as u64);
+        for t in ts {
+            (vars, outer, size, hash) = (vars.max(t.var_count()), outer.max(t.outer()), size.saturating_add(t.size()), mix(hash, t.shape_hash()));
+        }
+        let data = TysData { vars, outer, size, hash, items };
         Tys(Some(if size < shared::SIZE { Arc::new(data) } else { shared::list(data) }))
     }
 
@@ -97,7 +129,7 @@ impl Tys {
     }
 
     fn mapped(&self, done: &mut Mapped, lists: bool, f: &mut dyn FnMut(u32) -> Ty) -> Tys {
-        if !lists || !self.has_vars() {
+        if !lists && self.size() < shared::SIZE || !self.has_vars() {
             return self.iter().map(|t| t.mapped(done, lists, f)).collect();
         }
         if let Some((_, to)) = done.lists.get(&self.place()) {
@@ -111,7 +143,17 @@ impl Tys {
     /// Whether they hold a type variable.
     #[inline]
     pub fn has_vars(&self) -> bool {
-        self.0.as_ref().is_some_and(|d| d.vars)
+        self.vars() > 0
+    }
+
+    #[inline]
+    fn vars(&self) -> u32 {
+        self.0.as_ref().map_or(0, |d| d.vars)
+    }
+
+    #[inline]
+    fn outer(&self) -> u32 {
+        self.0.as_ref().map_or(0, |d| d.outer)
     }
 
     #[inline]
@@ -187,7 +229,7 @@ impl PartialEq for Tys {
     fn eq(&self, o: &Tys) -> bool {
         match (&self.0, &o.0) {
             (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || (a.hash == b.hash && **self == **o),
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.hash == b.hash && if a.size < shared::SIZE { **self == **o } else { shared::equal_lists(self, o) },
             _ => false,
         }
     }
@@ -469,15 +511,17 @@ pub struct Sum {
     /// For each tag, whether its definition writes a tuple type for what it carries, whose positions a
     /// value of it holds in its own memory (`Value::Tag`); `None` where no tag does.
     positions: Option<Arc<[bool]>>,
-    /// Whether the types it holds hold a type variable, their size, and the hash of its definition and arguments.
-    vars: bool,
+    /// Of the types its tags carry and its arguments, as `TysData` says: their variables, the `Rec`s they refer
+    /// to, the former inside its own where it is one, and their size; and the hash of its definition and arguments.
+    vars: u32,
+    outer: (u32, u32),
     size: u32,
     hash: u64,
 }
 
 impl PartialEq for Sum {
     fn eq(&self, o: &Sum) -> bool {
-        self.hash == o.hash && self.def == o.def && self.args == o.args
+        self.hash == o.hash && self.def == o.def && if self.size < shared::SIZE { self.args == o.args } else { shared::equal_args(&self.args, &o.args) }
     }
 }
 
@@ -488,9 +532,13 @@ impl Sum {
     pub fn new(tags: Arc<[(Sym, Option<Ty>)]>, def: Full, args: Arc<[Ty]>) -> Sum {
         let hash = args.iter().fold(mix(mix(args.len() as u64, def.module.0 as u64), def.name.0 as u64), |h, t| mix(h, t.shape_hash()));
         let positions = tags.iter().any(|(_, t)| matches!(t, Some(Ty::Tuple(_)))).then(|| tags.iter().map(|(_, t)| matches!(t, Some(Ty::Tuple(_)))).collect());
-        let mut s = Sum { tags, def, args, positions, vars: false, size: 0, hash };
-        (s.vars, s.size) = s.parts().fold((false, 0u32), |(v, n), t| (v || t.has_vars(), n.saturating_add(t.size())));
-        s
+        let (mut vars, mut outer, mut size) = (0, (0, 0), 0u32);
+        for (k, t) in tags.iter().filter_map(|(_, t)| t.as_ref()).map(|t| (0, t)).chain(args.iter().map(|t| (1, t))) {
+            (vars, size) = (vars.max(t.var_count()), size.saturating_add(t.size()));
+            let of = if k == 0 { &mut outer.0 } else { &mut outer.1 };
+            *of = t.outer().max(*of);
+        }
+        Sum { tags, def, args, positions, vars, outer, size, hash }
     }
 
     /// The sum, one for all that are equal where it is large.
@@ -684,12 +732,19 @@ impl Ty {
 
     /// Whether it holds a type variable.
     pub(crate) fn has_vars(&self) -> bool {
+        self.var_count() > 0
+    }
+
+    /// How many `Rec`s around it it refers to the outermost of, 0 where to none: it is the same type wherever
+    /// it stands.
+    pub(crate) fn outer(&self) -> u32 {
         match self {
-            Ty::Var(_) => true,
-            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.has_vars(),
-            Ty::Sum(s) | Ty::Rec(s) => s.vars,
-            Ty::Fn(ps, r) => ps.has_vars() || r.0.has_vars(),
-            _ => false,
+            Ty::RecVar(k) => k + 1,
+            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.outer(),
+            Ty::Sum(s) => s.outer.0.max(s.outer.1),
+            Ty::Rec(s) => s.outer.0.saturating_sub(1).max(s.outer.1),
+            Ty::Fn(ps, r) => ps.outer().max(r.0.outer()),
+            _ => 0,
         }
     }
 
@@ -729,16 +784,15 @@ impl Ty {
 
     /// Whether it holds a `_` written.
     pub(crate) fn has_holes(&self) -> bool {
-        let mut any = false;
-        self.map_vars(&mut |k| {
-            any |= is_hole(k);
-            Ty::Var(k)
-        });
-        any
+        self.holds(true, &mut |t| match t {
+            Ty::Var(k) => Some(is_hole(*k)),
+            t => (t.var_count() <= HOLE).then_some(false),
+        })
     }
 
     /// Whether it, as written, is the type `t`, each `_` some part of it.
     pub(crate) fn written_for(&self, t: &Ty) -> bool {
+        came_to();
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.written_for(t));
         }
@@ -760,13 +814,58 @@ impl Ty {
 
     /// Whether it holds the variable `k`.
     pub(crate) fn holds_var(&self, k: u32) -> bool {
+        self.holds(true, &mut |t| match t {
+            Ty::Var(j) => Some(*j == k),
+            t => (t.var_count() <= k).then_some(false),
+        })
+    }
+
+    /// Where it is kept, where it is large: that of equal ones made on one thread, so that a walk looks into
+    /// each of its parts once, however often it holds it.
+    pub(crate) fn kept_at(&self) -> Option<KeptAt> {
+        let (a, b) = match self {
+            _ if self.size() <= shared::SIZE => return None,
+            Ty::Tuple(ts) => (ts.place(), 0),
+            Ty::Foreign(e, ts) => (ts.place(), e.0 as usize),
+            Ty::Sum(s) | Ty::Rec(s) => (Arc::as_ptr(s) as usize, 0),
+            Ty::Fn(ps, r) => (ps.place(), r.0.place()),
+            _ => return None,
+        };
+        Some((std::mem::discriminant(self), a, b))
+    }
+
+    /// `kept_at`, where it refers to no sum around it.
+    #[doc(hidden)]
+    pub fn closed_at(&self) -> Option<KeptAt> {
+        self.kept_at().filter(|_| self.outer() == 0)
+    }
+
+    /// Whether `f` holds of a part of it, the types the tags of a sum carry among them, its arguments where
+    /// `args`; `f` says of a part whether it does, or nothing where the parts of that one are to tell. Equal
+    /// large parts are asked once.
+    #[doc(hidden)]
+    pub fn holds(&self, args: bool, f: &mut dyn FnMut(&Ty) -> Option<bool>) -> bool {
+        self.holds_in(args, &mut Default::default(), f)
+    }
+
+    fn holds_in(&self, args: bool, seen: &mut rustc_hash::FxHashSet<KeptAt>, f: &mut dyn FnMut(&Ty) -> Option<bool>) -> bool {
+        came_to();
+        if let Some(found) = f(self) {
+            return found;
+        }
+        if self.kept_at().is_some_and(|at| !seen.insert(at)) {
+            return false;
+        }
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.holds_in(args, seen, f));
+        }
+        let mut all = |ts: &Tys| ts.iter().any(|t| t.holds_in(args, seen, f));
         match self {
-            Ty::Var(j) => *j == k,
-            Ty::Foreign(_, ts) if ts.is_empty() => false,
-            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.holds_var(k)),
-            Ty::Fn(ps, r) => ps.iter().any(|t| t.holds_var(k)) || r.holds_var(k),
-            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(|t| t.holds_var(k)),
-            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().any(|t| t.holds_var(k)),
+            Ty::Fn(ps, r) => all(ps) || all(&r.0),
+            Ty::Tuple(ts) | Ty::Foreign(_, ts) => all(ts),
+            Ty::Sum(s) | Ty::Rec(s) => {
+                s.tags.iter().filter_map(|(_, t)| t.as_ref()).chain(s.args.iter().filter(|_| args)).any(|t| t.holds_in(args, seen, f))
+            }
             _ => false,
         }
     }
@@ -775,11 +874,9 @@ impl Ty {
     pub(crate) fn var_count(&self) -> u32 {
         match self {
             Ty::Var(k) => k.saturating_add(1),
-            Ty::Foreign(_, ts) if ts.is_empty() => 0,
-            _ if crate::interp::eval::stack_low() => crate::interp::eval::on_new_stack(|| self.var_count()),
-            Ty::Fn(ps, r) => ps.iter().map(Ty::var_count).fold(r.var_count(), u32::max),
-            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().map(Ty::var_count).max().unwrap_or(0),
-            Ty::Sum(s) | Ty::Rec(s) => s.args.iter().map(Ty::var_count).max().unwrap_or(0),
+            Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.vars(),
+            Ty::Sum(s) | Ty::Rec(s) => s.vars,
+            Ty::Fn(ps, r) => ps.vars().max(r.0.vars()),
             _ => 0,
         }
     }
@@ -799,9 +896,10 @@ impl Ty {
         self.mapped(done, true, f)
     }
 
-    /// `map_vars`, each sum walked once, as it holds its arguments in its tags too, and with `lists`
-    /// each list of types.
+    /// `map_vars`, each sum walked once, as it holds its arguments in its tags too, and each large list of
+    /// types, or every one with `lists`.
     fn mapped(&self, done: &mut Mapped, lists: bool, f: &mut dyn FnMut(u32) -> Ty) -> Ty {
+        came_to();
         if !self.has_vars() {
             return self.clone();
         }
@@ -819,24 +917,67 @@ impl Ty {
         }
     }
 
-    /// `t` with `f` on each part, `depth` the `Rec`s around it: where `f` gives a type, that
-    /// type, else the part made of its own parts so. A `Rec`'s hint is outside it.
-    pub(crate) fn walk(&self, depth: u32, f: &mut dyn FnMut(&Ty, u32) -> Option<Ty>) -> Ty {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.walk(depth, f));
+    /// It with `args[k]` for each variable `k`, moved past the `Rec`s around it.
+    pub(crate) fn given(&self, args: &[Ty]) -> Ty {
+        if args.iter().enumerate().all(|(k, t)| *t == Ty::Var(k as u32)) {
+            return self.clone();
         }
+        let closed = args.iter().all(|t| t.outer() == 0);
+        self.walk(0, &mut Walked { closed, ..Walked::default() }, &mut |t, d| match t {
+            Ty::Var(k) => Some(args[*k as usize].inside(d)),
+            t => (!t.has_vars()).then(|| t.clone()),
+        })
+    }
+
+    /// It put inside `by` more `Rec`s: its references to sums outside it moved out by `by`.
+    fn inside(&self, by: u32) -> Ty {
+        if by == 0 || self.outer() == 0 {
+            return self.clone();
+        }
+        self.walk(0, &mut Default::default(), &mut |t, d| match t {
+            Ty::RecVar(k) if *k >= d => Some(Ty::RecVar(k + by)),
+            t => (t.outer() <= d).then(|| t.clone()),
+        })
+    }
+
+    /// It, which stands in the recursive sum `whole`, with that sum for its references to it.
+    #[doc(hidden)]
+    pub fn unrolled(&self, whole: &Ty) -> Ty {
+        self.walk(0, &mut Default::default(), &mut |t, d| match t {
+            Ty::RecVar(k) if *k == d => Some(whole.clone()),
+            t => (t.outer() <= d).then(|| t.clone()),
+        })
+    }
+
+    /// It with `f` on each part, `depth` the `Rec`s around it: where `f` gives a type, that
+    /// type, else the part made of its own parts so. A `Rec`'s arguments are outside it. `f` gives the same for
+    /// equal parts at one depth, of which large ones are walked once.
+    fn walk(&self, depth: u32, done: &mut Walked, f: &mut dyn FnMut(&Ty, u32) -> Option<Ty>) -> Ty {
+        came_to();
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| self.walk(depth, done, f));
+        }
+        let depth = if done.closed && self.outer() == 0 { 0 } else { depth };
         if let Some(t) = f(self, depth) {
             return t;
         }
-        match self {
-            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.walk(depth, f)).collect(), r.walk(depth, f).into()),
-            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.walk(depth, f)).collect()),
-            Ty::Foreign(_, ts) if ts.is_empty() => self.clone(),
-            Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.walk(depth, f)).collect()),
-            Ty::Sum(s) => Ty::Sum(s.map(&mut |t, _| t.walk(depth, f)).shared()),
-            Ty::Rec(s) => Ty::Rec(s.map(&mut |t, arg| t.walk(if arg { depth } else { depth + 1 }, f)).shared()),
-            t => t.clone(),
+        let at = self.kept_at().map(|at| (at, depth));
+        if let Some((_, to)) = at.and_then(|at| done.made.get(&at)) {
+            return to.clone();
         }
+        let to = match self {
+            Ty::Fn(ps, r) => Ty::Fn(ps.iter().map(|t| t.walk(depth, done, f)).collect(), r.walk(depth, done, f).into()),
+            Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.walk(depth, done, f)).collect()),
+            Ty::Foreign(_, ts) if ts.is_empty() => self.clone(),
+            Ty::Foreign(e, ts) => Ty::Foreign(*e, ts.iter().map(|t| t.walk(depth, done, f)).collect()),
+            Ty::Sum(s) => Ty::Sum(s.map(&mut |t, _| t.walk(depth, done, f)).shared()),
+            Ty::Rec(s) => Ty::Rec(s.map(&mut |t, arg| t.walk(if arg { depth } else { depth + 1 }, done, f)).shared()),
+            t => t.clone(),
+        };
+        if let Some(at) = at {
+            done.made.insert(at, (self.clone(), to.clone()));
+        }
+        to
     }
 
     /// The type the tag `n` of this sum carries, the sum put for a recursive one's references to
@@ -844,7 +985,7 @@ impl Ty {
     pub fn carried(&self, n: Sym) -> Option<Ty> {
         match self {
             Ty::Sum(s) => s.tag(n).flatten().cloned(),
-            Ty::Rec(s) => s.tag(n).flatten().map(|c| c.walk(0, &mut |u, d| matches!(u, Ty::RecVar(k) if *k == d).then(|| self.clone()))),
+            Ty::Rec(s) => s.tag(n).flatten().map(|c| c.unrolled(self)),
             _ => None,
         }
     }
@@ -958,6 +1099,7 @@ impl Ty {
     /// The type written with its variables named by `names`, which gives each new one the
     /// next letter.
     pub(crate) fn shown(&self, names: &mut Letters) -> String {
+        came_to();
         if crate::interp::eval::stack_low() {
             return crate::interp::eval::on_new_stack(|| self.shown(names));
         }

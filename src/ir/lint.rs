@@ -736,16 +736,7 @@ fn agree(a: &Ty, b: &Ty, mono: bool) -> bool {
 }
 
 fn contains_rec(t: &Ty) -> bool {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| contains_rec(t));
-    }
-    match t {
-        Ty::RecVar(_) | Ty::Rec(_) => true,
-        Ty::Fn(ps, r) => ps.iter().any(contains_rec) || contains_rec(r),
-        Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(contains_rec),
-        Ty::Sum(s) => s.parts().any(contains_rec),
-        _ => false,
-    }
+    t.holds(true, &mut |t| matches!(t, Ty::RecVar(_) | Ty::Rec(_)).then_some(true))
 }
 
 /// Where `ss` starts with a read taken out of its variable, a later statement assigns the variable

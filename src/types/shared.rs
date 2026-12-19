@@ -80,35 +80,63 @@ fn same_sum(a: &Sum, b: &Sum) -> bool {
     a.def == b.def && all(&a.args, &b.args) && a.tags.len() == b.tags.len() && a.tags.iter().zip(b.tags.iter()).all(tag)
 }
 
-/// Whether types are the same, the tags of their sums too, whatever their size: each pair of sums is
-/// compared once.
+/// Whether the large lists `a` and `b` of one hash are equal: made on two threads, they are kept apart.
+#[cold]
+pub(super) fn equal_lists(a: &Tys, b: &Tys) -> bool {
+    Alike { names: true, ..Alike::default() }.lists(a, b)
+}
+
+/// `equal_lists` of the arguments of two sums.
+#[cold]
+pub(super) fn equal_args(a: &[Ty], b: &[Ty]) -> bool {
+    Alike { names: true, ..Alike::default() }.all(a, b)
+}
+
+/// Whether types are the same, the tags of their sums too but where `names`, whatever their size: each pair of
+/// large parts is compared once.
 #[derive(Default)]
-pub(crate) struct Alike(rustc_hash::FxHashSet<(usize, usize)>);
+pub(crate) struct Alike {
+    names: bool,
+    seen: rustc_hash::FxHashSet<(usize, usize)>,
+}
 
 impl Alike {
     pub(crate) fn same(&mut self, a: &Ty, b: &Ty) -> bool {
+        super::came_to();
         crate::interp::eval::deep(|| match (a, b) {
-            (Ty::Foreign(e, ts), Ty::Foreign(f, us)) => e == f && self.all(ts, us),
-            (Ty::Tuple(ts), Ty::Tuple(us)) => self.all(ts, us),
-            (Ty::Fn(ps, r), Ty::Fn(qs, s)) => self.all(ps, qs) && self.same(r, s),
+            (Ty::Foreign(e, ts), Ty::Foreign(f, us)) => e == f && self.lists(ts, us),
+            (Ty::Tuple(ts), Ty::Tuple(us)) => self.lists(ts, us),
+            (Ty::Fn(ps, r), Ty::Fn(qs, s)) => self.lists(ps, qs) && self.lists(&r.0, &s.0),
             (Ty::Sum(s), Ty::Sum(t)) | (Ty::Rec(s), Ty::Rec(t)) => Arc::ptr_eq(s, t) || self.sums(s, t),
             (Ty::Sum(_) | Ty::Rec(_), _) => false,
             _ => a == b,
         })
     }
 
+    fn lists(&mut self, a: &Tys, b: &Tys) -> bool {
+        a.place() == b.place() || a.hash() == b.hash() && self.once((a.place(), b.place()), |me| me.all(a, b))
+    }
+
     fn sums(&mut self, a: &Arc<Sum>, b: &Arc<Sum>) -> bool {
-        let at = (Arc::as_ptr(a) as usize, Arc::as_ptr(b) as usize);
-        if self.0.contains(&at) {
+        let names = self.names;
+        a.hash == b.hash && a.def == b.def && self.once((Arc::as_ptr(a) as usize, Arc::as_ptr(b) as usize), |me| {
+            let mut tag = |((m, s), (n, t)): (&(_, Option<Ty>), &(_, Option<Ty>))| m == n && match (s, t) {
+                (Some(s), Some(t)) => me.same(s, t),
+                _ => s.is_none() && t.is_none(),
+            };
+            let tags = names || a.tags.len() == b.tags.len() && a.tags.iter().zip(b.tags.iter()).all(&mut tag);
+            tags && me.all(&a.args, &b.args)
+        })
+    }
+
+    /// Whether `f` finds the pair at `at` the same, which is kept where it does.
+    fn once(&mut self, at: (usize, usize), f: impl FnOnce(&mut Alike) -> bool) -> bool {
+        if self.seen.contains(&at) {
             return true;
         }
-        let mut tag = |((m, s), (n, t)): (&(_, Option<Ty>), &(_, Option<Ty>))| m == n && match (s, t) {
-            (Some(s), Some(t)) => self.same(s, t),
-            _ => s.is_none() && t.is_none(),
-        };
-        let is = a.def == b.def && a.tags.len() == b.tags.len() && a.tags.iter().zip(b.tags.iter()).all(&mut tag) && self.all(&a.args, &b.args);
+        let is = f(self);
         if is {
-            self.0.insert(at);
+            self.seen.insert(at);
         }
         is
     }

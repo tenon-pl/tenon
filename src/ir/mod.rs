@@ -22,6 +22,8 @@ pub mod walk;
 
 pub use crate::host::rep::Shape;
 pub use crate::types::{Elem, Rep as ParamRep, Sum, Ty};
+#[doc(hidden)]
+pub use crate::types::KeptAt;
 pub use crate::types::sums::{Place, Places};
 pub use dump::{dump, dump_with, ty_text};
 pub use lint::lint;
