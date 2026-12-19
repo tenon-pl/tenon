@@ -27,7 +27,6 @@ pub(crate) fn scope<'d, R>(defs: impl Iterator<Item = &'d Arc<Def>>, f: impl FnO
 }
 
 /// The definitions of `defs` that apply in `module`.
-#[cfg(debug_assertions)]
 pub(crate) fn applying(defs: &[Arc<Def>], module: crate::sym::Sym) -> Arc<[Arc<Def>]> {
     apply_in(defs.iter(), Some(module))
 }

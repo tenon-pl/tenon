@@ -40,6 +40,8 @@ pub struct Compiled {
     pub(crate) ids: crate::host::fun::Ids,
     /// The core of its top-level statements, as the check writes it.
     pub(crate) drafts: super::core::draft::Drafts,
+    /// What is to be checked of the texts read, beside their own checks.
+    pub(crate) unseen: Vec<crate::parse::source::Unseen>,
     /// Its IR as far as it is lowered.
     pub(crate) lowered: crate::ir::Lowered,
     /// The code of its functions made from the IR so far (`exec`).

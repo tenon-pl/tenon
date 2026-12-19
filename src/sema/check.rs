@@ -17,7 +17,8 @@ impl Compiled {
         let tops = self.seqs.len() + 1;
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
-        super::roles::scope(self.defs.iter(), || self.check_flow())?;
+        super::roles::scope(self.defs.iter(), || self.check_flow()).map_err(|e| self.unseen_error(e))?;
+        self.check_unseen()?;
         self.check_early(0)?;
         unsaved_in_defs(&all[tops..])
     }
@@ -168,7 +169,8 @@ impl Compiled {
         let origin = super::judge::Origin { module: Some(self.seqs[seq - 1]), session: false };
         let mut items = super::judge::Items::new(origin, Default::default());
         let tops = &mut self.program.iter().filter(|t| t.seq == seq);
-        super::roles::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts))
+        super::roles::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts)).map_err(|e| self.unseen_error(e))?;
+        self.check_unseen()
     }
 
     /// The check of the top-level steps from `from` on and of the functions at `changed` in
@@ -185,7 +187,8 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, wheres, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, typed))?;
+        let (value, wheres, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, typed)).map_err(|e| self.unseen_error(e))?;
+        self.check_unseen()?;
         self.check_early(from)?;
         let warnings = self.warnings_new(from, &all[..tops], &all[tops..]);
         Ok(Checked { warnings, value, wheres, shows, by_type })

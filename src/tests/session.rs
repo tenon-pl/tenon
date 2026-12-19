@@ -572,6 +572,14 @@ fn a_program_shown_reads_back_where_a_later_type_has_a_field_it_reads() {
 }
 
 #[test]
+fn a_convert_counts_for_its_whole_input_and_not_for_those_before() {
+    let mut s = session();
+    s.feed("(def (tl l:[num]) l)\n(def (f) (tl 3))\nm = (tl 4)\n(def @convert (one x) (list.one x))").unwrap();
+    s.feed("(def (g) (tl 5))\n(def @convert (two x:num) (list.take 0 (list.one x)))").unwrap();
+    assert_eq!(["f", "m", "g", "(tl 3)"].map(|w| shown(&mut s, w)), ["[3]", "[4]", "[]", "[]"]);
+}
+
+#[test]
 fn a_redefinition_leaves_one_definition() {
     let mut s = session();
     s.feed("(def @inline (tw x) x + x)\n(def (u n:num) (tw n))\n(def @convert (one x) (list.one x))").unwrap();

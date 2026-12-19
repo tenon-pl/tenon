@@ -181,20 +181,6 @@ impl Def {
         }
     }
 
-    /// The same function with its body as `settled` puts it.
-    pub(crate) fn settled(&self, settled: &Settled) -> Result<Def, CheckError> {
-        let body = Arc::new(settled.pipe(&self.body)?);
-        let pipeline = without_last(self.last, &body).unwrap_or_else(|| body.clone());
-        Ok(Def {
-            name: self.name, module: self.module, text: self.text, params: self.params.clone(), body,
-            pipeline, inline: self.inline, last: self.last, sig: self.sig.clone(), takes: self.takes.clone(), slot: self.slot,
-            written: self.written.clone(), open: false, real: Default::default(), wheres: self.wheres.clone(),
-            method: self.method, role: self.role.clone(),
-            serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
-            at: self.at.clone(),
-        })
-    }
-
     /// `MODULE.NAME`.
     pub fn full(&self) -> Full {
         Full::new(self.module, self.name)
@@ -726,7 +712,7 @@ pub(crate) fn read<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: 
 }
 
 /// The definition of the head `h`, as errors name it.
-fn shown_def(h: &Head) -> String {
+pub(crate) fn shown_def(h: &Head) -> String {
     let head = crate::parse::lexer::shown_head(&h.name, &h.params);
     match (h.role, h.kind) {
         (Some(r), _) => format!("def {} {head}", r.attr()),

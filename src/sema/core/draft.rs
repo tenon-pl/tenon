@@ -138,7 +138,6 @@ fn typed(vars: &[(Name, u32)], types: &[Ty]) -> impl Iterator<Item = Var> {
 
 /// The core of the item `i` of `d` alone, written from `text` in the module `module`, its calls of `@inline`
 /// functions left as `Callee::Inline`.
-#[cfg(debug_assertions)]
 pub(super) fn item(defs: &[Arc<Def>], d: &TopDraft, i: usize, text: &Pipe, module: Sym, inlines: &Inlines) -> R<Code> {
     let mut tr = Writer::new(defs, 0, inlines);
     tr.vars = typed(&d.vars, &d.types).collect();

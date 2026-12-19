@@ -649,9 +649,13 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 - 一项在它的函数体用到的、同一个文本里的全局变量之后读：读它或给它赋值都算用到。参数，和 `case` 的模式在它的分支里绑定的名字，是局部的名字，不算用到后面才定义的全局变量：`(def (total p) (case (a, n) a + n p))` 之后写 `(print (total (1, 2)))`，再写 `n = 5`，不是环。
 - `impl` 的方法用到的，`@junction` 和 `@convert` 的函数体用到的，用到这个 `impl`、这个交接或转换的地方都用到：那里调用的方法或运算符、`print`、内置函数、别的函数、`@derive` 造出的 `impl`。文本里没有名字说出这种用法，由类型检查找出，错误是那一步的：`(impl (eq box) (def (== a b) n == n))` 之后写 `(print ((box 1) == (box 1)))`，再写 `n = 0`，报 `(print ((box 1) == (box 1))) reads n before it is defined`。程序的值在它的各步都运行完以后才写出。
-- `@junction` 或 `@convert` 下面的各项都可以用它，不管它的函数体用到什么，后面才定义的函数和全局变量也可以：有 `(def @convert (one x) (h x))` 和 `(def (tl l:[num]) l)` 时，`m = (tl 3)` 和 `(def (u x:num) (tl x))` 可以写在 `(def (h x) (list.one x))` 上面。`h` 读 `n` 时，`n = 1` 写在 `u` 下面也对；`n = 1` 上面用到 `one` 的一步是上一条的错误：`m = (tl 3) reads n before it is defined`。
-  - 函数体用到的，直接用到或经过函数、全局变量的定义用到，不用这个 `@junction` 或 `@convert`，也不用它下面那些函数体用到了文本里第一个这类定义之后才定义的东西的：否则两者互相用到。那里的 `(def (h x) (list.take (list.length (tl 3)) (list.one x)))` 报 `def (h x): tl takes l:[num]; 3 gives num`。
-  - `import` 在它上面的语句和全局变量的定义之后读。函数体用到 `import` 下面的函数或变量时，`import` 上面的先于两者读：那里一个要用这个 `@convert` 的定义是错误，并说出该移动什么，如 `m = (tl 3) takes @convert one, which uses what is defined below the import at prog.tn:4:1: write that import before this item`。
+- **`@junction` 或 `@convert` 对整个文本有效**，它所在位置的上面和下面都算，每种项都算：语句、全局变量的定义、带和不带 `@inline` 的 `def`、`impl` 的方法。所以 `(def (tl l:[num]) l)` 之后，`(def (f) (tl 3))` 和 `(print f)` 可以写在 `(def @convert (one x) (list.one x))` 上面。各步仍按文本的顺序运行：`one` 的函数体读 `n` 时，`n = 1` 上面用到 `one` 的一步是上一条的错误，`m = (tl 3) reads n before it is defined`。
+  - **它的函数体用到的**，直接用到或经过函数、全局变量的定义用到，在它之前读，不用它：否则两者互相用到。有 `(def @convert (one x) (h x))` 时，`(def (h x) (list.take (list.length (tl 3)) (list.one x)))` 报 `def (h x): tl takes l:[num]; 3 gives num`。函数体用到什么只看名字：它里面写的这个文本的函数和变量。
+  - **有几个时**，函数体不用这个文本的函数和变量、上面除了文本开头的没有别的 import 的，处处有效。别的按文本的顺序读，每个在它的函数体用到的之后；一个函数体用到的项，对这些只用第一个用到它的那个上面的。`(def @convert (some x:num) (h x))` 写在 `(def @convert (one x:num) (g x))` 上面，又有 `(def (h x:num) (list.index 0 (tl x)))` 时，报 `def (h x) takes @convert one, which is read after @convert some, which uses this item: define it above @convert some`。
+  - **同一个表达式不会在文本的一处用这一个、在另一处用另一个。** 函数体用到的项找到了一个合适的，而文本别处会用的是在这里无效的另一个时，是错误：`(def @convert (one x) (list.one x))` 之后 `(def (h) (list.length (tl 3)))` 是对的；文本里还有 `(def @convert (two x:num) (list.take h (list.one x)))` 时，报 `def (h) takes @convert one where @convert two fits too, which uses this item: write the call of a function there instead`，这里写 `(tl (list.one 3))`。
+  - **导入的模块的也对整个文本有效。** 但 `import` 在它上面的语句和全局变量的定义之后读，所以也在这些用到的函数之后。这样的定义和这样的函数不用这个 import 带来的、写在它下面的、函数体用到它下面的东西的：要用这样一个时是错误，并说出该移动什么，如 `m = (tl 3) takes @convert one, which is defined below the import at prog.tn:4:1: write that import before this item`。import 上面的语句全都可以用，import 上面的语句和定义都没有用到的函数也是。
+  - 类型、标签、trait 和方法的名字，import 带来的名字，只在它们那一项的下面看得见，不管各项按什么顺序读：`(def (f) (g (a 1)))` 写在 `(type t <a: num>)` 上面报 `unknown name a`。
+  - 之前的源文本保持它选定的：会话里之前输入的不用之后输入的（《[交互会话](repl_cn.md)》 第 1 节）。
 
 **不带 `@inline` 的 `def` 按全名是全局的，调用时才取定义**
 
@@ -972,6 +976,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - 接点不按名字调用；核心在每个接点处用下一步做成的闭包和上一步的值调用它。`5 |> inc` 选中 `apply` 时就是 `(apply inc 5)`：`step` 是 `inc`，`x` 是 5，函数体 `(step x)` 即 `(inc 5)`。
 - 由函数体推出的签名定它用在哪里：流过来的值和下一步的类型套得上它时才用；几个都套得上取最具体的（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - 函数体里不选接点：`|>` 后面读前一步的值的一步是错误，同没有接点定义时一样。函数体用写出参数的调用，如 `(step x)`。它不能递归；要循环就调用普通的递归 `def`（下面的 `fold_from`）。
+- 一个定义对它所在的整个源文本有效，在它上面和下面都算，只除了它自己的函数体用到的（第 6 节）。
 
 ```tenon
 (def @junction (apply step x) (step x))                  # (apply step:a->b x:a) b

@@ -55,10 +55,16 @@
   the program may call each other, and an item between two definitions of an `@inline` function of another module
   takes the one before it also where it reads a global variable defined later.
 - A global variable that only a definition of another module's function reads is no longer reported as never read.
-- The items below a `@junction` or a `@convert` take it also where its body uses a function or a global variable
-  defined below them, which was the type error of an item that none fits. A step above the definition of a variable
-  that such a body reads is the error of one that reads it before it is defined. What a body uses takes neither it
-  nor one below it whose body uses something defined below the first one.
+- A `@junction` or a `@convert` counts for the whole source text it stands in, also for the items above it, for `def`s
+  and `impl`s as for statements, and so do those of an imported module. Before, a `def` and the definition of a
+  variable took those read before them only, so that one expression could mean two things: with
+  `(def (f) (tl 3))` between two `@convert`s that fit, `f` took the first and a statement `(tl 3)` the more specific
+  one. What its body uses takes it nowhere, and what several use takes those above the first that uses it; where the
+  rest of the text would take another there, it is an error. A definition of a variable above an `import` that would
+  take one of the import or below it is an error that says to write the import first. A step above the definition of a
+  variable that such a body reads is the error of one that reads it before it is defined.
+- The name of a type, tag, trait or method is seen only below its item, and those an import brings only below the
+  import, as the docs say: `(def (f) (g (a 1)))` above `(type t <a: num>)` ran where `g` was defined below the type.
 - A program means the same whatever other programs its process read before. A method of a `trait` with the name of
   a global variable of one of them was an error; where another program had imported the same module first at another
   place of its text, a pattern above the import took a tag of it for the tag; and which of several names a warning

@@ -69,8 +69,8 @@ n = 5
 # expect stderr: 2 11
 
 # ---
-(def (g size:num s:size) size + (f s))
 (type size <small | big>)
+(def (g size:num s:size) size + (f s))
 (def (f size:size) (case small 1 big 2 size))
 (print (f big) (g 10 small))
 

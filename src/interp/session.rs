@@ -119,6 +119,7 @@ impl Session {
         parsing(&mut names(), || crate::types::sums::check_defaults(&p.defs)).map_err(CheckError::error)?;
         #[cfg(debug_assertions)]
         parsing(&mut self.prog.passes.globals.clone(), || crate::sema::core::verify_items(&self.prog.passes, &changed, from, before.top()));
+        self.prog.passes.unseen.clear();
         let mut warnings = self.prog.notes()[before.notes().len()..].to_vec();
         warnings.extend(checked.warnings);
         warnings.dedup();

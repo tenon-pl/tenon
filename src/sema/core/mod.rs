@@ -6,14 +6,12 @@
 
 #[cfg(debug_assertions)]
 mod check;
-#[cfg(debug_assertions)]
-mod choices;
+pub(crate) mod choices;
 pub(crate) mod draft;
 mod expand;
 pub(crate) mod packed;
 pub(crate) mod reads;
 pub(crate) mod same;
-#[cfg(any(debug_assertions, test))]
 pub(crate) mod pick;
 #[cfg(debug_assertions)]
 mod show;

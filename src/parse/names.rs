@@ -63,6 +63,23 @@ pub struct Space {
     /// of its text; one past `held_from` is no name.
     pub(crate) held: FastMap<Full, usize>,
     pub(crate) held_from: usize,
+    /// None while nothing is hidden so.
+    pub(crate) below: Option<Box<Below>>,
+    /// Some item above the one read may not be read yet.
+    pub(crate) below_unread: bool,
+}
+
+/// The types, traits and modules that items read before some above them define or open: none of them is a name
+/// to an item above.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Below {
+    /// The types and traits, and their tags and methods, with the place of the item that defines each.
+    types: FastMap<Full, Place>,
+    names: FastMap<Full, Place>,
+    /// The modules an import opens, with its place: `Space::opened` is without those below the item read.
+    opened: Vec<(Sym, Place)>,
+    /// How many modules were read before an import, with its place and that number after it.
+    loaded: Vec<(usize, usize, Place)>,
 }
 
 /// A tag: its alias, its place in it, and the place of the item that defines them.
@@ -213,6 +230,8 @@ impl Default for Space {
             next_text: 0,
             held: FastMap::default(),
             held_from: usize::MAX,
+            below: None,
+            below_unread: false,
         }
     }
 }
@@ -372,7 +391,43 @@ impl Space {
 
     /// Whether the module `m` has been read.
     pub fn is_loaded(&self, m: Sym) -> bool {
-        self.loaded.iter().any(|(n, ..)| *n == m)
+        self.loaded.iter().position(|(n, ..)| *n == m).is_some_and(|i| self.below.as_ref().is_none_or(|b| !b.loaded.iter().any(|(from, to, at)| (*from..*to).contains(&i) && *at > self.at)))
+    }
+
+    /// Opens the modules of `below` whose import is above the item read, and no other of them.
+    fn open_above(&mut self) {
+        for (m, at) in self.below.iter().flat_map(|b| &b.opened) {
+            match (*at <= self.at, self.opened.contains(m)) {
+                (true, false) => self.opened.push(*m),
+                (false, true) => self.opened.retain(|o| o != m),
+                _ => {}
+            }
+        }
+    }
+
+    /// Ends the text read: nothing in it is hidden from what is read next, at the place `at`, where `below` and
+    /// `unread` are what they were before it. Gives whether anything was.
+    pub(crate) fn end_text(&mut self, at: Place, below: Option<Box<Below>>, unread: bool) -> bool {
+        self.at = (usize::MAX, 0);
+        self.open_above();
+        (self.at, self.below_unread) = (at, unread);
+        std::mem::replace(&mut self.below, below).is_some()
+    }
+
+    /// Whether the type or trait `f`, or the tag or method `f` where `name`, is defined below the item read.
+    #[inline]
+    fn is_below(&self, f: Full, name: bool) -> bool {
+        self.below.as_ref().is_some_and(|b| if name { &b.names } else { &b.types }.get(&f).is_some_and(|at| *at > self.at))
+    }
+
+    /// Records that the item read is the import that read the modules from `loaded` on and opened `opened`, where
+    /// it may hide them from one above it (`Below`).
+    pub(crate) fn import_read(&mut self, loaded: usize, opened: Option<Sym>) {
+        if self.below_unread {
+            let below = self.below.get_or_insert_default();
+            below.loaded.push((loaded, self.loaded.len(), self.at));
+            below.opened.extend(opened.map(|m| (m, self.at)));
+        }
     }
 
     /// Whether the module written `m` has been read.
@@ -416,15 +471,15 @@ impl Space {
     /// may be (`first`), as a name is printed.
     fn types_having(&self, n: Sym) -> impl Iterator<Item = Sym> + '_ {
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        self.first(move |m| having.contains(&m) || crate::types::has_foreign(m, n))
+        self.first(move |m| having.contains(&m) && !self.is_below(Full::new(m, n), false) || crate::types::has_foreign(m, n))
     }
 
     /// The modules a name `n` written without a module names a type of (`first`): an alias or a
     /// foreign type where a type is written, a trait where `traits`.
     fn kind_having(&self, n: Sym, traits: bool) -> impl Iterator<Item = Sym> + '_ {
         self.first(move |m| match traits {
-            true => self.traits.contains_key(&Full::new(m, n)),
-            false => self.aliases.contains_key(&Full::new(m, n)) || crate::types::has_foreign(m, n),
+            true => self.traits.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), false),
+            false => self.aliases.contains_key(&Full::new(m, n)) && !self.is_below(Full::new(m, n), false) || crate::types::has_foreign(m, n),
         })
     }
 
@@ -433,9 +488,9 @@ impl Space {
         self.defined.get(&n).is_some_and(|ms| ms.contains(&m)) && !self.holds(m, n)
     }
 
-    /// Whether `m.n` is a variable defined below the item read (`held`).
+    /// Whether `m.n` is a variable (`held`), a tag or a method defined below the item read.
     fn holds(&self, m: Sym, n: Sym) -> bool {
-        self.held_from != usize::MAX && self.held.get(&Full::new(m, n)).is_some_and(|k| *k > self.held_from)
+        self.held_from != usize::MAX && self.held.get(&Full::new(m, n)).is_some_and(|k| *k > self.held_from) || self.is_below(Full::new(m, n), true)
     }
 
     /// Whether the module `m` has the name `n`: a built-in declared there, or a definition.
@@ -475,6 +530,11 @@ impl Space {
     /// Records the alias `a` and its tags, which the module `m` defines.
     pub(crate) fn add_alias(&mut self, m: Sym, a: std::sync::Arc<crate::types::sums::Alias>) {
         std::sync::Arc::make_mut(&mut self.types).entry(a.name).or_default().push(m);
+        if self.below_unread {
+            let below = self.below.get_or_insert_default();
+            below.types.insert(Full::new(m, a.name), self.at);
+            below.names.extend(a.tags.iter().map(|t| (Full::new(m, t.name), self.at)));
+        }
         for (i, t) in a.tags.iter().enumerate() {
             self.define(m, t.name);
             std::sync::Arc::make_mut(&mut self.tags).insert(Full::new(m, t.name), (a.clone(), i, self.at));
@@ -494,6 +554,11 @@ impl Space {
     pub(crate) fn add_trait(&mut self, m: Sym, t: std::sync::Arc<crate::types::traits::Trait>) {
         let name = t.name;
         std::sync::Arc::make_mut(&mut self.types).entry(name).or_default().push(m);
+        if self.below_unread {
+            let below = self.below.get_or_insert_default();
+            below.types.insert(Full::new(m, name), self.at);
+            below.names.extend(t.methods.iter().map(|b| (Full::new(m, b.name), self.at)));
+        }
         for b in &t.methods {
             let n = b.name;
             self.define(m, n);
@@ -537,13 +602,13 @@ impl Space {
             return Err(crate::sema::warn::unknown(format!("no module {m}"), &m, self.modules().map(Sym::as_str)));
         }
         let f = Full::new(m, n);
-        Ok(Some(f).filter(|f| if traits { self.traits.contains_key(f) } else { self.aliases.contains_key(f) }))
+        Ok(Some(f).filter(|f| !self.is_below(*f, false) && if traits { self.traits.contains_key(f) } else { self.aliases.contains_key(f) }))
     }
 
     /// The full name of the tag the written name `w` stands for, as `resolve` among tags alone.
     pub fn resolve_tag(&self, w: Sym) -> Result<Option<Full>, String> {
         let Some((m, n)) = split_sym(w) else {
-            let found: Vec<Full> = self.first(|m| self.tags.contains_key(&Full::new(m, w))).map(|m| Full::new(m, w)).collect();
+            let found: Vec<Full> = self.first(|m| self.tags.contains_key(&Full::new(m, w)) && !self.is_below(Full::new(m, w), true)).map(|m| Full::new(m, w)).collect();
             return match found[..] {
                 [] => Ok(None),
                 [f] => Ok(Some(f)),
@@ -554,7 +619,7 @@ impl Space {
             return Err(crate::sema::warn::unknown(format!("no module {m}"), &m, self.modules().map(Sym::as_str)));
         }
         let f = Full::new(m, n);
-        Ok(self.tags.contains_key(&f).then_some(f))
+        Ok((self.tags.contains_key(&f) && !self.is_below(f, true)).then_some(f))
     }
 
     /// The tag a name `w` in a pattern is: one `resolve_tag` finds that an item before the one read gives,
@@ -574,7 +639,7 @@ impl Space {
     /// The aliases seen here as written with their parameters, `(list a)`, in the order read;
     /// not those with a notation, which are written by it.
     pub fn seen_aliases(&self) -> Vec<String> {
-        let mut all: Vec<&std::sync::Arc<crate::types::sums::Alias>> = self.aliases.values().filter(|a| self.visible().any(|v| v == a.module) && crate::types::notation::of_alias(a.full()).is_none()).collect();
+        let mut all: Vec<&std::sync::Arc<crate::types::sums::Alias>> = self.aliases.values().filter(|a| self.visible().any(|v| v == a.module) && !self.is_below(a.full(), false) && crate::types::notation::of_alias(a.full()).is_none()).collect();
         all.sort_by_key(|a| a.seq);
         all.iter().map(|a| a.shown()).collect()
     }
@@ -582,18 +647,20 @@ impl Space {
     /// The types whose fields are read here by the field alone: those of the modules seen here and of
     /// the modules this one imports, opened or not; in the order read.
     pub(crate) fn fielded(&self) -> Vec<&std::sync::Arc<crate::types::sums::Alias>> {
-        let mut all: Vec<_> = self.aliases.values().filter(|a| self.fielded_here(a.module)).collect();
+        let mut all: Vec<_> = self.aliases.values().filter(|a| self.fielded_here(a)).collect();
         all.sort_by_key(|a| a.seq);
         all
     }
 
-    fn fielded_here(&self, m: Sym) -> bool {
-        self.visible().any(|v| v == m) || self.reads.iter().any(|(by, r)| *by == self.own && *r == m)
+    fn fielded_here(&self, a: &crate::types::sums::Alias) -> bool {
+        let m = a.module;
+        let seen = self.visible().any(|v| v == m) || self.reads.iter().any(|(by, r)| *by == self.own && *r == m) && self.is_loaded(m);
+        seen && !self.is_below(a.full(), false)
     }
 
     /// The types of `fielded` with the field `f` in some tag.
     pub(crate) fn with_field(&self, f: Sym) -> Vec<std::sync::Arc<crate::types::sums::Alias>> {
-        self.aliases.with_field.get(&f).into_iter().flatten().filter(|a| self.fielded_here(a.module)).cloned().collect()
+        self.aliases.with_field.get(&f).into_iter().flatten().filter(|a| self.fielded_here(a)).cloned().collect()
     }
 
     /// The fields of the types of `fielded`.
@@ -661,7 +728,7 @@ impl Space {
     pub(crate) fn types_named(&self, w: Sym) -> Vec<Full> {
         let (m, n) = split_sym(w).map_or((None, w), |(m, n)| (Some(m), n));
         let having = self.types.get(&n).map_or(&[][..], Vec::as_slice);
-        let has = |m: &Sym| having.contains(m) || crate::types::Elem::of(*m, n).is_some();
+        let has = |m: &Sym| having.contains(m) && !self.is_below(Full::new(*m, n), false) || crate::types::Elem::of(*m, n).is_some();
         match m {
             None => self.visible().filter(has).map(|m| Full::new(m, n)).collect(),
             Some(m) => (self.is_loaded(m) && has(&m)).then(|| Full::new(m, n)).into_iter().collect(),
@@ -917,7 +984,14 @@ pub(crate) fn with_mut<R>(f: impl FnOnce(&mut Space) -> R) -> R {
 
 /// Sets the place of the item read (`Space::at`).
 pub(crate) fn read_at(at: Place) {
-    parsed_mut(|p| p.space.at = at);
+    let moved = parsed_mut(|p| {
+        p.space.at = at;
+        p.space.open_above();
+        p.space.below.is_some()
+    });
+    if moved {
+        forget_all();
+    }
 }
 
 /// Records that the module `m` of the parse under way defines `n`.

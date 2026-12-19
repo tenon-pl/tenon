@@ -133,7 +133,7 @@ A type definition defines a sum type; attributes on it derive impls, give its no
 **Use after definition**
 
 - Type definitions cannot be mutually recursive.
-- Other items (`def`s, statements, variable definitions) also need the type definitions and tags they use defined before them: every item after a `(type ...)` is read after it ([Programs](program.md#program) section 1).
+- Other items (`def`s, statements, variable definitions) also need the type definitions and tags they use defined before them: their names are seen only below it ([Programs](program.md#program) section 1).
 
 **Recursion**
 

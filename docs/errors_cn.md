@@ -76,7 +76,10 @@ o = (list.index 5 l)                            # num?，none
 
 - 一步读它自己定义的名字：`n = n * 2 reads n, the name it defines`（`m.n = n * 2`，模块 `m` 里有 `n = 2`）
 - 一步读一个定义在它之后执行的变量：替换的定义在被替换的位置执行，所以模块 `m` 里有 `p = 1`，接着是 `q = 2` 时，`m.p = q * 2` 报 `p = q * 2 reads q before it is defined`
-- `import` 上面一个全局变量的定义，`@junction` 或 `@convert` 在那里合适，函数体却用到这个 `import` 下面的东西：`m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item`，用到函数时是 `m = (tl 3) takes @convert one, which uses what is defined below the import at prog.tn:4:1: write that import before this item`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
+- 文本里有合适的 `@junction` 或 `@convert`，但这一项在它之前读（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）：
+  - 在 `import` 上面，而它写在这个 import 下面或用到它下面的东西：`m = (tl 3) takes @convert one, which is defined below the import at prog.tn:4:1: write that import before this item`（还有 `which uses what is defined below the import at ...` 和 `which uses n before it is defined: define n before this item`）。是导入的模块的时：`m = (tl 3) takes a @junction or a @convert of the import at prog.tn:3:1: write that import before this item`。上面也有一个对变量的定义合适、但给出的类型不同时：`m = (3 |> inc) is read before @junction wrap, which is defined below the import at ...`
+  - 在它上面的另一个的函数体用到这一项：`def (h x) takes @convert one, which is read after @convert some, which uses this item: define it above @convert some`
+- `@junction` 或 `@convert` 的函数体用到的一项，用的和文本别处会用的不是同一个：`def (h) takes @convert one where @convert two fits too, which uses this item: write the call of a function there instead`；原因是上面几种时，`uses this item` 换成那里的说法
 - 没有定义过的变量是未知的名字：`(print keep2)` 报 `unknown name keep2; did you mean keep?`
 - 两项经由全局变量互相用到，如 `(def (f n:num) n + x)` 之后的 `x = (f 1)`：`this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
 

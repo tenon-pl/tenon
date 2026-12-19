@@ -377,6 +377,7 @@ From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` 
 
 - A junction site looks only at the definitions in effect in its own module: those of the module itself, of the modules every program opens (not for a registered source, which opens only what it imports), and of the modules it reads in.
 - Not those of the modules that read it in ([Names and modules](modules.md#import) section 3).
+- Those of the module itself count in its whole text, also above the place they stand at, but for what their own bodies use ([Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Matching**
 

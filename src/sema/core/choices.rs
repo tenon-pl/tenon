@@ -19,6 +19,7 @@ pub(crate) struct Other {
     pub(crate) taken: Full,
     /// The one to take, several that fit alike, or none.
     pub(crate) fits: Vec<Full>,
+    #[cfg(debug_assertions)]
     pub(crate) site: String,
 }
 
@@ -80,6 +81,7 @@ fn of_term(s: &Sites<'_>, t: &Term, at: Option<&Written>) -> Option<Other> {
                 role,
                 taken,
                 fits,
+                #[cfg(debug_assertions)]
                 site: t.to_string(),
             });
         }
