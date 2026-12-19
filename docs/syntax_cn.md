@@ -45,7 +45,7 @@
 - **数**（整数字面量）：十进制的数字，或 `0x` 之后的十六进制数字（`0x1f`）。紧接着数字的字母或 `_` 开头的部分是**后缀**：`3u8`；以 `a`–`f` 开头的要用 `_` 隔开。不带后缀的数是 `num`（一个 `u64`）。
 - **浮点数**（浮点字面量）：十进制的数字、`.`、十进制的数字，小数点两边都要有数字，可以接指数：`1.5`、`2.0e-3`、`1.5_f32`。不带后缀的浮点数是 `f64`。没有负的字面量：`-1.5`、`-1` 是前缀的 `-` 作用上去（第 5 节）。
 - **字符串**写在双引号里：`"n is at most 6"`。有四种转义：`\"` 是引号，`\\` 是反斜杠，`\n` 是换行，`\t` 是制表符。字符串不跨行；std 给它类型 `text`。
-- `inf`、`nan` 是模块 `num` 的 `extern`。
+- `inf`、`nan` 是模块 `std.num` 的 `extern`。
 - **括号字面量**在 `[ ]` 或 `{ }` 里写出一个值的各个元素，用逗号隔开：`[1, 2, 3]`、`[]`。它造出什么由它那一对括号的 `(literal ...)` 项给（第 8 节）：std 让 `[...]` 是列表，`[]` 是空列表 `empty`；std 没给 `{...}` 意义。
 
 <details>
@@ -122,7 +122,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 
 - 里面的 `#`、括号、空白、`;` 和符号都是字符串的一部分。
 - 消息照写的样子写回，带引号和转义；`print` 写它的内容。
-- 字符串字面量的类型由看得见的 `(literal string TYPE MODULE.FN)` 给（第 8 节）；std 的是模块 `io` 的 `text`。
+- 字符串字面量的类型由看得见的 `(literal string TYPE MODULE.FN)` 给（第 8 节）；std 的是模块 `std.io` 的 `text`。
 - 它和数一样是一项：凡是取一个值的地方都可以写，和参数的类型怎样写无关：
   - 要文本的参数（`assert` 的消息、`print` 的值、`def` 的 `s:text`）；
   - 类型是类型变量或没写类型的参数（`(id "x")`、`(def (f s) s)` 之后的 `(f "y")`）；
@@ -132,13 +132,13 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 
 **`inf`、`nan` 和 `empty`**
 
-- `inf`、`nan` 不是字面量，是模块 `num` 的没有参数的 `extern`，给出 `f64` 的 +∞ 和 NaN（《[标准库（std）](std_cn.md#num)》 第 5 节）。`-inf` 是前缀的 `-` 作用在 `inf` 上。
+- `inf`、`nan` 不是字面量，是模块 `std.num` 的没有参数的 `extern`，给出 `f64` 的 +∞ 和 NaN（《[标准库（std）](std_cn.md#num)》 第 5 节）。`-inf` 是前缀的 `-` 作用在 `inf` 上。
 - 名字照一般的规则查找（《[名字和模块](modules_cn.md#lookup)》 第 4 节）：
   - 可以写全名 `num.inf`；
   - 参数可以叫 `inf`，在函数体里就是这个参数；
   - 程序在自己的模块里定义 `inf` 之后，不带模块写的 `inf` 是程序的，std 的写 `num.inf`。
 - `print` 和消息都把它写成 `inf`，写成 `num.inf` 的也是。
-- 空列表同样是模块 `list` 的没有参数的函数 `empty` 给出的值（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）；也写作 `[]`。
+- 空列表同样是模块 `std.list` 的没有参数的函数 `empty` 给出的值（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）；也写作 `[]`。
 
 **其他记号**
 
@@ -271,8 +271,8 @@ ATYPE   := TYPE                            # 外部类型的类型参数（《[�
 | `num`、`text`…… | `FOREIGN`：登记的外部类型（std 的 `num`、`text`，和宿主登记的） |
 | `(table num text)` | 带类型参数的外部类型，`(FOREIGN A ...)`（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
 | `maybe`、`(maybe num)` | `DEFINED`：类型定义（`(type (maybe a) <nothing \| just: a>)` 定义的 `maybe`）；带参数的同外部类型那样写 |
-| `[X]` | 列表：std 给模块 `list` 的外部类型 `array` 的写法，`(array X)` 也能写（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
-| `X?` | `X` 或 none：std 给模块 `opt` 的类型定义 `(opt X)` 的写法（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节） |
+| `[X]` | 列表：std 给模块 `std.list` 的外部类型 `array` 的写法，`(array X)` 也能写（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节） |
+| `X?` | `X` 或 none：std 给模块 `std.opt` 的类型定义 `(opt X)` 的写法（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节） |
 | `A->B->C` | 取两个参数的函数；结果是函数时加括号：`A->(B->C)` |
 | `_` | 由检查推断的部分，写在程序绑定的名字的类型里（见下） |
 
@@ -585,11 +585,11 @@ f:_->num = (id + 1)                                            # f 是 num->num
 ```
 
 - 核心只认四种字面量：数和浮点数（第 1 节）、字符串和括号字面量。它们的类型和值由库或程序的 `(literal ...)` 项给。
-- std 写（模块 `num`，《[标准库（std）](std_cn.md#num)》 第 5 节；和模块 `io`）：
+- std 写（模块 `std.num`，《[标准库（std）](std_cn.md#num)》 第 5 节；和模块 `std.io`）：
   - `(literal integer num)`、`(literal float f64)`；
   - `(literal integer u8 num.u8_literal)` 等七个整数类型的后缀，和 `(literal float f32 num.f32_literal)`；
   - `(literal string text io.of_literal)`；
-  - `(literal "[_]" list.empty list.push)`（模块 `list`，《[标准库（std）](std_cn.md#list)》 第 3 节），所以 `[1, 2]` 是列表；它不绑定 `"{_}"`。
+  - `(literal "[_]" list.empty list.push)`（模块 `std.list`，《[标准库（std）](std_cn.md#list)》 第 3 节），所以 `[1, 2]` 是列表；它不绑定 `"{_}"`。
 - 不带后缀的数和浮点数的值是核心读出的 `TYPE` 的数、`f64`，直接用，不转换（编译时的常数）。
 - **有符号类型的整数**，带不带后缀都一样：十进制字面量是类型里的一个数，否则是读入错误；十六进制字面量是类型位宽里的各位，包括符号位（`0xff_i8` 是 -1，`0x100_i8` 是读入错误）。
 - **负号**：前缀运算符 `-` 的操作数对紧跟在后面的十进制整数字面量的类型声明了 `@signed` 时（std 对 `num i8 i16 i32` 这样声明），`-` 和数字是一个字面量：`-128i8` 写得出来，`128i8` 和 `-(128i8)` 不行。级别仍是运算符的：结合得更紧的运算符先取数字。
@@ -681,7 +681,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `of_literal: the function that converts literals is written MODULE.FN`（`(literal integer w of_literal)`）
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
-- `units/units.tn:4:35: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
+- `units.tn:4:35: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
 - `of_literal converts literals; a program does not call it`：名字查找查到这种函数
 - `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
 - `push: the functions that build a bracket literal are written MODULE.FN`

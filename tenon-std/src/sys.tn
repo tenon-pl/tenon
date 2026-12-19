@@ -1,10 +1,10 @@
-# The module sys: files, standard input and the program's arguments. A program reads it with
-# (import sys) or (import @qualified sys) where the host adds it (tenon_std::sys::library()). What can
+# The module std.sys: files, standard input and the program's arguments. A program reads it with
+# (import std.sys) or (import @qualified std.sys) where the host adds it (tenon_std::sys::library()). What can
 # fail gives a result: no failure ends the run but through must and check.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 
 (rust tenon_std::sys)
 

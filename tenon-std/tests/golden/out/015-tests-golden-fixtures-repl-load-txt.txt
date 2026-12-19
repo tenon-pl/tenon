@@ -50,10 +50,10 @@ x = x + 1
 > :load tests.golden.fixtures.repl.nosuch
 > :load tests/golden/fixtures/repl/lib.tn
 > :load
-> :load f64
+> :load std.f64
 > (round 2.5)
 3.0
-> :load list
+> :load std.list
 ==== stderr
 lib runs
 no module nosuch
@@ -62,4 +62,4 @@ lib runs
 import tests.golden.fixtures.repl.nosuch: no source is registered as tests.golden.fixtures.repl.nosuch, and there is no file tests/golden/fixtures/repl/nosuch.tn
 import tests/golden/fixtures/repl/lib.tn: a module's name is names joined by '.', and tests/golden/fixtures/repl/lib has '/'
 unknown command or missing argument: :load; :help lists the commands
-import list: every program opens list
+import std.list: every program opens std.list

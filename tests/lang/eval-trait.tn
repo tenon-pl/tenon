@@ -88,7 +88,7 @@ f:num->num = size_of
 (import imports.sized)
 (impl (sized text) (def (size_of x) 3))
 
-# expect error: 3:14: (impl (sized text)) is written in module program; an impl is written in the module of sized (imports.sized) or of text (io)
+# expect error: 3:14: (impl (sized text)) is written in module program; an impl is written in the module of sized (imports.sized) or of text (std.io)
 
 # ---
 # The module of the trait and that of the type each write an impl, the trait's module naming

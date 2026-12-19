@@ -1,8 +1,8 @@
 # Types of aware-lib (tests/aware-lib) carried by word, float and str, whose eq and show are those of the
 # number or the text.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::carriers)

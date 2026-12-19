@@ -1,19 +1,19 @@
 program poly
-literal lit0: text = io.of_literal("small")
-literal lit1: text = io.of_literal("v")
-literal lit2: text = io.of_literal("a")
-impl i0 (num.plus num) in num: num.(plus num).+
-impl i1 (io.show program.tt) in program: derived
-impl i2 (io.show num) in io: io.(show num).show
-impl i3 (io.show text) in io: io.(show text).show
-impl i4 (io.show program.tw) in program: derived
-impl i5 (io.show program.rb) in program: derived
-impl i6 (io.show f64) in io: io.(show f64).show
-impl i7 (io.show (program.lst a)) in program: derived
-impl i8 (io.show program.tree) in program: derived
-impl i9 (io.show program.shape) in program: derived
-impl i10 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i11 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
+literal lit0: text = std.io.of_literal("small")
+literal lit1: text = std.io.of_literal("v")
+literal lit2: text = std.io.of_literal("a")
+impl i0 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i1 (std.io.show program.tt) in program: derived
+impl i2 (std.io.show num) in std.io: std.io.(show num).show
+impl i3 (std.io.show text) in std.io: std.io.(show text).show
+impl i4 (std.io.show program.tw) in program: derived
+impl i5 (std.io.show program.rb) in program: derived
+impl i6 (std.io.show f64) in std.io: std.io.(show f64).show
+impl i7 (std.io.show (program.lst a)) in program: derived
+impl i8 (std.io.show program.tree) in program: derived
+impl i9 (std.io.show program.shape) in program: derived
+impl i10 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i11 (std.num.number num) in std.num: std.num.(number num).bits, std.num.(number num).float_value, std.num.(number num).kind
 
 fn f0 program.put(x%0: num, t%1: program.tt) -> program.tt
   let %41: program.tt = case t%1
@@ -27,7 +27,7 @@ fn f0 program.put(x%0: num, t%1: program.tt) -> program.tt
       let k%8: num = field tn.1 of t%1
       let s%9: text = field tn.2 of t%1
       let %29: fn(num) -> num = closure by_ref id none(x%11) "((x < k) && (s == "v"))"
-        let %12: num = method num.ord.<#0[num] by i10(x%0) on k%8  # (x < k)
+        let %12: num = method std.num.ord.<#0[num] by i10(x%0) on k%8  # (x < k)
         let %15: fn(num) -> num = closure by_ref id none(x%13) "(a == 0)"
           let %14: num = same(%12, 0)  # (a == 0)
           ret %14
@@ -46,10 +46,10 @@ fn f0 program.put(x%0: num, t%1: program.tt) -> program.tt
           let %25: fn(num) -> num = closure by_ref branch id #2(x%24) "0"
             ret 0
           end  # 0
-          let %26: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%21, %23, %25) on %12  # (if b 1 0 a)
+          let %26: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%21, %23, %25) on %12  # (if b 1 0 a)
           ret %26
         end  # (if b 1 0 a)
-        let %28: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%15, %17, %27) on %12  # (if (a == 0) 0 (if b 1 0 a) a)
+        let %28: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%15, %17, %27) on %12  # (if (a == 0) 0 (if b 1 0 a) a)
         ret %28
       end  # ((x < k) && (s == "v"))
       let %34: fn(num) -> program.tt = closure by_ref branch id none(x%30) "(tn ((put x l), k, s, r))"
@@ -64,7 +64,7 @@ fn f0 program.put(x%0: num, t%1: program.tt) -> program.tt
         let %38: program.tt = change t%1 with tn.3 = %36  # (tn (l, k, s, (put x r)))
         ret %38
       end  # (tn (l, k, s, (put x r)))
-      let %40: program.tt = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tt](%29, %34, %39) on 0  # (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0)
+      let %40: program.tt = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tt](%29, %34, %39) on 0  # (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0)
       ret %40
   end  # (case tl (tn (tl, x, "v", tl)) (tn (l, k, s, r)) (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0) t)
   ret %41
@@ -74,7 +74,7 @@ fn f1 program.pin(t%0: program.tw) -> program.tw
     lf bare =>
       let lf%1: num = field lf of t%0
       let n%2: num = lf%1
-      let %3: num = method num.plus.+#0[num] by i0(n%2) on 1  # n + 1
+      let %3: num = method std.num.plus.+#0[num] by i0(n%2) on 1  # n + 1
       let %4: program.tw = change t%0 with lf = %3  # (lf n + 1)
       ret %4
     nd bare =>
@@ -118,7 +118,7 @@ fn f3 program.tof(l%0: (program.lst num)) -> (program.lst f64)
     cons bare =>
       let h%3: num = field cons.0 of l%0
       let t%4: (program.lst num) = field cons.1 of l%0
-      let %5: f64 = builtin num.f64 where <to(cx; &dict, any) -> float>[num]{i11}() on h%3  # (f64 h)
+      let %5: f64 = builtin std.num.f64 where <to(cx; &dict, any) -> float>[num]{i11}() on h%3  # (f64 h)
       let %6: (program.lst f64) = call f3 program.tof(t%4) on nothing depth 1  # (tof t)
       let %8: (program.lst f64) = change l%0 of cons with cons.0 = %5, cons.1 = %6  # (cons ((f64 h), (tof t)))
       ret %8
@@ -154,7 +154,7 @@ fn f5 program.ins(x%0: num, t%1: program.tree) -> program.tree
     node bare =>
       let v%8: num = field node.1 of t%1
       let %12: fn(num) -> num = closure by_ref id none(x%10) "(x < v)"
-        let %11: num = method num.ord.<#0[num] by i10(x%0) on v%8  # (x < v)
+        let %11: num = method std.num.ord.<#0[num] by i10(x%0) on v%8  # (x < v)
         ret %11
       end  # (x < v)
       let %17: fn(num) -> program.tree = closure by_ref branch id none(x%13) "(node ((ins x l), v, r))"
@@ -169,7 +169,7 @@ fn f5 program.ins(x%0: num, t%1: program.tree) -> program.tree
         let %21: program.tree = change t%1 with node.2 = %19  # (node (l, v, (ins x r)))
         ret %21
       end  # (node (l, v, (ins x r)))
-      let %23: program.tree = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tree](%12, %17, %22) on 0  # (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0)
+      let %23: program.tree = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tree](%12, %17, %22) on 0  # (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0)
       ret %23
   end  # (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0) t)
   ret %24
@@ -179,26 +179,26 @@ fn f6 program.grow(s%0: program.shape) -> program.shape
     rect bare =>
       let w%2: num = field rect.0 of s%0
       let %6: fn(num) -> num = closure by_ref id none(x%4) "(w > 9)"
-        let %5: num = method num.ord.<#0[num] by i10(9) on w%2  # y < x
+        let %5: num = method std.num.ord.<#0[num] by i10(9) on w%2  # y < x
         ret %5
       end  # (w > 9)
       let %11: fn(num) -> program.shape = closure by_ref branch id none(x%7) "(rect (w, h + 1))"
         let h%25: num = field rect.1 of s%0
-        let %8: num = method num.plus.+#0[num] by i0(h%25) on 1  # h + 1
+        let %8: num = method std.num.plus.+#0[num] by i0(h%25) on 1  # h + 1
         let %10: program.shape = change s%0 with rect.1 = %8  # (rect (w, h + 1))
         ret %10
       end  # (rect (w, h + 1))
       let %16: fn(num) -> program.shape = closure by_ref branch id none(x%12) "(named ("small", w + h))"
         let h%26: num = field rect.1 of s%0
-        let %13: num = method num.plus.+#0[num] by i0(w%2) on h%26  # w + h
+        let %13: num = method std.num.plus.+#0[num] by i0(w%2) on h%26  # w + h
         let %15: program.shape = change s%0 of rect with named.0 = lit0, named.1 = %13  # (named ("small", w + h))
         ret %15
       end  # (named ("small", w + h))
-      let %17: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%6, %11, %16) on 0  # (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0)
+      let %17: program.shape = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%6, %11, %16) on 0  # (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0)
       ret %17
     named bare =>
       let k%20: num = field named.1 of s%0
-      let %21: num = method num.plus.+#0[num] by i0(k%20) on 1  # k + 1
+      let %21: num = method std.num.plus.+#0[num] by i0(k%20) on 1  # k + 1
       let %23: program.shape = change s%0 with named.1 = %21  # (named (n, k + 1))
       ret %23
   end  # (case (rect (w, h)) (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0) (named (n, k)) (named (n, k + 1)) s)
@@ -228,8 +228,8 @@ fn main main() -> nothing [scope]
   let %20: (num, (program.lst num)) = tuple(1, %19)  # (1, (cons (2, nil)))
   let %21: (program.lst num) = tag cons(%20)  # (cons (1, (cons (2, nil))))
   let %25: fn(num) -> num = closure by_ref id #0(x%22) "(id + 1)"
-    let %23: num = builtin pipe.id <id(any) -> any>[num]() on x%22  # id
-    let %24: num = method num.plus.+#0[num] by i0(%23) on 1  # (id + 1)
+    let %23: num = builtin std.pipe.id <id(any) -> any>[num]() on x%22  # id
+    let %24: num = method std.num.plus.+#0[num] by i0(%23) on 1  # (id + 1)
     ret %24
   end  # (id + 1)
   let %26: (program.lst num) = call f4 program.mp(%25, %21) on nothing depth 1  # (mp (id + 1) (cons (1, (cons (2, nil)))))
@@ -246,25 +246,25 @@ fn main main() -> nothing [scope]
   let %37: (text, num) = tuple(lit2, 1)  # ("a", 1)
   let %38: program.shape = tag named(%37)  # (named ("a", 1))
   let %39: program.shape = call f6 program.grow(%38) on nothing depth 1  # (grow (named ("a", 1)))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i1, i4, i5, i7(i6), i7(i2), i8, i9, i9, i9}(%2, %7, %12, %16, %26, %30, %33, %36, %39)  # (print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
+  do builtin std.io.print where <print(cx; &dict->str...) -> nothing>[?0]{i1, i4, i5, i7(i6), i7(i2), i8, i9, i9, i9}(%2, %7, %12, %16, %26, %30, %33, %36, %39)  # (print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
   ret nothing
 
 program owned
-literal lit0: text = io.of_literal("small")
-literal lit1: text = io.of_literal("v")
-literal lit2: text = io.of_literal("a")
-impl i0 (num.plus num) in num: num.(plus num).+
-impl i1 (io.show program.tt) in program: derived
-impl i2 (io.show num) in io: io.(show num).show
-impl i3 (io.show text) in io: io.(show text).show
-impl i4 (io.show program.tw) in program: derived
-impl i5 (io.show program.rb) in program: derived
-impl i6 (io.show f64) in io: io.(show f64).show
-impl i7 (io.show (program.lst a)) in program: derived
-impl i8 (io.show program.tree) in program: derived
-impl i9 (io.show program.shape) in program: derived
-impl i10 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i11 (num.number num) in num: num.(number num).bits, num.(number num).float_value, num.(number num).kind
+literal lit0: text = std.io.of_literal("small")
+literal lit1: text = std.io.of_literal("v")
+literal lit2: text = std.io.of_literal("a")
+impl i0 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i1 (std.io.show program.tt) in program: derived
+impl i2 (std.io.show num) in std.io: std.io.(show num).show
+impl i3 (std.io.show text) in std.io: std.io.(show text).show
+impl i4 (std.io.show program.tw) in program: derived
+impl i5 (std.io.show program.rb) in program: derived
+impl i6 (std.io.show f64) in std.io: std.io.(show f64).show
+impl i7 (std.io.show (program.lst a)) in program: derived
+impl i8 (std.io.show program.tree) in program: derived
+impl i9 (std.io.show program.shape) in program: derived
+impl i10 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i11 (std.num.number num) in std.num: std.num.(number num).bits, std.num.(number num).float_value, std.num.(number num).kind
 
 fn f0 program.put(x%0: num take, t%1: program.tt take) -> program.tt
   let %41: program.tt = case t%1
@@ -278,7 +278,7 @@ fn f0 program.put(x%0: num take, t%1: program.tt take) -> program.tt
       let k%8: num = field tn.1 of t%1
       let s%9: text = field tn.2 of t%1  ; lends s%9
       let %29: fn(num) -> num = closure by_ref id none(x%11) "((x < k) && (s == "v"))"
-        let %12: num = method num.ord.<#0[num] by i10(x%0) on k%8  # (x < k)
+        let %12: num = method std.num.ord.<#0[num] by i10(x%0) on k%8  # (x < k)
         let %15: fn(num) -> num = closure by_ref id none(x%13) "(a == 0)"
           let %14: num = same(%12, 0)  # (a == 0)
           ret %14
@@ -297,10 +297,10 @@ fn f0 program.put(x%0: num take, t%1: program.tt take) -> program.tt
           let %25: fn(num) -> num = closure by_ref branch id #2(x%24) "0"
             ret 0
           end  # 0
-          let %26: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%21, %23, %25) on %12  # (if b 1 0 a)
+          let %26: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%21, %23, %25) on %12  # (if b 1 0 a)
           ret %26
         end  # (if b 1 0 a)
-        let %28: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%15, %17, %27) on %12  # (if (a == 0) 0 (if b 1 0 a) a)
+        let %28: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%15, %17, %27) on %12  # (if (a == 0) 0 (if b 1 0 a) a)
         ret %28
       end  # ((x < k) && (s == "v"))
       let %34: fn(num) -> program.tt = closure by_ref branch id none(x%30) "(tn ((put x l), k, s, r))"
@@ -315,7 +315,7 @@ fn f0 program.put(x%0: num take, t%1: program.tt take) -> program.tt
         let %38: program.tt = change t%1 with tn.3 = %36  ; moves t%1 %36  # (tn (l, k, s, (put x r)))
         ret %38  ; moves it
       end  # (tn (l, k, s, (put x r)))
-      let %40: program.tt = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tt](%29, %34, %39) on 0  # (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0)
+      let %40: program.tt = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tt](%29, %34, %39) on 0  # (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0)
       ret %40  ; moves it
   end  # (case tl (tn (tl, x, "v", tl)) (tn (l, k, s, r)) (if ((x < k) && (s == "v")) (tn ((put x l), k, s, r)) (tn (l, k, s, (put x r))) 0) t)
   ret %41  ; moves it
@@ -325,7 +325,7 @@ fn f1 program.pin(t%0: program.tw take) -> program.tw
     lf bare =>
       let lf%1: num = field lf of t%0
       let n%2: num = lf%1
-      let %3: num = method num.plus.+#0[num] by i0(n%2) on 1  # n + 1
+      let %3: num = method std.num.plus.+#0[num] by i0(n%2) on 1  # n + 1
       let %4: program.tw = change t%0 with lf = %3  ; moves t%0  # (lf n + 1)
       ret %4  ; moves it
     nd bare =>
@@ -369,7 +369,7 @@ fn f3 program.tof(l%0: (program.lst num) take) -> (program.lst f64)
     cons bare =>
       let h%3: num = field cons.0 of l%0
       let t%4: (program.lst num) = take cons.1 of l%0
-      let %5: f64 = builtin num.f64 where <to(cx; &dict, any) -> float>[num]{i11}() on h%3  # (f64 h)
+      let %5: f64 = builtin std.num.f64 where <to(cx; &dict, any) -> float>[num]{i11}() on h%3  # (f64 h)
       let %6: (program.lst f64) = call f3 program.tof(t%4) on nothing depth 1  ; moves t%4  # (tof t)
       let %8: (program.lst f64) = change l%0 of cons with cons.0 = %5, cons.1 = %6  ; moves l%0 %5 %6  # (cons ((f64 h), (tof t)))
       ret %8  ; moves it
@@ -403,7 +403,7 @@ fn f5 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
     node bare =>
       let v%8: num = field node.1 of t%1
       let %12: fn(num) -> num = closure by_ref id none(x%10) "(x < v)"
-        let %11: num = method num.ord.<#0[num] by i10(x%0) on v%8  # (x < v)
+        let %11: num = method std.num.ord.<#0[num] by i10(x%0) on v%8  # (x < v)
         ret %11
       end  # (x < v)
       let %17: fn(num) -> program.tree = closure by_ref branch id none(x%13) "(node ((ins x l), v, r))"
@@ -418,7 +418,7 @@ fn f5 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
         let %21: program.tree = change t%1 with node.2 = %19  ; moves t%1 %19  # (node (l, v, (ins x r)))
         ret %21  ; moves it
       end  # (node (l, v, (ins x r)))
-      let %23: program.tree = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tree](%12, %17, %22) on 0  # (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0)
+      let %23: program.tree = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.tree](%12, %17, %22) on 0  # (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0)
       ret %23  ; moves it
   end  # (case leaf (node (leaf, x, leaf)) (node (l, v, r)) (if (x < v) (node ((ins x l), v, r)) (node (l, v, (ins x r))) 0) t)
   ret %24  ; moves it
@@ -428,26 +428,26 @@ fn f6 program.grow(s%0: program.shape take) -> program.shape
     rect bare =>
       let w%2: num = field rect.0 of s%0
       let %6: fn(num) -> num = closure by_ref id none(x%4) "(w > 9)"
-        let %5: num = method num.ord.<#0[num] by i10(9) on w%2  # y < x
+        let %5: num = method std.num.ord.<#0[num] by i10(9) on w%2  # y < x
         ret %5
       end  # (w > 9)
       let %11: fn(num) -> program.shape = closure by_ref branch id none(x%7) "(rect (w, h + 1))"
         let h%25: num = field rect.1 of s%0
-        let %8: num = method num.plus.+#0[num] by i0(h%25) on 1  # h + 1
+        let %8: num = method std.num.plus.+#0[num] by i0(h%25) on 1  # h + 1
         let %10: program.shape = change s%0 with rect.1 = %8  ; moves s%0  # (rect (w, h + 1))
         ret %10  ; moves it
       end  # (rect (w, h + 1))
       let %16: fn(num) -> program.shape = closure by_ref branch id none(x%12) "(named ("small", w + h))"
         let h%26: num = field rect.1 of s%0
-        let %13: num = method num.plus.+#0[num] by i0(w%2) on h%26  # w + h
+        let %13: num = method std.num.plus.+#0[num] by i0(w%2) on h%26  # w + h
         let %15: program.shape = change s%0 of rect with named.0 = lit0, named.1 = %13  ; moves s%0  # (named ("small", w + h))
         ret %15  ; moves it
       end  # (named ("small", w + h))
-      let %17: program.shape = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%6, %11, %16) on 0  # (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0)
+      let %17: program.shape = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, program.shape](%6, %11, %16) on 0  # (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0)
       ret %17  ; moves it
     named bare =>
       let k%20: num = field named.1 of s%0
-      let %21: num = method num.plus.+#0[num] by i0(k%20) on 1  # k + 1
+      let %21: num = method std.num.plus.+#0[num] by i0(k%20) on 1  # k + 1
       let %23: program.shape = change s%0 with named.1 = %21  ; moves s%0  # (named (n, k + 1))
       ret %23  ; moves it
   end  # (case (rect (w, h)) (if (w > 9) (rect (w, h + 1)) (named ("small", w + h)) 0) (named (n, k)) (named (n, k + 1)) s)
@@ -477,8 +477,8 @@ fn main main() -> nothing
   let %20: (num, (program.lst num)) = tuple(1, %19)  ; moves %19  # (1, (cons (2, nil)))
   let %21: (program.lst num) = tag cons(%20)  ; moves %20  # (cons (1, (cons (2, nil))))
   let %25: fn(num) -> num = closure by_ref id #0(x%22) "(id + 1)"
-    let %23: num = builtin pipe.id <id(any) -> any>[num]() on x%22  # id
-    let %24: num = method num.plus.+#0[num] by i0(%23) on 1  # (id + 1)
+    let %23: num = builtin std.pipe.id <id(any) -> any>[num]() on x%22  # id
+    let %24: num = method std.num.plus.+#0[num] by i0(%23) on 1  # (id + 1)
     ret %24
   end  # (id + 1)
   let %26: (program.lst num) = call f4 program.mp(%25, %21) on nothing depth 1  ; moves %21  # (mp (id + 1) (cons (1, (cons (2, nil)))))
@@ -495,5 +495,5 @@ fn main main() -> nothing
   let %37: (text, num) = tuple(lit2, 1)  # ("a", 1)
   let %38: program.shape = tag named(%37)  ; moves %37  # (named ("a", 1))
   let %39: program.shape = call f6 program.grow(%38) on nothing depth 1  ; moves %38  # (grow (named ("a", 1)))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i1, i4, i5, i7(i6), i7(i2), i8, i9, i9, i9}(%2, %7, %12, %16, %26, %30, %33, %36, %39)  # (print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
+  do builtin std.io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i1, i4, i5, i7(i6), i7(i2), i8, i9, i9, i9}(%2, %7, %12, %16, %26, %30, %33, %36, %39)  # (print (put 1 (put 2 tl)) (pin (nd ((lf 1), 2, (lf 3)))) (flip (red (e, 1, e))) (tof (cons (1, nil))) (mp (id + 1) (cons (1, (cons (2, nil))))) (ins 2 (ins 1 (ins 3 leaf))) (grow (rect (10, 1))) (grow (rect (2, 3))) (grow (named ("a", 1))))
   ret nothing

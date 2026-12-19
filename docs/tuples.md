@@ -123,7 +123,7 @@ The positions of a tuple are read by a destructuring binding or a `case` branch;
 
 - So tuples given by polymorphic functions can be read too: after `(def (wrap u) (u, 1))`, the `a` of `(a, b) = (wrap 3)` is a number.
 - Taking a parameter apart in a body gives each name the type of that position of the parameter: `(def (sw t:(num, text)) (a, b) = t |> b)` is `(sw t:(num, text)) text`.
-- List elements, by contrast, are read with the builtin function `(index i l)` (module `list`); the index is any expression, and it gives `a?`.
+- List elements, by contrast, are read with the builtin function `(index i l)` (module `std.list`); the index is any expression, and it gives `a?`.
 
 </details>
 

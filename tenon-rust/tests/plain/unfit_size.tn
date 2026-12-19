@@ -1,7 +1,7 @@
 # Types of no size known when they are compiled, by each carrier, among functions that do not name them.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::kinds)

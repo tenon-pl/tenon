@@ -1,15 +1,15 @@
 program poly
 global g0 program.scale: num
 global g1 program.bump: num
-impl i0 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
-impl i1 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i2 (num.plus num) in num: num.(plus num).+
-impl i3 (io.show num) in io: io.(show num).show
+impl i0 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
+impl i1 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i2 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i3 (std.io.show num) in std.io: std.io.(show num).show
 
 fn f0 program.sum(lo%0: num, hi%1: num) -> num
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
-    let %4: num = method num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
+    let %3: num = method std.num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
+    let %4: num = method std.num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
   let %8: fn(num) -> num = closure by_ref branch id none(x%6) "(mix lo)"
@@ -17,16 +17,16 @@ fn f0 program.sum(lo%0: num, hi%1: num) -> num
     ret %7
   end  # (mix lo)
   let %17: fn(num) -> num = closure by_ref branch id none(x%9) "(sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)"
-    let %10: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %11: num = method num.arith./#2[num] by i0(%10) on 2  # ((lo + hi) / 2)
+    let %10: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %11: num = method std.num.arith./#2[num] by i0(%10) on 2  # ((lo + hi) / 2)
     let %12: num = call f0 program.sum(lo%0, %11) on nothing depth 1  # (sum lo ((lo + hi) / 2))
-    let %13: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %14: num = method num.arith./#2[num] by i0(%13) on 2  # ((lo + hi) / 2)
+    let %13: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %14: num = method std.num.arith./#2[num] by i0(%13) on 2  # ((lo + hi) / 2)
     let %15: num = call f0 program.sum(%14, hi%1) on nothing depth 1  # (sum ((lo + hi) / 2) hi)
-    let %16: num = method num.plus.+#0[num] by i2(%12) on %15  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
+    let %16: num = method std.num.plus.+#0[num] by i2(%12) on %15  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
     ret %16
   end  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
-  let %18: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
+  let %18: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
   ret %18
 
 fn f1 program.mix(k%0: num) -> num
@@ -41,16 +41,16 @@ fn f1 program.mix(k%0: num) -> num
     ret %6
   end
   unpack (a%8, b%9) = %7
-  let %10: num = method num.arith.*#1[num] by i0(a%8) on b%9  # a * b
+  let %10: num = method std.num.arith.*#1[num] by i0(a%8) on b%9  # a * b
   let %11: num = global g1 program.bump
-  let %12: num = method num.plus.+#0[num] by i2(%10) on %11  # a * b + bump
+  let %12: num = method std.num.plus.+#0[num] by i2(%10) on %11  # a * b + bump
   ret %12
 
 fn f2 program.next(p%0: (num, num)) -> (num, num)
   unpack (a%1, b%2) = p%0  # p
-  let %3: num = method num.plus.+#0[num] by i2(a%1) on b%2  # a + b
+  let %3: num = method std.num.plus.+#0[num] by i2(a%1) on b%2  # a + b
   let %4: num = global g1 program.bump
-  let %5: num = method num.plus.+#0[num] by i2(%3) on %4  # a + b + bump
+  let %5: num = method std.num.plus.+#0[num] by i2(%3) on %4  # a + b + bump
   let %6: (num, num) = tuple(b%2, %5)  # (b, a + b + bump)
   ret %6
 
@@ -69,15 +69,15 @@ value shown by i3
 program owned
 global g0 program.scale: num
 global g1 program.bump: num
-impl i0 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
-impl i1 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i2 (num.plus num) in num: num.(plus num).+
-impl i3 (io.show num) in io: io.(show num).show
+impl i0 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
+impl i1 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i2 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i3 (std.io.show num) in std.io: std.io.(show num).show
 
 fn f0 program.sum(lo%0: num take, hi%1: num take) -> num
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
-    let %4: num = method num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
+    let %3: num = method std.num.arith.-#0[num] by i0(hi%1) on lo%0  # hi - lo
+    let %4: num = method std.num.ord.<#0[num] by i1(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
   let %8: fn(num) -> num = closure by_ref branch id none(x%6) "(mix lo)"
@@ -85,16 +85,16 @@ fn f0 program.sum(lo%0: num take, hi%1: num take) -> num
     ret %7
   end  # (mix lo)
   let %17: fn(num) -> num = closure by_ref branch id none(x%9) "(sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)"
-    let %10: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %11: num = method num.arith./#2[num] by i0(%10) on 2  # ((lo + hi) / 2)
+    let %10: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %11: num = method std.num.arith./#2[num] by i0(%10) on 2  # ((lo + hi) / 2)
     let %12: num = call f0 program.sum(lo%0, %11) on nothing depth 1  # (sum lo ((lo + hi) / 2))
-    let %13: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %14: num = method num.arith./#2[num] by i0(%13) on 2  # ((lo + hi) / 2)
+    let %13: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %14: num = method std.num.arith./#2[num] by i0(%13) on 2  # ((lo + hi) / 2)
     let %15: num = call f0 program.sum(%14, hi%1) on nothing depth 1  # (sum ((lo + hi) / 2) hi)
-    let %16: num = method num.plus.+#0[num] by i2(%12) on %15  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
+    let %16: num = method std.num.plus.+#0[num] by i2(%12) on %15  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
     ret %16
   end  # (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi)
-  let %18: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
+  let %18: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%5, %8, %17) on 0  # (if (hi - lo < 2) (mix lo) (sum lo ((lo + hi) / 2)) + (sum ((lo + hi) / 2) hi) 0)
   ret %18
 
 fn f1 program.mix(k%0: num take) -> num
@@ -107,16 +107,16 @@ fn f1 program.mix(k%0: num take) -> num
   let %6: (num, num) = apply %4(%5)  ; moves %5  # f
   let %7: (num, num) = %6  ; moves %6  ; in place
   unpack (a%8, b%9) = %7  ; moves %7
-  let %10: num = method num.arith.*#1[num] by i0(a%8) on b%9  # a * b
+  let %10: num = method std.num.arith.*#1[num] by i0(a%8) on b%9  # a * b
   let %11: num = global g1 program.bump
-  let %12: num = method num.plus.+#0[num] by i2(%10) on %11  # a * b + bump
+  let %12: num = method std.num.plus.+#0[num] by i2(%10) on %11  # a * b + bump
   ret %12
 
 fn f2 program.next(p%0: (num, num) borrow) -> (num, num)
   unpack (a%1, b%2) = p%0  # p
-  let %3: num = method num.plus.+#0[num] by i2(a%1) on b%2  # a + b
+  let %3: num = method std.num.plus.+#0[num] by i2(a%1) on b%2  # a + b
   let %4: num = global g1 program.bump
-  let %5: num = method num.plus.+#0[num] by i2(%3) on %4  # a + b + bump
+  let %5: num = method std.num.plus.+#0[num] by i2(%3) on %4  # a + b + bump
   let %6: (num, num) = tuple(b%2, %5)  # (b, a + b + bump)
   ret %6  ; moves it
 

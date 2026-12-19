@@ -2,12 +2,12 @@
 # global variables, the junctions, definitions a program may redefine, and built-in functions
 # over symbols, some taking functions, a budget or the library's state.
 
-(import opt)
-(import num)
-(import io)
-(import list)
-(import pipe)
-(import sym)
+(import std.opt)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.pipe)
+(import toy.sym)
 
 (rust crate::toy)
 

@@ -398,7 +398,7 @@ xs |> (slice 1 2)
 # ---
 # It takes the elements where text.slice takes the characters, for each from and to.
 (import imports.flow)
-(import @qualified text)
+(import @qualified std.text)
 (def (alike from:num to:num) (text.slice from to "abcd") == (text.join "" (list.slice from to ["a", "b", "c", "d"])))
 (all id (list.flat_map (from = id |> (list.map (alike from) (range (-6) 7))) (range (-6) 7)))
 

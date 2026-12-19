@@ -4,14 +4,14 @@ tenon repl < tests/golden/fixtures/repl/info.txt
 0
 ==== stdout
 > :i num
-num is a built-in function of module num
+num is a built-in function of module std.num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
-num is a type of module num
+num is a type of module std.num
 # Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
-num is a module
-# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
+num is the module std.num
+# The module std.num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
 # nan, the traits eq, ord, plus, arith and bitwise, whose methods are the operators == < <= + - *
 # / % & | ^ << >> and the prefixes - and ~, the operators != > >= written by them, the condition
 # !, the conditions && and || written by if, the trait number, and the conversions between the
@@ -22,43 +22,43 @@ num is a module
 # IEEE 754, each operation rounded in their precision: a comparison with NaN is 0 (so != is 1),
 # 0.0 == -0.0, and a 0 divisor gives an infinity or NaN. Every program opens it; the module f64
 # has the rounding of floats.
-# read from the registered source num: the language
+# read from the registered source std.num: the language
 # every program opens it
 > :i num.num
-num.num is a built-in function of module num
+num.num is a built-in function of module std.num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
-num.num is a type of module num
+num.num is a type of module std.num
 # Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
 > :i [_]
 > :i opt
-opt is a type of module opt
+opt is a type of module std.opt
 # A value of a, some v, or none; where an a is needed, (else D X) gives one.
 (type @written "_?" @rust Option @default else (opt a) <none | some: a>)
-opt is a module
-# The module opt: values that may be missing. X? is written for (opt X) and printed so. Every
+opt is the module std.opt
+# The module std.opt: values that may be missing. X? is written for (opt X) and printed so. Every
 # program opens it.
-# read from the registered source opt: the language
+# read from the registered source std.opt: the language
 # every program opens it
 > :i eq
-eq is a trait of module num
+eq is a trait of module std.num
 # Values that compare: a == b is 1 when a equals b, a != b is !(a == b). A tuple has it where
 # the type of each position has it, compared position by position.
 (trait @equality (eq a) @pure (== x:a y:a) num)
 > :i show
-show is a method of module io
+show is a method of module std.io
 # A method of show.
 # (show x:a) text where a: show
-show is a trait of module io
+show is a trait of module std.io
 # Values that print writes: show x is the text of x. A tuple has it where the type of each
 # position has it, written (a, b, ...).
 (trait @display (show a) @pure (show x:a) text)
 > :i list
-list is a module
-# The module list: the language's lists, ordered sequences of values of one type, and their
+list is the module std.list
+# The module std.list: the language's lists, ordered sequences of values of one type, and their
 # functions (docs/std.md). Every program opens it.
-# read from the registered source list: the language
+# read from the registered source std.list: the language
 # every program opens it
 > :i program
 program is a module
@@ -124,26 +124,26 @@ blue is a tag of module program
 index is a function of module program
 # (index l:[num]) num
 (def (index l:[num]) 1)
-index is a built-in function of module list
+index is a built-in function of module std.list
 # The element at position i, from 0; none past the last or where i is negative.
 (extern @pure (list.index i:num l:[a]) a?)
 > :i num.nosuch
 > :i no.such
-> (import f64)
+> (import std.f64)
 > :i f64
-f64 is a built-in function of module num
+f64 is a built-in function of module std.num
 # The number x as an f64.
 (extern @pure (num.f64 x:a) f64 where a: number)
-f64 is a type of module num
+f64 is a type of module std.num
 # IEEE 754 doubles.
 (foreign f64 float)
-f64 is a module
-# The module f64: the rounding of floats to integral values, roots, exp and logarithms, computed
+f64 is the module std.f64
+# The module std.f64: the rounding of floats to integral values, roots, exp and logarithms, computed
 # by libm so that every machine and both ways of running give the same bits. A program reads it
-# with (import f64) or (import @qualified f64); the type f64, its literals, its operators, abs,
+# with (import std.f64) or (import @qualified std.f64); the type f64, its literals, its operators, abs,
 # pow, inf, nan and the conversions are num's and io's, which every program opens.
-# read from the registered source f64: the language
-(import f64)
+# read from the registered source std.f64: the language
+(import std.f64)
 > # A value as the list of it alone.
 > (def @convert (one x) (list.one x))
 > :i apply
@@ -152,7 +152,7 @@ apply is a @junction definition of module tests.golden.fixtures.repl.lib
 # @export @junction (apply step:a->b x:a) b
 (def @export @junction (apply step x) (step x))
 > :i one
-one is a built-in function of module list
+one is a built-in function of module std.list
 # The list of x alone.
 (extern @pure (list.one x:a) [a])
 one is a @convert definition of module program
@@ -169,17 +169,17 @@ program.one is a @convert definition of module program
 (type @derive eq color <blue>)
 (trait (size a) (size x:a) num)
 (import tests.golden.fixtures.repl.lib)
-(import f64)
+(import std.f64)
 # (index l:[num]) num
 (def (index l:[num]) 1)
 # @convert (one x:a) [a]
 (def @convert (one x) (list.one x))
-> (import text)
+> (import std.text)
 > :i length
-length is a built-in function of module list
+length is a built-in function of module std.list
 # The number of elements of l.
 (extern @pure (list.length l:[a]) num)
-length is a built-in function of module text
+length is a built-in function of module std.text
 # The number of characters of s.
 (extern @pure (text.length s:text) num)
 > (length "abc")

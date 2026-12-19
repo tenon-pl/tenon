@@ -1,9 +1,9 @@
 # Functions of aware-lib (tests/aware-lib) declared with another number of parameters than they take besides
 # the run's context.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib)
 # One more.

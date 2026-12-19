@@ -39,7 +39,7 @@ A list is an ordered sequence of values of one type.
 - Elements may repeat (no dedup); the first element comes first.
 - The empty list is the value `empty`, of type `[a]`; it passes on like any other list.
 - A list is written by its elements: `[1, 2, 3]`, `[]` the empty list, `[[1], []]` a list of lists ([Lexical structure and syntax](syntax.md#literals) section 8). Its elements are read as the positions of a tuple, all of one type ([Tuples](tuples.md#syntax) section 1): `3 |> [inc, dbl]` gives `[4, 6]`, and `x:[num?] = [1, none]` takes each element through a `@convert` where one is defined.
-- `[X]` is how the foreign type `(array X)` of module `list` is written: both forms are the same type, and a list type prints as `[X]`.
+- `[X]` is how the foreign type `(array X)` of module `std.list` is written: both forms are the same type, and a list type prints as `[X]`.
 - What each function does with an empty list: [Expressions](expressions.md#numeric-functions) section 3 and [The standard library (std)](std.md#list) sections 3 and 4.
 
 <a id="opt"></a>
@@ -48,7 +48,7 @@ A list is an ordered sequence of values of one type.
 `X?` holds either a value of `X` or nothing.
 
 - Its values are `some v` (a value) and `none` (nothing); `some` and `none` are visible in every program.
-- It is how the type definition `(opt X)` of module `opt` is written. Both forms are the same type, and it prints as `X?` ([Sum types](sums.md#type-definitions) section 2).
+- It is how the type definition `(opt X)` of module `std.opt` is written. Both forms are the same type, and it prints as `X?` ([Sum types](sums.md#type-definitions) section 2).
 - An element taken from a list (`(list.index i l)`) is an `X?`.
 - Take the value out with `case` ([Sum types](sums.md#case) section 4) or `else`.
 
@@ -80,7 +80,7 @@ l = [3, 5]
 
 Foreign types are declared by the sources std and the hosts register; the core stores and passes their values without knowing what they mean.
 
-- std declares `num` and `f64` (module `num`), `text` (module `io`), `array` (module `list`, written `[X]`) and `dict` (module `dict`). A host declares its own ([The standard library (std)](std.md#foreign-declarations) section 1.1).
+- std declares `num` and `f64` (module `std.num`), `text` (module `std.io`), `array` (module `std.list`, written `[X]`) and `dict` (module `std.dict`). A host declares its own ([The standard library (std)](std.md#foreign-declarations) section 1.1).
 - Their equality and printing come from the impls the declaring source gives (section 5).
 - A foreign type belongs to the module whose source declares it, and is seen like the other names of that module ([Names and modules](modules.md#lookup) section 4): by its name where the module is this module or an opened one (`num`, `text`, and the toy's `sym`, whose module every program opens), else by its full name where the module is read in (`toy.tally` after `(import @qualified toy)`). A module that is not read in gives no type: without `(import toy)`, `tally` is an `unknown type`.
 - Two modules may each declare a type of one name, and a program may define its own type named like a foreign type of another module. The name alone is then the one of the module whose names are written, where it has one ([Names and modules](modules.md#lookup) section 4); where it has none and two opened modules have one, the name alone is ambiguous (`tally is ambiguous: w1.tally and w2.tally are both visible; write one of them`) and the full names tell them apart; types print in full where the name alone would not name them. Within one module a foreign type, a type definition and a trait do not share a name (`type t is a foreign type of module w`).

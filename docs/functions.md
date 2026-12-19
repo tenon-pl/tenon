@@ -555,7 +555,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2, gives [3, 5, 3, 5]: the assignm
 - The signature is generalized, and each call has its own types: `(def @inline (pair_of x) (x, x))` gives `(num, num)` in `(pair_of 1)` and `(text, text)` in `(pair_of "a")`. Expanding a call changes no types and gives no errors.
 - Value arguments are evaluated once, in the order written; a function argument is put where the body reads it, or kept where the body reads it more than once.
 - Errors of a call are those of any call: after `(def @inline (inc n) n + 1)`, `(inc "a")` reports `inc takes n:num; "a" gives text, not a num`.
-- Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `num`) are written infix, and their errors name the call and operands as written, as those of a builtin do: with `x` a text, `x > 3 has operands of two types: text and num`; with `o` a `num?`, `o > 3 has operands of two types: num? and num: write (else D o)`.
+- Calls of `@inline` definitions whose names are operators (the `!= > >= && ||` of module `std.num`) are written infix, and their errors name the call and operands as written, as those of a builtin do: with `x` a text, `x > 3 has operands of two types: text and num`; with `o` a `num?`, `o > 3 has operands of two types: num? and num: write (else D o)`.
   - An operand whose type does not fit the type the signature writes is reported alone: `1.0 && 1` reports `&& needs a num; 1.0 gives f64`, as `!1.0` does.
   - Value operands are values. An operand for a function parameter is a step that reads the value of the step it is in, whatever the body gives it ([Evaluation](evaluation.md#operator-reading) section 5); this is the one exception to how arguments are read.
 

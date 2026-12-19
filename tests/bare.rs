@@ -170,26 +170,26 @@ fn error(source: &str) -> String {
 
 #[test]
 fn a_program_runs_on_a_library_without_std() {
-    let source = "(import lits)\n(def (twice x) x + x)\n(note (one) + 2)\n(note (twice 0x15))";
+    let source = "(import bare.lits)\n(def (twice x) x + x)\n(note (one) + 2)\n(note (twice 0x15))";
     assert_eq!(run(source), Ok(("3\n42\n".into(), None)));
 }
 
 #[test]
 fn a_literal_of_a_narrower_word_type_is_a_number_of_its_width() {
-    let source = "(import halfs)\n(note_h 4294967295)\n(note_h 0xffffffff)\n(note_h 0)";
+    let source = "(import bare.halfs)\n(note_h 4294967295)\n(note_h 0xffffffff)\n(note_h 0)";
     assert_eq!(run(source), Ok(("4294967295\n4294967295\n0\n".into(), None)));
     for (literal, e) in [
         ("4294967296", "4294967296: number too large; h literals are at most 4294967295"),
         ("0x100000005", "0x100000005: number too large; h literals are at most 4294967295"),
         ("0xffffffffffffffff", "0xffffffffffffffff: number too large; h literals are at most 4294967295"),
     ] {
-        assert_eq!(error(&format!("(import halfs)\n(note_h {literal})")), e);
+        assert_eq!(error(&format!("(import bare.halfs)\n(note_h {literal})")), e);
     }
 }
 
 #[test]
 fn a_literal_of_a_word_type_with_a_sign_is_a_number_of_it_or_its_bits() {
-    let source = "(import shorts)\n(note_s 32767)\n(note_s -32768)\n(note_s 0xffff)\n(note_s -(5))\n(note_s ~5)\n(note_s (over -6 2))";
+    let source = "(import bare.shorts)\n(note_s 32767)\n(note_s -32768)\n(note_s 0xffff)\n(note_s -(5))\n(note_s ~5)\n(note_s (over -6 2))";
     assert_eq!(run(source), Ok(("32767\n-32768\n-1\n-5\n-5\n-3\n".into(), None)));
     for (literal, e) in [
         ("32768", "32768: number too large; s literals are at most 32767"),
@@ -200,9 +200,9 @@ fn a_literal_of_a_word_type_with_a_sign_is_a_number_of_it_or_its_bits() {
         ("(over 1 0)", "(over 1 0): over takes no literal 0 as its b"),
         ("(over 1 -0)", "(over 1 -0): over takes no literal 0 as its b"),
     ] {
-        assert_eq!(error(&format!("(import shorts)\n(note_s {literal})")), e);
+        assert_eq!(error(&format!("(import bare.shorts)\n(note_s {literal})")), e);
     }
-    assert_eq!(error("(import lits)\n(note 18446744073709551616)"), "18446744073709551616: number too large; w literals are at most 18446744073709551615");
+    assert_eq!(error("(import bare.lits)\n(note 18446744073709551616)"), "18446744073709551616: number too large; w literals are at most 18446744073709551615");
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn the_program_value_needs_a_trait_display() {
 
 #[test]
 fn operators_are_those_the_library_declares() {
-    let e = error("(import lits)\n(note (1 == 2))");
+    let e = error("(import bare.lits)\n(note (1 == 2))");
     assert!(e.starts_with("== is no infix operator here: "), "{e}");
 }
 

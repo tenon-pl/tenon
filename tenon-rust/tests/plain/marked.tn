@@ -1,7 +1,7 @@
 # A coin of aware-lib (tests/aware-lib), a @clone type, compared and written as its `Foreign` does.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib)

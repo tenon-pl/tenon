@@ -4,7 +4,7 @@ tenon repl < tests/golden/fixtures/repl/sys.txt
 0
 ==== stdout
 > (read "a")
-> (import sys)
+> (import std.sys)
 > :browse sys
 # The program's arguments, without its name.
 (extern (sys.args) [text])
@@ -27,7 +27,7 @@ tenon repl < tests/golden/fixtures/repl/sys.txt
 (sys.must r:(sys.result a b)) a where b: show
 (sys.check r:(sys.result a b)) where b: show
 > :i read
-read is a function of module sys
+read is a function of module std.sys
 # The content of the file path, UTF-8, as it is.
 # (read path:text) (result text text)
 (def (sys.read path:text) (read_with ok err path))
@@ -37,7 +37,7 @@ read is a function of module sys
 > (must (read "tests/golden/no-such.txt"))
 > (print args)
 ==== stderr
-<repl>:1:2: unknown name read; read is sys.read, which this program does not import: (import sys)
+<repl>:1:2: unknown name read; read is sys.read, which this program does not import: (import std.sys)
 <repl>:1:1: the session writes its value: (result text text) has no show: write (impl (show (result a b)) ...)
 <repl>:1:1: cannot read tests/golden/no-such.txt: not found
 []

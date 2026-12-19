@@ -64,7 +64,7 @@ fn a_run_writes_warnings_output_and_the_value_or_error_as_tenon_does() {
     assert_eq!(run("1 +"), "<source>:1:4: expected an expression, found the end\n");
     assert_eq!(run("(print \"before\")\n(assert 0 \"stop\")"), "before\n<source>:2:1: stop\n");
     assert_eq!(run("(import geometry)"), "<source>:1:9: import geometry: no source is registered as geometry, and there is no file geometry.tn\n");
-    assert_eq!(run("(import sys)"), "<source>:1:9: import sys: this host does not provide the module sys (files, standard input and arguments)\n");
+    assert_eq!(run("(import std.sys)"), "<source>:1:9: import std.sys: this host does not provide the module std.sys (files, standard input and arguments)\n");
 }
 
 #[test]

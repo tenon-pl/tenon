@@ -194,7 +194,7 @@ An impl is a top-level item, which any source can write, giving each method of o
   | `[X]` (the foreign type `array`) | `list` |
   | `X?` (a type definition of `opt`) | `opt` |
 
-- std's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `num` and `io`.
+- std's `(impl (eq [a]) ...)`, `(impl (show [a]) ...)`, `(impl (eq a?) ...)` and `(impl (show a?) ...)` are written in the traits' modules `std.num` and `std.io`.
 - The one-impl rule is checked over the impls of **all modules** the program reads. An `impl` is an error when an existing impl of the same trait has a type that can be the same type as its own, unless it is that impl of its module defined again in a later source text, which replaces the bodies of its methods ([Names and modules](modules.md#define-in-module) section 5).
 - Each type definition is a type of its own: one with the tags of `X?` (`(type (back a) <some: a | none>)`) has none of the impls of `a?`, and its own impls do not clash with them.
 - An impl takes effect everywhere in the program that reads it, whether or not its module is opened: impls are not names, and only one is ever found.
@@ -364,24 +364,24 @@ All errors about traits and impls are reported at check time; evaluation does no
 <a id="builtin-traits"></a>
 ## 7. std's traits: `eq`, `ord`, `plus`, `arith` and `show`
 
-std's sources declare nine traits, for equality, order, adding up, arithmetic, the bits of integers, writing out, what the conversions of numbers read, the zero of a type and the size and powers of numbers, visible to every program (modules `num` and `io` are both open). This section is about `eq`, `ord`, `plus`, `arith` and `show`; `bitwise`, `number`, `zero` and `power` are in [The standard library (std)](std.md#num) section 5.
+std's sources declare nine traits, for equality, order, adding up, arithmetic, the bits of integers, writing out, what the conversions of numbers read, the zero of a type and the size and powers of numbers, visible to every program (modules `std.num` and `std.io` are both open). This section is about `eq`, `ord`, `plus`, `arith` and `show`; `bitwise`, `number`, `zero` and `power` are in [The standard library (std)](std.md#num) section 5.
 
 ```text
-(trait @equality (eq a) @pure (== x:a y:a) num)   # module num: 1 when x equals y
-(trait @order (ord a)                       # module num: 1 when x is before y, when x is before or equal to y
+(trait @equality (eq a) @pure (== x:a y:a) num)   # module std.num: 1 when x equals y
+(trait @order (ord a)                       # module std.num: 1 when x is before y, when x is before or equal to y
   @pure (< x:a y:a) num @pure (<= x:a y:a) num)
-(trait (plus a) @pure (+ x:a y:a) a)        # module num: x plus y; texts and lists joined, x first
-(trait (arith a)                            # module num: x minus, times, divided by y, what x / y leaves; 0 minus x
+(trait (plus a) @pure (+ x:a y:a) a)        # module std.num: x plus y; texts and lists joined, x first
+(trait (arith a)                            # module std.num: x minus, times, divided by y, what x / y leaves; 0 minus x
   @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
-(trait (bitwise a)                          # module num: the bits of x and y, x shifted by n, each bit of x the other way
+(trait (bitwise a)                          # module std.num: the bits of x and y, x shifted by n, each bit of x the other way
   @pure (& x:a y:a) a @pure (| x:a y:a) a @pure (^ x:a y:a) a @pure (<< x:a n:a) a @pure (>> x:a n:a) a @prefix @pure (~ x:a) a)
-(trait @display (show a) @pure (show x:a) text)   # module io: the text x is written as
-(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # module num: the bits of x, the nearest f64, its kind
-(trait (zero a) @pure (zero) a)             # module num: the zero of a, which sum starts from
-(trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)   # module num: x without its sign, x to the power n
+(trait @display (show a) @pure (show x:a) text)   # module std.io: the text x is written as
+(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # module std.num: the bits of x, the nearest f64, its kind
+(trait (zero a) @pure (zero) a)             # module std.num: the zero of a, which sum starts from
+(trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)   # module std.num: x without its sign, x to the power n
 ```
 
-- `==`, `<`, `<=`, `+ - * / %`, `& | ^ << >>` and the prefixes `-` and `~` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
+- `==`, `<`, `<=`, `+ - * / %`, `& | ^ << >>` and the prefixes `-` and `~` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `std.num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
 - Both sides of `eq` must be the same type, with no exception: `X?` on one side and `X` on the other are different types.
 - Numbers and text have `eq`, `ord`, `plus`, `zero` and `show`, and the number types also `arith` and `power`, the integer types `bitwise`; lists have `plus` and `zero`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type definition has them by `@derive` or a written `impl` (section 8); function types have none (table below).
 - The method `show` is an ordinary function: `(show x)`, `x |> show`. For the text of a whole list write `(show l)`; `[num] |> show` is an error.
@@ -462,7 +462,7 @@ The sources also write `@rust` for each (section 1):
 | `text` | the same text | byte-by-byte lexicographic order, prefixes first | joins, `x` first | none | as is | same as above |
 | `[a]` | same length and equal at each position by `a`'s equality; needs `a: eq` | none | joins, `x` first, as `list.concat` | none | `[x, y, ...]`; needs `a: show` | same as above |
 | `a?` (the type definition of `opt`) | equal when both are none, not equal when one is none, otherwise by `a`'s; needs `a: eq` | none | none | none | values written as `a`'s, none written `none`; needs `a: show` | same as above |
-| `(dict k v)` (module `dict`) | as many entries, and the keys and values at each position equal by `k`'s and `v`'s; needs `k: eq`, `v: eq` | none | none | none | `{a: 1, b: 2}`, `{}`; needs `k: show`, `v: show` | `tenon-std/src/dict.tn` |
+| `(dict k v)` (module `std.dict`) | as many entries, and the keys and values at each position equal by `k`'s and `v`'s; needs `k: eq`, `v: eq` | none | none | none | `{a: 1, b: 2}`, `{}`; needs `k: show`, `v: show` | `tenon-std/src/dict.tn` |
 | tuples | the language's rule: present when every position's type has `eq`; compared position by position | the language's rule: present when every position's type has `ord`; looked at position by position: a position where `<` holds gives 1, one where `<=` does not hold (after, or no order, as with `nan`) gives 0, otherwise go to the next; at the end `<` gives 0 and `<=` gives 1 (`(nan, 1) < (nan, 2)` is 0, as with Rust tuples) | none | none | the same, written `(a, b, ...)` | none |
 | host foreign types | the impls the source registering it writes (there may be none) | as left | as left | as left | as left | the source registering it |
 | type definitions | `@derive eq` or a written `impl` | `@derive ord` or a written `impl` | a written `impl` | a written `impl` | `@derive show` or a written `impl` | the module of the type definition |

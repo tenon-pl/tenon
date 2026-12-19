@@ -48,9 +48,9 @@ impl Dir {
         (out.status.code(), text(out.stdout), text(out.stderr))
     }
 
-    /// `tenon -e` of the items after `(import sys)`.
+    /// `tenon -e` of the items after `(import std.sys)`.
     fn ran(&self, items: &str) -> (Option<i32>, String, String) {
-        self.tenon(&["-e", &format!("(import sys)\n{items}")], b"")
+        self.tenon(&["-e", &format!("(import std.sys)\n{items}")], b"")
     }
 }
 
@@ -87,8 +87,8 @@ fn a_pipeline_stops_at_the_first_err() {
 #[test]
 fn the_arguments_follow_the_program() {
     let d = Dir::new("args");
-    assert_eq!(d.tenon(&["-e", "(import sys)\n(print args)", "-e", "-", "repl"], b""), gives(0, "", "[-e, -, repl]\n"));
-    assert_eq!(d.tenon(&["-", "é", ""], "(import sys)\n(print args (must stdin))".as_bytes()), gives(0, "", "[é, ] \n"), "stdin is at its end");
+    assert_eq!(d.tenon(&["-e", "(import std.sys)\n(print args)", "-e", "-", "repl"], b""), gives(0, "", "[-e, -, repl]\n"));
+    assert_eq!(d.tenon(&["-", "é", ""], "(import std.sys)\n(print args (must stdin))".as_bytes()), gives(0, "", "[é, ] \n"), "stdin is at its end");
     let usage = "usage: tenon FILE.tn [ARG...] | tenon -e SOURCE [ARG...] | tenon - [ARG...] | tenon repl\n";
     for args in [&["repl", "a"][..], &["-x"], &["-e"], &[]] {
         assert_eq!(d.tenon(args, b""), gives(2, "", usage), "{args:?}");
@@ -98,15 +98,15 @@ fn the_arguments_follow_the_program() {
 #[test]
 fn a_session_shares_stdin_with_its_items() {
     let d = Dir::new("repl");
-    let (code, out, err) = d.tenon(&["repl"], b"(import sys)\n(must stdin)\na\nb\n");
+    let (code, out, err) = d.tenon(&["repl"], b"(import std.sys)\n(must stdin)\na\nb\n");
     assert_eq!((code, err.as_str()), (Some(0), ""));
-    assert_eq!(out, "> (import sys)\n> (must stdin)\n\"a\\nb\\n\"\n");
+    assert_eq!(out, "> (import std.sys)\n> (must stdin)\n\"a\\nb\\n\"\n");
 }
 
 #[test]
 fn stdin_that_is_no_utf8_is_an_err() {
     let d = Dir::new("stdin");
-    let program = "(import sys)\n(print (case (ok s) s (err e) e stdin))";
+    let program = "(import std.sys)\n(print (case (ok s) s (err e) e stdin))";
     assert_eq!(d.tenon(&["-e", program], b"\xff"), gives(0, "", "cannot read stdin: not UTF-8\n"));
 }
 
@@ -157,7 +157,7 @@ fn names_of_sys_are_free_without_the_import() {
     let d = Dir::new("names");
     let own = "(type r <ok: num | err>)\n(def (read n:num) (ok n))\n(print (case (ok n) n err 0 (read 3)))";
     assert_eq!(d.tenon(&["-e", own], b""), gives(0, "", "3\n"));
-    assert_eq!(d.tenon(&["-e", "(read \"a\")"], b""), gives(1, "", "<-e>:1:2: unknown name read; read is sys.read, which this program does not import: (import sys)\n"));
+    assert_eq!(d.tenon(&["-e", "(read \"a\")"], b""), gives(1, "", "<-e>:1:2: unknown name read; read is sys.read, which this program does not import: (import std.sys)\n"));
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn a_host_gives_the_arguments() {
     use tenon_lang::{Options, install, run};
     install(vec![tenon_std::library(), tenon_std::sys::library()]).unwrap();
     let said = |options: &Options| {
-        let out = run("(import sys)\n(show args)", options).unwrap_or_else(|e| panic!("{e}"));
+        let out = run("(import std.sys)\n(show args)", options).unwrap_or_else(|e| panic!("{e}"));
         match out.value {
             Some(tenon_lang::Value::Str(s)) => s.to_string(),
             _ => panic!("no text"),
@@ -180,14 +180,14 @@ fn a_host_gives_the_arguments() {
 type Files = Vec<(String, String)>;
 
 /// Of the section on `sys` of `docs/NAME`: the files, blocks that start with `# NAME.tn`; and the programs
-/// without their comments, each with what it writes: a block that starts with `(import sys)`, and the block after it.
+/// without their comments, each with what it writes: a block that starts with `(import std.sys)`, and the block after it.
 fn examples(name: &str) -> (Files, Vec<(String, String)>) {
     let doc = text(&repository().join("docs").join(name));
     let section = doc.split_once("<a id=\"sys\"></a>").expect("the section on sys").1;
     let blocks: Vec<(&str, &str)> = section.split("```").skip(1).step_by(2).filter_map(|b| b.split_once('\n')).collect();
     let code = |b: &str| b.lines().filter(|l| !l.starts_with('#')).map(|l| format!("{l}\n")).collect::<String>();
     let file = |b: &str| Some((b.lines().next()?.strip_prefix("# ").filter(|n| n.ends_with(".tn"))?.to_string(), b.to_string()));
-    let programs = blocks.windows(2).filter(|w| w[0].1.starts_with("(import sys)")).map(|w| (code(w[0].1), w[1].1.to_string())).collect();
+    let programs = blocks.windows(2).filter(|w| w[0].1.starts_with("(import std.sys)")).map(|w| (code(w[0].1), w[1].1.to_string())).collect();
     (blocks.iter().filter_map(|b| file(b.1)).collect(), programs)
 }
 

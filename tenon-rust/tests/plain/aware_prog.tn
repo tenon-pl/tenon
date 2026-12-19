@@ -1,6 +1,6 @@
 (import aware)
 (import @qualified aware_coin)
-(import @qualified dict)
+(import @qualified std.dict)
 
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)

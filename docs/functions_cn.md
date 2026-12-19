@@ -556,7 +556,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 - 签名会泛化，每个调用各有类型：`(def @inline (pair_of x) (x, x))` 在 `(pair_of 1)` 里给出 `(num, num)`，在 `(pair_of "a")` 里给出 `(text, text)`。展开不改变类型，也不报错。
 - 值实参按写的顺序各求一次值；函数实参放到函数体读它的地方，读几次时先存起来。
 - 调用的错误和别的调用一样：`(def @inline (inc n) n + 1)` 之后 `(inc "a")` 报 `inc takes n:num; "a" gives text, not a num`。
-- 名字是运算符的 `@inline` 定义（模块 `num` 的 `!= > >= && ||`）的调用写成中缀，报错和内建的一样说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o` 是 `num?` 时 `o > 3 has operands of two types: num? and num: write (else D o)`。
+- 名字是运算符的 `@inline` 定义（模块 `std.num` 的 `!= > >= && ||`）的调用写成中缀，报错和内建的一样说写下的调用和操作数：`x` 是文本时 `x > 3 has operands of two types: text and num`；`o` 是 `num?` 时 `o > 3 has operands of two types: num? and num: write (else D o)`。
   - 操作数的类型和签名写的类型不合时只说这个操作数：`1.0 && 1` 报 `&& needs a num; 1.0 gives f64`，和 `!1.0` 一样。
   - 值参数的操作数是值。函数参数的操作数是读所在这一步的值的一步，不管函数体给它什么（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）；实参的读法只有这一处例外。
 

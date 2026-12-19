@@ -2,9 +2,9 @@
 # one on a parameter that takes a function it calls; and other parameters that do not fit a function
 # taking the run's context.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::misread)
 (literal integer s3 unfit_tail.read_literal)

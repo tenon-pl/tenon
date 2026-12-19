@@ -1,8 +1,8 @@
 # The module sys is of a library of its own, which this host does not install; tenon-std/tests/sys.rs
 # tests it where it is installed.
-(import sys)
+(import std.sys)
 
-# expect error: 3:9: import sys: this host does not provide the module sys (files, standard input and arguments)
+# expect error: 3:9: import std.sys: this host does not provide the module std.sys (files, standard input and arguments)
 
 # ---
 (read "a")

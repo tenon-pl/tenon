@@ -1,7 +1,7 @@
-# The module sym: the toy host's element type, a symbol, which every program opens.
+# The module toy.sym: the toy host's element type, a symbol, which every program opens.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (rust crate::toy)
 

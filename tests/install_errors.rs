@@ -42,7 +42,7 @@ const LIGHTS: &str = "(rust host)\n# A light.\n(type light <red | green>)\n# A l
 const CASES: &[Case] = &[
     case("type_of_a_tag", &[("w", "# T.\n(type t <b | c: [nope]>)\n# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:[t]) num)\n")], "lib/w.tn:2:18: unknown type nope in (type t <b | c: [nope]>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 t, X?, [X], (A, B) and A->B"),
     case("type_of_a_tag_unused", &[("w", "# T.\n(type t <b | c: [nope]>)\n")], "lib/w.tn:2:18: unknown type nope in (type t <b | c: [nope]>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 t, X?, [X], (A, B) and A->B"),
-    case("type_of_a_tag_used_elsewhere", &[("v", "(import w)\n# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:[t]) num)\n"), ("w", "# T.\n(type t <b | c: [nope]>)\n")], "lib/w.tn:2:18: unknown type nope in (type t <b | c: [nope]>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 t, X?, [X], (A, B) and A->B"),
+    case("type_of_a_tag_used_elsewhere", &[("v", "(import lib.w)\n# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:[t]) num)\n"), ("w", "# T.\n(type t <b | c: [nope]>)\n")], "lib/w.tn:2:18: unknown type nope in (type t <b | c: [nope]>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 t, X?, [X], (A, B) and A->B"),
     case("type_of_a_tag_of_a_type_in_a_type", &[("w", "# S.\n(type s <d: t>)\n# T.\n(type t <b | c: [nope]>)\n# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:[t]) num)\n")], "lib/w.tn:4:18: unknown type nope in (type t <b | c: [nope]>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 s t, X?, [X], (A, B) and A->B"),
     case("type_of_a_tag_used_by_a_trait", &[("w", "# E.\n(trait (e a) (m x:a) t)\n# T.\n(type t <b | c: nope>)\n")], "lib/w.tn:4:17: unknown type nope in (type t <b | c: nope>); known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 t, X?, [X], (A, B) and A->B"),
     case("tag_twice", &[("w", "# T.\n(type t <b | c | b>)\n# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:[t]) num)\n")], "lib/w.tn:2:18: tag b appears twice in <b | c | b>"),
@@ -62,47 +62,47 @@ const CASES: &[Case] = &[
     case("infix_level", &[("w", "(infix left 99 ~)\n# f.\n(extern @rust a::f (~ x:num y:num) num)\n")], "lib/w.tn:1:13: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found 99"),
     case("infix_level_unused", &[("w", "(infix left 99 ~)\n")], "lib/w.tn:1:13: expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found 99"),
     case("extern_symbol", &[("w", "(infix left 5 ~)\n# f.\n(extern (~ x:num y:num) num)\n")], "lib/w.tn:3:1: extern ~: ~ is no Rust name: write @rust PATH"),
-    case("extern_twice", &[("w", "# f.\n(extern (f x:num) num)\n# f.\n(extern (f x:num) num)\n")], "lib/w.tn:4:1: w.f is declared twice"),
-    case("method_twice", &[("w", "(import num)\n# T.\n(foreign t obj)\n(impl (eq t)\n  (extern @rust a::f @pure (== x:t y:t) num))\n(impl (eq t)\n  (extern @rust a::f @pure (== x:t y:t) num))\n")], "lib/w.tn:7:3: w.(eq t).== is declared twice"),
+    case("extern_twice", &[("w", "# f.\n(extern (f x:num) num)\n# f.\n(extern (f x:num) num)\n")], "lib/w.tn:4:1: lib.w.f is declared twice"),
+    case("method_twice", &[("w", "(import std.num)\n# T.\n(foreign t obj)\n(impl (eq t)\n  (extern @rust a::f @pure (== x:t y:t) num))\n(impl (eq t)\n  (extern @rust a::f @pure (== x:t y:t) num))\n")], "lib/w.tn:7:3: lib.w.(eq t).== is declared twice"),
     case("extern_parameter_type", &[("w", "# f.\n(extern (f x:num\n  y:(num num)) num)\n")], "lib/w.tn:3:5: f: num has no type parameters; found (num num), in y:(num num)"),
     case("trait_attribute", &[("w", "# Eg.\n(trait @hash (eg a) (m x:a) num)\n")], "lib/w.tn:2:8: unknown attribute @hash; known: @equality @order @display @rust"),
     case("trait_rust_name", &[("w", "(rust host)\n(infix none 4 ==)\n# Equality.\n(trait @rust host::Eq (eq a) @pure (== x:a y:a) num)\n")], "lib/w.tn:4:37: trait eq: == is no Rust name: write @rust NAME before the method"),
     case("trait_rust_keyword", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure (super x:a) num)\n")], "lib/w.tn:3:37: trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method"),
-    case("trait_no_rust", &[("t1", "(rust host)\n# Weighed.\n(trait (weighed a) (w x:a) num)\n# f.\n(extern @pure (f l:[a]) [a] where a: weighed)\n")], "lib/t1.tn:5:1: (extern @pure (t1.f l:[a]) [a] where a: t1.weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
+    case("trait_no_rust", &[("t1", "(rust host)\n# Weighed.\n(trait (weighed a) (w x:a) num)\n# f.\n(extern @pure (f l:[a]) [a] where a: weighed)\n")], "lib/t1.tn:5:1: (extern @pure (lib.t1.f l:[a]) [a] where a: t1.weighed): trait lib.t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
     case("trait_two_roles", &[("w", "(rust host)\n(infix none 4 ==)\n# Eg.\n(trait @equality @order @rust host::Eg (eg a) @pure @rust eq (== x:a y:a) num)\n")], "lib/w.tn:4:18: trait eg has one role; found @equality and @order"),
     case("trait_role_twice", &[("w", "(rust host)\n(infix none 4 ===)\n# Eg.\n(trait @equality @rust host::Eg (eq2 a) @pure @rust eq (=== x:a y:a) num)\n")], "lib/w.tn:4:8: @equality is declared on eq and on eq2: one trait has it"),
     case("trait_role_methods", &[("w", "(rust host)\n# Eg.\n(trait @order @rust host::Eg (eg a) @pure (lt x:a y:a) num)\n")], "lib/w.tn:3:8: trait eg: @order is on a trait whose methods are (== x:a y:a), or (< x:a y:a) and (<= x:a y:a), giving a type carried as word, or (show x:a) giving one carried as str"),
-    case("trait_operator_undeclared", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure @rust m (~ x:a y:a) a)\n")], "lib/w.tn:3:45: ~: no (infix ...) of module w declares ~ before it; a function with an operator name needs one"),
-    case("trait_operator_declared_after", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure @rust m (~ x:a y:a) a)\n(infix left 5 ~)\n")], "lib/w.tn:3:45: ~: no (infix ...) of module w declares ~ before it; a function with an operator name needs one"),
-    case("trait_operator_other_kind", &[("w", "(rust host)\n(infix left 5 ~)\n# Eg.\n(trait @rust host::Eg (eg a) @prefix @pure @rust m (~ x:a y:a) a)\n")], "lib/w.tn:4:53: @prefix ~: no (prefix ...) of module w declares ~ before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
+    case("trait_operator_undeclared", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure @rust m (~ x:a y:a) a)\n")], "lib/w.tn:3:45: ~: no (infix ...) of module lib.w declares ~ before it; a function with an operator name needs one"),
+    case("trait_operator_declared_after", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure @rust m (~ x:a y:a) a)\n(infix left 5 ~)\n")], "lib/w.tn:3:45: ~: no (infix ...) of module lib.w declares ~ before it; a function with an operator name needs one"),
+    case("trait_operator_other_kind", &[("w", "(rust host)\n(infix left 5 ~)\n# Eg.\n(trait @rust host::Eg (eg a) @prefix @pure @rust m (~ x:a y:a) a)\n")], "lib/w.tn:4:53: @prefix ~: no (prefix ...) of module lib.w declares ~ before it; a function with an operator name needs one; it is declared infix: write it without @prefix"),
     case("trait_operator_operands", &[("w", "(rust host)\n(prefix 7 ~)\n# Eg.\n(trait @rust host::Eg (eg a) @prefix @pure @rust m (~ x:a y:a) a)\n")], "lib/w.tn:4:53: @prefix ~: a prefix operator takes one operand"),
     case("trait_rust_name_alone", &[("w", "# Eg.\n(trait (eg a) @pure @rust m (m x:a) num)\n")], "lib/w.tn:2:30: trait eg: m has a Rust name, and the trait no @rust PATH"),
     case("blank_in_an_extern_parameter", &[("w", "# f.\n(extern @pure (f x:[_]) num)\n")], "lib/w.tn:2:21: f: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type, in x:[_]"),
     case("blank_in_an_extern_result", &[("w", "# f.\n(extern @pure (f x:num) _)\n")], "lib/w.tn:2:25: f: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type"),
-    Case { name: "blank_in_a_type", sources: &[("w", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import w)\n(def (f x) x)", error: "lib/w.tn:2:20: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
-    Case { name: "blank_in_a_type_of_a_dotted_module", sources: &[("w.v", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import w.v)\n(def (f x) x)", error: "lib/w/v.tn:2:20: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
+    Case { name: "blank_in_a_type", sources: &[("w", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import lib.w)\n(def (f x) x)", error: "lib/w.tn:2:20: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
+    Case { name: "blank_in_a_type_of_a_dotted_module", sources: &[("w.v", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import lib.w.v)\n(def (f x) x)", error: "lib/w/v.tn:2:20: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
     case("blank_in_a_trait", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure (m x:_) num)\n")], "lib/w.tn:3:41: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type"),
-    Case { name: "blank_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:_) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:38: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
-    Case { name: "tail_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @tail x:w) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:36: show: @tail: the parameters of a method take no attributes but @signed and @nonzero" },
-    Case { name: "at_on_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @at @pure (show x:w) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:24: show: the extern of a method takes the attributes @prefix, @pure and @rust; found @at" },
-    Case { name: "literal_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @literal x) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:36: show: @literal: the parameters of a method take no attributes but @signed and @nonzero" },
-    Case { name: "signed_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @signed x:w) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:44: show: @signed x: only the operand of a prefix operator, of a foreign type, is @signed" },
-    Case { name: "nonzero_of_a_type_the_trait_writes", sources: &[("w", "(import num)\n(rust host)\n# A w.\n(foreign w obj)\n# Cuts.\n(trait @rust host::Cut (cut a) @pure (cut x:a n:num) a)\n(impl (cut w) (extern @pure (cut x:w @nonzero n:num) w))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:7:47: cut: @nonzero n: trait cut writes num for this parameter, and a literal tells the implementation only where it writes a" },
+    Case { name: "blank_in_an_impl_method", sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:_) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:38: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
+    Case { name: "tail_in_an_impl_method", sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @tail x:w) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:36: show: @tail: the parameters of a method take no attributes but @signed and @nonzero" },
+    Case { name: "at_on_an_impl_method", sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @at @pure (show x:w) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:24: show: the extern of a method takes the attributes @prefix, @pure and @rust; found @at" },
+    Case { name: "literal_in_an_impl_method", sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @literal x) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:36: show: @literal: the parameters of a method take no attributes but @signed and @nonzero" },
+    Case { name: "signed_in_an_impl_method", sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @signed x:w) text))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:5:44: show: @signed x: only the operand of a prefix operator, of a foreign type, is @signed" },
+    Case { name: "nonzero_of_a_type_the_trait_writes", sources: &[("w", "(import std.num)\n(rust host)\n# A w.\n(foreign w obj)\n# Cuts.\n(trait @rust host::Cut (cut a) @pure (cut x:a n:num) a)\n(impl (cut w) (extern @pure (cut x:w @nonzero n:num) w))\n")], opens: &["w"], first: false, program: "", error: "lib/w.tn:7:47: cut: @nonzero n: trait cut writes num for this parameter, and a literal tells the implementation only where it writes a" },
     case("blank_parameter_of_a_foreign_type", &[("w", "# W.\n(foreign (w _) obj)\n")], "lib/w.tn:2:13: expected a type parameter or ) in (foreign (w ...), found _, a word of the language, which is no name"),
     Case {
         name: "where_names_another_source",
-        sources: &[("t1", "(rust host)\n# Weighed.\n(trait @rust host::Weighed (weighed a) @pure (w x:a) num)\n"), ("t2", "# f.\n(extern @pure (f l:[a]) [a] where a: t1.weighed)\n")],
+        sources: &[("t1", "(rust host)\n# Weighed.\n(trait @rust host::Weighed (weighed a) @pure (w x:a) num)\n"), ("t2", "# f.\n(extern @pure (f l:[a]) [a] where a: lib.t1.weighed)\n")],
         opens: &[],
         first: false,
-        program: "(import t2)\n(def (f x) (t2.f x))",
+        program: "(import lib.t2)\n(def (f x) (t2.f x))",
         error: "(f x:[a]) [a] where a: t1.weighed",
     },
     Case {
         name: "one_letter_type_in_extern",
-        sources: &[("w", "(import num)\n# A type of one letter.\n(type t <tq: num>)\n# g.\n(extern @pure (g x:t y:a) a)\n")],
+        sources: &[("w", "(import std.num)\n# A type of one letter.\n(type t <tq: num>)\n# g.\n(extern @pure (g x:t y:a) a)\n")],
         opens: &[],
         first: false,
-        program: "(import w)\n(def (f x) (w.g x 1))",
+        program: "(import lib.w)\n(def (f x) (w.g x 1))",
         error: "(f x:t) num",
     },
     Case {
@@ -142,7 +142,7 @@ const CASES: &[Case] = &[
         sources: &[("w1", "# A tally.\n(foreign tally obj)\n"), ("w2", "# Another tally.\n(foreign tally obj)\n")],
         opens: &[],
         first: false,
-        program: "(import @qualified w1)\n(import @qualified w2)\n(def (f x:w1.tally y:w2.tally) x)",
+        program: "(import @qualified lib.w1)\n(import @qualified lib.w2)\n(def (f x:w1.tally y:w2.tally) x)",
         error: "(f x:w1.tally y:w2.tally) w1.tally",
     },
     Case {
@@ -161,14 +161,14 @@ const CASES: &[Case] = &[
         program: "(def (f x:w1.tally) x)",
         error: "(f x:w1.tally) w1.tally",
     },
-    case("a_foreign_type_and_an_alias_of_one_name", &[("w", "# A t.\n(foreign t obj)\n# Another t.\n(type t <z>)\n")], "lib/w.tn:4:7: type t is a foreign type of module w"),
-    case("trait_named_after_a_foreign_type", &[("w", "# A t.\n(foreign t obj)\n# An eg.\n(trait (t a) (m x:a) num)\n")], "lib/w.tn:4:9: trait t has the name of a type of module w"),
+    case("a_foreign_type_and_an_alias_of_one_name", &[("w", "# A t.\n(foreign t obj)\n# Another t.\n(type t <z>)\n")], "lib/w.tn:4:7: type t is a foreign type of module lib.w"),
+    case("trait_named_after_a_foreign_type", &[("w", "# A t.\n(foreign t obj)\n# An eg.\n(trait (t a) (m x:a) num)\n")], "lib/w.tn:4:9: trait t has the name of a type of module lib.w"),
     Case {
         name: "a_type_named_a_in_full",
         sources: &[("w", "# A type named a.\n(foreign a obj)\n")],
         opens: &[],
         first: false,
-        program: "(import @qualified w)\n(def (f x:w.a) x)",
+        program: "(import @qualified lib.w)\n(def (f x:w.a) x)",
         error: "(f x:w.a) w.a",
     },
     Case {
@@ -177,7 +177,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(def (f x:w.a) x)",
-        error: "<source>:1:11: type w.a of parameter x: no module w; this program does not import w: (import w)",
+        error: "<source>:1:11: type w.a of parameter x: no module w; this program does not import lib.w: (import lib.w)",
     },
     case("foreign_params_twice", &[("w", "# A type.\n(foreign (w key key) obj)\n")], "lib/w.tn:2:17: w: the parameters of a type are distinct; found key twice"),
     case("declared_alias_params_twice", &[("w", "# A box.\n(type (box item item) <box: item>)\n")], "lib/w.tn:2:17: box: the parameters of a type are distinct; found item twice"),
@@ -196,7 +196,7 @@ const CASES: &[Case] = &[
         sources: &[("w", WIDE), ("s", "# The number of w.\n(extern (spread w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num)\n")],
         opens: &[],
         first: false,
-        program: "(import s)\n(def (f w) (spread w))",
+        program: "(import lib.s)\n(def (f w) (spread w))",
         error: "(f w:{a->b c->d e->f g->h i->j k->l m->n o->p q->r s->t u->v w->x y->z a1->b1}) num",
     },
     case("body_writes_its_notation", &[("w", "# A list of its own.\n(type @written \"_%\" (chain a) <end | link: (a, a%)>)\n")], "lib/w.tn:2:49: chain: the body of a type with a notation does not write it by \"_%\""),
@@ -210,7 +210,7 @@ const CASES: &[Case] = &[
         sources: &[
             ("w1", "# A light.\n(type light <red | green>)\n"),
             ("w2", "# A light too.\n(type light <amber | blue>)\n"),
-            ("w3", "# The first.\n(extern (first t:light) num)\n(import w1)\n(import w2)\n"),
+            ("w3", "# The first.\n(extern (first t:light) num)\n(import lib.w1)\n(import lib.w2)\n"),
         ],
         opens: &["w1", "w2"],
         first: false,
@@ -222,7 +222,7 @@ const CASES: &[Case] = &[
         &[
             ("w1", "# An eg.\n(trait (eg a) (m x:a) num)\n"),
             ("w2", "# Another eg.\n(trait (eg a) (m x:a) num)\n"),
-            ("w3", "# The first.\n(extern (first l:[a]) a where a: eg)\n(import w1)\n(import w2)\n"),
+            ("w3", "# The first.\n(extern (first l:[a]) a where a: eg)\n(import lib.w1)\n(import lib.w2)\n"),
         ],
         "lib/w3.tn:2:34: first: eg is ambiguous: w1.eg and w2.eg are both visible; write one of them",
     ),
@@ -230,33 +230,33 @@ const CASES: &[Case] = &[
         name: "alias_of_its_own_module_first",
         sources: &[
             ("w1", "# A light.\n(type light <red | green>)\n"),
-            ("w3", "# A light of its own.\n(type light <amber | blue>)\n# The first.\n(extern (pick t:light) num)\n(import w1)\n"),
+            ("w3", "# A light of its own.\n(type light <amber | blue>)\n# The first.\n(extern (pick t:light) num)\n(import lib.w1)\n"),
         ],
         opens: &[],
         first: false,
-        program: "(import w3)\n(def (f x) (pick x))",
+        program: "(import lib.w3)\n(def (f x) (pick x))",
         error: "(f x:light) num",
     },
     Case {
         name: "alias_of_its_own_module_before_a_foreign_type",
         sources: &[
             ("w1", "# A tally.\n(foreign tally obj)\n"),
-            ("w3", "# A tally of its own.\n(type tally <z>)\n# The first.\n(extern (pick t:tally) num)\n(import w1)\n"),
+            ("w3", "# A tally of its own.\n(type tally <z>)\n# The first.\n(extern (pick t:tally) num)\n(import lib.w1)\n"),
         ],
         opens: &[],
         first: false,
-        program: "(import w3)\n(def (f x) (pick x))",
+        program: "(import lib.w3)\n(def (f x) (pick x))",
         error: "(f x:tally) num",
     },
     Case {
         name: "trait_of_its_own_module_first",
         sources: &[
             ("w1", "# An eg.\n(trait (eg a) (m x:a) num)\n"),
-            ("w3", "(rust host)\n# An eg of its own.\n(trait @rust host::Eg (eg a) (n x:a) num)\n# The first.\n(extern (pick l:[a]) a where a: eg)\n(import w1)\n"),
+            ("w3", "(rust host)\n# An eg of its own.\n(trait @rust host::Eg (eg a) (n x:a) num)\n# The first.\n(extern (pick l:[a]) a where a: eg)\n(import lib.w1)\n"),
         ],
         opens: &[],
         first: false,
-        program: "(import w3)\n(def (f l) (pick l))",
+        program: "(import lib.w3)\n(def (f l) (pick l))",
         error: "(f l:[a]) a where a: eg",
     },
     case("rust_path_mark", &[("w", "# A cell.\n(foreign @rust m::Cell<$b> (cell a) obj)\n")], "lib/w.tn:2:10: cell: $b in its Rust path names no type parameter of cell"),
@@ -268,7 +268,7 @@ const CASES: &[Case] = &[
     first("option_recursive", &[("w", "# A chain.\n(type @rust Option (chain a) <end | link: (chain a)>)\n")], "lib/w.tn:2:7: chain: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in (chain a) <none | some: a>"),
     Case {
         name: "impl_method",
-        sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:num) text))\n")],
+        sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:num) text))\n")],
         opens: &["w"],
         first: false,
         program: "",
@@ -276,7 +276,7 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "impl_method_names",
-        sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (shown x:w) text))\n")],
+        sources: &[("w", "(import std.io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (shown x:w) text))\n")],
         opens: &["w"],
         first: false,
         program: "",
@@ -284,39 +284,39 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "import_twice",
-        sources: &[("w", LIGHTS), ("t", "(import w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        sources: &[("w", LIGHTS), ("t", "(import lib.w)\n(import lib.w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
         opens: &[],
         first: false,
-        program: "(import t)\n(def (f x y z) (t.f x y z))",
+        program: "(import lib.t)\n(def (f x y z) (t.f x y z))",
         error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
     },
     Case {
         name: "import_qualified_then_open",
-        sources: &[("w", LIGHTS), ("t", "(import @qualified w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        sources: &[("w", LIGHTS), ("t", "(import @qualified lib.w)\n(import lib.w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
         opens: &[],
         first: false,
-        program: "(import t)\n(def (f x y z) (t.f x y z))",
+        program: "(import lib.t)\n(def (f x y z) (t.f x y z))",
         error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
     },
     Case {
         name: "import_open_then_qualified",
-        sources: &[("w", LIGHTS), ("t", "(import w)\n(import @qualified w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        sources: &[("w", LIGHTS), ("t", "(import lib.w)\n(import @qualified lib.w)\n(import lib.w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
         opens: &[],
         first: false,
-        program: "(import t)\n(def (f x y z) (t.f x y z))",
+        program: "(import lib.t)\n(def (f x y z) (t.f x y z))",
         error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
     },
     Case {
         name: "import_twice_in_a_program_too",
-        sources: &[("w", LIGHTS), ("t", "(import w)\n(import w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        sources: &[("w", LIGHTS), ("t", "(import lib.w)\n(import lib.w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
         opens: &[],
         first: false,
-        program: "(import t)\n(import w)\n(import w)\n(def (f x y z) (t.f x y z))",
+        program: "(import lib.t)\n(import lib.w)\n(import lib.w)\n(def (f x y z) (t.f x y z))",
         error: "(f x:light y:lamp z:a) num where a: weighed",
     },
     Case {
         name: "import_qualified_twice",
-        sources: &[("w", LIGHTS), ("t", "(import @qualified w)\n(import @qualified w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
+        sources: &[("w", LIGHTS), ("t", "(import @qualified lib.w)\n(import @qualified lib.w)\n# f.\n(extern @pure (f x:light y:lamp z:a) num where a: weighed)\n")],
         opens: &[],
         first: false,
         program: "",
@@ -332,11 +332,11 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "import_twice_in_a_message",
-        sources: &[("t", "(import io)\n(import io)\n(rust host)\n# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern (f x:text y:a) text where a: plain)\n")],
+        sources: &[("t", "(import std.io)\n(import std.io)\n(rust host)\n# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern (f x:text y:a) text where a: plain)\n")],
         opens: &[],
         first: false,
         program: "",
-        error: "lib/t.tn:7:1: (extern (t.f x:text y:a) text where a: t.plain): trait t.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source",
+        error: "lib/t.tn:7:1: (extern (lib.t.f x:text y:a) text where a: t.plain): trait lib.t.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source",
     },
     case("unclosed", &[("w", "# A w.\n(foreign w obj\n# A v.\n(foreign v obj)\n")], "lib/w.tn:2:1: unclosed form: (foreign w obj"),
     case("closed_twice", &[("v", "# A v.\n(foreign v obj)\n"), ("a.w", "# A w.\n(foreign w obj))\n")], "lib/a/w.tn:2:16: unexpected ): it closes no ("),
@@ -374,11 +374,11 @@ const METHOD_CASES: &[(&str, &str, &str, &str)] = &[
     ("where_letter", "(impl (eq w) (extern @rust a::b @pure (== x:w y:w) num where b: eq))", "6:62", "b in where is no type variable of (extern @rust a::b @pure (== x:w y:w) num where b: eq)"),
     ("where_trait", "(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: nosuch))\n# A v.\n(foreign (v a) obj)", "6:77", "unknown trait nosuch"),
     ("where_trait_declared_after", "(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: weighed))\n# A v.\n(foreign (v a) obj)\n# Weighed.\n(trait (weighed a) (weigh x:a) num)", "6:77", "unknown trait weighed"),
-    ("where_trait_without_rust", "# Weighed.\n(trait (weighed a) (weigh x:a) num)\n# A v.\n(foreign (v a) obj)\n(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: weighed))", "10:18", "(extern @pure (w.(eq (v a)).== x:(v a) y:(v a)) num where a: weighed): trait w.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
+    ("where_trait_without_rust", "# Weighed.\n(trait (weighed a) (weigh x:a) num)\n# A v.\n(foreign (v a) obj)\n(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: weighed))", "10:18", "(extern @pure (lib.w.(eq (v a)).== x:(v a) y:(v a)) num where a: weighed): trait lib.w.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
 ];
 
 /// The items before those of a case of `METHOD_CASES`.
-const METHODS: &str = "(import io)\n(import num)\n(rust host)\n# A w.\n(foreign w obj)\n";
+const METHODS: &str = "(import std.io)\n(import std.num)\n(rust host)\n# A w.\n(foreign w obj)\n";
 
 #[test]
 fn what_is_installed_is_asked_for_after_install() {
@@ -399,7 +399,7 @@ fn shown(e: &tenon_lang::Error) -> String {
 fn library(c: &Case) -> Library {
     let mut l = Library::declared("lib");
     for (m, text) in c.sources {
-        l.source(m, format!("{text}\n(import num)\n").leak(), "a test");
+        l.source(m, format!("{text}\n(import std.num)\n").leak(), "a test");
     }
     for m in c.opens {
         l.opens(m);
@@ -470,7 +470,7 @@ fn methods_that_do_not_fit_their_trait_are_reported() {
             println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
             return;
         }
-        let r = tenon_lang::install(vec![tenon_std::library(), l]).and_then(|_| tenon_lang::Program::new().read("(import w)\n1".to_string()).map(|_| ()));
+        let r = tenon_lang::install(vec![tenon_std::library(), l]).and_then(|_| tenon_lang::Program::new().read("(import lib.w)\n1".to_string()).map(|_| ()));
         println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
         return;
     }
@@ -490,10 +490,10 @@ fn shown_w(_: i64) -> String {
 #[test]
 fn a_method_with_code_that_does_not_fit_is_reported() {
     const TEST: &str = "a_method_with_code_that_does_not_fit_is_reported";
-    const SOURCE: &str = "(import io)\n(import num)\n(rust install_errors)\n# A w.\n(type w <wa | wb>)\n(impl (show w) (extern @pure @rust install_errors::shown_w SIG))\n";
+    const SOURCE: &str = "(import std.io)\n(import std.num)\n(rust install_errors)\n# A w.\n(type w <wa | wb>)\n(impl (show w) (extern @pure @rust install_errors::shown_w SIG))\n";
     let cases = [
         ("signature", "(show x:num) text", "(extern @pure @rust install_errors::shown_w (show x:num) text): the method show of (show w) is declared (show x:w) text"),
-        ("code", "(show x:w) text", "(extern @pure (w.(show w).show x:w) text): install_errors::shown_w (fn(i64) -> alloc::string::String) takes a word as parameter 1"),
+        ("code", "(show x:w) text", "(extern @pure (lib.w.(show w).show x:w) text): install_errors::shown_w (fn(i64) -> alloc::string::String) takes a word as parameter 1"),
     ];
     if let Ok(name) = std::env::var(CASE) {
         let (_, sig, _) = cases.iter().find(|c| c.0 == name).expect("a case");

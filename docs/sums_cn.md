@@ -32,7 +32,7 @@
 
 **`X?` 是和类型**
 
-- `X?` 是模块 `opt` 的类型定义 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
+- `X?` 是模块 `std.opt` 的类型定义 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)` 的写法（它的写法 `@written "_?"`，《[词法和语法](syntax_cn.md#types)》 第 4 节）。每个程序打开 `opt`，所以上面的 `some`、`none` 是它的标签。
 - `(opt num)` 和 `num?` 是同一个类型：`case` 拆 `(list.index 0 l)` 给出的值，`(some 3)` 能给要 `num?` 的地方。
 - 标签相同的别的类型定义（`(type (maybe a) <none | some: a>)`）是另一个类型：它的值不能给要 `X?` 的地方，反过来也不行；`X?` 的实现、接点和 `else` 它都没有。它的标签 `some`、`none` 是程序自己的，所以有了它之后不带模块的 `some`、`none` 是程序的：std 的写 `opt.some`、`opt.none`（第 3 节）。
 - 本文的例子在 `tests/lang/eval-sum.tn`、`infer-sum.tn`、`parse-sum.tn`、`nested-patterns.tn`、`eval-opt.tn` 里运行。
@@ -115,7 +115,7 @@
 **`@written`**
 
 - `@written "_?"` 让 `X?` 读成这个类型给参数 `X`，它的类型打印成 `X?`（签名、报错里照写 `num?`、`a?`）。模式的规则和报错见《[词法和语法](syntax_cn.md#types)》 第 4 节。
-- std 的模块 `opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
+- std 的模块 `std.opt` 写 `(type @written "_?" @rust Option @default else (opt a) <none | some: a>)`；登记的源的写法在读任何签名之前读好。
 - 它只管写法。`X?` 的值怎样交给下一步，由程序和库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#junctions)》 第 3 节）；核心不按名字认。
 
 **`@rust Option`**
@@ -467,7 +467,7 @@ l |> (case (some v) v + 1 none 0)          # [2, 3]：经 map 对每个元素，
 类型定义上的 `@default F` 给出一个函数：这个类型的值用在要它带的类型的地方时，报错提示用它。
 
 ```text
-(type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # 模块 opt
+(type @written "_?" @rust Option @default else (opt a) <none | some: a>)     # 模块 std.opt
 ```
 
 - `@default F` 写在 `(type` 之后，只用于提示；没写 `@default` 的类型定义不提示。

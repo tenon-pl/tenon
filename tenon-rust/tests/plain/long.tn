@@ -1,8 +1,8 @@
 # The module long of plain-lib (tests/plain-lib): Rust tuples of more than 12 positions, and what
 # a conversion of a program calls.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 (import plain)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)

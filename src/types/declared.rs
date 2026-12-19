@@ -208,7 +208,8 @@ type Alias = (Full, Vec<Sym>, Ty);
 /// Where declarations are read, the alias the written name `w` names; `None` elsewhere.
 pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, CheckError>> {
     let s = scope()?;
-    let found: Vec<Full> = match crate::parse::names::qualified(w) {
+    let written = crate::parse::names::qualified(w);
+    let found: Vec<Full> = match written {
         Some((m, n)) => {
             let n = Sym::of(n);
             types_at(Sym::of(m), n)?.into_iter().map(|m| Full::new(m, n)).collect()
@@ -216,7 +217,9 @@ pub(crate) fn lookup(w: &str) -> Option<Result<Option<Alias>, CheckError>> {
         None => having(&s, Sym::of(w)).into_iter().map(|m| Full::new(m, Sym::of(w))).collect(),
     };
     let found: Vec<&Declared> = found.into_iter().filter_map(|f| find(f, &s)).collect();
+    let unread = || crate::parse::names::not_imported(written?.0, &reached(&s));
     Some(match found[..] {
+        [] if let Some(e) = unread() && crate::types::foreign_named(w) == Ok(None) => Err(e.into()),
         [] => Ok(None),
         [d] => ty(d, &s).map(|t| Some((d.full, d.params.clone(), t))),
         _ => {

@@ -1,4 +1,4 @@
-//! The Rust of the module `sys`, a library of its own (`library`), which a host adds where its
+//! The Rust of the module `std.sys`, a library of its own (`library`), which a host adds where its
 //! programs may use files, standard input and arguments.
 
 use super::{List, sys};
@@ -7,16 +7,19 @@ use std::path::Path;
 use std::sync::Arc;
 use tenon_lang::{Cx, Error, Library, RunStep, Step, Value};
 
-/// The module `sys` as a library, which a host installs after `tenon_std::library`.
+/// The library's name and its one module's.
+const NAME: &str = "std.sys";
+
+/// The module `std.sys` as a library, which a host installs after `tenon_std::library`.
 pub fn library() -> Library {
-    let mut l = Library::new("sys");
-    l.source(super::SYS.0, include_str!("sys.tn"), super::SYS.1);
-    l.typed("sys.read_with", named!(sys::read_with::<Value, RunStep<Arc<str>, Value>, RunStep<Arc<str>, Value>>));
-    l.typed("sys.write_with", named!(sys::write_with::<Value, RunStep<i64, Value>, RunStep<Arc<str>, Value>>));
-    l.typed("sys.append_with", named!(sys::append_with::<Value, RunStep<i64, Value>, RunStep<Arc<str>, Value>>));
-    l.typed("sys.stdin_with", named!(sys::stdin_with::<Value, RunStep<Arc<str>, Value>, RunStep<Arc<str>, Value>>));
-    l.typed("sys.args", named!(sys::args));
-    l.typed("sys.fail_with", named!(sys::fail_with::<Value>));
+    let mut l = Library::new(NAME);
+    l.source(NAME, include_str!("sys.tn"), super::SYS.1);
+    l.typed("std.sys.read_with", named!(sys::read_with::<Value, RunStep<Arc<str>, Value>, RunStep<Arc<str>, Value>>));
+    l.typed("std.sys.write_with", named!(sys::write_with::<Value, RunStep<i64, Value>, RunStep<Arc<str>, Value>>));
+    l.typed("std.sys.append_with", named!(sys::append_with::<Value, RunStep<i64, Value>, RunStep<Arc<str>, Value>>));
+    l.typed("std.sys.stdin_with", named!(sys::stdin_with::<Value, RunStep<Arc<str>, Value>, RunStep<Arc<str>, Value>>));
+    l.typed("std.sys.args", named!(sys::args));
+    l.typed("std.sys.fail_with", named!(sys::fail_with::<Value>));
     l
 }
 

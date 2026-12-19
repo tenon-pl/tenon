@@ -1,10 +1,10 @@
 # The module context of aware-lib (tests/aware-lib): functions that take the run's context, and
 # functions that take none.
 
-(import num)
-(import io)
-(import list)
-(import opt)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::context)

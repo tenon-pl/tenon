@@ -61,11 +61,12 @@ pub struct Import {
 }
 
 impl Compiled {
-    /// The signature of the latest `def` named `name` (short or full), else the type of the global variable a top-level item of that name defines or of the
+    /// The signature of the latest `def` named `name`, with its module as the program writes it or without, else the type of the global variable a top-level item of that name defines or of the
     /// function variable a top-level step binds.
     pub fn signature(&self, name: &str) -> Option<String> {
         let full = crate::sym::Full::of_text(name);
-        let is = |n: crate::sym::Full| n == full || full.module().is_empty() && n.name() == full.name();
+        let named = self.in_names(|| crate::parse::names::with(|s| s.named(crate::Sym::of(name))));
+        let is = |n: crate::sym::Full| n == full || named.contains(&n) || full.module().is_empty() && n.name() == full.name();
         self.in_names(|| {
             if let Some(d) = self.defs.iter().rev().find(|d| !d.method && is(d.full())) {
                 return Some(super::defs::sig_comment(d, None));

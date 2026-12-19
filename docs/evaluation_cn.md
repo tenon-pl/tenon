@@ -288,7 +288,7 @@ t |> show                         # "7"
 
 三条原则：
 
-1. **没有内置或预置的接点**：核心和 std 的模块（`opt`、`list`、`pipe`……）都不定义接点和转换；要用的库或程序自己写。本文的例子用第 3.2 节的那一组。
+1. **没有内置或预置的接点**：核心和 std 的模块（`std.opt`、`std.list`、`std.pipe`……）都不定义接点和转换；要用的库或程序自己写。本文的例子用第 3.2 节的那一组。
 2. **每个接点在检查时唯一定下**：用哪个定义、经不经转换都在运行前定；分不出（几个一样具体、取决于还没定的类型）就是检查错误，运行时从不选。
 3. **没有接点定义时，没有值往下交**：
    - 每一步单独求值，管线的值是最后一步的值；
@@ -436,7 +436,7 @@ t |> show                         # "7"
 - **声明处是类型变量的位置照原样收值**，不管这次调用里那个变量是什么类型：`(def (s2 x y) (x == y))` 的 `x` 和 `y` 是 `x:a`、`y:a`，收到的值类型相同；给参数 `p:a->b` 的函数给出的也一样。所以哪个参数先检查不要紧：`(s2 1 (some 1))` 和 `(s2 (some 1) 1)` 都是错。
 - **最外层的类型构造相同的两个类型之间没有转换**，不管里面是什么：`num?` 不变成 `num??`，`[num]` 不变成 `[num?]`，一个元组也不变成位置个数相同的另一个。要就写出来：`(opt.some o)`、`(list.map opt.some l)`。在两个这样的类型之间定义 `@convert` 是错。
 - 转换不串：`num` 到 `[num?]` 不经两个。
-- `X?` 给要 `X` 的地方没有转换，是检查错误。要的是一个 `num` 时由 `(else D X)`（模块 `opt`，照 `(else d:a x:a?) a` 用，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）给出：`((else 0 o) < 3)`。
+- `X?` 给要 `X` 的地方没有转换，是检查错误。要的是一个 `num` 时由 `(else D X)`（模块 `std.opt`，照 `(else d:a x:a?) a` 用，《[表达式](expressions_cn.md#numeric-functions)》 第 3 节）给出：`((else 0 o) < 3)`。
 
 <details>
 <summary>例子</summary>
@@ -618,10 +618,10 @@ l |> (double + 1)          # [11, 15]：map
 <details>
 <summary>例子</summary>
 
-`text` 不由任何库打开；写了 `(import text)` 时，`length` 是 `list.length (l:[a]) num` 或 `text.length (s:text) num`：
+`text` 不由任何库打开；写了 `(import std.text)` 时，`length` 是 `list.length (l:[a]) num` 或 `text.length (s:text) num`：
 
 ```tenon
-(import text)
+(import std.text)
 names = ["ab", "c"]
 (print (length names) (length "xyz"))   # 写出 2 3
 names |> length |> print                # 写出 2，给出 2：list.length 原样收 names，所以经 map 的 text.length 不算
@@ -646,7 +646,7 @@ x = (min [3, 1, 2])              # num.min 要列表有 ord，所以是 list.min
 
 **报错**
 
-- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：`(import text)` 后的 `(def (f x) (length x))`；`f` 的用法不算。
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：`(import std.text)` 后的 `(def (f x) (length x))`；`f` 的用法不算。
 - `wide fits none of its functions here: m.wide (x:num) [num] takes x:num, and it gets [num]; n.wide (x:text) [text] takes x:text, and it gets [num]`：`(wide [1])`；每个一条原因，至多四个，再写还有几个。
 - `min fits none of its functions here: list.min (l:[a]) a? where a: ord needs ord, and t has no ord; num.min (x:a y:a) a where a: ord needs ord, and [t] has no ord`：`x = (min l)`，`l` 是没有 `ord` 的 `(type t <a: num>)` 的列表。写出的是没有 impl 的那个类型，它可以是函数所收的类型的一部分。类型还不知道时就只剩一个、已经选定的，报的是写它全名时的错误：`list.min: t has no ord: write (impl (ord t) ...)`。
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`

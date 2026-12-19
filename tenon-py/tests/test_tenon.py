@@ -40,7 +40,7 @@ def test_floats():
     assert math.copysign(1.0, tenon.run("0.0 * (0.0 - 1.0)")) == -1.0
     assert tenon.run("(concat (one 0.5) (one 2.0e-3))") == [0.5, 0.002]
     assert tenon.run("(index 0 (one 1.5))") == 1.5
-    p = tenon.Program('(import f64)\n((round 2.5), (f64 0xffffffffffffffff_u64), (f64 3), (num inf))')
+    p = tenon.Program('(import std.f64)\n((round 2.5), (f64 0xffffffffffffffff_u64), (f64 3), (num inf))')
     assert p.value_type == "(f64, f64, f64, num)"
     assert p.run() == (3.0, 2.0**64, 3.0, 2**63 - 1)
     s = tenon.Session()
@@ -49,11 +49,11 @@ def test_floats():
 
 
 def test_a_map_is_a_foreign_value():
-    d = tenon.run('(import dict)\n(of [("b", 2), ("a", 1)])')
+    d = tenon.run('(import std.dict)\n(of [("b", 2), ("a", 1)])')
     assert (type(d), d.type_name, str(d), repr(d)) == (tenon.Foreign, "dict", "{a: 1, b: 2}", "<dict {a: 1, b: 2}>")
-    assert d == tenon.run('(import dict)\n(put "b" 2 (of [("a", 1)]))') and d != tenon.run('(import dict)\n(of [("a", 1)])')
-    assert dict(tenon.run('(import dict)\n(entries (of [("b", 2), ("a", 1)]))')) == {"a": 1, "b": 2}
-    assert str(tenon.run('(import dict)\n(of [(1, (some 2)), (2, none)])')) == "{1: (some 2), 2: none}"
+    assert d == tenon.run('(import std.dict)\n(put "b" 2 (of [("a", 1)]))') and d != tenon.run('(import std.dict)\n(of [("a", 1)])')
+    assert dict(tenon.run('(import std.dict)\n(entries (of [("b", 2), ("a", 1)]))')) == {"a": 1, "b": 2}
+    assert str(tenon.run('(import std.dict)\n(of [(1, (some 2)), (2, none)])')) == "{1: (some 2), 2: none}"
 
 
 def test_number_types():
@@ -404,9 +404,9 @@ def test_session_queries(tmp_path, monkeypatch):
     assert s.browse() == "# defined by def:\n(program.inc n:num) num\n# variables:\nprogram.k:num\n"
     assert s.show() == "# (inc n:num) num\n(def (inc n:num) n + 1)\nk = 5\n"
     assert s.complete("in") == ["inc", "index", "inf"]
-    with pytest.raises(tenon.Error, match="^import list: every program opens list$"):
-        s.load("list")
-    assert s.load("f64") is None and s.history.endswith("k = 5\n:load f64\n")
+    with pytest.raises(tenon.Error, match=r"^import std\.list: every program opens std\.list$"):
+        s.load("std.list")
+    assert s.load("std.f64") is None and s.history.endswith("k = 5\n:load std.f64\n")
     for f in (lambda: s.info("nosuch"), lambda: s.browse("nosuch"), lambda: s.type_of("k = 5"), lambda: s.load("nosuch")):
         with pytest.raises(tenon.Error):
             f()
@@ -432,7 +432,7 @@ def test_output_error_comes_before_the_error_of_the_run():
     assert out == ["a\n", "b\n"], "the run goes on"
 
 
-SYS_OFF = r"import sys: this host does not provide the module sys \(files, standard input and arguments\)$"
+SYS_OFF = r"import std\.sys: this host does not provide the module std\.sys \(files, standard input and arguments\)$"
 
 
 def in_a_process(code, cwd, text=""):
@@ -445,7 +445,7 @@ def in_a_process(code, cwd, text=""):
 def test_sys_is_off_unless_turned_on():
     for run in (tenon.run, tenon.Session().feed):
         with pytest.raises(tenon.Error, match=SYS_OFF):
-            run("(import sys)")
+            run("(import std.sys)")
     with pytest.raises(tenon.Error, match="^use_sys comes before the first program or session: the libraries are installed$"):
         tenon.use_sys()
 
@@ -453,16 +453,16 @@ def test_sys_is_off_unless_turned_on():
 def test_use_sys(tmp_path):
     code = """
 tenon.use_sys(["a", "b c"])
-print(tenon.run('(import sys)\\n(must (write "x.txt" "1"))\\n(show args) + (must (read "x.txt")) + (must stdin)'))
+print(tenon.run('(import std.sys)\\n(must (write "x.txt" "1"))\\n(show args) + (must (read "x.txt")) + (must stdin)'))
 s = tenon.Session()
-s.feed("(import sys)")
+s.feed("(import std.sys)")
 print(s.feed("args"), s.feed("(length args)"))
 try:
-    tenon.run('(import sys)\\n(must (read "no.txt"))')
+    tenon.run('(import std.sys)\\n(must (read "no.txt"))')
 except tenon.Error as e:
     print(e)
 tenon.use_sys()
-print(tenon.run("(import sys)\\nargs"))
+print(tenon.run("(import std.sys)\\nargs"))
 """
     assert in_a_process(code, tmp_path, "in") == "[a, b c]1in\n['a', 'b c'] 2\n<source>:2:1: cannot read no.txt: not found\n[]\n"
     assert (tmp_path / "x.txt").read_bytes() == b"1"

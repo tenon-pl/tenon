@@ -42,7 +42,7 @@ fn outcome(source: &str) -> (String, String) {
 
 /// Programs that declare the both names, each declaration depending on `k`, and what they print.
 fn programs(k: usize) -> Vec<(String, String)> {
-    let import = ["(import imports.flow)", "(import @qualified f64)\n(import imports.flow)", "(import f64)\n(import imports.flow)"][k % 3];
+    let import = ["(import imports.flow)", "(import @qualified std.f64)\n(import imports.flow)", "(import std.f64)\n(import imports.flow)"][k % 3];
     let side = ["left", "right"][k % 2];
     let (ty, one) = [("num", "1"), ("text", "\"u\""), ("[num]", "(list.one 1)")][k % 3];
     let shown = ["1", "u", "[1]"][k % 3];
@@ -70,7 +70,7 @@ fn programs(k: usize) -> Vec<(String, String)> {
         ),
     ];
     // Without a def: what is declared before the import is then all the program has read.
-    let first = ["(import f64)", "(import imports.flow)", "(import @qualified f64)"][k % 3];
+    let first = ["(import std.f64)", "(import imports.flow)", "(import @qualified std.f64)"][k % 3];
     out.push((format!("(type @derive show t <a{k}: {ty} | z>)\n{first}\n(print (a{k} {one}) (case (a{k} v) v z {one} (a{k} {one})))"), format!("(a{k} {shown}) {shown}\n")));
     out.push((format!("(trait (tr a) (nm x:a) num)\n{first}\n(print {k})"), format!("{k}\n")));
     out.push((format!("(infix {side} {} ~~)\n{first}\n(print {k})", 3 + k), format!("{k}\n")));

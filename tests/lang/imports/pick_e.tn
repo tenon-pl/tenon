@@ -1,4 +1,4 @@
 # See imports/pick_d.tn.
-(import @qualified text)
+(import @qualified std.text)
 (def (tally l:[_]) (list.length (list.sort l)) + 100)
 (def (held o:_?) (text.length (show o)) + 100)

@@ -115,9 +115,9 @@ imports.modf.hits = 5
 # expect error: 1:9: import imports.nosuch: no source is registered as imports.nosuch, and there is no file imports/nosuch.tn
 
 # ---
-(import list)
+(import std.list)
 
-# expect error: 1:9: import list: every program opens list
+# expect error: 1:9: import std.list: every program opens std.list
 
 # ---
 # The program's own module is program; a program defines its names there.

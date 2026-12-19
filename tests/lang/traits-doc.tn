@@ -240,25 +240,25 @@ k:num->num->num = (mk 1)
 (import imports.td_pretty1)
 (impl (pretty num) (def (pretty x) "n"))
 
-# expect error: 3:15: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of num (num)
+# expect error: 3:15: (impl (pretty num)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of num (std.num)
 
 # ---
 (import imports.td_pretty1)
 (impl (pretty [a]) (def (pretty x) "n"))
 
-# expect error: 2:15: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of [a] (list)
+# expect error: 2:15: (impl (pretty [a])) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of [a] (std.list)
 
 # ---
 (import imports.td_pretty1)
 (impl (pretty a?) (def (pretty x) "n"))
 
-# expect error: 2:15: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of a? (opt)
+# expect error: 2:15: (impl (pretty a?)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of a? (std.opt)
 
 # ---
 (import imports.td_pretty1)
 (impl (pretty sym) (def (pretty x) "n"))
 
-# expect error: 2:15: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of sym (sym)
+# expect error: 2:15: (impl (pretty sym)) is written in module program; an impl is written in the module of pretty (imports.td_pretty1) or of sym (toy.sym)
 
 # ---
 # traits.md section 2: a type definition with the tags of X? is another type, with impls of its

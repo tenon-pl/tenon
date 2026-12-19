@@ -4,7 +4,7 @@ use crate::typed;
 use crate::types::Ty;
 
 /// The imports the sources of these tests start with.
-const OPENS: &str = "(import num)\n(import io)\n";
+const OPENS: &str = "(import std.num)\n(import std.io)\n";
 
 /// The declarations of `text` after `OPENS` (`builtins::parse`).
 fn parse(text: &str, module: &'static str) -> Result<Vec<crate::Sig>, String> {
@@ -33,7 +33,7 @@ fn declarations() {
     assert!(get("load").is_none() && get("main").is_none());
     assert!(get(&crate::parse::lexer::prefix_sym(crate::sym::Sym::of("!"))).unwrap().is_op() && get("!").is_none() && get("&&").is_none());
     assert_eq!(all().iter().filter(|s| s.is_op()).map(|s| s.to_string()).collect::<Vec<_>>(), ["@prefix (! a:num) num"]);
-    assert_eq!(get("num.==").unwrap().to_string(), "(== x:a y:a) num where a: eq");
+    assert_eq!(get("std.num.==").unwrap().to_string(), "(== x:a y:a) num where a: eq");
     assert!(all().iter().all(|s| !s.doc.is_empty()));
     let ok = "# The input.\n(extern (x g:[text]) [text])\n\n# Two lines\n# The second describes it.\n(extern (y n:text\n  t:text) text?)";
     let sigs = parse(ok, "").unwrap();
@@ -175,7 +175,7 @@ fn check_reports_a_source_not_split_into_items_at_its_place() {
         ("# f.\n(extern @pure (f x:num) num", "t/t1.tn:4:1: unclosed form: (extern @pure (f x:num) num"),
         ("# f.\n(extern @pure (f x:num) num))", "t/t1.tn:4:29: unexpected ): it closes no ("),
         ("(def (g x:num) x))", "t/t1.tn:3:18: unexpected ): it closes no ("),
-        ("(import opt))", "t/t1.tn:3:13: unexpected ): it closes no ("),
+        ("(import std.opt))", "t/t1.tn:3:17: unexpected ): it closes no ("),
         ("# f.\n(extern @rust \"a (f x:num) num)", "t/t1.tn:4:15: unclosed string: \"a (f x:num) num)"),
     ] {
         assert_eq!(crate::check(&[lib(text, |_| {})]).unwrap_err().report(), report);
@@ -184,10 +184,10 @@ fn check_reports_a_source_not_split_into_items_at_its_place() {
 
 #[test]
 fn install_reports_an_extern_without_code() {
-    assert_eq!(error(&[lib(F, |_| {})]), "library t: extern t1.f has no code: register it");
+    assert_eq!(error(&[lib(F, |_| {})]), "library t: extern t.t1.f has no code: register it");
     let method = "# a method\n(impl (show num) (extern @pure (show x:num) text))";
     let e = error(&[lib(method, |_| {})]);
-    assert_eq!(e, "library t: extern t1.(show num).show has no code: register it");
+    assert_eq!(e, "library t: extern t.t1.(show num).show has no code: register it");
 }
 
 #[test]
@@ -195,8 +195,8 @@ fn install_reports_code_without_an_extern() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(word)).typed("t1.g", typed!(word));
     })]);
-    let no = "its sources declare no extern t1.g";
-    assert_eq!(e, format!("library t: the code of t1.g is registered, and {no}"));
+    let no = "its sources declare no extern t.t1.g";
+    assert_eq!(e, format!("library t: the code of t.t1.g is registered, and {no}"));
     let e = error(&[lib(F, |l| {
         l.typed("f", typed!(word));
     })]);
@@ -208,17 +208,17 @@ fn install_reports_a_name_given_twice() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(word)).typed("t1.f", typed!(word));
     })]);
-    assert_eq!(e, "library t: the code of t1.f is registered twice");
+    assert_eq!(e, "library t: the code of t.t1.f is registered twice");
     let e = error(&[lib("# f.\n(extern (f x:num) num)\n# f.\n(extern (f y:num) num)", |l| {
         l.typed("t1.f", typed!(word));
     })]);
-    assert_eq!(e, "t/t1.tn:6:1: t1.f is declared twice");
+    assert_eq!(e, "t/t1.tn:6:1: t.t1.f is declared twice");
     let two = [lib(F, |l| {
         l.typed("t1.f", typed!(word));
     }), lib(F, |l| {
         l.typed("t1.f", typed!(word));
     })];
-    assert_eq!(error(&two), "library t: module t1 has two sources");
+    assert_eq!(error(&two), "library t: module t.t1 has two sources");
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn install_checks_the_code_of_an_operator_as_any_other() {
     let e = error(&[lib(NOT, |l| {
         l.typed("t1.~~", typed!(word));
     })]);
-    assert_eq!(e, "library t: the code of t1.~~ is registered, and its sources declare no extern t1.~~");
+    assert_eq!(e, "library t: the code of t.t1.~~ is registered, and its sources declare no extern t.t1.~~");
     let e = error(&[lib("(rust crate::tests::builtins)\n(prefix 3 ~)\n# not.\n(extern @prefix @pure (~ a:num) num)", |l| {
         l.typed("@prefix t1.~", typed!(word));
     })]);
@@ -248,7 +248,7 @@ fn install_checks_the_code_of_an_operator_as_any_other() {
     let e = error(&[lib("(rust crate::tests::builtins)\n# not.\n(extern @pure @rust crate::tests::builtins::word (~ a:num b:num) num)", |l| {
         l.typed("t1.~", typed!(two_words));
     })]);
-    assert!(e.ends_with("~: no (infix ...) of module t1 declares ~ before it; a function with an operator name needs one"), "{e}");
+    assert!(e.ends_with("~: no (infix ...) of module t.t1 declares ~ before it; a function with an operator name needs one"), "{e}");
 }
 
 fn r#match(x: i64) -> i64 {
@@ -284,11 +284,11 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(text_of));
     })]);
-    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t.t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(two_words));
     })]);
-    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::two_words (fn(i64, i64) -> i64) takes 2 parameters");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t.t1.f x:num) num): tenon_lang::tests::builtins::two_words (fn(i64, i64) -> i64) takes 2 parameters");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(word_text));
     })]);
@@ -296,12 +296,12 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(unsigned));
     })]);
-    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::unsigned (fn(u64) -> i64) takes as parameter 1 u64 for num: num is i64");
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t.t1.f x:num) num): tenon_lang::tests::builtins::unsigned (fn(u64) -> i64) takes as parameter 1 u64 for num: num is i64");
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(low));
     })]);
-    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::low (fn(i64) -> u32) gives u32 for num: num is i64");
-    let e = error(&[lib("(import f64)\n# f.\n(extern @pure (f x:f64?) f64)", |l| {
+    assert_eq!(e, "t/t1.tn:4:1: (extern @pure (t.t1.f x:num) num): tenon_lang::tests::builtins::low (fn(i64) -> u32) gives u32 for num: num is i64");
+    let e = error(&[lib("(import std.f64)\n# f.\n(extern @pure (f x:f64?) f64)", |l| {
         l.typed("t1.f", typed!(halves));
     })]);
     assert!(e.ends_with("halves (fn(core::option::Option<f32>) -> f64) takes as parameter 1 f32 for f64: f64 is f64"), "{e}");
@@ -318,14 +318,14 @@ fn install_reports_dictionaries_that_do_not_fit() {
 (extern @pure (f l:[a]) [a] where a: eq)", |l| {
         l.typed("t1.f", typed!(no_dictionary));
     })]);
-    assert!(e.starts_with("t/t1.tn:5:1: (extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (") && e.ends_with(") takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1"), "{e}");
+    assert!(e.starts_with("t/t1.tn:5:1: (extern @pure (t.t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (") && e.ends_with(") takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1"), "{e}");
 }
 
 #[test]
 fn install_reports_foreign_types_without_their_rust_types() {
     let thing = "# A thing.\n(foreign thing obj)";
     let e = error(&[lib(thing, |_| {})]);
-    assert_eq!(e, "library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)");
+    assert_eq!(e, "library t: the foreign type t.t1.thing has no Rust type: register it (Library::foreign)");
     let e = error(&[lib("# A table.\n(foreign table word)", |l| {
         l.foreign::<super::table::Table>("Table");
     })]);
@@ -342,9 +342,9 @@ fn install_reports_foreign_types_without_their_rust_types() {
         names.iter().for_each(|n| _ = l.carried::<super::table::Table>(n, "Table", crate::Carrier::Obj));
         l
     };
-    assert_eq!(error(&[two(&["table"])]), "library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name");
+    assert_eq!(error(&[two(&["table"])]), "library t: Table (table) names the foreign types t.t1.table and t.t2.table: register it with its source, t1.table or t2.table");
     assert_eq!(error(&[two(&["t1.table", "t1.table"])]), "library t: the Rust type of t1.table is registered twice");
-    assert_eq!(error(&[two(&["t1.table"])]), "library t: the foreign type t2.table has no Rust type: register it (Library::foreign)");
+    assert_eq!(error(&[two(&["t1.table"])]), "library t: the foreign type t.t2.table has no Rust type: register it (Library::foreign)");
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn install_reports_a_module_opened_by_another_library() {
     let e = error(&[lib(F, |l| {
         l.typed("t1.f", typed!(word)).opens("list");
     })]);
-    assert_eq!(e, "library t opens module list, which is none of its sources");
+    assert_eq!(e, "library t opens module t.list, which is none of its sources");
 }
 
 #[test]
@@ -404,8 +404,8 @@ fn foreign_declarations_and_literals() {
     assert!(read("(foreign @clone t obj)", &[]).unwrap().cloned);
     assert_eq!((Ty::parse("[num]").unwrap(), Ty::parse("[num]").unwrap().to_string()), (Ty::parse("(array num)").unwrap(), "[num]".to_string()));
     assert_eq!(get("inf").unwrap().decl(), "(extern @pure (inf) f64)");
-    assert_eq!(get("io.of_literal").unwrap().decl(), "(extern @pure (of_literal @literal s) text)");
-    assert!(get("io.of_literal").unwrap().converts_literals() && !get("io.print").unwrap().converts_literals());
+    assert_eq!(get("std.io.of_literal").unwrap().decl(), "(extern @pure (of_literal @literal s) text)");
+    assert!(get("std.io.of_literal").unwrap().converts_literals() && !get("std.io.print").unwrap().converts_literals());
 }
 
 /// A def that calls `s` on its parameters `a0`, `a1`, ..., each of its declared type with `num`

@@ -1,7 +1,7 @@
 # Run by tests/sys.rs and, compiled, by tenon-rust's tests/build.rs in a directory with a read-only file
 # locked.txt, the file bytes.bin, which is no UTF-8, and the directory sub; prog.txt is what it writes.
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 
 (def (size r:(result num text)) (case (ok n) (show n) (err e) e r))
 (def (shown r:(result text text)) (case (ok s) "[" + s + "]" (err e) e r))

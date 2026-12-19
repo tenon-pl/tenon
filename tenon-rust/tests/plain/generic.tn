@@ -1,8 +1,8 @@
 # Generic functions of aware-lib (tests/aware-lib) declared with type variables.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::generic)
 # A light.

@@ -1,10 +1,10 @@
-# The module text: functions that take texts apart and join them. A program reads it with
-# (import text) or (import @qualified text); the type text, its literals, +, == and < are io's,
+# The module std.text: functions that take texts apart and join them. A program reads it with
+# (import std.text) or (import @qualified std.text); the type text, its literals, +, == and < are io's,
 # which every program opens. A position counts characters (Unicode scalar values) from 0.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 
 (rust tenon_std::text)
 

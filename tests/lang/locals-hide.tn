@@ -277,7 +277,7 @@ x = 6
 
 # ---
 # A parameter hides functions that the types would choose among.
-(import dict)
+(import std.dict)
 (def (f length:num) length + (list.length [1, 2]))
 (print (f 1) (length [1]))
 

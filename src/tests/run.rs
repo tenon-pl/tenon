@@ -73,19 +73,54 @@ fn a_file_is_one_module() {
 fn a_file_may_not_take_the_name_of_a_registered_source_or_the_program() {
     super::install();
     let dir = std::env::temp_dir().join(format!("tenon-import-clash-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for f in ["f64.tn", "list.tn", "program.tn"] {
+    std::fs::create_dir_all(dir.join("std")).unwrap();
+    for f in ["std/f64.tn", "std/list.tn", "program.tn"] {
         std::fs::write(dir.join(f), "x = 1\n").unwrap();
     }
     let cases = [
-        ("(import f64)", "<source>:1:9: import f64: the source registered as f64 and the file f64.tn are both module f64"),
-        ("(import list)", "<source>:1:9: import list: the source registered as list and the file list.tn are both module list"),
+        ("(import std.f64)", "<source>:1:9: import std.f64: the source registered as std.f64 and the file std/f64.tn are both module std.f64"),
+        ("(import std.list)", "<source>:1:9: import std.list: the source registered as std.list and the file std/list.tn are both module std.list"),
         ("(import program)", "<source>:1:9: module program is read from the program and from program.tn"),
     ];
     for (source, e) in cases {
         assert_eq!(read_in(&dir, source).err().as_deref(), Some(e), "{source}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file may be named as a registered module ends: `text.tn` is `text`, and std's is `std.text`.
+#[test]
+fn a_file_may_be_named_as_a_registered_module_ends() {
+    super::install();
+    let dir = std::env::temp_dir().join(format!("tenon-import-ends-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("text.tn"), "unit = 5\n(def (trim s:text) s + \".\")\n(def (size n:num) n)\n").unwrap();
+    std::fs::write(dir.join("uses.tn"), "(import @qualified std.text)\n(def (cut s:text) (text.trim s))\n").unwrap();
+    let run = |source: &str| {
+        let mut p = crate::Program::in_dir(&dir);
+        let (c, _) = p.read(source.to_string()).and_then(|()| p.finish()).map_err(|e| e.message().to_string())?;
+        execute(&c, &Options::default()).map(|r| r.written.unwrap_or_default()).map_err(|e| e.message().to_string())
+    };
+    let both = "(import @qualified text)\n(import @qualified std.text)\n";
+    let cases = [
+        ("(import @qualified std.text)", "(text.trim \" a \")", Ok("a")),
+        ("(import @qualified text)", "(text.trim \" a \")", Ok(" a .")),
+        (both, "(text.trim \" a \")", Ok(" a .")),
+        (both, "(std.text.trim \" a \")", Ok("a")),
+        (both, "(text.upper \"a\")", Ok("A")),
+        (both, "text.unit", Ok("5")),
+        ("(import text)\n(import std.text)", "(trim \" a \")", Err("trim is text.trim (s:text) text or std.text.trim (s:text) text here, and the types do not tell which: write one of them")),
+        ("(import @qualified text)\n(import @qualified uses)", "(uses.cut \" a \")", Ok("a")),
+        ("(import @qualified uses)", "(text.unit)", Err("text has no unit")),
+        ("(import nums)", "1", Err("import nums: no source is registered as nums, and there is no file nums.tn")),
+        ("(import f64)", "1", Err("import f64: no source is registered as f64, and there is no file f64.tn; an import writes the whole name of a module: (import std.f64)")),
+        ("(import list)", "1", Err("import list: no source is registered as list, and there is no file list.tn; every program opens std.list")),
+    ];
+    let got: Vec<_> = cases.iter().map(|(imports, e, _)| run(&format!("{imports}\n{e}"))).collect();
+    std::fs::remove_dir_all(&dir).unwrap();
+    for ((imports, e, want), got) in cases.iter().zip(&got) {
+        assert_eq!(got.as_ref().map(String::as_str).map_err(String::as_str), *want, "{imports}\n{e}");
+    }
 }
 
 #[test]

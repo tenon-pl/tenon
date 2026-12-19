@@ -1,11 +1,11 @@
-# The module ops: functions written as operators, none a method of a trait, over operands of each
+# The module toy.ops: functions written as operators, none a method of a trait, over operands of each
 # kind of value.
 
-(import num)
-(import io)
-(import list)
-(import opt)
-(import sym)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
+(import toy.sym)
 
 (rust crate::toy::ops)
 

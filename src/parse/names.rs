@@ -477,7 +477,7 @@ impl Space {
     /// `by_tail`, else the module `w` that another text read in.
     pub(crate) fn at(&self, w: Sym, has: impl Fn(Sym) -> bool) -> Vec<Sym> {
         let named: Vec<Sym> = std::iter::once(self.own).chain(self.loaded.iter().map(|(m, ..)| *m).filter(|m| *m != self.own)).filter(|m| is_tail(m, &w) && (*m == self.own || self.is_loaded(*m)) && has(*m)).collect();
-        if named.is_empty() {
+        if named.is_empty() || named[..] == [self.own] {
             return named;
         }
         let reached = self.reached();
@@ -502,12 +502,11 @@ impl Space {
     /// The error that no module the text read reaches is written `w`.
     #[cold]
     pub(crate) fn no_module(&self, w: Sym) -> String {
-        let said = format!("no module {w}");
         let known = self.reached();
-        if let Some(m) = unread(&w, |m| known.contains(&m)) {
-            return format!("{said}; this program does not import {m}: (import {m})");
+        if let Some(e) = not_imported(&w, &known) {
+            return e;
         }
-        crate::sema::warn::unknown(said, &w, known.iter().map(|m| shortest(*m, self.own, &known, |_| true)))
+        crate::sema::warn::unknown(format!("no module {w}"), &w, known.iter().map(|m| shortest(*m, self.own, &known, |_| true)))
     }
 
     /// The error of the name `w` standing for the `n` of each of `found`, `has` telling which modules have it.
@@ -933,6 +932,13 @@ pub(crate) fn shortest(m: Sym, own: Sym, all: &[Sym], has: impl Fn(Sym) -> bool)
     whole.rmatch_indices('.').map(|(i, _)| &whole[i + 1..]).find(|w| by_tail(w, own, all.iter().copied(), &has)[..] == [m]).unwrap_or(whole)
 }
 
+/// The error of a name with the module `w`, as none of `known`, the modules read, is written, where a registered
+/// module is.
+pub(crate) fn not_imported(w: &str, known: &[Sym]) -> Option<String> {
+    let m = unread(w, |m| known.contains(&m)).filter(|_| !known.iter().any(|m| is_tail(m, w)))?;
+    Some(format!("no module {w}; this program does not import {m}: (import {m})"))
+}
+
 /// The registered module written `w` that `read` tells is not read in, where there is one.
 pub(crate) fn unread(w: &str, read: impl Fn(Sym) -> bool) -> Option<Sym> {
     let all: Vec<Sym> = crate::host::registry::installed().sources().map(|s| Sym::of_static(s.module)).filter(|m| !read(*m)).collect();
@@ -1146,6 +1152,8 @@ pub(crate) fn parsed_mut<R>(f: impl FnOnce(&mut Parsed) -> R) -> R {
 /// What `resolve` found for each name written.
 struct Resolved {
     found: FastMap<Sym, Option<Full>>,
+    /// Those of `found` written with a module, by the name after it.
+    with_module: FastMap<Sym, Vec<Sym>>,
     /// The field functions of several types that `keep_field` kept, by the fields written and whether a change.
     fields: FastMap<(Box<[Sym]>, bool), crate::host::builtins::BuiltinRef>,
 }
@@ -1153,13 +1161,13 @@ struct Resolved {
 impl Resolved {
     /// Forgets what a lookup of `n` or `m.n` found.
     fn forget(&mut self, m: Sym, n: Sym) {
-        if !self.found.is_empty() {
-            self.found.remove(&n);
-            let m = m.as_str();
-            for w in std::iter::once(m).chain(m.match_indices('.').map(|(i, _)| &m[i + 1..])) {
-                if let Some(w) = Sym::find_fmt(format_args!("{w}.{}", n.as_str())) {
-                    self.found.remove(&w);
-                }
+        if self.found.is_empty() {
+            return;
+        }
+        self.found.remove(&n);
+        if let Some(ws) = self.with_module.get_mut(&n) {
+            for w in ws.extract_if(.., |w| split_sym(*w).is_some_and(|(o, _)| is_tail(&m, &o))) {
+                self.found.remove(&w);
             }
         }
     }
@@ -1169,7 +1177,7 @@ thread_local! {
     /// What `resolve` found since the modules of the parse under way were last replaced or
     /// changed other than by `Space::define`, which forgets its name.
     static RESOLVED: std::cell::RefCell<Resolved> = const {
-        std::cell::RefCell::new(Resolved { found: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher), fields: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher) })
+        std::cell::RefCell::new(Resolved { found: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher), with_module: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher), fields: std::collections::HashMap::with_hasher(rustc_hash::FxBuildHasher) })
     };
 }
 
@@ -1178,6 +1186,7 @@ pub(crate) fn forget_all() {
     RESOLVED.with(|m| {
         let mut m = m.borrow_mut();
         m.found.clear();
+        m.with_module.clear();
         m.fields.clear();
     });
 }
@@ -1257,7 +1266,13 @@ pub fn resolve(w: Sym) -> Option<Full> {
     let r = match RESOLVED.with(|m| m.borrow().found.get(&w).copied()) {
         Some(f) => Ok(f),
         None => with(|s| s.resolve(w)).inspect(|f| {
-            RESOLVED.with(|m| m.borrow_mut().found.insert(w, *f));
+            RESOLVED.with(|m| {
+                let mut m = m.borrow_mut();
+                m.found.insert(w, *f);
+                if let Some(f) = f.filter(|f| f.name != w) {
+                    m.with_module.entry(f.name).or_default().push(w);
+                }
+            });
         }),
     };
     let r = r.and_then(|f| match f {

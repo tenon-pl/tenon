@@ -45,7 +45,7 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
 - **Numbers** (integer literals): decimal digits, or hex digits after `0x` (`0x1f`). A part that follows the digits directly and starts with a letter or `_` is a **suffix**: `3u8`; one that starts with `a`–`f` must be separated by `_`. A number without a suffix is a `num` (a `u64`).
 - **Floats** (float literals): decimal digits, `.`, decimal digits, with digits needed on both sides of the point, and an optional exponent: `1.5`, `2.0e-3`, `1.5_f32`. A float without a suffix is an `f64`. There are no negative literals: `-1.5` and `-1` are the prefix `-` applied (section 5).
 - A **string** is written in double quotes: `"n is at most 6"`. It knows four escapes: `\"` is a quote, `\\` a backslash, `\n` a line end and `\t` a tab. Strings do not span lines; std gives them the type `text`.
-- `inf` and `nan` are `extern`s of module `num`.
+- `inf` and `nan` are `extern`s of module `std.num`.
 - A **bracket literal** writes a value by its elements, separated by commas, between `[ ]` or `{ }`: `[1, 2, 3]`, `[]`. What it builds is given by the `(literal ...)` item of its pair (section 8): std makes `[...]` a list, `[]` the empty list `empty`; std gives `{...}` no meaning.
 
 <details>
@@ -122,7 +122,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 - `#`, parentheses, whitespace, `;` and symbols inside a string are part of it.
 - Messages write it back as written, with its quotes and escapes; `print` writes its content.
-- The type of a string literal comes from a visible `(literal string TYPE MODULE.FN)` (section 8); std's is `text` of module `io`.
+- The type of a string literal comes from a visible `(literal string TYPE MODULE.FN)` (section 8); std's is `text` of module `std.io`.
 - Like a number, a string is an item: it can be written wherever a value is taken, whatever the parameter's type is written as:
   - a parameter that takes text (the message of `assert`, the value of `print`, `s:text` of a `def`);
   - a parameter whose type is a type variable or not written (`(id "x")`, `(f "y")` after `(def (f s) s)`);
@@ -132,13 +132,13 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 **`inf`, `nan` and `empty`**
 
-- `inf` and `nan` are not literals but `extern`s without parameters in module `num`, giving the `f64` +∞ and NaN ([The standard library (std)](std.md#num) section 5). `-inf` is the prefix `-` applied to `inf`.
+- `inf` and `nan` are not literals but `extern`s without parameters in module `std.num`, giving the `f64` +∞ and NaN ([The standard library (std)](std.md#num) section 5). `-inf` is the prefix `-` applied to `inf`.
 - Their names are looked up by the usual rules ([Names and modules](modules.md#lookup) section 4):
   - the full name `num.inf` can be written;
   - a parameter may be named `inf`, and is then the parameter in the body;
   - after the program defines `inf` in its own module, `inf` without a module is the program's, and std's is `num.inf`.
 - `print` and messages write it `inf`, also where it is written `num.inf`.
-- The empty list is likewise the value given by `empty`, a function without parameters of module `list` ([Values, types and pipelines](pipeline.md#lists) section 2); `[]` writes it too.
+- The empty list is likewise the value given by `empty`, a function without parameters of module `std.list` ([Values, types and pipelines](pipeline.md#lists) section 2); `[]` writes it too.
 
 **Other tokens**
 
@@ -271,8 +271,8 @@ Each kind of type has one written form; type variables are written only in a few
 | `num`, `text`, ... | `FOREIGN`: a registered foreign type (std's `num` and `text`, and those registered by hosts) |
 | `(table num text)` | a foreign type with type parameters, `(FOREIGN A ...)` ([Values, types and pipelines](pipeline.md#foreign) section 4) |
 | `maybe`, `(maybe num)` | `DEFINED`: a type definition (the `maybe` defined by `(type (maybe a) <nothing \| just: a>)`); one with parameters is written like a foreign type |
-| `[X]` | a list: std's notation of the foreign type `array` of module `list`; `(array X)` can also be written ([Values, types and pipelines](pipeline.md#foreign) section 4) |
-| `X?` | `X` or none: std's notation of the type definition `(opt X)` of module `opt` ([Values, types and pipelines](pipeline.md#opt) section 3) |
+| `[X]` | a list: std's notation of the foreign type `array` of module `std.list`; `(array X)` can also be written ([Values, types and pipelines](pipeline.md#foreign) section 4) |
+| `X?` | `X` or none: std's notation of the type definition `(opt X)` of module `std.opt` ([Values, types and pipelines](pipeline.md#opt) section 3) |
 | `A->B->C` | a function of two parameters; a function result needs parentheses: `A->(B->C)` |
 | `_` | a part the check infers, in the type of a name a program binds (below) |
 
@@ -585,11 +585,11 @@ Without the declaration, `(def (~~ a b) a - b)` is the error `def (~~ a b): no (
 ```
 
 - The core knows only four kinds of literals: numbers and floats (section 1), strings, and bracket literals. Their types and values are given by `(literal ...)` items of a library or program.
-- std writes (module `num`, [The standard library (std)](std.md#num) section 5, and module `io`):
+- std writes (module `std.num`, [The standard library (std)](std.md#num) section 5, and module `std.io`):
   - `(literal integer num)` and `(literal float f64)`;
   - the suffixes of seven integer types, such as `(literal integer u8 num.u8_literal)`, and `(literal float f32 num.f32_literal)`;
   - `(literal string text io.of_literal)`;
-  - `(literal "[_]" list.empty list.push)` (module `list`, [The standard library (std)](std.md#list) section 3), so `[1, 2]` is a list; it binds no `"{_}"`.
+  - `(literal "[_]" list.empty list.push)` (module `std.list`, [The standard library (std)](std.md#list) section 3), so `[1, 2]` is a list; it binds no `"{_}"`.
 - The value of a number or float without a suffix is the number of `TYPE` or the `f64` the core reads, used directly without conversion (a compile-time constant).
 - **Integers of a signed type**, with a suffix or without: a decimal literal is a number of the type, else a read error; a hexadecimal literal is the bits of the type's width, sign included (`0xff_i8` is -1, `0x100_i8` a read error).
 - **The sign**: where the operand of the prefix operator `-` is declared `@signed` for the type of a decimal integer literal written right after it, as std's is for `num i8 i16 i32`, the `-` and the digits are one literal: `-128i8` is written, `128i8` and `-(128i8)` are not. Precedence stays the operator's: an operator that binds tighter takes the digits first.
@@ -681,7 +681,7 @@ With std, each line run on its own:
 - `of_literal: the function that converts literals is written MODULE.FN` (`(literal integer w of_literal)`)
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
-- `units/units.tn:4:35: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
+- `units.tn:4:35: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
 - `of_literal converts literals; a program does not call it`: when name lookup finds such a function
 - `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
 - `push: the functions that build a bracket literal are written MODULE.FN`

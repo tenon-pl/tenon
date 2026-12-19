@@ -4,7 +4,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 
 另见：《[交互式会话](repl_cn.md)》；Rust 一侧的接口见《[宿主怎样登记](host_cn.md)》；《[用 Rust 库：tenonc](tenonc_cn.md)》。
 
-- 它编出模块 `tenon`，只装 std，Python 程序要求时加上模块 `sys`（第 2 节）。
+- 它编出模块 `tenon`，只装 std，Python 程序要求时加上模块 `std.sys`（第 2 节）。
 - 它给出 Rust 函数 `tenon_py::module(m, libs)`：宿主在自己的 `#[pymodule]` 里调它，做出装了自己的库的模块（第 5 节）。
 
 <a id="build"></a>
@@ -58,7 +58,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 | `check(source)` | 读、查 `source`，不跑；给出警告的列表（`list[str]`） |
 | `Program(source)` | 读、查一次（模块 `program`），可以跑多次。`warnings`：警告的列表；`value_type`：程序的值的类型，照语言的写法（`"(num, num?, [num])"`），没有值时 `None`；`run(max_depth=None, output=None)`：跑一次，给出程序的值 |
 | `Session()` | 交互式会话（第 4 节） |
-| `use_sys(args=None)` | 让程序可以导入模块 `sys`；`args` 是之后跑的每个程序的参数（[见下](#sys)） |
+| `use_sys(args=None)` | 让程序可以导入模块 `std.sys`；`args` 是之后跑的每个程序的参数（[见下](#sys)） |
 | `Error` | 读、查、跑的错误（`tenon_lang::Error`），文本是命令行 `tenon` 为它写的那一行，带着位置：`<source>:1:1: no` |
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
 
@@ -71,14 +71,14 @@ crate `tenon-py` 把语言做成 Python 模块。
 <a id="sys"></a>
 **文件、标准输入和参数**
 
-- Python 程序调用 `use_sys()` 之前，程序不能导入模块 `sys`（《[标准库](std_cn.md#sys)》 第 10 节）：`import sys: this host does not provide the module sys (files, standard input and arguments)`。
+- Python 程序调用 `use_sys()` 之前，程序不能导入模块 `std.sys`（《[标准库](std_cn.md#sys)》 第 10 节）：`import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`。
 - `use_sys` 写在第一个程序或会话之前，模块在那时为整个进程装上它的库；第一次调用晚于它时抛出 `Error`。再次调用改变之后跑的程序的参数。
 - `args` 是 `str` 的列表，不写时是空的。`stdin` 读进程的标准输入，不是 `sys.stdin`：Python 预先读走的就没有了。
 
 ```python
 import tenon
 tenon.use_sys(["notes.txt"])
-tenon.run('(import sys)\n(must (write (else "" (list.index 0 args)) "one"))')   # 3
+tenon.run('(import std.sys)\n(must (write (else "" (list.index 0 args)) "one"))')   # 3
 ```
 
 <details>

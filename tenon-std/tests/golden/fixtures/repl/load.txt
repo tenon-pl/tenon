@@ -18,6 +18,6 @@ x = x + 1
 :load tests.golden.fixtures.repl.nosuch
 :load tests/golden/fixtures/repl/lib.tn
 :load
-:load f64
+:load std.f64
 (round 2.5)
-:load list
+:load std.list

@@ -1,7 +1,7 @@
 # Types whose Rust types are those of types of same_first.tn, by other paths: no two library types of
 # one Rust type run in process.
 
-(import num)
+(import std.num)
 (import @qualified same_first)
 
 (crate "plain-lib" @path "../plain-lib")

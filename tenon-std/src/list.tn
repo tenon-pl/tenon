@@ -1,7 +1,7 @@
-# The module list: the language's lists, ordered sequences of values of one type, and their
+# The module std.list: the language's lists, ordered sequences of values of one type, and their
 # functions (docs/std.md). Every program opens it.
 
-(import num)
+(import std.num)
 
 (rust tenon_std::list)
 

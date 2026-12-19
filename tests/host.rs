@@ -271,7 +271,7 @@ fn time_limit_ends_with_its_sequence() {
 
 #[test]
 fn a_host_reads_the_entries_of_a_map() {
-    let p = read("(import dict)\nd = (of [(2, \"b\"), (1, \"a\")])\n(put 3 \"c\" d)").unwrap();
+    let p = read("(import std.dict)\nd = (of [(2, \"b\"), (1, \"a\")])\n(put 3 \"c\" d)").unwrap();
     let words = |v: &Value| {
         let d = tenon_std::Dict::of_value(v).expect("a map");
         (d.len(), d.iter().map(|(k, v)| (matches!(k, Value::Word(_)), matches!(v, Value::Str(_)))).collect::<Vec<_>>())
@@ -373,7 +373,7 @@ fn install_reports_carriers_and_rust_types_that_do_not_fit() {
     l.source("t1", format!("# f.\n(extern (f t:sym) num){OPENS}").leak(), "a test");
     l.typed("t1.f", typed!(counted));
     let e = tenon_lang::check(&[l]).unwrap_err().to_string();
-    assert!(e.starts_with("(extern (t1.f t:sym) num): host::counted ("), "{e}");
+    assert!(e.starts_with("(extern (t.t1.f t:sym) num): host::counted ("), "{e}");
     assert!(e.ends_with(") takes a tally as parameter 1"), "{e}");
 }
 
@@ -391,7 +391,7 @@ fn context_second(_: i64, _: &tenon_lang::Cx, t: &toy::Sym) -> i64 {
 
 /// The imports of the sources of these tests, after their items so that the lines of their
 /// errors are those of `source`: declarations see what every import of their source opens.
-const OPENS: &str = "\n(import num)\n(import io)\n(import sym)\n(import toy)\n";
+const OPENS: &str = "\n(import std.num)\n(import std.io)\n(import toy.sym)\n(import toy)\n";
 
 /// What `check` reports on a library whose source `t1` is `source` and whose code is `code`.
 fn checked(source: &'static str, code: impl FnOnce(&mut Library)) -> String {
@@ -442,7 +442,7 @@ fn checked_libs(libs: &[(&'static str, &[(&'static str, &str)])]) -> String {
         .map(|(name, sources)| {
             let mut l = Library::declared(name);
             for (module, text) in *sources {
-                l.source(module, format!("(import num)\n(import io)\n{text}\n").leak(), "a test");
+                l.source(module, format!("(import std.num)\n(import std.io)\n{text}\n").leak(), "a test");
             }
             l
         })
@@ -482,8 +482,8 @@ fn check_finds_the_names_of_its_source() {
         ("(impl (weighed light) (extern @rust a::b @pure (weigh x:thing) num))", "t/t1.tn:12:23: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed light) is declared (weigh x:light) num"),
         ("(impl (eq thing)\n  (extern @rust a::b @pure (== x:thing) num))", "t/t1.tn:13:3: (extern @rust a::b @pure (== x:thing) num): the method == of (eq thing) is declared (== x:thing y:thing) num"),
         ("(impl (eq thing))", "t/t1.tn:12:1: (impl (eq thing)) has no ==: write (def (== x y) ...)"),
-        ("(impl (eq num) (extern @rust a::b @pure (== x:num y:num) num))", "t/t1.tn:12:11: (impl (eq num)) is written in module t1; an impl is written in the module of eq (num) or of num (num)"),
-        ("# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern @rust a::f (f xs:[a]) num where a: plain)", "t/t1.tn:15:1: (extern (t1.f xs:[a]) num where a: t1.plain): trait t1.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source"),
+        ("(impl (eq num) (extern @rust a::b @pure (== x:num y:num) num))", "t/t1.tn:12:11: (impl (eq num)) is written in module t.t1; an impl is written in the module of eq (std.num) or of num (std.num)"),
+        ("# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern @rust a::f (f xs:[a]) num where a: plain)", "t/t1.tn:15:1: (extern (t.t1.f xs:[a]) num where a: t1.plain): trait t.t1.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source"),
     ] {
         assert_eq!(one(items), e, "{items}");
     }
@@ -493,14 +493,14 @@ fn check_finds_the_names_of_its_source() {
 fn check_finds_the_names_of_the_other_sources_it_is_given() {
     let uses = "# f.\n(extern @rust a::f (f t:thing xs:[a]) light where a: weighed)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:u) num))";
     let full = "# f.\n(extern @rust a::f (f t:t1.thing xs:[a]) t1.light where a: t1.weighed)\n# A u.\n(foreign @rust a::U u obj)\n(impl (t1.weighed u) (extern @rust a::b @pure (weigh x:u) num))";
-    let wrong = "(import t1)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:thing) num))";
+    let wrong = "(import t.t1)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:thing) num))";
     let misfit = "u/t2.tn:6:19: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed u) is declared (weigh x:u) num";
     for (t2, e) in [
-        (format!("(import t1)\n{uses}"), "fits"),
-        (format!("(import @qualified t1)\n{full}"), "fits"),
+        (format!("(import t.t1)\n{uses}"), "fits"),
+        (format!("(import @qualified t.t1)\n{full}"), "fits"),
         (uses.to_string(), "u/t2.tn:4:54: f: unknown trait weighed"),
-        (format!("(import @qualified t1)\n{uses}"), "u/t2.tn:5:54: f: unknown trait weighed"),
-        (full.to_string(), "u/t2.tn:7:8: no module t1; this program does not import t1: (import t1)"),
+        (format!("(import @qualified t.t1)\n{uses}"), "u/t2.tn:5:54: f: unknown trait weighed"),
+        (full.to_string(), "u/t2.tn:4:25: f: no module t1; this program does not import t.t1: (import t.t1), in t:t1.thing"),
         (wrong.to_string(), misfit),
     ] {
         let one = e.replacen("u/", "t/", 1);
@@ -509,9 +509,9 @@ fn check_finds_the_names_of_the_other_sources_it_is_given() {
         assert_eq!(checked_libs(&[("t", &[("t1", OWN)]), ("u", &[("t2", &t2)])]), e, "two libraries: {t2}");
         assert_eq!(checked_libs(&[("u", &[("t2", &t2)]), ("t", &[("t1", OWN)])]), e, "two libraries, the other order: {t2}");
     }
-    assert_eq!(checked_libs(&[("u", &[("t2", &format!("(import t1)\n{uses}"))])]), "u/t2.tn:3:9: import t1: no source is registered as t1; a registered source imports only registered sources");
-    let left_out = "import sys: this host does not provide the module sys (files, standard input and arguments)";
-    assert_eq!(checked_libs(&[("u", &[("t2", "(import sys)\n")])]), format!("u/t2.tn:3:9: {left_out}"));
+    assert_eq!(checked_libs(&[("u", &[("t2", &format!("(import t.t1)\n{uses}"))])]), "u/t2.tn:3:9: import t.t1: no source is registered as t.t1; a registered source imports only registered sources");
+    let left_out = "import std.sys: this host does not provide the module std.sys (files, standard input and arguments)";
+    assert_eq!(checked_libs(&[("u", &[("t2", "(import std.sys)\n")])]), format!("u/t2.tn:3:9: {left_out}"));
 }
 
 /// A library installed is checked in place of the one installed, with the other libraries of the
@@ -523,7 +523,7 @@ fn check_reads_an_installed_library_again() {
     tenon_lang::check(&[toy::library(), tenon_std::library()]).unwrap();
     assert_eq!(checked_libs(&[("toy", &[("sym", "# A sym of another kind.\n(foreign @rust a::S (sym a) obj)\n(impl (eq (sym a)) (extern @rust a::b @pure (== x:(sym a) y:(sym a)) num))")])]), "fits");
     assert_eq!(
-        checked_libs(&[("toy", &[("sym", "# A sym.\n(foreign @rust a::S sym obj)")]), ("t", &[("t1", "(import sym)\n# f.\n(extern (tally_of s:sym) toy.tally)")])]),
+        checked_libs(&[("toy", &[("sym", "# A sym.\n(foreign @rust a::S sym obj)")]), ("t", &[("t1", "(import toy.sym)\n# f.\n(extern (tally_of s:sym) toy.tally)")])]),
         "t/t1.tn:5:26: tally_of: unknown type toy.tally; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], (A, B) and A->B"
     );
     let program = || tenon_lang::run("(def (f x:sym) x)", &tenon_lang::Options::default()).map(|_| ());
@@ -545,7 +545,7 @@ fn check_reads_code_on_the_types_it_is_given() {
     fn weigh(_: &Thing) -> i64 {
         1
     }
-    const SOURCE: &str = "(import num)\n(import io)\n(rust host)\n# A thing.\n(foreign @rust crate::Thing thing obj)\n# f.\n(extern @rust host::weigh (f t:thing) num)\n";
+    const SOURCE: &str = "(import std.num)\n(import std.io)\n(rust host)\n# A thing.\n(foreign @rust crate::Thing thing obj)\n# f.\n(extern @rust host::weigh (f t:thing) num)\n";
     let show = "(impl (show thing) (extern @pure @rust host::shown (show t:thing) text))";
     let of = |code: fn(&mut Library)| {
         install();
@@ -559,7 +559,7 @@ fn check_reads_code_on_the_types_it_is_given() {
     }
     assert_eq!(of(|l| { l.typed("t1.(show thing).show", typed!(shown)); }), "fits");
     let e = of(|l| { l.typed("t1.(show thing).show", typed!(weigh)); });
-    assert!(e.starts_with("t/t1.tn:8:20: (extern @pure (t1.(show thing).show t:thing) text): host::weigh (") && e.ends_with(") gives a word"), "{e}");
+    assert!(e.starts_with("t/t1.tn:8:20: (extern @pure (t.t1.(show thing).show t:thing) text): host::weigh (") && e.ends_with(") gives a word"), "{e}");
 }
 
 #[test]
@@ -606,7 +606,7 @@ fn install_checks_the_function_parameters_and_context_of_typed_code() {
 (extern (context_second n:num t:sym) num)", |l| {
         l.typed("t1.context_second", typed!(context_second));
     });
-    assert!(e.starts_with("t/t1.tn:3:1: (extern (t1.context_second n:num t:sym) num): host::context_second (") && e.ends_with(") takes the context as parameter 2: a host function takes it first"), "{e}");
+    assert!(e.starts_with("t/t1.tn:3:1: (extern (t.t1.context_second n:num t:sym) num): host::context_second (") && e.ends_with(") takes the context as parameter 2: a host function takes it first"), "{e}");
 }
 
 #[test]
@@ -745,7 +745,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
 # f.
 (extern (plain @rust u64 x:a) a)", |l| {
             l.typed("t1.plain", typed!(plain));
-        }, "(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone"),
+        }, "(extern (t.t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone"),
         ("(rust host)
 # f.
 (extern (plain @rust u64 x:a) a)", |l| {
@@ -755,12 +755,12 @@ fn install_reports_tail_parameters_that_do_not_fit() {
 # f.
 (extern (plain @tail p:a->a x:a) a)", |l| {
             l.typed("t1.plain", typed!(plain));
-        }, "(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail"),
+        }, "(extern (t.t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail"),
         ("(rust host)
 # f.
 (extern (tail_first p:a->a x:a) a)", |l| {
             l.typed("t1.tail_first", typed!(tail_first));
-        }, "(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail"),
+        }, "(extern (t.t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail"),
         ("(rust host)
 # f.
 (extern (tail_both @tail p:a->a q:a->a x:a) a)", |l| {
@@ -963,7 +963,7 @@ fn the_shapes_of_a_host_function_match_the_declared_types() {
 #[test]
 fn an_extern_takes_at_most_twenty_parameters() {
     let decl = |n: usize, wheres: &str| -> &'static str { format!("# f.\n(extern (f {}x:a) num{wheres})", "p:num ".repeat(n - 1)).leak() };
-    assert!(checked(decl(20, ""), |_| {}).ends_with("extern t1.f has no code: register it"));
+    assert!(checked(decl(20, ""), |_| {}).ends_with("extern t.t1.f has no code: register it"));
     install();
     let declared = |text: &'static str| {
         let mut l = Library::declared("t");

@@ -27,7 +27,7 @@ pub fn parse(text: &'static str, module: &'static str) -> Result<Vec<Sig>, Strin
         if let Some((k, e)) = items.read.iter().enumerate().find(|(k, e)| items.read[..*k].iter().any(|d| d.name == e.name)) {
             return Err(CheckError::from(format!("line {}: {} is declared twice", items.externs[k].line, e.name)));
         }
-        let source: &'static Source = Box::leak(Box::new(Source { library: "", module, text, about: "", file: None, items }));
+        let source: &'static Source = Box::leak(Box::new(Source { library: "", name: module, module, text, about: "", file: None, items }));
         let own = crate::types::declared::of_source(source)?;
         crate::types::declared::reading_opens(Sym::of_static(module), Some(own.into()), source.items.opens.as_slice().into(), || sigs_read(source))
     };

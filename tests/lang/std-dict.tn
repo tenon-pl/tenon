@@ -1,6 +1,6 @@
 # The module dict: maps from keys to values (docs/std.md section 9).
 # of makes a map of pairs; its entries, keys and values are in ascending key order.
-(import dict)
+(import std.dict)
 d = (of [(2, "b"), (3, "c"), (1, "a")])
 (print d (length d) (entries d) (keys d) (values d))
 (print (get 1 d) (get 2 d) (get 3 d) (get 0 d) (get 4 d) (else "none" (get 5 d)))
@@ -10,7 +10,7 @@ d = (of [(2, "b"), (3, "c"), (1, "a")])
 
 # ---
 # The empty map, and one of one entry.
-(import dict)
+(import std.dict)
 e = (of (list.take 0 [(1, "a")]))
 (print e (length e) (entries e) (keys e) (values e) (get 1 e) (remove 1 e) (put 1 "a" e) e)
 o = (of [(1, "a")])
@@ -24,7 +24,7 @@ m:(dict num text) = (of [])
 
 # ---
 # put adds or replaces, remove takes out; of equal keys in of the last value counts.
-(import dict)
+(import std.dict)
 d = (of [(1, "a"), (2, "b"), (1, "c"), (3, "d"), (2, "e"), (1, "f")])
 (print d (length d))
 (print (put 2 "x" d) (put 0 "x" d) (put 4 "x" d) (length (put 2 "x" d)) (length (put 4 "x" d)))
@@ -38,7 +38,7 @@ d = (of [(1, "a"), (2, "b"), (1, "c"), (3, "d"), (2, "e"), (1, "f")])
 
 # ---
 # A map kept is as it was after others are made from it.
-(import dict)
+(import std.dict)
 a = (of [(1, "a"), (2, "b"), (3, "c")])
 b = (put 2 "x" a)
 c = (remove 1 b)
@@ -56,7 +56,7 @@ d = (put 9 "z" a)
 
 # ---
 # Two keys are the same when neither is before the other: the first one stays, with the last value.
-(import dict)
+(import std.dict)
 (print (of [(0.0, "a"), (-0.0, "b")]) (of [(-0.0, "a"), (0.0, "b")]) (put (-0.0) "b" (of [(0.0, "a")])) (put 0.0 "b" (of [(-0.0, "a")])))
 (print (get (-0.0) (of [(0.0, "a")])) (remove (-0.0) (of [(0.0, "a"), (1.0, "b")])))
 held = (of [(0.0, "a"), (1.0, "b")])
@@ -69,7 +69,7 @@ held = (of [(0.0, "a"), (1.0, "b")])
 # ---
 # A NaN key is the same as no key: get gives none, remove changes nothing, each put adds an entry,
 # last, in the order added.
-(import dict)
+(import std.dict)
 d = (of [(nan, "a"), (2.0, "b"), (nan, "c"), (1.0, "d"), (2.0, "e")])
 (print d (length d) (get nan d) (get 2.0 d) (get 3.0 d) (remove nan d))
 (print (put nan "f" d) (put 3.0 "f" (put nan "g" d)) (put 2.0 "x" d) (remove 2.0 d) (remove 1.0 (remove 2.0 d)))
@@ -86,7 +86,7 @@ n = (put nan 1 (put nan 2 (of [])))
 
 # ---
 # Thousands of entries added in ascending, descending and mixed order are the same map.
-(import dict)
+(import std.dict)
 (def (add d:(dict num num) i:num) (put i (i * 2) d))
 (def (add_down d:(dict num num) i:num) (put (2999 - i) ((2999 - i) * 2) d))
 (def (add_mixed d:(dict num num) i:num) (put (i * 1999 % 3000) (i * 1999 % 3000 * 2) d))
@@ -110,7 +110,7 @@ mixed = (fold add_mixed (of []) (range 0 3000))
 
 # ---
 # Counting words.
-(import dict)
+(import std.dict)
 (def (tally seen:(dict text num) w:text) (put w ((else 0 (get w seen)) + 1) seen))
 (print (fold tally (of []) ["b", "a", "b"]))
 (def (count_of t:(text, num)) (_, n) = t |> (-n))
@@ -121,7 +121,7 @@ mixed = (fold add_mixed (of []) (range 0 3000))
 
 # ---
 # A set: the keys of a map whose values say nothing.
-(import dict)
+(import std.dict)
 (def (marked w:text) (w, 1))
 seen = (of (list.map marked ["b", "a", "b"]))
 (print (keys seen) (length seen) (is_some (get "a" seen)) (is_some (get "x" seen)))
@@ -130,7 +130,7 @@ seen = (of (list.map marked ["b", "a", "b"]))
 
 # ---
 # Keys of each kind with ord: texts by their bytes, tuples, the number types.
-(import dict)
+(import std.dict)
 (print (of [("b", 1), ("", 2), ("ab", 3), ("é", 4), ("Z", 5), ("a", 6)]) (get "ab" (of [("ab", 1)])) (get "a" (of [("ab", 1)])))
 t = (of [((2, "a"), 1), ((1, "b"), 2), ((1, "a"), 3), ((2, "a"), 4)])
 (print t (get (1, "b") t) (get (2, "b") t) (remove (1, "a") t))
@@ -143,8 +143,8 @@ t = (of [((2, "a"), 1), ((1, "b"), 2), ((1, "a"), 3), ((2, "a"), 4)])
 # ---
 # Keys of a type of the program, by its derived ord and by one it writes, which takes two texts of
 # one length as the same.
-(import dict)
-(import @qualified text)
+(import std.dict)
+(import @qualified std.text)
 (type @derive ord @derive show size <small | large: num>)
 (def (as_size s:size) s)
 d = (of [((as_size (large 2)), "a"), (small, "b"), ((large 1), "c"), ((large 2), "d")])
@@ -162,7 +162,7 @@ w = (of [((word "abc"), 1), ((word "z"), 2), ((word "xyz"), 3)])
 
 # ---
 # An ord that is no order: each entry is kept once, and the run goes on.
-(import dict)
+(import std.dict)
 (type @derive show odd <odd: num>)
 (impl (ord odd)
   (def (< x y) 1)
@@ -184,7 +184,7 @@ r = (fold turn (of []) (range 0 500))
 
 # ---
 # Maps in lists, tuples, options, sums and maps, and through generic functions.
-(import dict)
+(import std.dict)
 a = (of [(1, "a")])
 b = (of [(1, "b"), (0, "z")])
 (type @derive eq @derive show box <empty_box | box: (dict num text) | pair: ((dict num text), num)>)
@@ -206,7 +206,7 @@ nested = (of [("x", (of [(1, 2)])), ("y", (of []))])
 
 # ---
 # The eq and show of the keys and values are those of their types.
-(import dict)
+(import std.dict)
 (type near <near: num>)
 (def (tens x:near) (case (near n) n / 10 x))
 (impl (eq near) (def (== x y) (tens x) == (tens y)))
@@ -223,7 +223,7 @@ c = (of [((near 12), (near 15)), ((near 21), (near 9))])
 
 # ---
 # Functions as values, and the functions of the module as function values.
-(import dict)
+(import std.dict)
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (dbl n:num) n * 2)
@@ -243,8 +243,8 @@ d = (of [(1, "a"), (2, "b")])
 
 # ---
 # length of a list, a text and a map, chosen by their types, and by their full names.
-(import dict)
-(import text)
+(import std.dict)
+(import std.text)
 (print (length [1, 2]) (length "abc") (length (of [(1, 2)])) (list.length [1]) (text.length "") (dict.length (of [(1, 2)])))
 (def (sizes l:[num] s:text d:(dict text num)) ((length l), (length s), (length d)))
 (print (sizes [1] "ab" (of [])))
@@ -254,7 +254,7 @@ d = (of [(1, "a"), (2, "b")])
 
 # ---
 # The module not opened: its names in full.
-(import @qualified dict)
+(import @qualified std.dict)
 d:(dict.dict num text) = (dict.put 1 "a" (dict.of []))
 (def (has m:(dict.dict _ _) n:num) (length (dict.keys m)) == n)
 (print d (dict.get 1 d) (has d 1) (dict.entries (dict.remove 1 d)) (dict.values d))
@@ -262,7 +262,7 @@ d:(dict.dict num text) = (dict.put 1 "a" (dict.of []))
 # expect stderr: {1: a} a 1 [] [a]
 
 # ---
-(import dict)
+(import std.dict)
 (def (add k v d) (put k v d))
 (def (size d) (dict.length d))
 (def (same x:(dict _ _) y) x == y)
@@ -273,7 +273,7 @@ d:(dict.dict num text) = (dict.put 1 "a" (dict.of []))
 
 # ---
 # A type that holds maps of itself, nested deep: written, compared and dropped.
-(import dict)
+(import std.dict)
 (type @derive eq @derive show tree <leaf | node: (dict num tree)>)
 (def (deeper t:tree i:num) (node (of [(1, t), (i + 2, leaf)])))
 (def (nested n:num) (fold deeper leaf (range 0 n)))
@@ -288,7 +288,7 @@ b = (nested 20000)
 
 # ---
 # The order of a map's entries does not tell how it was made.
-(import dict)
+(import std.dict)
 a = (put 1 "a" (put 2 "b" (of [])))
 b = (put 2 "b" (put 1 "a" (put 3 "c" (of []))))
 (print (a == (remove 3 b)) (a == b) ((show a) == (show (remove 3 b))))
@@ -299,34 +299,34 @@ b = (put 2 "b" (put 1 "a" (put 3 "c" (of []))))
 
 # ---
 # Grouping: a map from each key to the elements of it.
-(import dict)
+(import std.dict)
 (import imports.flow)
 (of (group_by (id % 3) [5, 4, 3, 2, 1]))
 
 # expect value: {0: [3], 1: [4, 1], 2: [5, 2]}
 
 # ---
-(import dict)
+(import std.dict)
 (of [([1], 2)])
 
 # expect error: 2:2: of: [num] has no ord: write (impl (ord [a]) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (type plain <p>)
 (of [(p, 1)])
 
 # expect error: 3:2: of: plain has no ord: write (impl (ord plain) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (type plain <p>)
 (def (f d:(dict plain num)) (get p d))
 
 # expect error: 3:29: def (f d): get: plain has no ord: write (impl (ord plain) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (type plain <p>)
 d = (of [(1, p)])
 d == d
@@ -334,14 +334,14 @@ d == d
 # expect error: 4:1: d == d: plain has no eq: write (impl (eq plain) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (type plain <p>)
 (print (of [(1, p)]))
 
 # expect error: 3:8: print writes (of [(1, p)]): plain has no show: write (impl (show plain) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (type @derive ord plain <p>)
 (print (length (of [(p, 1)])))
 (print (of [(p, 1)]))
@@ -349,44 +349,44 @@ d == d
 # expect error: 4:8: print writes (of [(p, 1)]): plain has no show: write (impl (show plain) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (def (inc n:num) n + 1)
 (of [(1, inc)]) == (of [(1, inc)])
 
 # expect error: 3:1: (of [(1, inc)]) == (of [(1, inc)]): num->num has no eq: function values have no impls
 
 # ---
-(import dict)
+(import std.dict)
 (of [(1, 2)]) < (of [(1, 3)])
 
 # expect error: 2:1: (of [(1, 2)]) < (of [(1, 3)]): (dict num num) has no ord: write (impl (ord (dict a b)) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (of [(1, 2)]) + (of [(1, 3)])
 
 # expect error: 2:1: (of [(1, 2)]) + (of [(1, 3)]): (dict num num) has no plus: write (impl (plus (dict a b)) ...)
 
 # ---
-(import dict)
+(import std.dict)
 (get "a" (of [(1, 2)]))
 
 # expect error: 2:10: get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)
 
 # ---
-(import dict)
+(import std.dict)
 (put 1 "a" (of [(1, 2)]))
 
 # expect error: 2:12: put takes d:(dict num text) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)
 
 # ---
-(import dict)
+(import std.dict)
 (of [1, 2])
 
 # expect error: 2:6: element 0 of [...] takes (a, b); 1 gives num
 
 # ---
-(import dict)
+(import std.dict)
 (print (of []))
 
 # expect error: 2:9: of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE
@@ -394,22 +394,22 @@ d == d
 # ---
 (of [(1, 2)])
 
-# expect error: 1:2: unknown name of; of is dict.of, which this program does not import: (import dict)
+# expect error: 1:2: unknown name of; of is dict.of, which this program does not import: (import std.dict)
 
 # ---
-(import @qualified dict)
+(import @qualified std.dict)
 (of [(1, 2)])
 
 # expect error: 2:2: unknown name of; of is not opened: write dict.of
 
 # ---
-(import dict)
+(import std.dict)
 (def (f x) (length x))
 
 # expect error: 2:13: def (f x): length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE
 
 # ---
-(import dict)
+(import std.dict)
 (def (f d:(dict num)) 1)
 
 # expect error: 2:11: type (dict num) of parameter d: dict has 2 type parameters, as in (dict k v); found (dict num)

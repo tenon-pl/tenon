@@ -915,7 +915,7 @@ impl<'a> Elab<'a> {
         let mut parts = w.split('.').map(Sym::of);
         let x = parts.next().expect("a name of several parts");
         let local = self.param(x).is_some() || self.fn_var(x).is_some() || self.value_var(x) || self.assigned_here(x);
-        if !local || crate::parse::names::with(|s| s.is_loaded(m) && s.has(m, n)) {
+        if !local || crate::parse::names::with(|s| !s.named(w).is_empty()) {
             return Ok(());
         }
         let read = crate::parse::names::with(|s| parts.try_fold(x.to_string(), |x, f| (!s.with_field(f).is_empty()).then(|| format!("(.{f} {x})"))));

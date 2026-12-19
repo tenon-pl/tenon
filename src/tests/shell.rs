@@ -80,7 +80,7 @@ fn quit_ends_the_loop_as_q_does() {
 
 #[test]
 fn times_are_written_after_items_and_loads_only() {
-    let (out, err, _) = drive([":set time on", "1", ":t inc", ":load f64", ":set time off", "2"].map(line).into());
+    let (out, err, _) = drive([":set time on", "1", ":t inc", ":load std.f64", ":set time off", "2"].map(line).into());
     assert_eq!(err, "");
     let digits: String = out.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
     assert_eq!(digits, "0\ntime: 0.0000s\nnum->num\ntime: 0.0000s\n0\n");

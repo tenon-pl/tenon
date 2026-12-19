@@ -104,7 +104,7 @@
 (import imports.floats2)
 1.5
 
-# expect error: 4:1: 1.5: float literals are bound twice here: num (literal float f64) and imports.floats2 (literal float f64)
+# expect error: 4:1: 1.5: float literals are bound twice here: std.num (literal float f64) and imports.floats2 (literal float f64)
 
 # ---
 (import imports.floats2)

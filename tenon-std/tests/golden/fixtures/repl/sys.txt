@@ -1,5 +1,5 @@
 (read "a")
-(import sys)
+(import std.sys)
 :browse sys
 :i read
 (read "tests/golden/no-such.txt")

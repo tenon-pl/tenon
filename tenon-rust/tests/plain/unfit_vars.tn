@@ -1,10 +1,10 @@
 # Functions of aware-lib (tests/aware-lib) whose declarations misspell the name of a type, which is
 # a type variable then.
 
-(import num)
-(import io)
-(import list)
-(import @qualified dict)
+(import std.num)
+(import std.io)
+(import std.list)
+(import @qualified std.dict)
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::misread)
 # A count.

@@ -1,8 +1,8 @@
 # Types of plain-lib (tests/plain-lib) that do not fit their declarations, each given and taken by a
 # function, whose errors follow from the type's.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::kinds)

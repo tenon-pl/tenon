@@ -1,6 +1,6 @@
 # An impl written @structural for a type of plain-lib (tests/plain-lib) without @clone.
 
-(import num)
+(import std.num)
 
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::lengths)

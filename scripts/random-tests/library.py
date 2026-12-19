@@ -1116,9 +1116,9 @@ class Library:
 
     def sources(self, twin=False):
         """The text of each .tn of the library, or of its twin, by its module's name."""
-        dict_module = "(import @qualified dict)\n" * ("dict" not in self.without)
+        dict_module = "(import @qualified std.dict)\n" * ("dict" not in self.without)
         crate = f'(crate "{CRATE}" @path "../crate")\n(rust {self.rust})\n'
-        heads = {"": f"(import num)\n(import io)\n(import list)\n(import opt)\n(import f64)\n{dict_module}", "s": "(import num)\n"}
+        heads = {"": f"(import std.num)\n(import std.io)\n(import std.list)\n(import std.opt)\n(import std.f64)\n{dict_module}", "s": "(import std.num)\n"}
         heads["x"] = f"{heads['']}(import {self.name})\n"
         out = {m: heads[m[len(self.name):]] + crate for m in self.modules()}
         for i in self.items:
@@ -1135,7 +1135,7 @@ class Library:
 
     def program(self):
         imports = "".join(f"(import {'@qualified ' * (self.qualified or m[-1] == 's')}{m})\n" for m in self.modules())
-        imports += "(import @qualified dict)\n" * ("dict" not in self.without)
+        imports += "(import @qualified std.dict)\n" * ("dict" not in self.without)
         text = "\n".join(self.lines) + "\n"
         at = {n: self.name + i.module for i in self.items for n in i.names if self.qualified or i.module == "s"}
         if at:

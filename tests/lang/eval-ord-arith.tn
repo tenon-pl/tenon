@@ -227,4 +227,4 @@ toy.time_limit = 0
 # ---
 (infix none 4 >)
 
-# expect error: 1:15: > is declared infix twice here: num (infix none 4) and program (infix none 4)
+# expect error: 1:15: > is declared infix twice here: std.num (infix none 4) and program (infix none 4)

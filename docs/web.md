@@ -103,7 +103,7 @@ w.terminate();
 <a id="differences"></a>
 ## 3. What differs from the command `tenon`
 
-- Only std is installed; a program cannot read files: `(import NAME)` finds only std's modules, and the error says there is no file `NAME.tn`. The module `sys` (files, standard input, arguments) is not there either: `import sys: this host does not provide the module sys (files, standard input and arguments)`.
+- Only std is installed; a program cannot read files: `(import NAME)` finds only std's modules, and the error says there is no file `NAME.tn`. The module `std.sys` (files, standard input, arguments) is not there either: `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`.
 - The program `run` is given has no file: the positions of its errors are written `<source>:LINE:COL`, not with the file's path.
 - A session refuses the commands that use files, time items or end the session (`:load`, `:reload`, `:save`, `:replay`, `:set time`, `:q`): the line writes `:save is not available here; tenon repl has it`. The other commands answer as in `tenon repl` ([Interactive sessions](repl.md#commands)).
 - The deepest nesting of calls is 500, not the default 2000 ([Function definitions](functions.md#redefinition-recursion)): past it, the run ends with the language's error `recursion deeper than 500 calls in NAME, the run's limit`. A browser or Node gives WebAssembly a stack of about a megabyte, which about 1000 nested calls fill; a self tail call adds no level.

@@ -288,7 +288,7 @@ The core has no built-in way of handing a step's value to the next step; only `@
 
 Three principles:
 
-1. **No built-in or preset junctions**: neither the core nor std's modules (`opt`, `list`, `pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
+1. **No built-in or preset junctions**: neither the core nor std's modules (`std.opt`, `std.list`, `std.pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
 2. **Every junction is decided uniquely at check time**: which definition is used and whether a conversion is used are both decided before the run. When they cannot be told apart (several are equally specific, or it depends on a type not yet decided) it is a check error; nothing is chosen at runtime.
 3. **With no junction definitions, no value is handed on**:
    - each step is evaluated on its own, and the pipeline's value is the value of the last step;
@@ -436,7 +436,7 @@ When a value is put into a place whose type is known and the types do not fit, i
 - **A place declared a type variable takes the value as it is**, whatever type the call makes the variable: the `x` and the `y` of `(def (s2 x y) (x == y))`, `x:a` and `y:a`, get values of one type, and so does what the functions given to a parameter `p:a->b` give. So it does not count which argument is checked first: `(s2 1 (some 1))` and `(s2 (some 1) 1)` are both errors.
 - **No conversion is between types of one outermost constructor**, whatever is inside: `num?` is not made `num??`, nor `[num]` a `[num?]`, nor one tuple another of as many positions. Write it: `(opt.some o)`, `(list.map opt.some l)`. A `@convert` defined between two such types is an error.
 - Conversions are not chained: `num` to `[num?]` does not go through two.
-- `X?` given where `X` is needed has no conversion and is a check error. When a `num` is needed, `(else D X)` (module `opt`, used as `(else d:a x:a?) a`, [Expressions](expressions.md#numeric-functions) section 3) gives it: `((else 0 o) < 3)`.
+- `X?` given where `X` is needed has no conversion and is a check error. When a `num` is needed, `(else D X)` (module `std.opt`, used as `(else d:a x:a?) a`, [Expressions](expressions.md#numeric-functions) section 3) gives it: `((else 0 o) < 3)`.
 
 <details>
 <summary>Examples</summary>
@@ -618,10 +618,10 @@ Where a name is a function of several modules, the types of each use of it choos
 <details>
 <summary>Examples</summary>
 
-`text` is opened by no library; with `(import text)`, `length` is `list.length (l:[a]) num` or `text.length (s:text) num`:
+`text` is opened by no library; with `(import std.text)`, `length` is `list.length (l:[a]) num` or `text.length (s:text) num`:
 
 ```tenon
-(import text)
+(import std.text)
 names = ["ab", "c"]
 (print (length names) (length "xyz"))   # writes 2 3
 names |> length |> print                # writes 2, gives 2: list.length takes names as it is, so text.length through map does not count
@@ -646,7 +646,7 @@ x = (min [3, 1, 2])              # num.min needs ord for a list, so list.min: so
 
 **Errors**
 
-- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import text)`; the uses of `f` do not count.
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import std.text)`; the uses of `f` do not count.
 - `wide fits none of its functions here: m.wide (x:num) [num] takes x:num, and it gets [num]; n.wide (x:text) [text] takes x:text, and it gets [num]`: `(wide [1])`; one reason for each, four at most, then how many others.
 - `min fits none of its functions here: list.min (l:[a]) a? where a: ord needs ord, and t has no ord; num.min (x:a y:a) a where a: ord needs ord, and [t] has no ord`: `x = (min l)`, `l` a list of a `(type t <a: num>)` without `ord`. The type named is the one without the impl, which may be a part of what the function takes. Where a function is chosen before the type is known, as it is the only one left, the error is that of its full name: `list.min: t has no ord: write (impl (ord t) ...)`.
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`

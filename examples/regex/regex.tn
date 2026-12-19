@@ -1,6 +1,6 @@
 # A library source: the Rust crate regex, which knows nothing of Tenon, declared for tenonc.
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "regex" "1")
 (rust regex)

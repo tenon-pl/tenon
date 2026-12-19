@@ -1,9 +1,9 @@
 # The module forms of plain-lib (tests/plain-lib): a function per Rust type a value is passed as or
 # given from.
 
-(import num)
-(import io)
-(import f64)
+(import std.num)
+(import std.io)
+(import std.f64)
 (import plain)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)

@@ -9,7 +9,7 @@ mod toy;
 /// The module of the program `source` after `(import toy)`.
 fn module(source: &str) -> String {
     tenon_lang::install(vec![tenon_std::library(), toy::library()]).unwrap_or_else(|e| panic!("{e}"));
-    let c = tenon_rust::read(format!("(import toy)\n(import f64)\n{source}")).unwrap_or_else(|e| panic!("{source}: {e}"));
+    let c = tenon_rust::read(format!("(import toy)\n(import std.f64)\n{source}")).unwrap_or_else(|e| panic!("{source}: {e}"));
     tenon_rust::compile(&c).unwrap_or_else(|e| panic!("{source}: {e}"))
 }
 
@@ -99,9 +99,9 @@ fn host_functions_are_called_by_their_paths() {
         "s = (sym \"ab\")\n(print (list.distinct (list.one 1)) (s |> upper) (1 + 2) ((1, s) == (1, s)))\n(print (list.one s |> (best 1)) (list.one s |> (best 1 id)) (list.one s |> (best 1 id rewrite)) (list.filter (id > 0) (list.one 1)))".replace("(list.one s |>", "((list.one s) |>").as_str(),
         &[
             "rt::wrap(rt::host(cx, tenon_std::list::distinct, (&D",
-            ".ok(\"list.distinct\")?",
+            ".ok(\"std.list.distinct\")?",
             "rt::wrap(crate::toy::upper(",
-            "rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"num.(plus num).+\")?",
+            "rt::wrap(tenon_std::int::i64::add(rt::Pass::pass(&1i64, &mut Default::default()), rt::Pass::pass(&2i64, &mut Default::default()))).ok(\"std.num.(plus num).+\")?",
             "impl tenon_std::num::Eq<i64> for D",
             "Ok((eq_",
             "rt::Same::same(",
@@ -116,7 +116,7 @@ fn host_functions_are_called_by_their_paths() {
 #[test]
 fn only_a_call_of_an_at_function_has_a_position() {
     let m = module("(def (f n:num) (toy.stop \"stopped\") |> (toy.abort \"aborted\") |> (assert n \"zero\") |> n)\n(def (g n:num) (f n) + 1)\n(g 1)");
-    for at in ["rt::at(rt::wrap(crate::toy::stop(", ").ok(\"toy.stop\"), \"<source>\", 3, 16)?", ").ok(\"io.assert\"), \"<source>\", 3, "] {
+    for at in ["rt::at(rt::wrap(crate::toy::stop(", ").ok(\"toy.stop\"), \"<source>\", 3, 16)?", ").ok(\"std.io.assert\"), \"<source>\", 3, "] {
         assert!(m.contains(at), "no {at:?} in\n{m}");
     }
     assert_eq!(m.matches("rt::at(").count(), 2, "only toy.stop and assert are @at: {m}");

@@ -1,7 +1,7 @@
 # The module unfit_literals: functions of plain-lib (tests/plain-lib) that do not convert literals.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)

@@ -183,7 +183,7 @@
 (import toy)
 (def (toy.steps p:[sym]->[sym] g) g |> p)
 
-# expect error: 2:1: steps is defined at toy/toy.tn:86:1 as (steps g:[sym]) [sym]; a later definition replaces it only with the same signature, not (steps p:[sym]->[sym] g:[sym]) [sym]
+# expect error: 2:1: steps is defined at toy.tn:86:1 as (steps g:[sym]) [sym]; a later definition replaces it only with the same signature, not (steps p:[sym]->[sym] g:[sym]) [sym]
 
 # ---
 (import toy)

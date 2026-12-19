@@ -24,7 +24,7 @@ const PROGRAM: &str = "\
 (note_maybe (3 |> inc |> just))
 (note_maybe nothing)
 (note (twice 4))
-(import @qualified m2)
+(import @qualified m.m2)
 (m2.note (m2.seven))
 (def (keep x:m2.w) x)
 (m2.note (keep (m2.seven)))

@@ -990,21 +990,17 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
             (f.display().to_string(), Text::from(text).named(name.display().to_string()), false)
         }
         (None, None) => {
-            let none = || format!("import {module}: no source is registered as {module}, and there is no file {path}");
+            let whole = crate::host::registry::whole_names(&module, r.importable(), if in_registered { &[] } else { r.opened() });
+            let none = || format!("import {module}: no source is registered as {module}, and there is no file {path}{}", whole.map_or_else(String::new, |w| format!("; {w}")));
             return Err(r.left_out(module.as_str()).unwrap_or_else(none).into());
         }
     })
 }
 
-/// The text of the registered source `s` (`registered_name`), wherever it was read from.
+/// The text of the registered source `s`, wherever it was read from; its positions are written with the path its
+/// module would have as a file, `std/list.tn` for `std.list`.
 pub(crate) fn registered_text(s: &crate::host::registry::Source) -> Text {
-    Text::from(s.text).named(registered_name(s.library, s.module))
-}
-
-/// The path positions in the source of `module` of the library `library` are written with:
-/// `LIBRARY/MODULE.tn` (`std/list.tn`, `lib/a/b.tn` for the module `a.b`).
-pub(crate) fn registered_name(library: &str, module: &str) -> String {
-    format!("{library}/{}", module_path(module))
+    Text::from(s.text).named(module_path(s.module))
 }
 
 /// The key a registered source is imported by: its file where it was read from one, else its
@@ -1846,8 +1842,8 @@ fn used_in<'n>(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: imp
 
 /// The modules the imports of a source text read in, itself or through others, and that are not read yet.
 struct Unread<'a> {
-    /// The modules it imports, with the places of the imports.
-    imports: Vec<(Sym, usize)>,
+    /// The items of the source text.
+    items: &'a [(usize, &'a str)],
     /// The text of a module an import names.
     text: &'a dyn Fn(Sym) -> Option<Text>,
     found: std::cell::OnceCell<Vec<UnreadModule>>,
@@ -1868,15 +1864,15 @@ impl Unread<'_> {
         let reached = super::names::with(|s| s.reached());
         let unread = self.found.get_or_init(|| {
             let mut unread: Vec<UnreadModule> = Vec::new();
-            for &(m, import) in &self.imports {
-                let mut left = vec![m];
+            let imported = |i: &str| matches!(item_word(i), Some(ItemWord::Import)).then(|| import_of(i).ok()).flatten().map(|(m, _)| m);
+            for (import, (_, item)) in self.items.iter().enumerate() {
+                let mut left: Vec<Sym> = imported(item).into_iter().collect();
                 while let Some(module) = left.pop() {
                     if reached.contains(&module) || unread.iter().any(|u| u.module == module) {
                         continue;
                     }
                     let Some(text) = (self.text)(module) else { continue };
-                    let imported = |i: &str| matches!(item_word(i), Some(ItemWord::Import)).then(|| import_of(i).ok()).flatten();
-                    left.extend(items_of(&text).unwrap_or_default().into_iter().filter_map(|(_, i)| imported(i)).map(|(m, _)| m));
+                    left.extend(items_of(&text).unwrap_or_default().into_iter().filter_map(|(_, i)| imported(i)));
                     unread.push(UnreadModule { module, text, import });
                 }
             }
@@ -2015,8 +2011,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, text: &dyn F
     let mut once: FastMap<Once, usize> = FastMap::default();
     let mut roles = Vec::with_capacity(n);
     let mut import = false;
-    let imports = || items.iter().enumerate().filter(|(_, (_, i))| matches!(item_word(i), Some(ItemWord::Import))).filter_map(|(k, (_, i))| Some((import_of(i).ok()?.0, k)));
-    let unread = Unread { imports: imports().collect(), text, found: Default::default() };
+    let unread = Unread { items, text, found: Default::default() };
     for (k, (_, item)) in items.iter().enumerate() {
         let toks = lexed[k].as_deref().unwrap_or(&[]);
         let mut own_params = Vec::new();
@@ -2025,6 +2020,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, text: &dyn F
         let word = item_word(item);
         // The full name a definition of `w` defines, which a module that an import before reads in may have.
         let defined = |w: Sym, role: bool| match super::names::split_sym(w) {
+            None => Some(Full::new(own, w)),
             Some((m, n)) if import && m != own => match unread.named(m, n, k, role.then_some(defs), |m| m == own && !role && text_defines(n))[..] {
                 [f] => Some(f),
                 _ => None,

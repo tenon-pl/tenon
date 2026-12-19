@@ -1,9 +1,9 @@
 # The module literals: functions of plain-lib (tests/plain-lib) that convert literals.
 
-(import num)
-(import io)
-(import list)
-(import opt)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
 (import plain)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)

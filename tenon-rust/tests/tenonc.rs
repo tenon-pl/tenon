@@ -35,9 +35,9 @@ fn main() {
 }
 "#;
 
-const LIB: &str = "(import num)\n(crate \"one-lib\" \"1.2\" @feature \"f\")\n(rust one_lib)\n# a + b.\n(extern (add a:num b:num) num)\n";
+const LIB: &str = "(import std.num)\n(crate \"one-lib\" \"1.2\" @feature \"f\")\n(rust one_lib)\n# a + b.\n(extern (add a:num b:num) num)\n";
 
-const LIB2: &str = "(import num)\n(import lib)\n(crate \"one-lib\" \"1.2\" @feature \"f\")\n(crate \"two-lib\" @git \"https://example.com/two\" @branch \"main\")\n(rust two_lib)\n# a - b.\n(extern (sub a:num b:num) num)\n";
+const LIB2: &str = "(import std.num)\n(import lib)\n(crate \"one-lib\" \"1.2\" @feature \"f\")\n(crate \"two-lib\" @git \"https://example.com/two\" @branch \"main\")\n(rust two_lib)\n# a - b.\n(extern (sub a:num b:num) num)\n";
 
 fn root() -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/tenonc-cli");
@@ -126,7 +126,7 @@ fn wrong_usage_is_told() {
 
 #[test]
 fn a_text_not_split_into_items_is_an_error_at_its_place() {
-    const HEAD: &str = "(import num)\n(crate \"one-lib\" \"1.2\")\n(rust one_lib)\n# a + b.\n";
+    const HEAD: &str = "(import std.num)\n(crate \"one-lib\" \"1.2\")\n(rust one_lib)\n# a + b.\n";
     let sources = [
         ("open", "(extern (add a:num b:num) num\n# a.\n(extern (one a:num) num)\n", "5:1: unclosed form: (extern (add a:num b:num) num"),
         ("over", "(extern (add a:num b:num) num))\n", "5:31: unexpected ): it closes no ("),
@@ -264,7 +264,7 @@ fn what_cannot_be_built_is_told() {
             ("lib.tn", LIB),
             ("other.tn", &other),
             ("wrong.tn", &format!("{LIB}(def (f x) (nope x))\n")),
-            ("gone.tn", "(import num)\n(crate \"gone\" @path \"no-such-dir\")\n(rust gone)\n# a.\n(extern (a n:num) num)\n"),
+            ("gone.tn", "(import std.num)\n(crate \"gone\" @path \"no-such-dir\")\n(rust gone)\n# a.\n(extern (a n:num) num)\n"),
             ("uses_gone.tn", "(import gone)\n(a 1)\n"),
         ],
     );
@@ -286,7 +286,7 @@ fn what_cannot_be_built_is_told() {
         assert_eq!(error(&d, args, &[]), format!("{e}\n"), "{args:?}");
     }
     let wrong = error(&d, &["tenon", "wrong.tn"], &[]);
-    assert_eq!(wrong, "wrong/wrong.tn:6:13: unknown name nope; did you mean none?\n", "a library source read from a file is named by its library and module, not by the file's path");
+    assert_eq!(wrong, "wrong.tn:6:13: unknown name nope; did you mean none?\n", "a library source read from a file is named by its module, not by the file's path");
     let gone = error(&d, &["build", "uses_gone.tn"], &[]);
     assert!(gone.starts_with("crate \"gone\" of gone: @path ") && gone.ends_with("no-such-dir: entity not found\n"), "{gone}");
     assert_eq!(error(&d, &["build", "prog.tn"], &[("CARGO", "no-such-cargo")]), "cannot run no-such-cargo: entity not found\n");

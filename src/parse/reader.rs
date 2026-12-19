@@ -1902,7 +1902,8 @@ impl<'t> Reader<'t> {
     /// The type the name `w` names: a foreign type, or an alias or trait (`named`); an error
     /// where both are seen.
     fn type_named(&self, cx: &TypeCx<'_>, w: &str) -> Result<Option<Result<Named, Elem>>, CheckError> {
-        if super::names::qualified(w).is_some()
+        if cx.this.is_some()
+            && super::names::qualified(w).is_some()
             && let Some(this) = this_named(cx, w)
         {
             return Ok(Some(Ok(this)));
@@ -2603,7 +2604,7 @@ mod tests {
 
     /// Where `text` reads, the division of its definitions' bodies and of its top-level
     /// statements as the reader gives it, against the one the elaborated program holds;
-    /// whether it reads. `std M` is the source of std's module `M`, which the prelude holds.
+    /// whether it reads. `std M` is the source of the module `M` of std, which the prelude holds.
     fn compare(what: &str, text: &str) -> bool {
         let mut prog = Program::new();
         let std = what.strip_prefix("std ");
@@ -2659,7 +2660,7 @@ mod tests {
     fn elaboration_keeps_the_division_the_reader_gives() {
         crate::tests::install();
         for (m, text) in crate::tenon_std::SOURCES {
-            assert!(compare(&format!("std {m}"), text), "{m}");
+            assert!(compare(&format!("std std.{m}"), text), "{m}");
         }
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lang");
         let mut read = 0;

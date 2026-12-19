@@ -1,5 +1,5 @@
 # The module text and list.length (docs/std.md sections 3 and 8).
-(import @qualified text)
+(import @qualified std.text)
 (print (length [1, 2, 3]) (length []) (length ["a", "b"]))
 (print (text.length "abc") (text.length "") (text.length "中文a"))
 
@@ -8,7 +8,7 @@
 
 # ---
 # split gives the parts between the separators, empty ones too; "" splits into the characters.
-(import text)
+(import std.text)
 (print (list.length (split "," "a,b,,c")) (split "," "a,b,,c") (split "," ",a,"))
 (print (split "," "abc") (list.length (split "," "")) (split "ab" "xabyabz"))
 (print (split "" "中文a") (split "" ""))
@@ -19,7 +19,7 @@
 
 # ---
 # join puts the separator between each two; it undoes split of the same separator, "" too.
-(import text)
+(import std.text)
 (print (join ", " ["a", "b", "c"]) (join "-" ["a"]) (join "" ["a", "b"]))
 (print (list.length (split "," (join "," []))) ((join "," []) == ""))
 (print ((join "," (split "," "a,,b,")) == "a,,b,") ((join "" (split "" "中文a")) == "中文a"))
@@ -30,7 +30,7 @@
 
 # ---
 # Positions count characters, not bytes; "" is found at the start.
-(import text)
+(import std.text)
 (print (find "b" "abcb") (find "a" "中文a") (find "x" "abc") (find "" "abc") (find "a" ""))
 
 # expect stderr: 1 2 none 0 none
@@ -38,7 +38,7 @@
 # ---
 # slice leaves out the last position; a negative one counts from the end, and what is past
 # either end stops there; what is turned round is empty.
-(import text)
+(import std.text)
 (print (slice 1 3 "abcd") (slice 1 3 "中文ab") (slice 2 99 "abcd") (slice 0 9223372036854775807 "ab") (slice (-9223372036854775808) 9 "ab"))
 (print (slice (-2) 4 "abcd") (slice 0 (-1) "abcd") (slice (-3) (-1) "abcd") (slice (-2) 4 "ab中文") (slice (-9) 2 "abcd") ((slice 1 (-9223372036854775808) "ab") == ""))
 (print ((slice 3 1 "abcd") == "") ((slice 9 10 "ab") == "") ((slice 2 2 "abcd") == "") ((slice (-1) (-3) "abcd") == "") ((slice 1 (-3) "abcd") == ""))
@@ -50,7 +50,7 @@
 # ---
 # The last parameter is the text or the list, so a step fills it.
 (import imports.flow)
-(import text)
+(import std.text)
 "key = value" |> (split " = ") |> print |> (list.index 1)
 
 # expect stderr: [key, value]
@@ -59,7 +59,7 @@
 # ---
 # Opened, its length stands beside list's, and the types choose between them (docs/evaluation.md
 # section 3.7): here text.length.
-(import text)
+(import std.text)
 (length "abc")
 
 # expect value: 3
@@ -67,17 +67,17 @@
 # ---
 (print (split "," "a,b"))
 
-# expect error: 1:9: unknown name split; split is text.split, which this program does not import: (import text)
+# expect error: 1:9: unknown name split; split is text.split, which this program does not import: (import std.text)
 
 # ---
-(import @qualified text)
+(import @qualified std.text)
 (text.join "," [1, 2])
 
 # expect error: 2:17: element 0 of [...] takes text; 1 gives num, not a text
 
 # ---
 # upper and lower map each letter as Unicode does; one may become several.
-(import text)
+(import std.text)
 (print (upper "abc") (upper "aB1-é") (upper "straße") (upper "中文") ((upper "") == ""))
 (print (lower "ABC") (lower "Ab1-É") (lower "ΑΣ") (lower "İ") ((lower "") == ""))
 
@@ -86,14 +86,14 @@
 
 # ---
 # trim drops the white space at both ends, Unicode's too, and keeps that inside.
-(import text)
+(import std.text)
 (print "[" + (trim "  a b  ") + "]" "[" + (trim "a") + "]" "[" + (trim "   ") + "]" "[" + (trim "") + "]" "[" + (trim "　x　") + "]")
 
 # expect stderr: [a b] [a] [] [] [x]
 
 # ---
 # starts_with, ends_with and contains; "" stands at the start and the end of every text.
-(import text)
+(import std.text)
 (print (starts_with "ab" "abc") (starts_with "bc" "abc") (starts_with "" "abc") (starts_with "abcd" "abc") (starts_with "" ""))
 (print (ends_with "bc" "abc") (ends_with "ab" "abc") (ends_with "" "") (ends_with "文" "中文"))
 (print (contains "b" "abc") (contains "x" "abc") (contains "" "") (contains "中" "a中b") (contains "abc" "ab"))
@@ -105,7 +105,7 @@
 # ---
 # replace puts to where from stands, from the start, places that do not overlap; an empty from
 # stands before each character and at the end.
-(import text)
+(import std.text)
 (print (replace "a" "xy" "banana") (replace "aa" "b" "aaa") (replace "x" "y" "abc") ((replace "ab" "" "abab") == "") (replace "" "-" "ab") (replace "" "-" ""))
 (print (replace "文" "字" "中文文") (replace "a" "a" "aa"))
 
@@ -114,7 +114,7 @@
 
 # ---
 # lines of a text without line ends: the text itself, none for "".
-(import text)
+(import std.text)
 (print (lines "abc") (list.length (lines "")) (lines "a b"))
 
 # expect stderr: [abc] 0 [a b]
@@ -122,7 +122,7 @@
 # ---
 # repeat writes the text n times; none for n below 1.
 (import imports.flow)
-(import text)
+(import std.text)
 (print (repeat 3 "ab") (repeat 1 "中") ((repeat 0 "ab") == "") ((repeat (-5) "ab") == "") ((repeat 9223372036854775807 "") == ""))
 "-" |> (repeat 4)
 
@@ -131,7 +131,7 @@
 
 # ---
 # parse reads a decimal num, a sign before it or not, and nothing else.
-(import text)
+(import std.text)
 (print (parse "42") (parse "-7") (parse "+3") (parse "0") (parse "-0") (parse "007"))
 (print (parse "9223372036854775807") (parse "-9223372036854775808") (parse "9223372036854775808") (parse "-9223372036854775809"))
 (print (parse "") (parse " 1") (parse "1 ") (parse "1.5") (parse "0x1f") (parse "1_000") (parse "+") (parse "-") (parse "٣") (parse "a1"))
@@ -143,13 +143,13 @@
 # expect value: 13
 
 # ---
-(import text)
+(import std.text)
 (print (repeat "a" 3))
 
 # expect error: 2:16: repeat takes n:num; "a" gives text, not a num
 
 # ---
-(import text)
+(import std.text)
 (print (parse 5))
 
 # expect error: 2:15: parse takes s:text; 5 gives num, not a text
@@ -157,7 +157,7 @@
 # ---
 # reverse, take and drop count characters; a negative n counts as 0, one past the length as the
 # length.
-(import text)
+(import std.text)
 (print (reverse "abc") (reverse "中文a") ((reverse "") == "") (take 2 "abc") (take 2 "中文a") ((take 0 "abc") == "") ((take (-1) "ab") == "") (take 9 "ab"))
 (print (drop 2 "abc") (drop 1 "中文a") (drop 0 "ab") (drop (-1) "ab") ((drop 9 "ab") == "") ((drop 9223372036854775807 "ab") == "") (take 9223372036854775807 "ab"))
 
@@ -165,7 +165,7 @@
 # expect stderr: c 文a ab ab 1 1 ab
 
 # ---
-(import text)
+(import std.text)
 (print (take "a" "abc"))
 
 # expect error: 2:9: take fits none of its functions here: list.take (n:num l:[a]) [a] takes n:num, and it gets text; text.take (n:num s:text) text takes n:num, and it gets text
@@ -173,7 +173,7 @@
 # ---
 # parse_f64 reads a decimal number, a sign, a point and an exponent before or in it or not, inf,
 # infinity and nan in any case, and nothing else.
-(import text)
+(import std.text)
 (print (parse_f64 "1.5") (parse_f64 "-1.5") (parse_f64 "+1.5") (parse_f64 "2") (parse_f64 "007.250") (parse_f64 ".5") (parse_f64 "5."))
 (print (parse_f64 "1e3") (parse_f64 "1E3") (parse_f64 "1.5e-3") (parse_f64 "1.5e+3") (parse_f64 "-0") (parse_f64 "0.1"))
 (print (parse_f64 "inf") (parse_f64 "-inf") (parse_f64 "+INF") (parse_f64 "Infinity") (parse_f64 "nan") (parse_f64 "NaN"))
@@ -191,7 +191,7 @@
 # ---
 # The text show writes of an f64 reads back as the same value, the sign of 0.0 included.
 (import imports.flow)
-(import text)
+(import std.text)
 (def (back x:f64) (else 7.0 (parse_f64 (show x))))
 xs = [0.0, 1.0, 0.1, 1.5, 1.0e20, 1.0e-7, 1.0e16, 123456789.125, 1.7976931348623157e308, 2.2250738585072014e-308, 4.9e-324, 5.0e-324, inf, 1.0 / 3.0]
 (def (same_back x:f64) (back x) == x && (back (-x)) == -x)
@@ -202,7 +202,7 @@ xs |> (list.map back)
 # expect value: [0.0, 1.0, 0.1, 1.5, 1.0e20, 1.0e-7, 1.0e16, 123456789.125, 1.7976931348623157e308, 2.2250738585072014e-308, 5.0e-324, 5.0e-324, inf, 0.3333333333333333]
 
 # ---
-(import text)
+(import std.text)
 (print (parse_f64 1.5))
 
 # expect error: 2:19: parse_f64 takes s:text; 1.5 gives f64, not a text

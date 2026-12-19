@@ -1,10 +1,10 @@
 # Functions of aware-lib (tests/aware-lib, module carried) declared with types carried by word and str
 # that they do not fit.
 
-(import num)
-(import io)
-(import list)
-(import opt)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::carried)

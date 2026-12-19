@@ -193,17 +193,17 @@ x = 5
 (infix left 5 ^)
 (def (^ a:num b:num) a - b)
 
-# expect error: 2:15: ^ is declared infix twice here: num (infix left 5) and program (infix left 5)
+# expect error: 2:15: ^ is declared infix twice here: std.num (infix left 5) and program (infix left 5)
 
 # ---
 (prefix 7 ~)
 
-# expect error: 1:11: ~ is declared prefix twice here: num (prefix 7) and program (prefix 7)
+# expect error: 1:11: ~ is declared prefix twice here: std.num (prefix 7) and program (prefix 7)
 
 # ---
 (infix none 4 <<)
 
-# expect error: 1:15: << is declared infix twice here: num (infix left 6) and program (infix none 4)
+# expect error: 1:15: << is declared infix twice here: std.num (infix left 6) and program (infix none 4)
 
 # ---
 (def (& a:num b:num) a)

@@ -1,5 +1,5 @@
 # See imports/pick_a.tn.
-(import @qualified text)
+(import @qualified std.text)
 (type mark <mark>)
 (def (size t:text) (text.length t) + 20)
 (def (pair x:text) x)

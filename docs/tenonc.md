@@ -16,8 +16,8 @@ A library source for the `regex` crate, and a program that uses it.
 
 ```text
 # regex.tn: a library source, imported as module regex
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 (crate "regex" "1")
 (rust regex)
 
@@ -67,7 +67,7 @@ r = (compile "a+b")
 A library source declares a Rust package and the types and functions Tenon calls in it.
 
 - A file with a `(crate ...)` or `(rust ...)` item is a library source. Programs and other sources import it as usual, by its path: `(import regex)` reads `regex.tn` in the program's directory, `(import lib.regex)` reads `lib/regex.tn` ([Names and modules](modules.md#import) section 3).
-- Once registered it is a registered source, which opens only what it imports: it writes `(import num)`, `(import io)` and so on for std's types and functions it names (`num`, `text`, ...); `[X]`, `X?` and tuples need no import.
+- Once registered it is a registered source, which opens only what it imports: it writes `(import std.num)`, `(import std.io)` and so on for std's types and functions it names (`num`, `text`, ...); `[X]`, `X?` and tuples need no import.
 - `(crate "NAME" ["VERSION"] ATTRIBUTE ...)` is the library's Rust package, written into the `Cargo.toml` of the generated crate ([The standard library (std)](std.md#crates) section 1). It comes from crates.io, a directory (`@path`), or a git repository (`@git`, with `@branch`, `@tag` or `@rev`).
 - `(rust MODULE)` gives the default Rust path `MODULE::NAME` of `extern` and `foreign`; `@rust PATH` gives one item its own path ([The standard library (std)](std.md#rust-paths) section 1).
 - Methods and associated functions are written with their full Rust path, with `self` as the first parameter.
@@ -79,7 +79,7 @@ A library source declares a Rust package and the types and functions Tenon calls
 Lines of `tenon-rust/tests/plain/plain.tn`; each comment gives the Rust function of `tenon-rust/tests/plain-lib` that the item calls.
 
 ```text
-(import num)
+(import std.num)
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
 
@@ -335,7 +335,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters, the run's context not counted; the function's only error |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |
 | `` its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1) ``, `` it gives `bool`, which is not taken as num (tenonc.md 3.2) `` | a number of another Rust type than its type's, also inside a list, an option, a tuple, a `@mut` copy or a closure (section 3.1) |
-| `` unfit/unfit.tn:12:16: ... its parameter for t:tallly takes `&Tally` for tallly, and no type of that name is known here, so it is a type variable, whose values go by value (tenonc.md 3.1); did you mean tally? `` | the declaration names a type that its source does not see, also in a list, an option, a tuple or a function, and the function takes or gives a type there that the variable does not stand for; the line starts with the place of the name |
+| `` unfit.tn:12:16: ... its parameter for t:tallly takes `&Tally` for tallly, and no type of that name is known here, so it is a type variable, whose values go by value (tenonc.md 3.1); did you mean tally? `` | the declaration names a type that its source does not see, also in a list, an option, a tuple or a function, and the function takes or gives a type there that the variable does not stand for; the line starts with the place of the name |
 | `` its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1) `` | generic, and takes a reference to the value of a type variable |
 | `` it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2) `` | gives a type with a type variable as another than compiled code holds |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
@@ -438,7 +438,7 @@ For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of th
 
 - The same items fit a type of any kind: one held in an `Rc`, one with `@clone`, one carried by `word`, `float` or `str`. They pass the function the value as compiled code holds it, so the path needs no type argument but for a `Box<dyn Trait>` (section 4).
 - Trait methods are `@pure`, so the `extern` of the implementation must be `@pure` too.
-- The `extern` has the parameters and result of the trait's method for the type. Another is an error of every `tenonc` command, whether or not the program uses the impl: `point/point.tn:9:18: (extern @rust tenon_lang::rt::eq @pure (== p:point q:num) num): the method == of (eq point) is declared (== x:point y:point) num`.
+- The `extern` has the parameters and result of the trait's method for the type. Another is an error of every `tenonc` command, whether or not the program uses the impl: `point.tn:9:18: (extern @rust tenon_lang::rt::eq @pure (== p:point q:num) num): the method == of (eq point) is declared (== x:point y:point) num`.
 - With `eq`, the list's `distinct` and `==` both work for the type ([Traits and impls](traits.md#builtin-traits) section 7).
 - The `impl` is written without `@structural` ([Traits and impls](traits.md) section 2), and its function runs wherever such a value is compared or written, inside lists, options, tuples and derived sum types too.
 - `@structural` on an impl of `eq` or `show` for an `obj` type without `@clone` is an error of `tenonc`, whether or not the program uses the impl:
@@ -492,7 +492,7 @@ It compiles the program into a crate and builds it.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo rustc --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
 - The executable runs the program, writes values to stdout by their `show`, and writes errors to stderr with exit code 1, as `tenon` does where it succeeds and where an `assert` fails (`prog.tn:6:16: MESSAGE`, the place of the `assert` in the file `tenonc` was given); a library's own failure is its message alone ([Checks and warnings](errors.md#runtime) section 2). So it does also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
-- The executable's arguments are the program's (`prog ARG...`), and it has the module `sys` ([The standard library (std)](std.md#sys) section 10).
+- The executable's arguments are the program's (`prog ARG...`), and it has the module `std.sys` ([The standard library (std)](std.md#sys) section 10).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
 
 <details>
@@ -541,7 +541,7 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 
 - The libraries are each `FILE` itself (when it is a library source) and the library sources it imports, each file once. A library is the module its path names: one a program imports, its path from that program's directory, as when the program runs; a `FILE` that is itself a library source, its path from the current directory (`tenonc tenon lib/regex.tn` registers module `lib.regex`), an error when the path leaves the current directory or is no module's name. One file under two names is an error, also across the `FILE`s.
 - The crate and the executable are named `NAME`, `tenon` when left out.
-- It is used like `tenon`: `NAME FILE ARG...`, `-e SOURCE ARG...`, `- ARG...`, `repl`, with the module `sys` (`shell::main`, [How a host registers](host.md) section 6).
+- It is used like `tenon`: `NAME FILE ARG...`, `-e SOURCE ARG...`, `- ARG...`, `repl`, with the module `std.sys` (`shell::main`, [How a host registers](host.md) section 6).
 - A program imports these libraries by their module names (`(import regex)`); where its path names the file a library was read from (recognized by canonical path), that name must be the library's, else it is an error.
 - It reads the installed copy of the source; a changed library source needs a rebuild.
 
@@ -563,7 +563,7 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 **Errors**
 
 - `FILE ... declare and import no library source (a file with (crate ...) or (rust ...))`: there are no libraries
-- `... does not run in process`; of a type variable: `point/point.tn:9:18: point.norm: a value of type pont does not run in process: no type named pont is known here, so it is a type variable; did you mean point?`
+- `... does not run in process`; of a type variable: `point.tn:9:18: point.norm: a value of type pont does not run in process: no type named pont is known here, so it is a type variable; did you mean point?`
 - `import regex: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a `tenon` without the library, or the Python module, imports a library source
 - `module lib.regex is read from regex.tn, which is module regex`: `tenonc tenon lib/prog.tn lib/regex.tn`, a library given as a `FILE` and imported by a program in its directory
 - `lib/my-regex.tn: a module's name is names joined by '.', and my-regex has '-'`; `../regex.tn: a file outside the current directory has no module name`: a `FILE` whose path is no module's name
@@ -582,7 +582,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 - The libraries, the registration code and the in-process calls are as for `tenonc tenon` (section 6.2).
 - The module and the crate are named `NAME`, `tenon` when left out. When the module `tenon` is already installed in the same virtualenv, write `--name`.
-- The module `sys` is off until the Python program turns it on (`NAME.use_sys()`, [Python bindings](python.md#sys) section 2), so a library source given here does not import it.
+- The module `std.sys` is off until the Python program turns it on (`NAME.use_sys()`, [Python bindings](python.md#sys) section 2), so a library source given here does not import it.
 - It builds with `cargo rustc --release` (without `--release` under `--debug`), and needs no maturin.
 - The built library is copied to `DIR/NAME.pyd` (Windows) or `DIR/NAME.abi3.so`, and its path is written to stdout. Put `DIR` in `sys.path` to `import NAME`.
 

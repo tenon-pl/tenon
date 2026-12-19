@@ -153,7 +153,7 @@ k                                    # 10
 <a id="command"></a>
 ## 4. 命令 `tenon`
 
-`tenon` 装上 std 和它的模块 `sys`，运行一个程序，或开始一个交互式会话。
+`tenon` 装上 std 和它的模块 `std.sys`，运行一个程序，或开始一个交互式会话。
 
 | 命令行 | 程序 |
 |---|---|
@@ -162,7 +162,7 @@ k                                    # 10
 | `tenon - [ARG...]` | 从 stdin 读到结尾的文本 |
 | `tenon repl` | 逐项增长的程序（《[交互式会话](repl_cn.md)》） |
 
-- 程序之后的都是它的参数，以 `-` 开头的也是；程序用模块 `sys` 的 `args` 读它们（《[标准库](std_cn.md#sys)》 第 10 节）。`tenon repl` 不收参数。不是 Unicode 文本的参数以替换字符（`U+FFFD`）收下。
+- 程序之后的都是它的参数，以 `-` 开头的也是；程序用模块 `std.sys` 的 `args` 读它们（《[标准库](std_cn.md#sys)》 第 10 节）。`tenon repl` 不收参数。不是 Unicode 文本的参数以替换字符（`U+FFFD`）收下。
 - 程序的值写到 stdout，文本照原样写；没有值的程序在那里什么也不写。
 - 警告（`warning: ...`）、错误（`prog.tn:3:6: ...`，没有位置时只有消息，《[检查与警告](errors_cn.md#positions)》 第 0 节）和 `print` 写出的写到 stderr。
 - stdout 已经没有谁在读时（`tenon prog.tn | head -1`），值丢掉，不写任何消息，退出状态照旧。

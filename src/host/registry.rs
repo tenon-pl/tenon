@@ -10,7 +10,7 @@ use super::rep::{Carrier, Native, Shape, of_carrier};
 use crate::sym::{Full, Sym};
 use crate::types::{Sig, Ty};
 use super::value::Foreign;
-use crate::parse::source::{Text, Written, placing, registered_name, registered_text, written};
+use crate::parse::source::{Text, Written, module_path, placing, registered_text, written};
 use std::any::{Any, TypeId};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -70,19 +70,51 @@ pub(crate) fn int_kind(ty: &Ty) -> Option<(u32, bool)> {
 
 /// What a host registers with the language: its sources, the Rust code of each `extern` item
 /// they declare, by full name, the Rust types of the foreign types they declare, the modules
-/// every program opens, and what it does when a program starts.
+/// every program opens, and what it does when a program starts. The names its methods take are without the
+/// library's name, which the module of each source starts with (`module_in`).
 pub struct Library {
     name: &'static str,
     /// Its sources alone, without code (`declared`).
     declared: bool,
     /// Its functions are written for the language (`declared_host`).
     host: bool,
-    sources: Vec<(&'static str, &'static str, &'static str, Option<std::path::PathBuf>)>,
+    sources: Vec<Registered>,
     opens: Vec<&'static str>,
     optional: Vec<(&'static str, &'static str)>,
     types: Vec<RustType>,
     defs: Vec<(Full, Impl)>,
+    /// The source written for the last of `defs`.
+    last_source: &'static str,
     on_start: Option<OnStart>,
+}
+
+/// A source a library registers.
+#[derive(Clone)]
+struct Registered {
+    /// Its name in the library, and the module it is.
+    name: &'static str,
+    module: Sym,
+    text: &'static str,
+    about: &'static str,
+    file: Option<std::path::PathBuf>,
+}
+
+/// The module that the source `source` of the library `library` is: `LIBRARY.SOURCE`, and `LIBRARY` for
+/// the source of the library's own name; none for no source.
+fn module_in(library: &'static str, source: &str) -> Sym {
+    match source {
+        "" => Sym::EMPTY,
+        s if s == library => Sym::of_static(library),
+        _ => Sym::of_fmt(format_args!("{library}.{source}")),
+    }
+}
+
+/// Whether `module` is the module of the source `source` of the library `library` (`module_in`).
+fn is_module_in(module: Sym, library: &str, source: &str) -> bool {
+    match library == source {
+        true => module == library,
+        false => module.strip_prefix(library).and_then(|m| m.strip_prefix('.')) == Some(source),
+    }
 }
 
 impl Library {
@@ -109,6 +141,7 @@ impl Library {
             optional: Vec::new(),
             types: Vec::new(),
             defs: Vec::new(),
+            last_source: "",
             on_start: None,
         }
     }
@@ -126,39 +159,35 @@ impl Library {
         Library { host: true, ..Library::declared(name) }
     }
 
-    /// The source `text` of the module `module`, read in the order sources are registered, and
-    /// what the module is, in a few words for listings (`the language`).
-    pub fn source(
-        &mut self,
-        module: &'static str,
-        text: &'static str,
-        about: &'static str,
-    ) -> &mut Library {
-        self.sources.push((module, text, about, None));
+    /// The source `text` named `name`, read in the order sources are registered, and what its module is, in
+    /// a few words for listings (`the language`). The module is `LIBRARY.name`, and `LIBRARY` where `name` is
+    /// the library's own name.
+    pub fn source(&mut self, name: &'static str, text: &'static str, about: &'static str) -> &mut Library {
+        self.sources.push(Registered { name, module: module_in(self.name, name), text, about, file: None });
         self
     }
 
-    /// The source `text` of the module `module`, read from the file `path`: an import of that
-    /// file as `module` reads this source, and the directories of its `(crate ...)` items are relative
-    /// to the file's.
-    pub fn source_file(&mut self, module: &'static str, path: &std::path::Path, text: &'static str) -> &mut Library {
-        let file = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        self.sources.push((module, text, "", Some(file)));
+    /// `source`, read from the file `path`: an import of that file as its module reads this source, and
+    /// the directories of its `(crate ...)` items are relative to the file's.
+    pub fn source_file(&mut self, name: &'static str, path: &std::path::Path, text: &'static str) -> &mut Library {
+        self.source(name, text, "");
+        self.sources.last_mut().expect("the source added").file = Some(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()));
         self
     }
 
-    /// Every program opens the module `module`, one of this library's sources.
-    pub fn opens(&mut self, module: &'static str) -> &mut Library {
+    /// Every program opens the module of the source `name`.
+    pub fn opens(&mut self, name: &'static str) -> &mut Library {
+        let module = module_in(self.name, name).as_str();
         if !self.opens.contains(&module) {
             self.opens.push(module);
         }
         self
     }
 
-    /// The module `module` is of a library a host may add or leave out: where it is left out, an
+    /// The module `LIBRARY.name` is of a library a host may add or leave out: where it is left out, an
     /// import of it says that the host does not provide it, and what it is, `about`.
-    pub fn optional(&mut self, module: &'static str, about: &'static str) -> &mut Library {
-        self.optional.push((module, about));
+    pub fn optional(&mut self, name: &'static str, about: &'static str) -> &mut Library {
+        self.optional.push((module_in(self.name, name).as_str(), about));
         self
     }
 
@@ -183,10 +212,11 @@ impl Library {
         self
     }
 
-    /// Whether the code of the `extern` item of full name `full` (`M.NAME`) is registered:
-    /// code `tenon_rust` generates registers what the host has not.
-    pub fn has_code(&self, full: &str) -> bool {
-        self.defs.iter().any(|(f, _)| f.to_string() == full)
+    /// Whether the code of the `extern` item `name` (`SOURCE.NAME`) is registered: code `tenon_rust`
+    /// generates registers what the host has not.
+    pub fn has_code(&self, name: &str) -> bool {
+        let f = Full::of_text(name);
+        self.defs.iter().any(|(d, _)| d.name == f.name && is_module_in(d.module, self.name, &f.module))
     }
 
     /// Whether a Rust type holds the values of the foreign type `name`.
@@ -194,17 +224,17 @@ impl Library {
         self.types.iter().any(|t| t.name == name)
     }
 
-    /// The code of the `extern` item of full name `full` (`@prefix M.SYM` for an operator
+    /// The code of the `extern` item `name`, `SOURCE.NAME` (`@prefix SOURCE.SYM` for an operator
     /// written before its operand): the typed host function `f` (`typed!`), whose path the item
     /// declares.
-    pub fn typed<M>(&mut self, full: &'static str, f: Named<impl Native<M>>) -> &mut Library {
-        self.push_code(full, NativeFn::of(f))
+    pub fn typed<M>(&mut self, name: &'static str, f: Named<impl Native<M>>) -> &mut Library {
+        self.push_code(name, NativeFn::of(f))
     }
 
     /// `typed`, for glue that calls a Rust function not written for the language as compiled code
     /// does (`tenonc tenon`, `tenonc python`): the item's parameters may be `@rust TYPE`.
-    pub fn glue<M>(&mut self, full: &'static str, f: Named<impl Native<M>>) -> &mut Library {
-        self.push_code(full, NativeFn::of(f).into_glue())
+    pub fn glue<M>(&mut self, name: &'static str, f: Named<impl Native<M>>) -> &mut Library {
+        self.push_code(name, NativeFn::of(f).into_glue())
     }
 
     fn push_code(&mut self, full: &'static str, f: NativeFn) -> &mut Library {
@@ -212,16 +242,17 @@ impl Library {
             Some(f) => (true, f),
             None => (false, full),
         };
-        let (module, name) = crate::parse::names::split(written);
+        let (source, name) = crate::parse::names::split(written);
         let name = match prefix {
             true => Sym::of_fmt(format_args!("{name}{}", crate::parse::lexer::PREFIX_MARK)),
             false => Sym::of_static(name),
         };
         // Most items are of the module of the one before.
         let module = match self.defs.last() {
-            Some((f, _)) if f.module == module => f.module,
-            _ => Sym::of_static(module),
+            Some((f, _)) if source == self.last_source => f.module,
+            _ => self.sources.iter().find(|s| s.name == source).map_or_else(|| module_in(self.name, source), |s| s.module),
         };
+        self.last_source = source;
         self.defs.push((Full::new(module, name), Impl::Native(f)));
         self
     }
@@ -454,6 +485,8 @@ fn doc_before(text: &str, at: usize) -> Option<String> {
 pub(crate) struct Source {
     /// The name of the library that registers it.
     pub(crate) library: &'static str,
+    /// Its name in the library (`Library::source`).
+    pub(crate) name: &'static str,
     pub(crate) module: &'static str,
     pub(crate) text: &'static str,
     pub(crate) about: &'static str,
@@ -479,6 +512,20 @@ impl Source {
 fn left_out(optional: &[(&'static str, &'static str)], module: &str) -> Option<String> {
     let (_, about) = optional.iter().find(|(m, _)| *m == module)?;
     Some(format!("import {module}: this host does not provide the module {module} ({about})"))
+}
+
+/// What an import of `module`, which no module of `known` is named, is told where some are written so by the
+/// end of their names: to write one whole, or that every program opens it, as it does those of `opened`.
+pub(crate) fn whole_names(module: &str, mut known: Vec<&'static str>, opened: &[Sym]) -> Option<String> {
+    known.sort_unstable();
+    known.dedup();
+    known.retain(|m| crate::parse::names::is_tail(m, module));
+    let (open, others): (Vec<&str>, Vec<&str>) = known.into_iter().partition(|m| opened.iter().any(|o| o == m));
+    match (&others[..], &open[..]) {
+        ([], []) => None,
+        ([], open) => Some(format!("every program opens {}", open.join(" and "))),
+        (others, _) => Some(format!("an import writes the whole name of a module: {}", others.iter().map(|m| format!("(import {m})")).collect::<Vec<_>>().join(" or "))),
+    }
 }
 
 /// The libraries installed.
@@ -522,7 +569,8 @@ impl Registry {
             self.names.push(lib.name);
             self.opened.extend(lib.opens.iter().map(|m| Sym::of_static(m)));
             self.optional.extend(lib.optional);
-            for (module, text, about, file) in lib.sources {
+            for Registered { name, module, text, about, file } in lib.sources {
+                let module = module.as_str();
                 if lib.declared {
                     self.declared.push(module);
                 }
@@ -530,7 +578,7 @@ impl Registry {
                     self.hosts.push(module);
                 }
                 let items = sources.next().expect("the items of each source");
-                self.sources.push(Arc::new(Source { library: lib.name, module, text, about, file, items }));
+                self.sources.push(Arc::new(Source { library: lib.name, name, module, text, about, file, items }));
             }
             self.defs.extend(lib.defs);
             self.starts.extend(lib.on_start);
@@ -575,6 +623,11 @@ impl Registry {
     /// (`Library::optional`).
     pub(crate) fn left_out(&self, module: &str) -> Option<String> {
         left_out(&self.optional, module)
+    }
+
+    /// The names a source or a program may import a module of a library by, also one a host leaves out.
+    pub(crate) fn importable(&self) -> Vec<&'static str> {
+        self.sources().map(|s| s.module).chain(self.optional.iter().map(|(m, _)| *m)).collect()
     }
 
     /// The modules the registered source of `module` opens.
@@ -649,6 +702,11 @@ impl Registry {
             }
         }
         out
+    }
+
+    /// The sources of the library `library`, in the order registered: the name of each there and its module.
+    pub fn library_sources(&self, library: &str) -> Vec<(&'static str, Sym)> {
+        self.sources().filter(|s| s.library == library).map(|s| (s.name, Sym::of_static(s.module))).collect()
     }
 
     /// The registered source read from the file `file` (canonical).
@@ -896,7 +954,7 @@ fn read_tables() -> Result<(), CheckError> {
     for (b, full) in super::builtins::builtins().iter().zip(super::builtins::fulls()) {
         check_code(&b.sig, *full, &b.imp, paths).map_err(|e| {
             let Some(s) = installed().source(full.module.as_str()) else { return e.into() };
-            at_extern(s.library, s.module, s.text, &s.items, full.name, 0, e)
+            at_extern(s.module, s.text, &s.items, full.name, 0, e)
         })?;
     }
     crate::parse::source::read_prelude()
@@ -919,7 +977,7 @@ fn build() -> Result<(), CheckError> {
 pub fn check(libs: &[Library]) -> Result<(), Error> {
     let (sources, paths, types) = check_names(libs).map_err(CheckError::error)?;
     let names: Vec<&str> = libs.iter().map(|l| l.name).collect();
-    let modules: Vec<&'static str> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| *m)).collect();
+    let modules: Vec<&'static str> = libs.iter().flat_map(|l| l.sources.iter().map(|s| s.module.as_str())).collect();
     let mut r = INSTALLED.get().map_or_else(Registry::empty, |r| r.without(&names, &modules));
     r.paths.0.extend(paths.0);
     r.add(libs.iter().map(Library::copy).collect(), sources, types);
@@ -939,30 +997,33 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), CheckE
     let mut out = Vec::new();
     let mut type_modules = Vec::new();
     let mut paths = Paths::default();
-    let mut modules: Vec<&str> = Vec::new();
+    let mut modules: Vec<Sym> = Vec::new();
     for lib in libs {
         let name = lib.name;
         let mut declared: Vec<Full> = Vec::new();
         let mut foreign: Vec<(Full, Carrier, Option<Sym>)> = Vec::new();
-        for (module, text, ..) in &lib.sources {
-            if modules.contains(module) {
+        for &Registered { module, text, .. } in &lib.sources {
+            if let Some(why) = crate::parse::source::module_problem(&module) {
+                return Err(format!("library {name}: module {module}: {why}").into());
+            }
+            if modules.contains(&module) {
                 return Err(format!("library {name}: module {module} has two sources").into());
             }
             modules.push(module);
-            out.push(placing(|| named(name, module, text), None, || {
+            out.push(placing(|| named(&module, text), None, || {
                 let mut items = Items::of(text)?;
-                read_names(Sym::of_static(module), text, &mut items, &mut declared, &mut foreign, &mut paths)?;
+                read_names(module, text, &mut items, &mut declared, &mut foreign, &mut paths)?;
                 Ok(items)
             })?);
         }
-        if let Some(m) = lib.opens.iter().find(|m| !lib.sources.iter().any(|(s, ..)| s == *m)) {
+        if let Some(m) = lib.opens.iter().find(|m| !lib.sources.iter().any(|s| s.module == **m)) {
             return Err(format!("library {name} opens module {m}, which is none of its sources").into());
         }
         let mut seen: FastMap<Full, ()> = FastMap::with_capacity_and_hasher(declared.len(), Default::default());
         if let Some(d) = declared.iter().find(|d| seen.insert(**d, ()).is_some()) {
             let sources = lib.sources.iter().zip(&out[out.len() - lib.sources.len()..]);
-            let (&(module, text, ..), items) = sources.into_iter().find(|((m, ..), _)| d.module == *m).expect("the source that declares it");
-            return Err(at_extern(name, module, text, items, d.name, 1, format!("{d} is declared twice")));
+            let (Registered { module, text, .. }, items) = sources.into_iter().find(|(s, _)| d.module == s.module).expect("the source that declares it");
+            return Err(at_extern(module, text, items, d.name, 1, format!("{d} is declared twice")));
         }
         let mut coded: FastMap<Full, ()> = FastMap::with_capacity_and_hasher(lib.defs.len(), Default::default());
         for (n, _) in &lib.defs {
@@ -991,9 +1052,10 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), CheckE
             if t.carrier == Carrier::Word && t.in_width.is_none() {
                 return Err(format!("library {name}: {path} ({n}) is carried as word: register it with Library::word").into());
             }
-            let named: Vec<&(Full, Carrier, Option<Sym>)> = foreign.iter().filter(|(f, ..)| registered_as(*f, n)).collect();
+            let named: Vec<&(Full, Carrier, Option<Sym>)> = foreign.iter().filter(|(f, ..)| registered_as(*f, name, n)).collect();
             if let [a, b, ..] = named[..] {
-                return Err(format!("library {name}: {path} ({n}) names the foreign types {} and {}: register it by its full name", a.0, b.0).into());
+                let written = |f: Full| format!("{}.{}", lib.sources.iter().find(|s| f.module == s.module).map_or("", |s| s.name), f.name);
+                return Err(format!("library {name}: {path} ({n}) names the foreign types {} and {}: register it with its source, {} or {}", a.0, b.0, written(a.0), written(b.0)).into());
             }
             if let Some(f) = named.first().map(|f| f.0) {
                 if typed.contains(&f) {
@@ -1031,31 +1093,37 @@ fn check_names(libs: &[Library]) -> Result<(Vec<Items>, Paths, Vec<Sym>), CheckE
     Ok((out, paths, type_modules))
 }
 
-/// The text of the source `text` of the module `module` of the library `library`, as positions name it.
-fn named(library: &str, module: &str, text: &'static str) -> Text {
-    Text::from(text).named(registered_name(library, module))
+/// The text of the source `text` of the module `module`, as positions name it.
+fn named(module: &str, text: &'static str) -> Text {
+    Text::from(text).named(module_path(module))
 }
 
 /// The error `e` at the `nth` item or method of an `impl` that declares the `extern` named `name` in the source
 /// `text`, whose items are `items`.
 #[cold]
-fn at_extern(library: &str, module: &str, text: &'static str, items: &Items, name: Sym, nth: usize, e: String) -> CheckError {
-    let at = items.extern_text(text, name, nth).and_then(|t| Written::within(&named(library, module, text), t));
+fn at_extern(module: &str, text: &'static str, items: &Items, name: Sym, nth: usize, e: String) -> CheckError {
+    let at = items.extern_text(text, name, nth).and_then(|t| Written::within(&named(module, text), t));
     CheckError::about(at.as_ref(), e)
 }
 
 /// Checks that the sources of `libs`, whose items are `items`, import only sources of `libs` or of
 /// the libraries installed, and in no cycle.
 fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), CheckError> {
-    let texts = libs.iter().flat_map(|l| l.sources.iter().map(|(_, text, ..)| *text));
-    let sources: Vec<(&str, &str, &Items)> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| (l.name, *m))).zip(items).map(|((l, m), i)| (l, m, i)).collect();
+    let texts = libs.iter().flat_map(|l| l.sources.iter().map(|s| s.text));
+    let sources: Vec<(&str, &str, &Items)> = libs.iter().flat_map(|l| l.sources.iter().map(|s| (l.name, s.module.as_str()))).zip(items).map(|((l, m), i)| (l, m, i)).collect();
     let place = |m: Sym| sources.iter().position(|(_, s, _)| *s == m.as_str());
-    for ((lib, module, items), text) in sources.iter().zip(texts) {
+    for ((_, module, items), text) in sources.iter().zip(texts) {
         for (item, m) in &items.imports {
             if place(*m).is_none() && installed_now().is_none_or(|r| r.source(m.as_str()).is_none()) {
-                let at = item.rfind(m.as_str()).and_then(|k| Written::within(&named(lib, module, text), &item[k..k + m.len()]));
+                let at = item.rfind(m.as_str()).and_then(|k| Written::within(&named(module, text), &item[k..k + m.len()]));
                 let said = libs.iter().find_map(|l| left_out(&l.optional, m)).or_else(|| installed_now()?.left_out(m));
-                return Err(CheckError::about(at.as_ref(), said.unwrap_or_else(|| format!("import {m}: no source is registered as {m}; a registered source imports only registered sources"))));
+                let known = sources.iter().map(|(_, s, _)| *s).chain(libs.iter().flat_map(|l| l.optional.iter().map(|(m, _)| *m)));
+                let known = known.chain(installed_now().into_iter().flat_map(Registry::importable)).collect();
+                let none = || match whole_names(m, known, &[]) {
+                    Some(whole) => format!("import {m}: no source is registered as {m}; {whole}"),
+                    None => format!("import {m}: no source is registered as {m}; a registered source imports only registered sources"),
+                };
+                return Err(CheckError::about(at.as_ref(), said.unwrap_or_else(none)));
             }
         }
     }
@@ -1087,11 +1155,11 @@ fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), CheckError> {
     Ok(())
 }
 
-/// Whether a Rust type registered for the name `n`, a name or a full name, is that of the
-/// foreign type `f`.
-fn registered_as(f: Full, n: Sym) -> bool {
+/// Whether a Rust type registered in the library `library` for the name `n`, `NAME` or `SOURCE.NAME`, is that
+/// of the foreign type `f`.
+fn registered_as(f: Full, library: &str, n: Sym) -> bool {
     match crate::parse::names::qualified(&n) {
-        Some((m, n)) => f.module == m && f.name == n,
+        Some((m, n)) => is_module_in(f.module, library, m) && f.name == n,
         None => f.name == n,
     }
 }

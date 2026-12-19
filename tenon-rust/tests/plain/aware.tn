@@ -1,8 +1,8 @@
 # The library aware-lib (tests/aware-lib), written for Tenon: its function parameters are Steps.
 
-(import num)
-(import io)
-(import @qualified dict)
+(import std.num)
+(import std.io)
+(import @qualified std.dict)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib)

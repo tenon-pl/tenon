@@ -9,8 +9,8 @@ cargo install tenon-rust
 A `.tn` source declares a Rust crate and the functions it uses, and `tenonc build` builds a program that calls them, with no glue code:
 
 ```text
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 (crate "regex" "1")
 (rust regex)
 (foreign @rust regex::Regex regex obj)

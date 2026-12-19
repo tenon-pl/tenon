@@ -1,51 +1,51 @@
 program poly
 global g0 program.scale: num
 global g1 program.xs: [num]
-impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i1 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
-impl i2 (num.plus num) in num: num.(plus num).+
-impl i3 (io.show num) in io: io.(show num).show
+impl i0 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i1 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
+impl i2 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i3 (std.io.show num) in std.io: std.io.(show num).show
 
 fn f0 program.range(lo%0: num, hi%1: num) -> [num]
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#0[num] by i1(hi%1) on lo%0  # hi - lo
-    let %4: num = method num.ord.<#0[num] by i0(%3) on 2  # (hi - lo < 2)
+    let %3: num = method std.num.arith.-#0[num] by i1(hi%1) on lo%0  # hi - lo
+    let %4: num = method std.num.ord.<#0[num] by i0(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
   let %8: fn(num) -> [num] = closure by_ref branch id none(x%6) "(list.one lo)"
-    let %7: [num] = builtin list.one <one(any) -> (array any)>[num]() on lo%0  # (list.one lo)
+    let %7: [num] = builtin std.list.one <one(any) -> (array any)>[num]() on lo%0  # (list.one lo)
     ret %7
   end  # (list.one lo)
   let %17: fn(num) -> [num] = closure by_ref branch id none(x%9) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %10: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %11: num = method num.arith./#2[num] by i1(%10) on 2  # ((lo + hi) / 2)
+    let %10: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %11: num = method std.num.arith./#2[num] by i1(%10) on 2  # ((lo + hi) / 2)
     let %12: [num] = call f0 program.range(lo%0, %11) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %13: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %14: num = method num.arith./#2[num] by i1(%13) on 2  # ((lo + hi) / 2)
+    let %13: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %14: num = method std.num.arith./#2[num] by i1(%13) on 2  # ((lo + hi) / 2)
     let %15: [num] = call f0 program.range(%14, hi%1) on nothing depth 1  # (range ((lo + hi) / 2) hi)
-    let %16: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%12) on %15  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %16: [num] = builtin std.list.concat <concat((array any), (array any)) -> (array any)>[num](%12) on %15  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %16
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
-  let %18: [num] = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%5, %8, %17) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
+  let %18: [num] = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%5, %8, %17) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
   ret %18
 
 fn f1 program.rounds(n%0: num) -> num
   let %3: fn(num) -> num = closure by_ref id none(x%1) "(n < 1)"
-    let %2: num = method num.ord.<#0[num] by i0(n%0) on 1  # (n < 1)
+    let %2: num = method std.num.ord.<#0[num] by i0(n%0) on 1  # (n < 1)
     ret %2
   end  # (n < 1)
   let %6: fn(num) -> num = closure by_ref branch id #0(x%4) "id"
-    let %5: num = builtin pipe.id <id(any) -> any>[num]() on x%4  # id
+    let %5: num = builtin std.pipe.id <id(any) -> any>[num]() on x%4  # id
     ret %5
   end  # id
   let %12: fn(num) -> num = closure by_ref branch id none(x%7) "((round n) + (rounds (n - 1)))"
     let %8: num = call f2 program.round(n%0) on nothing depth 1  # (round n)
-    let %9: num = method num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
+    let %9: num = method std.num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
     let %10: num = call f1 program.rounds(%9) on nothing depth 1  # (rounds (n - 1))
-    let %11: num = method num.plus.+#0[num] by i2(%8) on %10  # ((round n) + (rounds (n - 1)))
+    let %11: num = method std.num.plus.+#0[num] by i2(%8) on %10  # ((round n) + (rounds (n - 1)))
     ret %11
   end  # ((round n) + (rounds (n - 1)))
-  let %13: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %12) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
+  let %13: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %12) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
   ret %13
 
 fn f2 program.round(k%0: num) -> num
@@ -54,37 +54,37 @@ fn f2 program.round(k%0: num) -> num
     let %3: num = call f3 program.inc(y%2) on nothing depth 1  # inc
     ret %3
   end
-  let %5: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%4) on %1  # @junction program.map
+  let %5: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%4) on %1  # @junction program.map
   let %8: fn(num) -> num = closure by_ref id #2(y%6) "step"
     let %7: num = call f4 program.dbl(y%6) on nothing depth 1  # dbl
     ret %7
   end
-  let %9: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%8) on %5  # @junction program.map
+  let %9: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%8) on %5  # @junction program.map
   let %13: fn(num) -> num = closure by_ref id none(y%10) "step"
-    let %11: num = builtin pipe.id <id(any) -> any>[num]() on y%10  # id
-    let %12: num = method num.plus.+#0[num] by i2(%11) on k%0  # (id + k)
+    let %11: num = builtin std.pipe.id <id(any) -> any>[num]() on y%10  # id
+    let %12: num = method std.num.plus.+#0[num] by i2(%11) on k%0  # (id + k)
     ret %12
   end
-  let %14: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%13) on %9  # @junction program.map
+  let %14: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%13) on %9  # @junction program.map
   let %17: fn(num) -> num = closure by_ref id #1(y%15) "step"
     let %16: num = call f3 program.inc(y%15) on nothing depth 1  # inc
     ret %16
   end
-  let %18: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%17) on %14  # @junction program.map
+  let %18: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%17) on %14  # @junction program.map
   let %22: fn(num) -> num = closure by_ref id #3(x%19) "(id == 0)"
-    let %20: num = builtin pipe.id <id(any) -> any>[num]() on x%19  # id
+    let %20: num = builtin std.pipe.id <id(any) -> any>[num]() on x%19  # id
     let %21: num = same(%20, 0)  # (id == 0)
     ret %21
   end  # (id == 0)
-  let %23: num = builtin list.any <any(cx; &any->bool, &(array any)) -> word>[num](%22) on %18  # (list.any (id == 0))
+  let %23: num = builtin std.list.any <any(cx; &any->bool, &(array any)) -> word>[num](%22) on %18  # (list.any (id == 0))
   ret %23
 
 fn f3 program.inc(x%0: num) -> num
-  let %1: num = method num.plus.+#0[num] by i2(x%0) on 1  # x + 1
+  let %1: num = method std.num.plus.+#0[num] by i2(x%0) on 1  # x + 1
   ret %1
 
 fn f4 program.dbl(x%0: num) -> num
-  let %1: num = method num.arith.*#1[num] by i1(x%0) on 2  # x * 2
+  let %1: num = method std.num.arith.*#1[num] by i1(x%0) on 2  # x * 2
   ret %1
 
 fn main main() -> num [scope]
@@ -103,51 +103,51 @@ value shown by i3
 program owned
 global g0 program.scale: num
 global g1 program.xs: [num]
-impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i1 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
-impl i2 (num.plus num) in num: num.(plus num).+
-impl i3 (io.show num) in io: io.(show num).show
+impl i0 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i1 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
+impl i2 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i3 (std.io.show num) in std.io: std.io.(show num).show
 
 fn f0 program.range(lo%0: num take, hi%1: num take) -> [num]
   let %5: fn(num) -> num = closure by_ref id none(x%2) "(hi - lo < 2)"
-    let %3: num = method num.arith.-#0[num] by i1(hi%1) on lo%0  # hi - lo
-    let %4: num = method num.ord.<#0[num] by i0(%3) on 2  # (hi - lo < 2)
+    let %3: num = method std.num.arith.-#0[num] by i1(hi%1) on lo%0  # hi - lo
+    let %4: num = method std.num.ord.<#0[num] by i0(%3) on 2  # (hi - lo < 2)
     ret %4
   end  # (hi - lo < 2)
   let %8: fn(num) -> [num] = closure by_ref branch id none(x%6) "(list.one lo)"
-    let %7: [num] = builtin list.one <one(any) -> (array any)>[num]() on lo%0  # (list.one lo)
+    let %7: [num] = builtin std.list.one <one(any) -> (array any)>[num]() on lo%0  # (list.one lo)
     ret %7  ; moves it
   end  # (list.one lo)
   let %17: fn(num) -> [num] = closure by_ref branch id none(x%9) "(list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))"
-    let %10: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %11: num = method num.arith./#2[num] by i1(%10) on 2  # ((lo + hi) / 2)
+    let %10: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %11: num = method std.num.arith./#2[num] by i1(%10) on 2  # ((lo + hi) / 2)
     let %12: [num] = call f0 program.range(lo%0, %11) on nothing depth 1  # (range lo ((lo + hi) / 2))
-    let %13: num = method num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
-    let %14: num = method num.arith./#2[num] by i1(%13) on 2  # ((lo + hi) / 2)
+    let %13: num = method std.num.plus.+#0[num] by i2(lo%0) on hi%1  # (lo + hi)
+    let %14: num = method std.num.arith./#2[num] by i1(%13) on 2  # ((lo + hi) / 2)
     let %15: [num] = call f0 program.range(%14, hi%1) on nothing depth 1  # (range ((lo + hi) / 2) hi)
-    let %16: [num] = builtin list.concat <concat((array any), (array any)) -> (array any)>[num](%12) on %15  ; moves %12 %15  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
+    let %16: [num] = builtin std.list.concat <concat((array any), (array any)) -> (array any)>[num](%12) on %15  ; moves %12 %15  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
     ret %16  ; moves it
   end  # (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi))
-  let %18: [num] = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%5, %8, %17) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
+  let %18: [num] = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, [num]](%5, %8, %17) on 0  # (if (hi - lo < 2) (list.one lo) (list.concat (range lo ((lo + hi) / 2)) (range ((lo + hi) / 2) hi)) 0)
   ret %18  ; moves it
 
 fn f1 program.rounds(n%0: num take) -> num
   let %3: fn(num) -> num = closure by_ref id none(x%1) "(n < 1)"
-    let %2: num = method num.ord.<#0[num] by i0(n%0) on 1  # (n < 1)
+    let %2: num = method std.num.ord.<#0[num] by i0(n%0) on 1  # (n < 1)
     ret %2
   end  # (n < 1)
   let %6: fn(num) -> num = closure by_ref branch id #0(x%4) "id"
-    let %5: num = builtin pipe.id <id(any) -> any>[num]() on x%4  # id
+    let %5: num = builtin std.pipe.id <id(any) -> any>[num]() on x%4  # id
     ret %5
   end  # id
   let %12: fn(num) -> num = closure by_ref branch id none(x%7) "((round n) + (rounds (n - 1)))"
     let %8: num = call f2 program.round(n%0) on nothing depth 1  # (round n)
-    let %9: num = method num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
+    let %9: num = method std.num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
     let %10: num = call f1 program.rounds(%9) on nothing depth 1  # (rounds (n - 1))
-    let %11: num = method num.plus.+#0[num] by i2(%8) on %10  # ((round n) + (rounds (n - 1)))
+    let %11: num = method std.num.plus.+#0[num] by i2(%8) on %10  # ((round n) + (rounds (n - 1)))
     ret %11
   end  # ((round n) + (rounds (n - 1)))
-  let %13: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %12) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
+  let %13: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %12) on 0  # (if (n < 1) id ((round n) + (rounds (n - 1))) 0)
   ret %13
 
 fn f2 program.round(k%0: num take) -> num
@@ -156,37 +156,37 @@ fn f2 program.round(k%0: num take) -> num
     let %3: num = call f3 program.inc(y%2) on nothing depth 1  # inc
     ret %3
   end
-  let %5: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%4) on %1  ; moves %1  # @junction program.map
+  let %5: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%4) on %1  ; moves %1  # @junction program.map
   let %8: fn(num) -> num = closure by_ref id #2(y%6) "step"
     let %7: num = call f4 program.dbl(y%6) on nothing depth 1  # dbl
     ret %7
   end
-  let %9: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%8) on %5  ; moves %5  # @junction program.map
+  let %9: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%8) on %5  ; moves %5  # @junction program.map
   let %13: fn(num) -> num = closure by_ref id none(y%10) "step"
-    let %11: num = builtin pipe.id <id(any) -> any>[num]() on y%10  # id
-    let %12: num = method num.plus.+#0[num] by i2(%11) on k%0  # (id + k)
+    let %11: num = builtin std.pipe.id <id(any) -> any>[num]() on y%10  # id
+    let %12: num = method std.num.plus.+#0[num] by i2(%11) on k%0  # (id + k)
     ret %12
   end
-  let %14: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%13) on %9  ; moves %9  # @junction program.map
+  let %14: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%13) on %9  ; moves %9  # @junction program.map
   let %17: fn(num) -> num = closure by_ref id #1(y%15) "step"
     let %16: num = call f3 program.inc(y%15) on nothing depth 1  # inc
     ret %16
   end
-  let %18: [num] = builtin list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%17) on %14  ; moves %14  # @junction program.map
+  let %18: [num] = builtin std.list.map <map(cx; &any->any, (array any)) -> (array any)>[num, num](%17) on %14  ; moves %14  # @junction program.map
   let %22: fn(num) -> num = closure by_ref id #3(x%19) "(id == 0)"
-    let %20: num = builtin pipe.id <id(any) -> any>[num]() on x%19  # id
+    let %20: num = builtin std.pipe.id <id(any) -> any>[num]() on x%19  # id
     let %21: num = same(%20, 0)  # (id == 0)
     ret %21
   end  # (id == 0)
-  let %23: num = builtin list.any <any(cx; &any->bool, &(array any)) -> word>[num](%22) on %18  # (list.any (id == 0))
+  let %23: num = builtin std.list.any <any(cx; &any->bool, &(array any)) -> word>[num](%22) on %18  # (list.any (id == 0))
   ret %23
 
 fn f3 program.inc(x%0: num take) -> num
-  let %1: num = method num.plus.+#0[num] by i2(x%0) on 1  # x + 1
+  let %1: num = method std.num.plus.+#0[num] by i2(x%0) on 1  # x + 1
   ret %1
 
 fn f4 program.dbl(x%0: num take) -> num
-  let %1: num = method num.arith.*#1[num] by i1(x%0) on 2  # x * 2
+  let %1: num = method std.num.arith.*#1[num] by i1(x%0) on 2  # x * 2
   ret %1
 
 fn main main() -> num [scope]

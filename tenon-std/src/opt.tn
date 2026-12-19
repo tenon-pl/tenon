@@ -1,7 +1,7 @@
-# The module opt: values that may be missing. X? is written for (opt X) and printed so. Every
+# The module std.opt: values that may be missing. X? is written for (opt X) and printed so. Every
 # program opens it.
 
-(import num)
+(import std.num)
 
 (rust tenon_std::opt)
 

@@ -118,7 +118,7 @@ b = (sym "cde")
 # ---
 (infix left 5 +)
 
-# expect error: 1:15: + is declared infix twice here: num (infix left 5) and program (infix left 5)
+# expect error: 1:15: + is declared infix twice here: std.num (infix left 5) and program (infix left 5)
 
 # ---
 (infix left 5 ~~ ~~)

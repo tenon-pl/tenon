@@ -11,8 +11,8 @@ use tenon_lang::{Carrier, Cx, Error, Foreign, Full, Library, Obj, Options, Progr
 const API: &str = "\
 # The module api, which every program opens.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate \"here\" @path \"lib\")
 (crate \"there\" \"1.2\" @feature \"f\" @no_default_features)
@@ -40,7 +40,7 @@ const API: &str = "\
 const MORE: &str = "\
 # The module more, which a program imports.
 
-(import num)
+(import std.num)
 
 # The most of it.
 most = 7
@@ -233,23 +233,23 @@ fn a_library_has_one_on_start() {
 
 #[test]
 fn a_compiled_program_tells_what_it_defines() {
-    let c = read("(import more)\na = 1\n(def (f x:num) (x, (twice x)))\nb = 2\n(def (more.up n:num) n - 1)\n(f 3)");
+    let c = read("(import api.more)\na = 1\n(def (f x:num) (x, (twice x)))\nb = 2\n(def (more.up n:num) n - 1)\n(f 3)");
     assert_eq!(c.full_names("f"), ["program.f"]);
-    assert_eq!(c.full_names("up"), ["more.up"]);
+    assert_eq!(c.full_names("up"), ["api.more.up"]);
     assert_eq!(c.full_names("nothing"), Vec::<String>::new());
-    assert_eq!((c.variables("program"), c.variables("more")), (vec!["a", "b"], vec!["most", "least"]));
+    assert_eq!((c.variables("program"), c.variables("api.more")), (vec!["a", "b"], vec!["most", "least"]));
     assert_eq!(c.signature("up").as_deref(), Some("(up n:num) num"));
     assert_eq!(c.signature("more.up").as_deref(), Some("(up n:num) num"));
     assert_eq!(c.signature("a").as_deref(), Some("num"));
     assert_eq!(c.signature("g"), None);
     assert_eq!(c.def_signatures(|m| m == "program"), ["(program.f x:num) (num, num)"]);
-    assert_eq!(c.def_signatures(|m| m == "more"), ["@inline (more.twice n:num) num", "(more.up n:num) num"]);
+    assert_eq!(c.def_signatures(|m| m == "api.more"), ["@inline (more.twice n:num) num", "(more.up n:num) num"]);
     assert_eq!(c.value_type().map(|t| c.shown_type(&t)).as_deref(), Some("(num, num)"));
     assert_eq!(c.def_body("program.f").unwrap().text(), "(x, (twice x))");
     assert!(c.def_body("program.g").is_none() && c.global("program.c").is_none());
     assert_eq!(c.did_you_mean("no pass dwn".into(), "dwn", ["up", "down"]), "no pass dwn; did you mean down?");
     assert_eq!(c.did_you_mean("no pass xyzzy".into(), "xyzzy", ["up", "down"]), "no pass xyzzy");
-    let most = c.global("more.most").unwrap();
+    let most = c.global("api.more.most").unwrap();
     let ((), seen) = execute_then(&c, &Options::default(), || (most.word(), matches!(most.value(), Value::Word(7)), most.with(Value::Word(9), || most.word()), most.word())).map(|(_, s)| ((), s)).unwrap();
     assert_eq!(seen, (Some(7), true, Some(9), Some(7)));
     assert!(most.word().is_none() && matches!(most.value(), Value::Nothing), "outside a run it holds no value");
@@ -260,8 +260,8 @@ fn the_registry_tells_what_is_installed() {
     install();
     let r = installed();
     let modules: Vec<(&str, &str, bool)> = r.modules().into_iter().map(|m| (m.name, m.about, m.opened)).collect();
-    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["opt", "list", "pipe", "num", "io", "api", "f64", "text", "dict", "more"], "those every program opens, in the order of opens, then the others");
-    assert_eq!(modules[5..], [("api", "", true), ("f64", modules[6].1, false), ("text", modules[7].1, false), ("dict", modules[8].1, false), ("more", "more for tests", false)]);
+    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["std.opt", "std.list", "std.pipe", "std.num", "std.io", "api", "std.f64", "std.text", "std.dict", "api.more"], "those every program opens, in the order of opens, then the others");
+    assert_eq!(modules[5..], [("api", "", true), ("std.f64", modules[6].1, false), ("std.text", modules[7].1, false), ("std.dict", modules[8].1, false), ("api.more", "more for tests", false)]);
     assert!(r.builtins().iter().enumerate().all(|(i, b)| b.id == i));
     let find = |n: &str| r.builtins().iter().find(|b| b.sig.full_name() == Full::of_text(n)).unwrap();
     let box_of = find("api.box_of");
@@ -276,11 +276,11 @@ fn the_registry_tells_what_is_installed() {
     let here: Vec<tenon_lang::Crate> = r.crates().into_iter().filter(|c| c.module == "api").collect();
     let plain = |name: &str| tenon_lang::Crate { module: "api", name: name.into(), version: None, path: None, git: None, features: vec![], default_features: true };
     assert_eq!(here, [tenon_lang::Crate { path: Some(file("lib")), ..plain("here") }, tenon_lang::Crate { version: Some("1.2".into()), features: vec!["f".into()], default_features: false, ..plain("there") }], "@path is joined to the directory of the source's file");
-    let c = read("(import more)\n1");
+    let c = read("(import api.more)\n1");
     let listing = r.module_listing("api", &c);
     assert!(listing.starts_with("# A numbered box.\n(foreign box obj)\n# A word of 32 bits.\n(foreign small word)\n"), "{listing}");
     assert!(listing.contains("# A box of n.\n(extern @pure (api.box_of n:num) box)\n"), "{listing}");
-    assert!(r.module_listing("more", &c).contains("(more.up n:num) num\n"));
+    assert!(r.module_listing("api.more", &c).contains("(more.up n:num) num\n"));
 }
 
 #[test]
@@ -320,8 +320,8 @@ fn names_are_numbers_of_texts() {
 fn a_prefix_operator_is_named_as_it_prints() {
     install();
     let not = installed().builtins().iter().find(|b| b.sig.op == Some(tenon_lang::Operator::Prefix)).unwrap().sig.full_name();
-    assert_eq!(not.to_string(), "@prefix num.!");
-    assert!(Full::of_text("@prefix num.!") == not && Full::find("@prefix num.!") == Some(not) && Full::of_text("num.!") != not);
+    assert_eq!(not.to_string(), "@prefix std.num.!");
+    assert!(Full::of_text("@prefix std.num.!") == not && Full::find("@prefix std.num.!") == Some(not) && Full::of_text("num.!") != not);
 }
 
 #[test]
@@ -382,7 +382,7 @@ fn a_reply_tells_the_type_of_its_value() {
     let r = s.feed("y = 1").unwrap();
     assert!(r.value.is_none() && r.shown.is_none() && r.ty.is_none());
     assert_eq!(s.feed("\"a\"").unwrap().shown.as_deref(), Some("\"a\""), "a text in quotes");
-    assert!(s.load("more").unwrap().value.is_none());
+    assert!(s.load("api.more").unwrap().value.is_none());
     assert_eq!(s.feed("(up 1)").unwrap().shown.as_deref(), Some("8"));
-    assert_eq!(s.history(), "(\"a\", 1)\ny = 1\n\"a\"\n:load more\n(up 1)\n");
+    assert_eq!(s.history(), "(\"a\", 1)\ny = 1\n\"a\"\n:load api.more\n(up 1)\n");
 }

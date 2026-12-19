@@ -6,6 +6,6 @@
 (infix right 5 ^)
 (prefix 7 ~)
 # a - b.
-(extern @rust plain_lib::diff (^ a:num.num b:num.num) num.num)
+(extern @rust plain_lib::diff (^ a:std.num.num b:std.num.num) std.num.num)
 # 1 where n is even, else 0.
-(extern @prefix @rust plain_lib::is_even (~ n:num.num) num.num)
+(extern @prefix @rust plain_lib::is_even (~ n:std.num.num) std.num.num)

@@ -4,7 +4,7 @@
 :browse num
 :browse io
 :browse f64
-(import @qualified f64)
+(import @qualified std.f64)
 :browse f64
-(import @qualified dict)
+(import @qualified std.dict)
 :browse dict

@@ -1,7 +1,7 @@
 program poly
-impl i0 (io.show num) in io: io.(show num).show
-impl i1 (num.plus num) in num: num.(plus num).+
-impl i2 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
+impl i0 (std.io.show num) in std.io: std.io.(show num).show
+impl i1 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i2 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
 
 fn f0 program.flat(x%0: num??) -> num
   let %5: num = case x%0
@@ -54,33 +54,33 @@ fn f1 program.pick(t%0: (program.color, program.color, num?)) -> num
           let v%11: num = some%9
           let %12: num = call f3 program.weigh(v%11, 1) on nothing depth 1  # (weigh v 1)
           let %13: num = call f3 program.weigh(v%11, 2) on nothing depth 1  # (weigh v 2)
-          let %14: num = method num.plus.+#0[num] by i1(%12) on %13  # (weigh v 1) + (weigh v 2)
+          let %14: num = method std.num.plus.+#0[num] by i1(%12) on %13  # (weigh v 1) + (weigh v 2)
           let %15: num = call f3 program.weigh(v%11, 3) on nothing depth 1  # (weigh v 3)
-          let %16: num = method num.plus.+#0[num] by i1(%14) on %15  # (weigh v 1) + (weigh v 2) + (weigh v 3)
+          let %16: num = method std.num.plus.+#0[num] by i1(%14) on %15  # (weigh v 1) + (weigh v 2) + (weigh v 3)
           let %17: num = call f3 program.weigh(v%11, 4) on nothing depth 1  # (weigh v 4)
-          let %18: num = method num.plus.+#0[num] by i1(%16) on %17  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4)
+          let %18: num = method std.num.plus.+#0[num] by i1(%16) on %17  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4)
           let %19: num = call f4 program.rank(c%10) on nothing depth 1  # (rank c)
-          let %20: num = method num.plus.+#0[num] by i1(%18) on %19  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c)
+          let %20: num = method std.num.plus.+#0[num] by i1(%18) on %19  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c)
           let %21: num = call f3 program.weigh(v%11, 5) on nothing depth 1  # (weigh v 5)
-          let %22: num = method num.plus.+#0[num] by i1(%20) on %21  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5)
+          let %22: num = method std.num.plus.+#0[num] by i1(%20) on %21  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5)
           let %23: num = call f3 program.weigh(v%11, 6) on nothing depth 1  # (weigh v 6)
-          let %24: num = method num.plus.+#0[num] by i1(%22) on %23  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+          let %24: num = method std.num.plus.+#0[num] by i1(%22) on %23  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
           ret %24
         none bare =>
           let c%25: program.color = %1
           let %26: num = call f3 program.weigh(1, 1) on nothing depth 1  # (weigh 1 1)
           let %27: num = call f3 program.weigh(2, 2) on nothing depth 1  # (weigh 2 2)
-          let %28: num = method num.plus.+#0[num] by i1(%26) on %27  # (weigh 1 1) + (weigh 2 2)
+          let %28: num = method std.num.plus.+#0[num] by i1(%26) on %27  # (weigh 1 1) + (weigh 2 2)
           let %29: num = call f3 program.weigh(3, 3) on nothing depth 1  # (weigh 3 3)
-          let %30: num = method num.plus.+#0[num] by i1(%28) on %29  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3)
+          let %30: num = method std.num.plus.+#0[num] by i1(%28) on %29  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3)
           let %31: num = call f3 program.weigh(4, 4) on nothing depth 1  # (weigh 4 4)
-          let %32: num = method num.plus.+#0[num] by i1(%30) on %31  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4)
+          let %32: num = method std.num.plus.+#0[num] by i1(%30) on %31  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4)
           let %33: num = call f4 program.rank(c%25) on nothing depth 1  # (rank c)
-          let %34: num = method num.plus.+#0[num] by i1(%32) on %33  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c)
+          let %34: num = method std.num.plus.+#0[num] by i1(%32) on %33  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c)
           let %35: num = call f3 program.weigh(5, 5) on nothing depth 1  # (weigh 5 5)
-          let %36: num = method num.plus.+#0[num] by i1(%34) on %35  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5)
+          let %36: num = method std.num.plus.+#0[num] by i1(%34) on %35  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5)
           let %37: num = call f3 program.weigh(6, 6) on nothing depth 1  # (weigh 6 6)
-          let %38: num = method num.plus.+#0[num] by i1(%36) on %37  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+          let %38: num = method std.num.plus.+#0[num] by i1(%36) on %37  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
           ret %38
       end  # (case
   (red, red, _) 0
@@ -102,7 +102,7 @@ fn f2 program.both(a%0: num?, b%1: num?) -> num
         some some%4 =>
           let x%6: num = some%3
           let y%7: num = some%4
-          let %8: num = method num.plus.+#0[num] by i1(x%6) on y%7  # x + y
+          let %8: num = method std.num.plus.+#0[num] by i1(x%6) on y%7  # x + y
           ret %8
         none bare =>
           let x%10: num = some%3
@@ -123,9 +123,9 @@ fn f2 program.both(a%0: num?, b%1: num?) -> num
   ret %17
 
 fn f3 program.weigh(a%0: num, b%1: num) -> num
-  let %2: num = method num.arith.*#1[num] by i2(a%0) on 2  # a * 2
-  let %3: num = method num.arith.*#1[num] by i2(b%1) on 3  # b * 3
-  let %4: num = method num.plus.+#0[num] by i1(%2) on %3  # a * 2 + b * 3
+  let %2: num = method std.num.arith.*#1[num] by i2(a%0) on 2  # a * 2
+  let %3: num = method std.num.arith.*#1[num] by i2(b%1) on 3  # b * 3
+  let %4: num = method std.num.plus.+#0[num] by i1(%2) on %3  # a * 2 + b * 3
   ret %4
 
 fn f4 program.rank(c%0: program.color) -> num
@@ -151,13 +151,13 @@ fn main main() -> nothing [scope]
   let %8: num? = tag some(1)  # (some 1)
   let %9: num? = tag some(2)  # (some 2)
   let %10: num = call f2 program.both(%8, %9) on nothing depth 1  # (both (some 1) (some 2))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i0, i0, i0}(%2, %7, %10)  # (print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))
+  do builtin std.io.print where <print(cx; &dict->str...) -> nothing>[?0]{i0, i0, i0}(%2, %7, %10)  # (print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))
   ret nothing
 
 program owned
-impl i0 (io.show num) in io: io.(show num).show
-impl i1 (num.plus num) in num: num.(plus num).+
-impl i2 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
+impl i0 (std.io.show num) in std.io: std.io.(show num).show
+impl i1 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i2 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
 
 fn f0 program.flat(x%0: num?? borrow) -> num
   let %5: num = case x%0
@@ -210,33 +210,33 @@ fn f1 program.pick(t%0: (program.color, program.color, num?) borrow) -> num
           let v%11: num = some%9
           let %12: num = call f3 program.weigh(v%11, 1) on nothing depth 1  # (weigh v 1)
           let %13: num = call f3 program.weigh(v%11, 2) on nothing depth 1  # (weigh v 2)
-          let %14: num = method num.plus.+#0[num] by i1(%12) on %13  # (weigh v 1) + (weigh v 2)
+          let %14: num = method std.num.plus.+#0[num] by i1(%12) on %13  # (weigh v 1) + (weigh v 2)
           let %15: num = call f3 program.weigh(v%11, 3) on nothing depth 1  # (weigh v 3)
-          let %16: num = method num.plus.+#0[num] by i1(%14) on %15  # (weigh v 1) + (weigh v 2) + (weigh v 3)
+          let %16: num = method std.num.plus.+#0[num] by i1(%14) on %15  # (weigh v 1) + (weigh v 2) + (weigh v 3)
           let %17: num = call f3 program.weigh(v%11, 4) on nothing depth 1  # (weigh v 4)
-          let %18: num = method num.plus.+#0[num] by i1(%16) on %17  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4)
+          let %18: num = method std.num.plus.+#0[num] by i1(%16) on %17  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4)
           let %19: num = call f4 program.rank(c%10) on nothing depth 1  # (rank c)
-          let %20: num = method num.plus.+#0[num] by i1(%18) on %19  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c)
+          let %20: num = method std.num.plus.+#0[num] by i1(%18) on %19  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c)
           let %21: num = call f3 program.weigh(v%11, 5) on nothing depth 1  # (weigh v 5)
-          let %22: num = method num.plus.+#0[num] by i1(%20) on %21  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5)
+          let %22: num = method std.num.plus.+#0[num] by i1(%20) on %21  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5)
           let %23: num = call f3 program.weigh(v%11, 6) on nothing depth 1  # (weigh v 6)
-          let %24: num = method num.plus.+#0[num] by i1(%22) on %23  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
+          let %24: num = method std.num.plus.+#0[num] by i1(%22) on %23  # (weigh v 1) + (weigh v 2) + (weigh v 3) + (weigh v 4) + (rank c) + (weigh v 5) + (weigh v 6)
           ret %24
         none bare =>
           let c%25: program.color = %1  ; in place
           let %26: num = call f3 program.weigh(1, 1) on nothing depth 1  # (weigh 1 1)
           let %27: num = call f3 program.weigh(2, 2) on nothing depth 1  # (weigh 2 2)
-          let %28: num = method num.plus.+#0[num] by i1(%26) on %27  # (weigh 1 1) + (weigh 2 2)
+          let %28: num = method std.num.plus.+#0[num] by i1(%26) on %27  # (weigh 1 1) + (weigh 2 2)
           let %29: num = call f3 program.weigh(3, 3) on nothing depth 1  # (weigh 3 3)
-          let %30: num = method num.plus.+#0[num] by i1(%28) on %29  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3)
+          let %30: num = method std.num.plus.+#0[num] by i1(%28) on %29  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3)
           let %31: num = call f3 program.weigh(4, 4) on nothing depth 1  # (weigh 4 4)
-          let %32: num = method num.plus.+#0[num] by i1(%30) on %31  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4)
+          let %32: num = method std.num.plus.+#0[num] by i1(%30) on %31  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4)
           let %33: num = call f4 program.rank(c%25) on nothing depth 1  # (rank c)
-          let %34: num = method num.plus.+#0[num] by i1(%32) on %33  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c)
+          let %34: num = method std.num.plus.+#0[num] by i1(%32) on %33  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c)
           let %35: num = call f3 program.weigh(5, 5) on nothing depth 1  # (weigh 5 5)
-          let %36: num = method num.plus.+#0[num] by i1(%34) on %35  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5)
+          let %36: num = method std.num.plus.+#0[num] by i1(%34) on %35  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5)
           let %37: num = call f3 program.weigh(6, 6) on nothing depth 1  # (weigh 6 6)
-          let %38: num = method num.plus.+#0[num] by i1(%36) on %37  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
+          let %38: num = method std.num.plus.+#0[num] by i1(%36) on %37  # (weigh 1 1) + (weigh 2 2) + (weigh 3 3) + (weigh 4 4) + (rank c) + (weigh 5 5) + (weigh 6 6)
           ret %38
       end  # (case
   (red, red, _) 0
@@ -258,7 +258,7 @@ fn f2 program.both(a%0: num? borrow, b%1: num? borrow) -> num
         some some%4 =>
           let x%6: num = some%3
           let y%7: num = some%4
-          let %8: num = method num.plus.+#0[num] by i1(x%6) on y%7  # x + y
+          let %8: num = method std.num.plus.+#0[num] by i1(x%6) on y%7  # x + y
           ret %8
         none bare =>
           let x%10: num = some%3
@@ -279,9 +279,9 @@ fn f2 program.both(a%0: num? borrow, b%1: num? borrow) -> num
   ret %17
 
 fn f3 program.weigh(a%0: num take, b%1: num take) -> num
-  let %2: num = method num.arith.*#1[num] by i2(a%0) on 2  # a * 2
-  let %3: num = method num.arith.*#1[num] by i2(b%1) on 3  # b * 3
-  let %4: num = method num.plus.+#0[num] by i1(%2) on %3  # a * 2 + b * 3
+  let %2: num = method std.num.arith.*#1[num] by i2(a%0) on 2  # a * 2
+  let %3: num = method std.num.arith.*#1[num] by i2(b%1) on 3  # b * 3
+  let %4: num = method std.num.plus.+#0[num] by i1(%2) on %3  # a * 2 + b * 3
   ret %4
 
 fn f4 program.rank(c%0: program.color borrow) -> num
@@ -307,5 +307,5 @@ fn main main() -> nothing
   let %8: num? = tag some(1)  # (some 1)
   let %9: num? = tag some(2)  # (some 2)
   let %10: num = call f2 program.both(%8, %9) on nothing depth 1  # (both (some 1) (some 2))
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0, i0}(%2, %7, %10)  # (print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))
+  do builtin std.io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i0, i0, i0}(%2, %7, %10)  # (print (flat (some (some 1))) (pick (red, blue, (some 1))) (both (some 1) (some 2)))
   ret nothing

@@ -153,7 +153,7 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 <a id="command"></a>
 ## 4. The command `tenon`
 
-`tenon` runs one program with std and its module `sys` installed, or starts an interactive session.
+`tenon` runs one program with std and its module `std.sys` installed, or starts an interactive session.
 
 | Command line | The program |
 |---|---|
@@ -162,7 +162,7 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 | `tenon - [ARG...]` | the text read from stdin, to its end |
 | `tenon repl` | one that grows item by item ([Interactive sessions](repl.md)) |
 
-- What follows the program are its arguments, also those that start with `-`; the program reads them with `args` of the module `sys` ([The standard library (std)](std.md#sys) section 10). `tenon repl` takes none. An argument that is no Unicode text is taken with replacement characters (`U+FFFD`).
+- What follows the program are its arguments, also those that start with `-`; the program reads them with `args` of the module `std.sys` ([The standard library (std)](std.md#sys) section 10). `tenon repl` takes none. An argument that is no Unicode text is taken with replacement characters (`U+FFFD`).
 - The program's value is written to stdout, a text as it is; a program without a value writes nothing there.
 - Warnings (`warning: ...`), the error (`prog.tn:3:6: ...`, the message alone without a position, [Checks and warnings](errors.md#positions) section 0) and what `print` writes go to stderr.
 - Where nothing reads stdout any more (`tenon prog.tn | head -1`), the value is dropped without a message, and the exit status is what it is otherwise.

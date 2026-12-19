@@ -1,5 +1,5 @@
 (import carried)
-(import @qualified dict)
+(import @qualified std.dict)
 
 (type @derive eq @derive show (box a) <box: a | empty>)
 (def @junction (apply step x) (step x))

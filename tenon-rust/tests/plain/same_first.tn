@@ -1,6 +1,6 @@
 # The types same.tn declares again.
 
-(import num)
+(import std.num)
 
 (crate "plain-lib" @path "../plain-lib")
 (crate "aware-lib" @path "../aware-lib")

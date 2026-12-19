@@ -1,12 +1,12 @@
 # Types of aware-lib (tests/aware-lib, modules carriers and carried) and of Rust carried by word, float
 # and str, in every place of a signature; they implement only what their carriers ask for.
 
-(import num)
-(import io)
-(import list)
-(import opt)
-(import f64)
-(import @qualified dict)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
+(import std.f64)
+(import @qualified std.dict)
 
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::carried)

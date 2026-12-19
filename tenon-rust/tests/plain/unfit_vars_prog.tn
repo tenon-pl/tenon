@@ -1,5 +1,5 @@
 (import unfit_vars)
-(import @qualified dict)
+(import @qualified std.dict)
 
 (def @junction (apply step x) (step x))
 (def (of t:tally) 1)

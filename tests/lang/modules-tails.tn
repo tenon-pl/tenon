@@ -302,3 +302,59 @@ x = (maybe.yes 3)
 (print (x + 1))
 
 # expect error: 5:13: x + 1 has operands of two types: (maybe.maybe num) and num: write (a.maybe.other D x)
+
+# ---
+# std's modules are named std.list and so on; their names are written with as much of that as wanted.
+(import @qualified std.text)
+(print (length [1, 2]) (list.length [1, 2]) (std.list.length [1, 2]) (text.length "abc") (std.text.length "abc"))
+(def (f x:std.num.num y:std.io.text) (std.io.show x) + y)
+(print (f 1 "a") (1 std.num.+ 2))
+
+# expect stderr: 2 2 2 3 3
+# expect stderr: 1a 3
+
+# ---
+# A local variable hides no name with a module.
+(import @qualified std.text)
+(def (f text:text) (text.length text))
+(print (f "abc"))
+
+# expect stderr: 3
+
+# ---
+# An import writes the whole name of a module.
+(import text)
+
+# expect error: 2:9: import text: no source is registered as text, and there is no file text.tn; an import writes the whole name of a module: (import std.text)
+
+# ---
+(import @qualified list)
+
+# expect error: 1:20: import list: no source is registered as list, and there is no file list.tn; every program opens std.list
+
+# ---
+(import std.list)
+
+# expect error: 1:9: import std.list: every program opens std.list
+
+# ---
+(import sym)
+
+# expect error: 1:9: import sym: no source is registered as sym, and there is no file sym.tn; every program opens toy.sym
+
+# ---
+# A name with a module that is not imported.
+(print (text.length "abc"))
+
+# expect error: 2:9: no module text; this program does not import std.text: (import std.text)
+
+# ---
+(import @qualified std.text)
+(def (f s:text) (trim s))
+
+# expect error: 2:18: unknown name trim; trim is not opened: write text.trim
+
+# ---
+(def (f s:text) (trim s))
+
+# expect error: 1:18: unknown name trim; trim is text.trim, which this program does not import: (import std.text)

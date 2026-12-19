@@ -50,26 +50,26 @@
 <a id="modules"></a>
 ## 2. 模块和全名
 
-每个函数、每个全局变量属于一个**模块**，全名是 `模块.名字`：`list.index`、`opt.some`、`num.inf`、`io.print`、`dir.io.read`。
+每个函数、每个全局变量属于一个**模块**，全名是 `模块.名字`：`std.list.index`、`std.num.inf`、`program.keep`、`dir.io.read`。
 
 - 模块名是一个名字，或用 `.` 连起来的几个名字（`dir.io`，即文件 `dir/io.tn`，第 3 节）。全名里最后一个 `.` 之前的都是模块，最后一段是名字：`dir.io.read` 是模块 `dir.io` 的 `read`。名字本身从不含 `.`。
 - 几段的模块名不构成子模块：`dir.io` 和模块 `dir` 是毫不相干的两个模块。
-- 程序可以省去模块名的前面几段：它读入的模块里没有别的模块也叫得成 `io` 时，`io.read` 就是 `dir.io.read`（第 4 节）。这些文档里说写全名的地方，这样省短的写法也行。
-- 模块名和函数名、变量名、类型名分开：`num` 既是类型也是模块，`list.filter` 是模块 `list` 的函数。
+- 程序可以省去模块名的前面几段：它读入的模块里没有别的模块也叫得成 `list`、`sub` 时，`list.index` 就是 `std.list.index`，`sub.f` 就是 `dir.sub.f`（第 4 节）。这些文档里说写全名的地方，这样省短的写法也行。
+- 模块名和函数名、变量名、类型名分开：`num` 既是类型，也是模块 `std.num` 的末尾，`list.filter` 是模块 `std.list` 的函数。
 - 类型定义的名字也属于定义它的模块，按同样的规则查找和打印，但和函数、变量的名字分开（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节）。
 - 类型定义的标签是它的模块的函数。
 
 | 模块 | 成员 | 由谁登记 |
 |---|---|---|
-| `opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | std（`tenon-std/src/opt.tn`，std 的源里第一个读） |
-| `list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`length`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push`，和 `[a, b]` 的字面量项 | std（`tenon-std/src/list.tn`） |
-| `pipe` | `id`、`union`、`first`、`same` | std（`tenon-std/src/pipe.tn`） |
-| `num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `bitwise` 和它的方法 `& \| ^ << >>`、前缀的 `~`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、`div`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | std（`tenon-std/src/num.tn`） |
-| `io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | std（`tenon-std/src/io.tn`） |
-| `f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
-| `text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
-| `dict` | 外部类型 `dict`，`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | std（`tenon-std/src/dict.tn`）；不是每个程序都打开，由 `import` 读入 |
-| `sys` | 类型 `(result a e)` 和它的标签 `ok`、`err`，`read`、`write`、`append`、`stdin`、`args`、`must`、`check` | 库 `sys`（`tenon-std/src/sys.tn`），宿主装了它才有；由 `import` 读入 |
+| `std.opt` | 类型定义 `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)`（`X?` 是它的写法，`@default` 见《[和类型、case 和类型定义](sums_cn.md#default)》 第 7 节）和它的标签 `none`、`some`，`@inline` 定义 `else` | std（`tenon-std/src/opt.tn`，std 的源里第一个读） |
+| `std.list` | 外部类型 `array`（`[X]` 是它的写法），`filter`、`any`、`all`、`empty`、`length`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push`，和 `[a, b]` 的字面量项 | std（`tenon-std/src/list.tn`） |
+| `std.pipe` | `id`、`union`、`first`、`same` | std（`tenon-std/src/pipe.tn`） |
+| `std.num` | 外部类型 `num`、`f64`、`u8`、`u16`、`u32`、`u64`、`i8`、`i16`、`i32`、`f32` 和数的字面量项，trait `eq`、`ord`、`plus`、`arith` 和它们的方法 `==`、`<`、`<=`、`+`、`- * / %`、前缀的 `-`，trait `bitwise` 和它的方法 `& \| ^ << >>`、前缀的 `~`，trait `number`，`if`，`@inline` 定义 `!= > >= && \|\|`，`extern` `inf`、`nan`、`!`、`div`、以数类型命名的转换（`num`、`u8`、……、`f32`）和带后缀的字面量的转换（`u8_literal` 等），运算符的声明项（运算符只写成中缀或前缀，不按名字调用；带模块写 `a num.+ b`） | std（`tenon-std/src/num.tn`） |
+| `std.io` | 外部类型 `text` 和字符串的字面量项及其转换 `of_literal`，`print`、`assert`，trait `show` 和它的方法 `show` | std（`tenon-std/src/io.tn`） |
+| `std.f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `std.text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `std.dict` | 外部类型 `dict`，`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | std（`tenon-std/src/dict.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `std.sys` | 类型 `(result a e)` 和它的标签 `ok`、`err`，`read`、`write`、`append`、`stdin`、`args`、`must`、`check` | 库 `std.sys`（`tenon-std/src/sys.tn`），宿主装了它才有；由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |
 
 <a id="import"></a>
@@ -77,13 +77,13 @@
 
 `import` 把另一个源作为模块读入：文件是它的路径给出的模块，登记的源是登记给出的模块；打开决定不带模块时看得见谁的名字。
 
-- `(import M)` 读入模块 `M`：宿主登记为 `M` 的源，或路径由 `M` 给出的文件，各段是目录，最后一段是去掉 `.tn` 的文件名（`(import dir.io)` 读 `dir/io.tn`）。两者都有就报错。import 只能写在顶层，解析时处理，不是运行时的函数。
+- `(import M)` 读入模块 `M`：宿主登记为 `M` 的源，或路径由 `M` 给出的文件，各段是目录，最后一段是去掉 `.tn` 的文件名（`(import dir.io)` 读 `dir/io.tn`）。`M` 是模块的整个名字：`(import std.text)` 读 std 的 `text`，`(import text)` 只读文件 `text.tn`。登记的源和文件同叫这个名字就报错。import 只能写在顶层，解析时处理，不是运行时的函数。
 - 路径从主程序文件所在的目录数起，不管是哪个文件写的 import，所以一个文件在整个程序里只有一个名字。以文本给出的程序（`tenon -e`、`tenon -`、`tenon repl`、`Program::new`）从当前目录数起；读程序文件的宿主用 `Program::in_dir` 给出它的目录。
 - 路径的每一段都是名字：不是语言的词，不含 `-` 等字母、数字、`_` 以外的字符，不以数字开头，目录名和文件名里除了 `.tn` 的那个不含 `.`。路径不是模块名的文件，或在程序目录之外的文件（`../x.tn`），不能导入。
 - 被导入的源的各项在导入的位置读入：定义照常登记，顶层语句在那里执行一次（第 3.1 节）。同一个程序里一个源只导入一次；再写这个 import 只是在这里也打开它。已经打开了的，再写不改变什么，登记的源里也一样：一个源看得见它的任何一个 import 打开的模块的名字，每个算一次，之前或之后带 `@qualified` 的 import 不影响。
 - import 读入并打开它；带 `@qualified`（`(import @qualified M)`）只读入，之后它的名字带模块写。
-- 一个源就是一个模块，模块名由定义它的语句决定：文件的模块是它的路径（`dir/io.tn` 是模块 `dir.io`，它自己也用 `dir.io` 称呼自己）；登记的源的名字是登记给的，也可以含 `.`（`toy.geo`）；运行的程序是模块 `program`。
-- 每个程序打开 `opt`、`list`、`pipe`、`num`、`io` 和宿主声明每个程序都打开的模块，它们不经 `import`。程序导入的文件也打开这些。
+- 一个源就是一个模块，模块名由定义它的语句决定：文件的模块是它的路径（`dir/io.tn` 是模块 `dir.io`，它自己也用 `dir.io` 称呼自己）；登记的源的模块是它的库的名字加上它自己的名字（`std.text`、`toy.sym`），和库同名的源就是库的名字（`toy`）；运行的程序是模块 `program`。
+- 每个程序打开 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io` 和宿主声明每个程序都打开的模块，它们不经 `import`。程序导入的文件也打开这些。
 - 登记的源不打开它没有导入的模块：它只看得见自己导入的模块。
 - 打开只对写 `import` 的那个源有效：导入的文件打开的模块，导入它的程序看不到。
 - `@junction` 或 `@convert` 的定义只在它所在的模块里起作用。带 `@export` 时，它在每个打开那个模块的模块里也起作用：自己写 `(import M)` 打开的，或者因为每个程序都打开它。
@@ -138,7 +138,7 @@ keep = 2
 
 **`import`**
 
-- 没有源登记为这个名字、也没有这个文件，报错。
+- 没有源登记为这个名字、也没有这个文件，报错。有登记的模块以这个名字结尾时，错误写出它的整个名字。
 - 路径照文件系统里的拼写，大小写也算，文件系统不分大小写时也一样：`(import Dir.io)` 找不到 `dir/io.tn`。
 - 登记的源只导入登记的源，不为它找文件。安装库时就检查这一点，也检查登记的源之间的导入不成环，不管有没有程序导入它们。
 - 被导入文件的顶层语句自成一条序列（第 3.1 节）。
@@ -156,8 +156,8 @@ keep = 2
 
 - 文件里不写模块声明。
 - 一个名字对应一个源，一个源对应一个名字：一个文件和一个登记的源、一个文件和程序，都不能用同一个模块名。文件的路径让它在整个程序里只有一个名字。
-- 登记的源的模块名是登记名；用别的名字导入它读自的文件是错误。
-- 运行的程序是模块 `program`，不管文件叫什么：`prog.tn` 和 `list.tn` 定义的都是 `program.f`，`list.tn` 不是第二个模块 `list`。调用方直接给的源文本也是模块 `program`。
+- 登记的源的模块名是它的库给的；用别的名字导入它读自的文件是错误。
+- 运行的程序是模块 `program`，不管文件叫什么：`prog.tn` 和 `list.tn` 定义的都是 `program.f`，`list.tn` 不是模块 `list`。调用方直接给的源文本也是模块 `program`。
 
 **打开**
 
@@ -191,10 +191,11 @@ keep = 2
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'`（还有 `3d starts with a digit`、`case is a word of the language`、`it has an empty part`）
 - `import nosuch: no source is registered as nosuch, and there is no file nosuch.tn`
-- `import sys: this host does not provide the module sys (files, standard input and arguments)`：这个宿主没有装的库的模块（《[宿主怎样登记](host_cn.md)》 第 2.1 节）
+- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`：这个宿主没有装的库的模块（《[宿主怎样登记](host_cn.md)》 第 2.1 节）
+- `import text: no source is registered as text, and there is no file text.tn; an import writes the whole name of a module: (import std.text)`；每个程序都打开的模块写 `...; every program opens std.list`
 - `import x: no source is registered as x; a registered source imports only registered sources`
-- `import list: every program opens list`
-- `import f64: the source registered as f64 and the file f64.tn are both module f64`
+- `import std.list: every program opens std.list`
+- `import std.f64: the source registered as std.f64 and the file std/f64.tn are both module std.f64`
 - `import lib.plain: the file lib/plain.tn is the source registered as plain`：登记的源的文件用了别的名字
 - `module program is read from the program and from program.tn`
 - `module link is read from sub/b.tn, which is module sub.b`：同一个文件走两条路径（`link.tn` 是指向 `sub/b.tn` 的符号链接）
@@ -305,9 +306,9 @@ keep = 2
 - `a local name has no '.': a.b`
 - `geo.origin is ambiguous: a.geo.origin and b.geo.origin are both visible; write one of them`：程序读入了 `lib.a.geo` 和 `lib.b.geo`，两个都有变量 `origin`
 - `no module lst; did you mean list?`；`list has no indx; did you mean list.index?`
-- `no module f64; this program does not import f64: (import f64)`：宿主登记的模块
+- `no module f64; this program does not import std.f64: (import std.f64)`：宿主登记的模块
 - `unknown name step; step is not opened: write m.step`：读入了、没打开的模块（`@qualified` 导入的，或别的模块导入的）里有这个名字
-- `unknown name NAME; NAME is M.NAME, which this program does not import: (import M)`：宿主登记、程序没有导入的模块里有这个名字
+- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`：宿主登记、程序没有导入的模块里有这个名字
 
 </details>
 

@@ -1,7 +1,7 @@
 //! The toy host of the language's tests: the library `toy`, with the element type `sym` (module
 //! `sym`, which every program opens) and the module `toy` (`(import toy)`): a budget type
 //! `tally`, built-ins taking functions, the library state and a time limit, which the built-ins
-//! that make or choose symbols check themselves; and the module `ops` (`(import ops)`), of
+//! that make or choose symbols check themselves; and the module `ops` (`(import toy.ops)`), of
 //! operators. It uses only the public interface of `tenon_lang`.
 
 use std::cell::{Cell, RefCell};

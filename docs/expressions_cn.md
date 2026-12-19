@@ -28,7 +28,7 @@ keep = 2
 - 运算符表达式给出它的函数的结果，写在哪里都是一个值。
 - **条件**是给出一个载体为 `word` 的值的函数，非 0 为真。
 
-**std 的运算符**都是模块 `num` 写的函数，声明是：
+**std 的运算符**都是模块 `std.num` 写的函数，声明是：
 
 ```text
 (infix left 1 ||)
@@ -166,7 +166,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
   - 和 `nan` 比较时 `== < <= > >=` 得 0，`!=` 得 1；
   - `f32` 每次运算按单精度舍入。
 - `! && ||` 只收 `num`。
-- 这些函数声明、定义在模块 `num`（`tenon-std/src/num.tn`）。
+- 这些函数声明、定义在模块 `std.num`（`tenon-std/src/num.tn`）。
 
 **报错**
 
@@ -189,7 +189,7 @@ l |> (filter (id == 1 || id > 1))       # [1, 2]
 - 那组接点不给 `X?` 写接点，`num?`（`list.index` 给出的）不交给要 `num` 的函数。要它带的值写 `else` 或 `case`。
 - `(list.index I R)` 是 `R` 的第 `I` 个（从 0 起）元素，给出 `a?`；`I` 超出时是 none。
 - `(else D X)`：`X` 有值时是它，none 时是 `D`。
-- `(same r x)`（模块 `pipe`，`(same r:a? x:a?) num where a: eq`）：`r`、`x` 都有值、两个值相等时为 1（《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节），有一个是 none 时为 0。
+- `(same r x)`（模块 `std.pipe`，`(same r:a? x:a?) num where a: eq`）：`r`、`x` 都有值、两个值相等时为 1（《[值、类型和管线](pipeline_cn.md#equality-printing)》 第 5 节），有一个是 none 时为 0。
 - `(any C)`：有一个元素单独满足 `C`。`(all C)`：列表不空，且每个元素都单独满足。`C` 是 `a->num`；空列表上都得 0。
 - **变量作操作数**：读当前绑定的值：`l |> (filter (id <= keep))` 在 `keep = 1` 时是 `[1]`。
 
@@ -233,7 +233,7 @@ std 的模块的函数见《[标准库](std_cn.md)》，宿主登记的库的函
 
 - `(list.index I R)`：不写 `R` 时读上一步的输出：`(index 0)` 是上一步输出的第一个元素。
 - `(else D X)`：
-  - 它是模块 `opt` 的 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，在调用处展开，照 `(else d:a x:a?) a` 用。
+  - 它是模块 `std.opt` 的 `@inline` 定义 `(def @inline (else d x) (case (some v) v none d x))`，在调用处展开，照 `(else d:a x:a?) a` 用。
   - `D` 是值参数，同所有值参数在每次调用时求值（《[函数定义](functions_cn.md#value-params)》 第 2.1 节）。
   - `X` 是最后一个参数：`(index 0) |> (else 7)` 同 `(else 7 (index 0))`。
 - `(same r x)`：

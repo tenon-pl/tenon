@@ -81,7 +81,7 @@ list = 3
 # ---
 # modules.md section 3: a file's module is its whole path, so imports/md/f64.tn is no second f64.
 (import imports.md.f64)
-(import @qualified f64)
+(import @qualified std.f64)
 (print imports.md.f64.zz (f64.round 2.5))
 
 # expect stderr: 7 3.0

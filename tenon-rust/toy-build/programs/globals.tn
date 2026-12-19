@@ -1,8 +1,8 @@
 # Global variables of other types than num, which the host reads from Rust: a text, a tally and a map; and
 # floats, which Settings can bind as it binds the text.
 (import toy)
-(import f64)
-(import dict)
+(import std.f64)
+(import std.dict)
 rate = 1.5_f32
 ratio:f64 = 0.5
 (print rate ratio)

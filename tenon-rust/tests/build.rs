@@ -212,7 +212,7 @@ fn files_stdin_and_arguments_compiled() {
 fn a_pipeline_stopped_with_its_own_data_compiled() {
     let doc = std::fs::read_to_string(root().join("../docs/std.md")).unwrap().replace("\r\n", "\n");
     let section = doc.split_once("<a id=\"stop-at-err\"></a>").unwrap().1;
-    let (program, rest) = section[section.find("```text\n(import sys)\n(import text)\n\n# Why").unwrap()..].split_once('\n').unwrap().1.split_once("```").unwrap();
+    let (program, rest) = section[section.find("```text\n(import std.sys)\n(import std.text)\n\n# Why").unwrap()..].split_once('\n').unwrap().1.split_once("```").unwrap();
     let written = rest.split_once("```text\n").unwrap().1.split("```").next().unwrap();
     let base = root().join("../target/tenon-rust-build/sys-release-file");
     std::fs::create_dir_all(&base).unwrap();
@@ -311,7 +311,7 @@ fn tenonc_names_a_library_file_by_its_path() {
     let base = top.join("names");
     std::fs::create_dir_all(&base).unwrap();
     let file = |name: &str, text: &str| std::fs::write(base.join(name), text).unwrap();
-    file("lib.tn", "(import num)\n(rust plain_lib)\n# a + b.\n(extern (add a:num b:num) num)\n");
+    file("lib.tn", "(import std.num)\n(rust plain_lib)\n# a + b.\n(extern (add a:num b:num) num)\n");
     file("a.tn", "(import lib)\n");
     file("my-lib.tn", "(rust plain_lib)\n");
     let errors = [
@@ -335,7 +335,7 @@ fn a_library_and_a_file_in_a_directory_are_modules_of_several_parts() {
     let plain = tenon_rust::cargo::plain_path(&plain).to_string_lossy().replace('\\', "/");
     std::fs::write(
         base.join("deep/lib.tn"),
-        format!("(import num)\n(crate \"plain-lib\" @path \"{plain}\")\n(rust plain_lib)\n\n# a + b.\n(extern (add a:num b:num) num)\n\n# A pair.\n(type @derive eq pair <pair: (num, num)>)\n"),
+        format!("(import std.num)\n(crate \"plain-lib\" @path \"{plain}\")\n(rust plain_lib)\n\n# a + b.\n(extern (add a:num b:num) num)\n\n# A pair.\n(type @derive eq pair <pair: (num, num)>)\n"),
     )
     .unwrap();
     std::fs::write(base.join("deep/er/use.tn"), "(import @qualified deep.lib)\n(def (both n:num) (deep.lib.pair ((deep.lib.add n 1), n)))\n").unwrap();
@@ -480,7 +480,7 @@ fn a_misspelled_type_in_a_declaration_is_named() {
     let unfit = |name: &str, path: &str, sig: &str, why: &str| format!("unfit_vars.{name}: the Rust function aware_lib::{path} does not fit the declaration {sig}: {why}");
     let misread = |at: &str, name: &str, path: &str, sig: &str, takes: &str, value: &str, near: &str| {
         let near = if near.is_empty() { String::new() } else { format!("; did you mean {near}?") };
-        format!("unfit_vars/unfit_vars.tn:{at}: {}", unfit(name, path, sig, &format!("{takes}, and no type of that name is known here, so it is a type variable{value} (tenonc.md 3.1){near}")))
+        format!("unfit_vars.tn:{at}: {}", unfit(name, path, sig, &format!("{takes}, and no type of that name is known here, so it is a type variable{value} (tenonc.md 3.1){near}")))
     };
     assert_eq!(
         tenonc_errors("build", "tests/plain/unfit_vars_prog.tn", "unfit_vars_prog"),
@@ -718,23 +718,23 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
         ("no_type_path", "(crate \"plain-lib\" \"0.1\")\n# A count.\n(foreign tally obj)\n", "the foreign type no_type_path.tally declares no Rust path"),
         ("no_path", "(crate \"plain-lib\" \"0.1\")\n# a + b.\n(extern (add a:num b:num) num)\n", "no_path.add declares no Rust path"),
         ("wheres", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num where a: show)\n", "wheres.count: a function with constraints does not run in process"),
-        ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var/var.tn:3:20: var.count: a value of type [a] does not run in process: no type named a is known here, so it is a type variable"),
-        ("vars", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:key xs:[(v, key)]) num)\n", "vars/vars.tn:3:18: vars.count: a value of type key does not run in process: no type named key is known here, so it is a type variable"),
-        ("vars_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:num xs:[(v, key)]) num)\n", "vars_list/vars_list.tn:3:27: vars_list.count: a value of type [(v, key)] does not run in process: no type named v is known here, so it is a type variable"),
-        ("near", "(import num)\n(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) nun)\n", "near/near.tn:4:26: near.count: a value of type nun does not run in process: no type named nun is known here, so it is a type variable; did you mean num?"),
+        ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var.tn:3:20: var.count: a value of type [a] does not run in process: no type named a is known here, so it is a type variable"),
+        ("vars", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:key xs:[(v, key)]) num)\n", "vars.tn:3:18: vars.count: a value of type key does not run in process: no type named key is known here, so it is a type variable"),
+        ("vars_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:num xs:[(v, key)]) num)\n", "vars_list.tn:3:27: vars_list.count: a value of type [(v, key)] does not run in process: no type named v is known here, so it is a type variable"),
+        ("near", "(import std.num)\n(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) nun)\n", "near.tn:4:26: near.count: a value of type nun does not run in process: no type named nun is known here, so it is a type variable; did you mean num?"),
         ("fn_opt", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num->num)?]) num)\n", "fn_opt.count: a value of type [(num->num)?] does not run in process"),
         ("fn_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[[num->num]]) num)\n", "fn_list.count: a value of type [[num->num]] does not run in process"),
         ("fn_tuple", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num, num->num)]) num)\n", "fn_tuple.count: a value of type [(num, num->num)] does not run in process"),
         ("fn_sum", "(rust plain_lib::generic)\n# One value or none.\n(type (one a) <the: a | none>)\n# The number of xs.\n(extern (count xs:[(one (num->num))]) num)\n", "fn_sum.count: a value of type [(one (num->num))] does not run in process"),
-        ("fn_tag", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: num->num | off>)\n# The number of xs.\n(extern (count xs:[sw]) num)\n", "fn_tag.count: a value of type [sw] does not run in process"),
-        ("fn_tag_deep", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: (num, [(num->num)?]) | off>)\n# Its last.\n(extern (last xs:[num]) sw?)\n", "fn_tag_deep.last: a value of type sw? does not run in process"),
-        ("fn_stream", "(import num)\n(rust plain_lib::generic)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n# x twice.\n(extern (twice x:stream) [num])\n", "fn_stream.twice: a value of type stream does not run in process"),
+        ("fn_tag", "(import std.num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: num->num | off>)\n# The number of xs.\n(extern (count xs:[sw]) num)\n", "fn_tag.count: a value of type [sw] does not run in process"),
+        ("fn_tag_deep", "(import std.num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: (num, [(num->num)?]) | off>)\n# Its last.\n(extern (last xs:[num]) sw?)\n", "fn_tag_deep.last: a value of type sw? does not run in process"),
+        ("fn_stream", "(import std.num)\n(rust plain_lib::generic)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n# x twice.\n(extern (twice x:stream) [num])\n", "fn_stream.twice: a value of type stream does not run in process"),
         ("fn_result", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) (num->num)?)\n", "fn_result.count: a value of type (num->num)? does not run in process"),
-        ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "inline_sum/inline_sum.tn:3:20: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
+        ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "inline_sum.tn:3:20: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];
     for (name, source, error) in cases {
         let file = format!("{name}.tn");
-        std::fs::write(base.join(&file), format!("{source}(import num)\n(import io)\n")).unwrap();
+        std::fs::write(base.join(&file), format!("{source}(import std.num)\n(import std.io)\n")).unwrap();
         for command in ["tenon", "python"] {
             let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg(command).arg(&file).args(["--name", name, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
             assert!(!out.status.success(), "{command} {name}");
@@ -849,7 +849,7 @@ fn a_structural_impl_for_a_sum_carrying_an_unstructural_type_is_refused() {
         ("shown", "(type s <one_of: (num, length) | no>)\n".to_string() + &show("s", ""), "show s", "one_of carries (num, length)", plain),
         ("shown_of", "(type (s a) <one_of: a | no>)\n".to_string() + &show("(s a)", " where a: eq"), "show (s a)", "one_of carries a", "write where a: show, or the impl without @structural"),
     ];
-    let head = format!("(import num)\n(import io)\n(import list)\n(import opt)\n(crate \"plain-lib\" @path {lib:?})\n(rust plain_lib::lengths)\n# A length.\n(foreign @rust plain_lib::lengths::Length length obj)\n(impl (eq length) (extern @rust tenon_lang::rt::eq @pure (== x:length y:length) num))\n# A type without impls.\n(foreign @rust plain_lib::Tally bare obj)\n# A type.\n");
+    let head = format!("(import std.num)\n(import std.io)\n(import std.list)\n(import std.opt)\n(crate \"plain-lib\" @path {lib:?})\n(rust plain_lib::lengths)\n# A length.\n(foreign @rust plain_lib::lengths::Length length obj)\n(impl (eq length) (extern @rust tenon_lang::rt::eq @pure (== x:length y:length) num))\n# A type without impls.\n(foreign @rust plain_lib::Tally bare obj)\n# A type.\n");
     for (name, rest, imp, carries, write) in cases {
         let (does, tr) = if imp.starts_with("eq") { ("compares", "eq") } else { ("writes", "show") };
         let error = format!("{name}.({imp}): @structural says the impl {does} by the tag and the value it carries, and {carries}, which has no structural {tr}: {write} (tenonc.md 5)");
@@ -899,7 +899,7 @@ fn a_structural_impl_for_a_type_without_clone_is_refused() {
     for (name, marked, prog, head, does) in cases {
         let error = format!("{name}.({head}): @structural says the impl {does} as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)");
         let types = "# A type.\n(foreign @rust plain_lib::none::T t obj)\n# One.\n(extern (new) t)\n# A type with a parameter.\n(foreign @rust plain_lib::none::P<$a> (p a) obj)\n# One.\n(extern (new_of) (p num))\n";
-        std::fs::write(base.join(format!("{name}.tn")), format!("(import num)\n(import io)\n(rust plain_lib::none)\n{types}{marked}")).unwrap();
+        std::fs::write(base.join(format!("{name}.tn")), format!("(import std.num)\n(import std.io)\n(rust plain_lib::none)\n{types}{marked}")).unwrap();
         std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n{prog}\n")).unwrap();
         for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn")), ("python", format!("{name}.tn"))] {
             let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
@@ -915,7 +915,7 @@ fn a_structural_impl_for_a_type_without_clone_is_refused() {
 fn a_mistake_in_an_item_of_a_library_is_at_the_item() {
     let base = root().join("../target/tenon-rust-build/mistakes");
     std::fs::create_dir_all(&base).unwrap();
-    const HEAD: &str = "(import num)\n(rust plain_lib::none)\n";
+    const HEAD: &str = "(import std.num)\n(rust plain_lib::none)\n";
     let uses = "# f.\n(extern (f x:t) num)\n# g.\n(extern (g x:num) [t])\n";
     let found = "expected (infix left|right|none N SYM ...) or (prefix N SYM ...), N a digit 0-9, found 99";
     let cases = [
@@ -939,7 +939,7 @@ fn a_mistake_in_an_item_of_a_library_is_at_the_item() {
             for command in ["", "build", "tenon", "python"] {
                 let file = if matches!(command, "" | "build") { format!("{source}_prog.tn") } else { format!("{source}.tn") };
                 let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(Some(command).filter(|c| !c.is_empty())).args([&file, "-o"]).arg(base.join(format!("out-{command}-{source}"))).current_dir(&base));
-                let path = format!("{wrong}/{wrong}.tn");
+                let path = format!("{wrong}.tn");
                 assert!(!out.status.success(), "{command} {source}");
                 assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("{path}:{at}: {}", e.replace("PATH", &path)), "{command} {source}");
             }
@@ -964,12 +964,12 @@ fn a_method_that_does_not_fit_its_trait_is_named() {
     let impls = cases.map(|(name, sig, at, e)| (name, format!("(impl (eq length) (extern @rust tenon_lang::rt::eq {sig}))"), at, e));
     let missing = ("missing", "(impl (eq length))".to_string(), "5:1", "(impl (eq length)) has no ==: write (def (== x y) ...)".to_string());
     for (name, imp, at, e) in impls.into_iter().chain([missing]) {
-        std::fs::write(base.join(format!("{name}.tn")), format!("(import num)\n(rust plain_lib::lengths)\n# A length.\n(foreign @rust plain_lib::lengths::Length length obj)\n{imp}\n(import io)\n")).unwrap();
+        std::fs::write(base.join(format!("{name}.tn")), format!("(import std.num)\n(rust plain_lib::lengths)\n# A length.\n(foreign @rust plain_lib::lengths::Length length obj)\n{imp}\n(import std.io)\n")).unwrap();
         std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n1\n")).unwrap();
         for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn")), ("python", format!("{name}.tn"))] {
             let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
             assert!(!out.status.success(), "{command} {name}");
-            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("{name}/{name}.tn:{at}: {e}"), "{command} {name}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("{name}.tn:{at}: {e}"), "{command} {name}");
         }
     }
 }
@@ -990,7 +990,7 @@ fn a_long_tuple_inside_a_value_of_a_rust_library_is_named() {
     ];
     for (name, head, call, error) in cases {
         let error = format!("{name}.f: {error}, where a Rust library function has one of at most 12 (tenonc.md 3.1)");
-        std::fs::write(base.join(format!("{name}.tn")), format!("(import num)\n(rust plain_lib::none)\n# f.\n(extern {head})\n")).unwrap();
+        std::fs::write(base.join(format!("{name}.tn")), format!("(import std.num)\n(rust plain_lib::none)\n# f.\n(extern {head})\n")).unwrap();
         std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n{call}\n")).unwrap();
         for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn"))] {
             let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
@@ -1020,7 +1020,7 @@ fn sums_that_carry_functions_go_to_generic_rust_functions() {
     std::fs::create_dir_all(&base).unwrap();
     let lib = tenon_rust::cargo::plain_path(&std::fs::canonicalize(root().join("tests/plain-lib")).unwrap());
     let source = format!(
-        "(import num)\n(import io)\n(crate \"plain-lib\" @path \"{}\")\n(rust plain_lib::generic)\n\n\
+        "(import std.num)\n(import std.io)\n(crate \"plain-lib\" @path \"{}\")\n(rust plain_lib::generic)\n\n\
          # A switch.\n(type sw <on: num->num | off>)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n\
          # The number of xs.\n(extern (count xs:[sw]) num)\n# The last of xs.\n(extern (last xs:[sw]) sw?)\n# x twice.\n(extern (twice x:stream) [stream])\n",
         lib.to_string_lossy().replace('\\', "/")
@@ -1076,7 +1076,7 @@ const FOUND: &[(&str, &str, &str)] = &[
 fn generic_source(decls: &str, own: bool) -> String {
     let lib = tenon_rust::cargo::plain_path(&std::fs::canonicalize(root().join("tests/aware-lib")).unwrap());
     let mut s = format!(
-        "(import num)\n(import io)\n(import f64)\n(import @qualified dict)\n(crate \"aware-lib\" @path \"{}\")\n(rust aware_lib::generic)\n\
+        "(import std.num)\n(import std.io)\n(import std.f64)\n(import @qualified std.dict)\n(crate \"aware-lib\" @path \"{}\")\n(rust aware_lib::generic)\n\
          # A light.\n(type @derive show light <red | green: num>)\n\
          # A count.\n(foreign @rust aware_lib::misread::Tally tally obj)\n(impl (show tally) (extern @rust aware_lib::generic::shown @pure (show t:tally) text))\n\
          # A count of n.\n(extern @rust aware_lib::misread::tally (tally n:num) tally)\n\
@@ -1102,7 +1102,7 @@ fn generic_run(name: &str, command: &str, lib: &str, prog: &str) -> String {
     std::fs::create_dir_all(&base).unwrap();
     std::fs::write(base.join("generic.tn"), lib).unwrap();
     let file = format!("{}.tn", name.replace('-', "_"));
-    std::fs::write(base.join(&file), format!("(import generic)\n(import @qualified dict)\n{prog}")).unwrap();
+    std::fs::write(base.join(&file), format!("(import generic)\n(import @qualified std.dict)\n{prog}")).unwrap();
     match command {
         "build" => ran(&tenonc_in(&base, "build", &file, &[], &format!("{name}-crate"), &name.replace('-', "_")).1, &[]),
         _ => {
@@ -1266,7 +1266,7 @@ fn a_library_in_a_git_repository_is_fetched_at_its_tag() {
     git(&repo, &["commit", "-q", "-am", "after v1"]);
     let repo = tenon_rust::cargo::plain_path(&std::fs::canonicalize(&repo).unwrap());
     let url = format!("file:///{}", repo.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
-    let lib = format!("(import num)\n(crate \"git-lib\" @git \"{url}\" @tag \"v1\")\n(rust git_lib)\n\n# The answer.\n(extern (answer) num)\n");
+    let lib = format!("(import std.num)\n(crate \"git-lib\" @git \"{url}\" @tag \"v1\")\n(rust git_lib)\n\n# The answer.\n(extern (answer) num)\n");
     std::fs::write(base.join("gitlib.tn"), lib).unwrap();
     std::fs::write(base.join("answer.tn"), "(import gitlib)\n\n(answer)\n").unwrap();
     let file = base.join("answer.tn");

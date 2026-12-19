@@ -73,7 +73,7 @@
 
 - `Library::new(name)` 是一个名为 `name` 的空库。下面的方法都返回 `&mut Library`，可以连着写。
 - std 的模块也是这样一个库，`tenon_std::library()`，宿主要用时同自己的库一起交给 `install`（第 5 节）。
-- 模块 `sys`（文件、标准输入、参数）是单独的一个库 `tenon_std::sys::library()`（《[标准库](std_cn.md#sys)》 第 10 节）。让程序用它的宿主把它装在 std 之后；没有装时 std 没有函数读写文件。参数是这次运行的（`Options::args`，第 6 节）。
+- 模块 `std.sys`（文件、标准输入、参数）是单独的一个库 `tenon_std::sys::library()`（《[标准库](std_cn.md#sys)》 第 10 节）。它的库名是 `std.sys`，唯一的源也叫这个名字，所以模块就是 `std.sys`。让程序用它的宿主把它装在 std 之后；没有装时 std 没有函数读写文件。参数是这次运行的（`Options::args`，第 6 节）。
 
 玩具宿主的（`tests/toy/mod.rs`，有删节）：
 
@@ -98,17 +98,18 @@ pub fn library() -> Library {
 
 **源**
 
-- `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读，被别的源导入的最晚在那个 import 处读。
-- `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。登记的源不打开它没有导入的模块，本库自己的源也一样：每个源为用到的模块写 `(import M)`，std 的源也是（`(import num)`）（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- `source(name, text, about)`：名为 `name` 的源的文本 `text`（一般是 `include_str!`），按登记的顺序读，被别的源导入的最晚在那个 import 处读。
+- **库名在它的每个模块名的最前面。**库 `toy` 的源 `sym` 是模块 `toy.sym`；和库同名的源就是库名本身，所以 `toy` 的源 `toy` 是模块 `toy`。库的代码在每个方法里都不写库名：`l.opens("sym")`、`l.typed("sym.size", ...)`。导入模块的源和程序写模块的整个名字（`(import toy.sym)`），写它的函数时带多少随意（`sym.size`，《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
+- `opens(name)`：每个程序都打开源 `name` 的模块，它必须是本库的一个源（`toy` 打开 `sym`）。登记的源不打开它没有导入的模块，本库自己的源也一样：每个源为用到的模块写 `(import M)`，std 的源也是（`(import std.num)`）（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 源里的 `@junction` 或 `@convert` 带 `@export` 时，才在打开它的模块的程序和文件里、在导入它的登记的源里起作用（《[名字和模块](modules_cn.md#import)》 第 3 节）。只给自己的源用的就不写 `@export`，任何程序都不受影响。
-- 别的源由程序 `(import MODULE)` 读入（`(import toy)`）。程序不能导入每个程序都打开的模块。
-- `optional(module, about)`：说明 `module` 属于另一个宿主可以不装的库，并用几个词说它是什么。装上的库都没有这个模块时，导入它的错误就这样说：`import sys: this host does not provide the module sys (files, standard input and arguments)`，std 这样说明 `sys`。
-- 模块名是 `source` 给的名字，可以含 `.`（`toy.geo`）；程序导入时，有同一个模块名的文件是错误。
+- 别的模块由程序 `(import MODULE)` 读入（`(import toy)`）。程序不能导入每个程序都打开的模块。
+- `optional(name, about)`：说明模块 `库名.name` 属于另一个宿主可以不装的库，并用几个词说它是什么。装上的库都没有这个模块时，导入它的错误就这样说：`import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`，std 这样说明 `sys`。
+- 库名和源的名字都可以含 `.`（`std.sys`；`toy` 的源 `a.geo` 是 `toy.a.geo`），每一段都是名字，同 import 里写的一样。程序导入时，有同一个模块名的文件是错误；只和模块名的末尾同名的文件是另一个模块（`text.tn` 是 `text`，和 `std.text` 并存）。
 - 源声明的外部类型属于它的模块，在看得见这个模块别的名字的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：要让每个程序不导入就能写的类型，宿主把它声明在自己打开的模块里（玩具宿主的 `sym`）。
 
 **外部类型**
 
-- `foreign::<T>(path)` 是 `carried::<T>(T::NAME, path, Carrier::Obj)`：外部类型 `T::NAME` 的值由 Rust 类型 `T` 存，载体 `obj`。名字是本库某个源的外部类型的名字；本库两个源都声明了它时写全名 `M.NAME`（`library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name`）。
+- `foreign::<T>(path)` 是 `carried::<T>(T::NAME, path, Carrier::Obj)`：外部类型 `T::NAME` 的值由 Rust 类型 `T` 存，载体 `obj`。名字是本库某个源的外部类型的名字；本库两个源都声明了它时带上源，写 `SOURCE.NAME`（`library t: Table (table) names the foreign types t.t1.table and t.t2.table: register it with its source, t1.table or t2.table`）。
 - `path` 是 `T` 的 Rust 路径，明确写出：`rust_path!(Sym)`，在测试 `lang_files` 的模块 `toy` 里得 `lang_files::toy::Sym`。不用 `std::any::type_name`，它的写法不保证稳定。
 - 登记的源里同时要有 `(foreign NAME obj)` 项。它的 Rust 路径（`@rust PATH` 或 `(rust MODULE)` 的 `MODULE::NAME`，《[标准库](std_cn.md#rust-paths)》 第 1 节）要和 `path` 相同；玩具宿主写 `(foreign @clone @rust crate::toy::Sym sym obj)`。
 
@@ -121,7 +122,7 @@ pub fn library() -> Library {
   - `about` 是几个字的说明，列出模块时（`Module::about`，第 9 节）写在模块名旁边。
   - 源里只读 `(import ...)`、`foreign`、`trait`、`type`、`extern`、`impl`、`(infix ...)`、`(prefix ...)`、`(literal ...)` 项和定义（也包括 `@junction`、`@convert` 的 `def`）（《[标准库](std_cn.md#declarations)》 第 1、1.1 节）。它的 import 只写登记的源。
 - `source_file(module, path, text)`：同 `source`，`text` 读自文件 `path`。记下它的规范路径，`about` 是空的。
-  - `(import module)`，以及路径给出这个文件、名字是 `module` 的 import，都读这个登记的源；路径给出这个文件、名字却是别的的 import 报错（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+  - 导入它的模块，路径给出这个文件的也一样，读的是这个登记的源；路径给出这个文件、名字却是别的的 import 报错（《[名字和模块](modules_cn.md#import)》 第 3 节）。
   - 源里 `(crate ...)` 的 `@path` 相对这个文件的目录。
   - `tenon_rust::file_libraries` 这样登记程序导入的库的源。
 
@@ -171,30 +172,30 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 ### 2.2 代码
 
-每个 `extern` 项（`impl` 的 `extern` 方法也是）的代码按**全名**登记。
+每个 `extern` 项（`impl` 的 `extern` 方法也是）的代码按带源的名字登记。
 
 - 函数：`"sym.size"`、`"toy.memo"`。
-- 方法：`"sym.(show sym).show"`、`"toy.(show tally).show"`（模块、`.`、`(TRAIT 类型)`、`.`、方法名）。
+- 方法：`"sym.(show sym).show"`、`"toy.(show tally).show"`（源、`.`、`(TRAIT 类型)`、`.`、方法名）。
 - 短名不认。
 
 **方法**
 
-- `typed(full, typed!(f))`：有类型的宿主函数 `f`（第 3 节）。
+- `typed(name, typed!(f))`：有类型的宿主函数 `f`（第 3 节）。
   - `f` 的路径要是它的项声明的 Rust 路径（第 5 节）。
-- `glue(full, Named { f, path })`：同 `typed`，用于像编译后的代码那样调用不为语言写的 Rust 函数的胶水代码（`tenonc tenon`、`tenonc python`，第 10.1 节）；带 `@rust TYPE`、`@mut` 或 `@closure` 参数的项，代码只能是这种（第 5 节）。
+- `glue(name, Named { f, path })`：同 `typed`，用于像编译后的代码那样调用不为语言写的 Rust 函数的胶水代码（`tenonc tenon`、`tenonc python`，第 10.1 节）；带 `@rust TYPE`、`@mut` 或 `@closure` 参数的项，代码只能是这种（第 5 节）。
 - `on_start(f)`：每次程序开始运行、第一步之前调用 `f(&Start)`。
 
 <details>
 <summary>细节</summary>
 
-- 写在操作数前的运算符（`@prefix`，《[函数定义](functions_cn.md#def)》 第 1 节）登记为 `"@prefix num.!"`。同一个模块可以另有同名的中缀运算符 `"num.!"`。
+- 写在操作数前的运算符（`@prefix`，《[函数定义](functions_cn.md#def)》 第 1 节）登记为 `"@prefix num.!"`。同一个源可以另有同名的中缀运算符 `"num.!"`。
 - 运算符的 `extern` 必须写 `@rust PATH`。它的函数和别的函数一样写、一样登记（第 3 节），操作数依次是它的参数：一个或两个值，所以没有函数参数、`...` 参数和 `@literal` 参数。
 
 **方法**
 
-- `has_code(full)`、`has_type(name)`：这个库是否已登记了全名 `full` 的项的代码、外部类型 `name` 的 Rust 类型。生成的登记代码只登记宿主还没登记的（第 10.2 节）。
+- `has_code(name)`、`has_type(name)`：这个库是否已登记了项 `name`（`SOURCE.NAME`）的代码、外部类型 `name` 的 Rust 类型。生成的登记代码只登记宿主还没登记的（第 10.2 节）。
 - `typed`：
-  - `full` 是 `&'static str`（字面量或 `concat!`），驻留时不复制。
+  - `name` 是 `&'static str`（字面量或 `concat!`），驻留时不复制。
   - 登记代码只有这个和 `glue` 两种方法。std 也用 `typed`，运算符的代码也是（`num` 的 `eq`、`ord`、`plus`、`arith` 的实现和 `!`）。
 - `on_start`：
   - 进程里运行的（`execute`、`Session` 的每一项，第 6 节），和装了这个库的进程里编译成 Rust 的程序（生成的 `run_with`，第 10 节）都调用。
@@ -517,7 +518,7 @@ tenon_lang::run_dict! {
 
 **报错**
 
-- `(extern @pure (t1.f l:[a]) [a] where a: t1.weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`：约束了 `extern` 的 trait 没有声明 Rust trait。
+- `(extern @pure (t.t1.f l:[a]) [a] where a: t1.weighed): trait t.t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`：约束了 `extern` 的 trait 没有声明 Rust trait。
 
 </details>
 
@@ -537,7 +538,7 @@ tenon_lang::run_dict! {
   - `f` 期间，`with_state` 把 `Rc<T>` 放在最里层，这次运行和它启动的运行都看得见（玩具宿主的 `scope` 放深一层的 `Depth`，`scopes` 读它）。
 - `scoped(f)`：`f` 作为一个作用域：里面的赋值到它结束为止。编译成 Rust 的程序里同时开生成的代码的全局变量的作用域 `rt::scope`。
 - `output(text)`：把 `text` 写到这次运行的输出口（第 6 节 `Options::output`）；std 的 `print` 就是这样写出一行的。
-- `args()`：这次运行的参数（第 6 节 `Options::args`），模块 `sys` 的 `args` 给出的就是它们。
+- `args()`：这次运行的参数（第 6 节 `Options::args`），模块 `std.sys` 的 `args` 给出的就是它们。
 
 **`Step`、`Cond`**
 
@@ -694,41 +695,41 @@ pub fn scopes(cx: &Cx) -> i64 {
 - `no libraries are installed: call tenon_lang::install first`：`installed()` 的 panic。
 - `toy/sym.tn:8:1: ...`：源里的项读错或检查出错，带位置（《[检查与警告](errors_cn.md#positions)》第 0 节），`install` 和 `check` 都这样报。代码和声明对不上的错误在 `extern` 项上。
 
-一致性检查和报错（`NAME` 是库名，`t` 是测试的库名、`t1` 是它的模块）：
+一致性检查和报错（`NAME` 是库名，`t` 是测试的库名、`t1` 是它的源）：
 
 | 检查 | 报错 |
 |---|---|
-| 各库的源的模块互不相同 | `library t: module t1 has two sources` |
+| 各库的源的模块互不相同 | `library t: module t.t1 has two sources` |
 | 源能读成项（括号配对，字符串收尾） | `t/t1.tn:4:1: unclosed form: ...`、`t/t1.tn:4:29: unexpected ): it closes no (`（《[检查与警告](errors_cn.md#reading)》第 1.10 节） |
 | `foreign` 项的载体认得 | `t/t1.tn:2:16: thing: unknown carrier words` |
-| `opens` 的是本库的源 | `library t opens module list, which is none of its sources` |
+| `opens` 的是本库的源 | `library t opens module t.list, which is none of its sources` |
 | 源导入的是登记的源 | `t/a.tn:2:9: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |
-| 源的 import 不成环 | `library t: import cycle: one -> two -> one` |
-| 一个全名只声明一次 | `t/t1.tn:4:1: t1.f is declared twice` |
+| 源的 import 不成环 | `library t: import cycle: t.one -> t.two -> t.one` |
+| 一个全名只声明一次 | `t/t1.tn:4:1: t.t1.f is declared twice` |
 | 名字不是 Rust 的名字、或是没有原始写法的 Rust 关键字的 `extern` 写出 `@rust PATH` | `t/t1.tn:3:1: extern @prefix ~: ~ is no Rust name: write @rust PATH`、`... extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
 | 一个 `extern` 至多二十个参数，约束算在内 | `t/t1.tn:2:10: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
 | `impl` 的每个 `extern` 方法和 trait 的对得上：参数、结果、`@pure`，方法不缺也不多 | `lib/w.tn:5:16: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text`、`... (impl (eq w)): == is @pure in eq, and its extern is not`、`... (impl (ord w)) has no <=: write (def (<= x y) ...)`、`... same is no method of eq; its methods: ==` |
-| 一个全名的代码只登记一次 | `library t: the code of t1.f is registered twice` |
-| 每份代码都有本库的 `extern` | `library t: the code of t1.g is registered, and its sources declare no extern t1.g` |
-| 每个 `extern`（`impl` 的方法也是）都有代码 | `library t: extern t1.f has no code: register it`、`library t: extern t1.(show num).show has no code: register it` |
+| 一个全名的代码只登记一次 | `library t: the code of t.t1.f is registered twice` |
+| 每份代码都有本库的 `extern` | `library t: the code of t.t1.g is registered, and its sources declare no extern t.t1.g` |
+| 每个 `extern`（`impl` 的方法也是）都有代码 | `library t: extern t.t1.f has no code: register it`、`library t: extern t.t1.(show num).show has no code: register it` |
 | Rust 类型只登记一次 | `library t: the Rust type of table is registered twice` |
-| 本库两个源都声明的名字按全名登记 | `library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name` |
+| 本库两个源都声明的名字按全名登记 | `library t: Table (table) names the foreign types t.t1.table and t.t2.table: register it with its source, t1.table or t2.table` |
 | 载体 `word` 的类型由 `word` 登记 | `library c: u64 (cw) is carried as word: register it with Library::word` |
 | 登记的 Rust 类型有本库的 `foreign` 项 | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | 载体一致 | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
-| 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)` |
-| 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `twin/twin.tn:4:7: @written "[_]" is declared on array and on boxed: one type has it` |
+| 每个 `foreign` 项都有 Rust 类型 | `library t: the foreign type t.t1.thing has no Rust type: register it (Library::foreign)` |
+| 所有源的写法（`@written`）合乎规则，每个类型至多一种，两个类型不共用一种写法也不读得一样，每种打印出的样子读得回来（全部报错见《[词法和语法](syntax_cn.md#types)》 第 4 节） | `twin.tn:4:7: @written "[_]" is declared on array and on boxed: one type has it` |
 | 所有源里至多一个类型定义带 `@rust Option`，它有一个参数、两个标签，一个带这个参数（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节） | `lib/m.tn:3:7: @rust Option is declared on opt and on maybe: one type has it` |
-| 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
-| 声明带 `@rust TYPE`、`@mut` 或 `@closure` 参数的代码由 `glue` 登记 | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`、`... @mut x: ...`、`... @closure f: ...` |
+| 声明带 `@tail` 参数的代码是给出 `Tail` 的有类型的宿主函数，给出 `Tail` 的代码的声明带 `@tail` 参数；`TailParam` 正对着 `@tail` 参数，`Tail<A>` 的 `A` 合每个 `@tail` 参数的参数类型 | `(extern (t.t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`、`(extern (t.t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`、`... takes a @tail parameter on any value as parameter 2` |
+| 声明带 `@rust TYPE`、`@mut` 或 `@closure` 参数的代码由 `glue` 登记 | `(extern (t.t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`、`... @mut x: ...`、`... @closure f: ...` |
 | 约束了 `extern`（`impl` 的方法也是）的 trait 都声明 Rust trait（只有声明的库也查） | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
-| 有 `Typed` 的代码紧接着 `cx` 收字典，每个约束一个（每个实参各有类型的 `x:a...` 的约束除外） | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
+| 有 `Typed` 的代码紧接着 `cx` 收字典，每个约束一个（每个实参各有类型的 `x:a...` 的约束除外） | `(extern @pure (t.t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
 | 有 `Typed` 的代码，参数个数（不算字典） | `(extern ...): PATH (SIG) takes 2 parameters` |
-| 有 `Typed` 的代码，每个参数的形状 | `(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1`、`... takes a tally as parameter 1` |
-| 有 `Typed` 的代码，结果的形状 | `(extern @pure (t1.f x:num) num): ... gives a text` |
-| 有 `Typed` 的代码，每个数、浮点数是为声明的类型登记的 Rust 类型，宿主自己的文本类型只装它那个类型（见上） | `(extern (t1.f x:num) num): PATH (SIG) takes as parameter 1 u32 for num: num is i64`、`(extern (t1.f i:num) u8): ... gives u64 for u8: u8 is u8`、`... gives parameter 1 u64 for u8: u8 is u8` （它交给函数参数的）、`... takes as parameter 1 host::Millis for num: num is i64`、`... takes as parameter 1 str for label: label is held as host::Label, not as Arc<str>` |
+| 有 `Typed` 的代码，每个参数的形状 | `(extern @pure (t.t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1`、`... takes a tally as parameter 1` |
+| 有 `Typed` 的代码，结果的形状 | `(extern @pure (t.t1.f x:num) num): ... gives a text` |
+| 有 `Typed` 的代码，每个数、浮点数是为声明的类型登记的 Rust 类型，宿主自己的文本类型只装它那个类型（见上） | `(extern (t.t1.f x:num) num): PATH (SIG) takes as parameter 1 u32 for num: num is i64`、`(extern (t.t1.f i:num) u8): ... gives u64 for u8: u8 is u8`、`... gives parameter 1 u64 for u8: u8 is u8` （它交给函数参数的）、`... takes as parameter 1 host::Millis for num: num is i64`、`... takes as parameter 1 str for label: label is held as host::Label, not as Arc<str>` |
 | `&[&dyn Apply<R>]` 的 `R`：约束的 trait 里每个只有一个参数的方法给出的 | `... takes as parameter 1 a word for text, which show gives` |
-| 有 `Typed` 的代码只在第一个参数拿 `&Cx` | `(extern (t1.context_second n:num t:sym) num): host::context_second (...) takes the context as parameter 2: a host function takes it first` |
+| 有 `Typed` 的代码只在第一个参数拿 `&Cx` | `(extern (t.t1.context_second n:num t:sym) num): host::context_second (...) takes the context as parameter 2: a host function takes it first` |
 | 有 `Typed` 的代码的项声明 Rust 路径，和 `typed!` 给的相同（`crate::` 是登记它的 crate；泛型函数的类型参数不比） | `... is registered, and its item declares no Rust path: write (rust MODULE) in its source or @rust PATH on it`、`... is registered, and its item declares the Rust path crate::other::f` |
 | 每个登记了 Rust 类型的 `foreign` 项声明 Rust 路径，和登记的相同 | `library t: the foreign type thing declares no Rust path: write (foreign @rust host::Thing ...)`、`library t: the foreign type thing is declared @rust crate::Other, and its Rust type is host::Thing` |
 | 源至多一项 `(rust MODULE)`，一项至多一个 `@rust`，路径用 `::` | `t/t1.tn:2:1: a source has one (rust MODULE)`、`... @rust is written once`、`... a Rust path is written with ::, not .: host.f` |
@@ -816,7 +817,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 **`shell::main(libs, args)`**：命令行 `tenon` 的主体。
 
 - 它装好 `libs`，按 `args`（不含程序名）运行 `FILE`、`-e SOURCE` 或 `-`（从 stdin 读），后面都可以接程序的参数，或 `repl` 开始交互式会话。`shell::args()` 给出进程的参数，不含程序名。
-- bin `tenon` 装 std 和库 `sys`。宿主装自己的库的 bin 照此叫 `tenon-库名`，用法相同，同在一个 target 目录里不会互相覆盖。
+- bin `tenon` 装 std 和库 `std.sys`。宿主装自己的库的 bin 照此叫 `tenon-库名`，用法相同，同在一个 target 目录里不会互相覆盖。
 
 <details>
 <summary>例子</summary>
@@ -1319,7 +1320,7 @@ toy.and_then(|toy| {
 .unwrap_or_else(|e| panic!("{e}"));
 ```
 
-- `tenon_rust::declared(name, sources, opens)` 是宿主的库，只登记源：`Library::declared_host(name)` 登记 `sources`（模块和文件的路径，相对包的根）和 `opens`（第 2.3 节）。
+- `tenon_rust::declared(name, sources, opens)` 是宿主的库，只登记源：`Library::declared_host(name)` 登记 `sources`（源的名字和文件的路径，相对包的根）和 `opens`（第 2.3 节）。
   - 构建脚本只看得到声明，所以这些程序的宿主函数收和给的是《[用 Rust 库：tenonc](tenonc_cn.md#types)》 第 3 节的 Rust 类型，由 rustc 找出，不是第 7 节的每一种：数是它的类型的 Rust 类型（`num` 是 `i64`），在列表和 option 里也一样；函数参数收和给的是第 10.3 节的 Rust 类型（`Step<i64, i64>`、`Step<Arc<str>, B>`）。第 7 节的别的类型（`[text]` 的 `List<String>`、`Step<String, String>`）在宿主的 crate 里是 rustc 的错误，而同一个函数登记了（`install`）时会转换：把宿主函数写成上面的类型。
   - 在类型上泛型、而声明在类型变量的地方写了类型的函数（`l:[num]` 的 `fn turned<A>(l: List<A>)`），类型实参由 rustc 推断；推不出时（`type annotations needed`）写在路径上（`@rust PATH::<i64>`），或者在声明里写类型变量。
   - 只有收任何类型的函数收多于 12 个位置的元组，所以里面有这种元组的值按编译后的代码的存法交出和收回（第 10.3 节）。
@@ -1371,12 +1372,12 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 <details>
 <summary>细节</summary>
 
-**登记代码**（`registration: Some((modules, file))`）
+**登记代码**（`registration: Some((library, file))`）
 
-- `build` 再把宿主的库（模块 `modules`，已装上）的登记代码写到 `OUT_DIR/file`（`tenon_rust::host_registration(modules)`）。
+- `build` 再把宿主名为 `library` 的、已装上的库的登记代码写到 `OUT_DIR/file`（`tenon_rust::host_registration(library)`）。
 - 它是一个 `pub(crate) fn register(l: &mut Library)`。对每个外部类型和每个 `extern` 项（`impl` 的方法也是），宿主还没登记的（`Library::has_type`、`has_code`）按它声明的 Rust 路径登记：
   - `obj` 的 `l.foreign::<PATH>(PATH)`、`word` 的 `l.word::<PATH>(NAME, PATH)`、别的载体 `l.carried`；
-  - 项 `l.typed(FULL, Named { f: PATH, path: PATH })`。
+  - 项 `l.typed(SOURCE.NAME, Named { f: PATH, path: PATH })`。
 - 项的函数要是按语言的类型写的宿主函数（第 3 节）。
 - 收函数的、类型里有类型变量或多于 12 个位置的元组的、有约束的项在 Rust 里是泛型，实例化的类型只有宿主知道（`best::<RunStep<..>>`、`skip::<Value>`）。
   - 生成的代码不登记它们，宿主自己登记，在调 `register` 之前之后都可以。

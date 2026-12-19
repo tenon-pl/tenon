@@ -143,7 +143,7 @@
 (import imports.lits2)
 3
 
-# expect error: 4:1: 3: integer literals are bound twice here: num (literal integer num) and imports.lits2 (literal integer num)
+# expect error: 4:1: 3: integer literals are bound twice here: std.num (literal integer num) and imports.lits2 (literal integer num)
 
 # ---
 # An import read without opening its module shows none of its bindings.

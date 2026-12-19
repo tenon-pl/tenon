@@ -129,7 +129,7 @@ x                                     # 5
 | 读入的模块 | 它的源开头的注释（后面空一行的）、从哪里读来、程序怎样读它 |
 
 - 一个名字有几个意思时逐个写出，次序是：程序的变量或函数，类型和 trait，`@junction` 和 `@convert` 定义，模块。几个可见的模块都有这个名字时也逐个写出，而程序里要写全名（《[名字和模块](modules_cn.md#lookup)》 第 4 节），或者由类型在这些函数里选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。
-- 程序怎样读一个模块，写成它的导入（`(import f64)`、`(import @qualified lib.util)`）、`# every program opens it`，或者只由别的模块导入时的 `# imported by a, b`。
+- 程序怎样读一个模块，写成它的导入（`(import std.f64)`、`(import @qualified lib.util)`）、`# every program opens it`，或者只由别的模块导入时的 `# imported by a, b`。
 - `NAME` 照程序的写法：`map` 或 `list.map`；写在操作数前的运算符写 `@prefix -`。
 - 名字照程序里的规则找：没打开的模块的名字带模块写（`util.color`、`lib.util.color`），模块写它的名字或名字的末尾几段（`util`、`lib.util`），`:browse` 后也这样。只写末尾时说出整个名字：`util is the module lib.util`。
 - 在这里没有意思的名字报错：`unknown name nosuch`；`unknown name stats; stats is a module this program does not import: (import stats)`。
@@ -138,17 +138,17 @@ x                                     # 5
 > # What a lamp shows.
 > (type num <dark | lit>)
 > :i num
-num is a built-in function of module num
+num is a built-in function of module std.num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
 num is a type of module program
 # What a lamp shows.
 (type num <dark | lit>)
-num is a type of module num
+num is a type of module std.num
 # Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
 num is a module
-# The module num: ...
+# The module std.num: ...
 # read from the registered source num: the language
 # every program opens it
 ```

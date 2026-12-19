@@ -2,12 +2,12 @@
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
-- 这些模块是 `opt`、`list`、`pipe`、`num`、`io`、`f64`、`text`、`dict`，合称 **std**。
+- 这些模块是 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.f64`、`std.text`、`std.dict`，合称 **std**。程序用这些名字导入它们，写它们的函数时省去 `std.`：`list.map`、`text.trim`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,f64,text,dict}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`，`text`、`dict` 还导入 `io` 和 `list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64`、`text`、`dict` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7 到 9 节）。
-- crate `tenon-std` 里还有模块 `sys`（文件、标准输入、参数），它是单独的一个库，宿主可以装上，也可以不装（第 10 节）。
+- 它们的每个源都导入自己用到的模块（`(import std.num)`），同所有登记的源一样，互相导入不成环：`std.num` 什么都不导入，别的导入 `std.num`，`std.text`、`std.dict` 还导入 `std.io` 和 `std.list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`std.f64`、`std.text`、`std.dict` 不打开：程序要写 `(import std.f64)` 或 `(import @qualified std.f64)`（第 7 到 9 节）。
+- crate `tenon-std` 里还有模块 `std.sys`（文件、标准输入、参数），它是单独的一个库，宿主可以装上，也可以不装（第 10 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
@@ -150,8 +150,8 @@ l = [1, 2]                                      # [1, 2]
 | 类型 | 说明 |
 |---|---|
 | 外部类型 | std 的 `num`、`text`，宿主登记的（第 1.1 节）；带类型参数的写成 `(table a b)` |
-| 列表 `[X]` | 模块 `list` 的外部类型 `(array X)`，声明带 `@written "[_]"` |
-| `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `opt` 带 `@written "_?"` 的类型定义 `(opt X)`；登记的源的写法在读 `extern` 声明之前读好，所以声明里可以写 `[X]` 和 `X?` |
+| 列表 `[X]` | 模块 `std.list` 的外部类型 `(array X)`，声明带 `@written "[_]"` |
+| `X?` | `X` 或 none：`list.index` 的结果，`same` 的 `r`。它是模块 `std.opt` 带 `@written "_?"` 的类型定义 `(opt X)`；登记的源的写法在读 `extern` 声明之前读好，所以声明里可以写 `[X]` 和 `X?` |
 | 元组 | `(A, B, ...)` |
 | 函数类型 | `A->B` |
 
@@ -332,7 +332,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 
 - `!` 和前缀的 `-` 写在前面（`@prefix`）。
 - 不能按名字调用：`(+ 1 2)` 报错。它们和别的函数一样按名字查找。
-- std 的都是模块 `num` 的（第 5 节），级别和结合由 `num` 的声明项给出。
+- std 的都是模块 `std.num` 的（第 5 节），级别和结合由 `num` 的声明项给出。
 - 运算符名的 `extern` 或 trait 方法靠它的源里写在它之前的 `(infix ...)` 声明成为运算符，写 `@prefix` 的靠 `(prefix ...)`；没有就是错误，由 `install` 报告（《[词法和语法](syntax_cn.md#fixity)》 第 7 节）。
 - 它没有最后一个参数，调用写出全部操作数：中缀的恰好两个，前缀的恰好一个。
 - `extern` 的运算符的每个操作数是值参数、写一次，并且这个 `extern` 写 `@rust PATH`。
@@ -523,7 +523,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 </details>
 
 <a id="opt"></a>
-## 2. 模块 opt
+## 2. 模块 std.opt
 
 可能没有的值：`X?` 是 `(opt X)` 的写法，也照它打印（《[值、类型和管线](pipeline_cn.md#opt)》 第 3 节）。
 
@@ -560,7 +560,7 @@ l |> (index 1) |> (else 0)       # 2
 </details>
 
 <a id="list"></a>
-## 3. 模块 list
+## 3. 模块 std.list
 
 列表：一种类型的值的有序序列，第一个在前，不去重（《[值、类型和管线](pipeline_cn.md#lists)》 第 2 节）。`[a]` 是 `(array a)` 的写法，也照它打印。
 
@@ -676,7 +676,7 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 </details>
 
 <a id="pipe"></a>
-## 4. 模块 pipe
+## 4. 模块 std.pipe
 
 管线的组合子。
 
@@ -704,7 +704,7 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
 
 <a id="num"></a>
-## 5. 模块 num
+## 5. 模块 std.num
 
 数的类型、比较和算术、条件、数之间的转换。
 
@@ -934,7 +934,7 @@ l |> (id != 1)                                   # [0, 1]
 **转换**
 
 - 代码按 `kind` 从 `u64`、`i64` 或 `f64` 走一条 `as`。整数不经 `f64` 中转，没有两次舍入：`(f32 x)` 对 `num` 的 `x` 就是 Rust 的 `x as f32`。
-- 类型和函数是不同的名字空间，函数 `num` 和类型 `num`、函数 `f64` 和类型 `f64`、模块 `f64` 并存：`(f64 3)` 是函数，`f64.round` 是模块 `f64` 的 `round`。
+- 类型和函数是不同的名字空间，函数 `num` 和类型 `num`、函数 `f64` 和类型 `f64`、模块 `std.f64` 并存：`(f64 3)` 是函数，`f64.round` 是模块 `std.f64` 的 `round`。
 - `(def (twice x) (f64 x) * 2.0)` 的签名是 `(twice x:a) f64 where a: number`。
 
 **运算符**
@@ -979,7 +979,7 @@ l |> (id != 1)                                   # [0, 1]
 </details>
 
 <a id="io"></a>
-## 6. 模块 io
+## 6. 模块 std.io
 
 文本，程序写出和检查的。
 
@@ -1065,12 +1065,12 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 </details>
 
 <a id="f64"></a>
-## 7. 模块 f64
+## 7. 模块 std.f64
 
 浮点数取整到整数值，开方、`exp` 和对数。
 
 - 类型 `f64`、它的字面量、运算符、`inf`、`nan` 和数之间的转换在 `num`、`io` 里（第 5、6 节），每个程序都看得见。
-- 这个模块没有库打开。程序写 `(import f64)` 后用短名，或 `(import @qualified f64)` 后写全名 `f64.round`。
+- 这个模块没有库打开。程序写 `(import std.f64)` 后用短名，或 `(import @qualified std.f64)` 后写全名 `f64.round`。
 
 ```text
 (extern @pure (f64.round x:f64) f64)
@@ -1095,7 +1095,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 - `f64` 的 `abs`、`pow` 是 `num` 的 trait `power` 的（第 5 节），每个程序都看得见。
 
 ```tenon
-(import f64)
+(import std.f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # 写出 3.0 3 -2.0 -1 2 0
 (print (sqrt 2.0) (ln 1.0) (exp 0.0) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # 写出 1.4142135623730951 0.0 1.0 nan 1.4142135623730951 1.5
 ```
@@ -1104,25 +1104,25 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 <summary>细节</summary>
 
 - 这个模块不打开，因为它的 `round` 等短名会和程序自己的定义冲突（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
-- 模块 `f64` 和 `num` 的函数 `f64` 并存。
+- 模块 `std.f64` 和 `num` 的函数 `f64` 并存。
 - Rust 代码在 `tenon_std::float`；源写 `(rust tenon_std::float)`，因为 Rust 的模块名 `f64` 会遮住原生类型 `f64`。
 - `sqrt`、`exp`、`ln` 和 `f64`、`f32` 的 `abs`、`pow` 调用不带机器专用代码构建的 `libm`。
 
 **报错**
 
-- `unknown name round; round is f64.round, which this program does not import: (import f64)`：两种导入都不写时写 `round`
-- `unknown name round; round is not opened: write f64.round`：写了 `(import @qualified f64)` 后写 `round`
+- `unknown name round; round is f64.round, which this program does not import: (import std.f64)`：两种导入都不写时写 `round`
+- `unknown name round; round is not opened: write f64.round`：写了 `(import @qualified std.f64)` 后写 `round`
 - `round takes x:num; 2.5 gives f64, not a num`：打开了 `f64` 又自己定义 `(def (round x:num) x)` 的程序里写 `(round 2.5)`，不带模块的 `round` 是程序自己的
 
 </details>
 
 <a id="text"></a>
-## 8. 模块 text
+## 8. 模块 std.text
 
 拆开文本、把文本接起来。
 
 - 类型 `text`、它的字面量、`+`、`==`、`<` 和 `show` 在 `io` 里（第 6 节），每个程序都看得见。
-- 这个模块和 `f64` 一样没有库打开（第 7 节）：程序写 `(import text)`，或写 `(import @qualified text)` 后用全名。写 `(import text)` 时也看得见 `list.length`，单独的 `length` 是哪个由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(length "abc")` 是 `text.length`，`(length [1])` 是 `list.length`。
+- 这个模块和 `f64` 一样没有库打开（第 7 节）：程序写 `(import std.text)`，或写 `(import @qualified std.text)` 后用全名。写 `(import std.text)` 时也看得见 `list.length`，单独的 `length` 是哪个由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(length "abc")` 是 `text.length`，`(length [1])` 是 `list.length`。
 - 位置从 0 起数字符（Unicode 标量值），不数字节。
 
 ```text
@@ -1167,7 +1167,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `parse_f64` | 最接近文本用十进制写出的数的 `f64`，有没有符号、小数点、指数都行（`"2"`、`"-1.5e3"`、`".5"`），或者不分大小写的 `inf`、`infinity`、`nan`，给出 `f64?`：别的文本（空格、`_`、后缀）是 none。超出最大的 `f64` 的数给出无穷。`show` 给 `f64` 写出的每个文本都读回同一个值 |
 
 ```tenon
-(import @qualified text)
+(import @qualified std.text)
 "a,b,,c" |> (text.split ",") |> print |> (text.join "-")   # 写出 [a, b, , c]，给出 "a-b--c"
 (text.split "" "abc")                                       # [a, b, c]
 s = "name: 中文"
@@ -1179,7 +1179,7 @@ s = "name: 中文"
 ```
 
 - `length`、`find`、`slice` 都从头走过文本，花费随文本的长度增长。
-- 文本的 `reverse`、`take`、`drop`、`slice`、`find`、`contains`、`starts_with`、`ends_with` 和 `list` 的并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`，`(take 2 "abc")` 是 `text.take`。没写 `(import text)` 时只有 `list` 的。没写类型的参数只由这样的函数收时，`def` 要写出它的类型：写了 `(import text)` 后 `(def (first2 s) (take 2 s))` 报错。
+- 文本的 `reverse`、`take`、`drop`、`slice`、`find`、`contains`、`starts_with`、`ends_with` 和 `list` 的并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`，`(take 2 "abc")` 是 `text.take`。没写 `(import std.text)` 时只有 `list` 的。没写类型的参数只由这样的函数收时，`def` 要写出它的类型：写了 `(import std.text)` 后 `(def (first2 s) (take 2 s))` 报错。
 - 比内存能装的还长的 `repeat` 会用尽内存，这结束进程，同 `list.range`（第 3 节）。
 
 <details>
@@ -1189,21 +1189,21 @@ s = "name: 中文"
 
 **报错**
 
-- `unknown name split; split is text.split, which this program does not import: (import text)`：两种导入都不写时写 `split`
-- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import text)` 后写 `(def (f x) (length x))`
+- `unknown name split; split is text.split, which this program does not import: (import std.text)`：两种导入都不写时写 `split`
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import std.text)` 后写 `(def (f x) (length x))`
 - `contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num`：`(contains 1 "a")`
 - `repeat takes n:num; "a" gives text, not a num`：`(repeat "a" 3)`
-- `import text: the source registered as text and the file text.tn are both module text`：目录里有自己的文件 `text.tn`
+- 程序自己的文件 `text.tn` 是模块 `text`，和 `std.text` 并存：程序两个都读入时，文件里有 `trim` 的话 `text.trim` 就是它的，`std.text.trim` 是 std 的。
 
 </details>
 
 <a id="dict"></a>
-## 9. 模块 dict
+## 9. 模块 std.dict
 
 从键到值的映射，每个键一次，各项按键从小到大。
 
 - 类型是 `(dict k v)`，有两个参数的外部类型：`(dict text num)` 从文本到数。它没有自己的写法，也没有字面量：`(of [("a", 1)])` 做一个，`(of [])` 是空的。
-- 这个模块和 `text` 一样没有库打开（第 8 节）：程序写 `(import dict)`，或写 `(import @qualified dict)` 后用全名（`dict.get`，类型 `(dict.dict text num)`）。写 `(import dict)` 时，`list.length` 和 `dict.length` 由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。
+- 这个模块和 `text` 一样没有库打开（第 8 节）：程序写 `(import std.dict)`，或写 `(import @qualified std.dict)` 后用全名（`dict.get`，类型 `(dict.dict text num)`）。写 `(import std.dict)` 时，`list.length` 和 `dict.length` 由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）。
 - 映射不会变：`put`、`remove` 给出另一个，给它们的那个保持原样。
 
 ```text
@@ -1238,7 +1238,7 @@ s = "name: 中文"
 - **集合**是值不说明什么的映射：`(of (list.map (id, 1) l))` 以 `l` 的各个不同的成员为键，`keys` 按顺序给出它们，`(is_some (get x s))` 问有没有一个成员。
 
 ```tenon
-(import dict)
+(import std.dict)
 (def (tally seen:(dict text num) w:text) (put w ((else 0 (get w seen)) + 1) seen))
 (print (fold tally (of []) ["b", "a", "b"]))      # 写出 {a: 1, b: 2}
 d = (of [(2, "b"), (1, "a"), (2, "c")])
@@ -1263,21 +1263,21 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 
 **报错**
 
-- `unknown name of; of is dict.of, which this program does not import: (import dict)`：两种导入都不写时写 `of`
+- `unknown name of; of is dict.of, which this program does not import: (import std.dict)`：两种导入都不写时写 `of`
 - `of: [num] has no ord: write (impl (ord [a]) ...)`：`(of [([1], 2)])`，键是列表
 - `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`：`(print (of []))`；`m:(dict num text) = (of [])` 说出了它
 - `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`：`(get "a" (of [(1, 2)]))`
-- `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import dict)` 后写 `(def (f x) (length x))`
+- `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import std.dict)` 后写 `(def (f x) (length x))`
 
 </details>
 
 <a id="sys"></a>
-## 10. 模块 sys
+## 10. 模块 std.sys
 
 文件、标准输入和程序的参数；会失败的都给出 `result`，由程序决定怎么办。
 
 - 这个模块是单独的一个库 `tenon_std::sys::library()`，宿主可以装上，也可以不装。命令 `tenon`、`tenonc build` 做出的程序、`tenonc tenon` 做出的命令都有它。Rust 宿主把它同 `tenon_std::library()` 一起装上，Python 程序自己打开它（《[Python 绑定](python_cn.md#sys)》 第 2 节），网页里没有。
-- 没有程序默认打开它：程序写 `(import sys)`，或写 `(import @qualified sys)` 再用全名。
+- 没有程序默认打开它：程序写 `(import std.sys)`，或写 `(import @qualified std.sys)` 再用全名。
 
 ```text
 (type (result a e) <ok: a | err: e>)
@@ -1309,8 +1309,8 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 下面的程序 `prog.tn` 用到处理 `result` 的每种写法：
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (def (first_line p:text) (case (ok s) (else "" (list.index 0 (lines s))) (err why) why (read p)))
 (check (write "notes.txt" "one\ntwo\n"))
 (check (append "notes.txt" "three\n"))
@@ -1332,8 +1332,8 @@ prog.tn:9:1: cannot read nosuch.txt: not found
 下面的程序把标准输入的各行排好序，写进参数指定的文件：
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (print args)
 p = (else "out.txt" (list.index 0 args))
 sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
@@ -1355,8 +1355,8 @@ sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
 `lift` 用于给出普通值的步骤，`pass` 用于给出 `result` 的步骤。这里的 `go` 是 `(go p:text) (result num text)`：
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (def @junction (apply step x) (step x))
 (def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
@@ -1399,16 +1399,16 @@ cannot read nosuch.txt: not found
 
 ```text
 # stops.tn
-(import sys)
+(import std.sys)
 (def @export @junction (apply step x) (step x))
 (def @export @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @export @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
 ```
 
 ```text
-(import sys)
+(import std.sys)
 (import stops)
-(import text)
+(import std.text)
 (def (num_of s:text) (case (some n) (ok n) none (err "not a number") (parse (trim s))))
 (def (plus1 n:num) n + 1)
 (check (write "41.txt" "41\n"))
@@ -1426,8 +1426,8 @@ cannot read nosuch.txt: not found
 `err` 带的也可以是程序自己的类型，步骤之后的收尾做完了和停下了都要执行。下面的 `run` 关闭 `work` 打开的东西，`answer` 决定每种原因给出什么：
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 
 # 停下的原因，各带着它需要的数据。
 (type stop <missing: text | bad_line: (num, text) | too_big: num>)
@@ -1522,8 +1522,8 @@ close a.txt
 
 **报错**
 
-- `import sys: this host does not provide the module sys (files, standard input and arguments)`：宿主没有装它
-- `unknown name read; read is sys.read, which this program does not import: (import sys)`：没有导入就写 `read`
+- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`：宿主没有装它
+- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`：没有导入就写 `read`
 - `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`：没有谁拆开的 `result`
 
 </details>

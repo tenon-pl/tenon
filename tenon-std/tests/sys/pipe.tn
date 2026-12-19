@@ -1,6 +1,6 @@
 # As prog.tn, of pipelines that stop at the first err, and at the first none; pipe.txt is what it writes.
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (def @junction (apply step x) (step x))
 (def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))

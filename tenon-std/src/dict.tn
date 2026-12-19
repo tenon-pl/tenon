@@ -1,10 +1,10 @@
-# The module dict: maps from keys to values. A program reads it with (import dict) or
-# (import @qualified dict). Two keys are the same when neither is before the other by <. A key not
+# The module std.dict: maps from keys to values. A program reads it with (import std.dict) or
+# (import @qualified std.dict). Two keys are the same when neither is before the other by <. A key not
 # <= itself (NaN) is the same as none, so no get or remove finds it.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 
 (rust tenon_std::dict)
 

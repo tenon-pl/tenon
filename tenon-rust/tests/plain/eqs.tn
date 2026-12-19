@@ -1,9 +1,9 @@
 # Types of aware-lib (tests/aware-lib, module copied) copied by Clone, compared and written by the
 # functions of rt.
 
-(import num)
-(import io)
-(import list)
+(import std.num)
+(import std.io)
+(import std.list)
 (crate "aware-lib" @path "../aware-lib")
 (rust aware_lib::copied)
 # A mark.

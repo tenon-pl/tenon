@@ -1,9 +1,9 @@
-# The module f64: the rounding of floats to integral values, roots, exp and logarithms, computed
+# The module std.f64: the rounding of floats to integral values, roots, exp and logarithms, computed
 # by libm so that every machine and both ways of running give the same bits. A program reads it
-# with (import f64) or (import @qualified f64); the type f64, its literals, its operators, abs,
+# with (import std.f64) or (import @qualified std.f64); the type f64, its literals, its operators, abs,
 # pow, inf, nan and the conversions are num's and io's, which every program opens.
 
-(import num)
+(import std.num)
 
 (rust tenon_std::float)
 

@@ -80,7 +80,7 @@ x:[num?] = {1, none}
 (literal "[_]" list.empty list.push)
 [1]
 
-# expect error: 2:1: [1]: "[_]" literals are bound twice here: list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)
+# expect error: 2:1: [1]: "[_]" literals are bound twice here: std.list (literal "[_]" list.empty list.push) and program (literal "[_]" list.empty list.push)
 
 # ---
 (literal "{_}" list.empty list.push)

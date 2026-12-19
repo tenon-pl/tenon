@@ -1,16 +1,16 @@
 program poly
-literal lit0: text = io.of_literal("n")
-literal lit1: text = io.of_literal(".")
-literal lit2: text = io.of_literal("s")
+literal lit0: text = std.io.of_literal("n")
+literal lit1: text = std.io.of_literal(".")
+literal lit2: text = std.io.of_literal("s")
 impl i0 (program.pretty text) in program: f0
 impl i1 (program.pretty (program.chain a)) in program: f1{d0}
 impl i2 (program.pretty num) in program: f2
-impl i3 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
+impl i3 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
 impl i4 (program.mapper num) in program: f3
-impl i5 (io.show text) in io: io.(show text).show
-impl i6 (io.show program.box) in program: f4
-impl i7 (io.show num) in io: io.(show num).show
-impl i8 (num.plus num) in num: num.(plus num).+
+impl i5 (std.io.show text) in std.io: std.io.(show text).show
+impl i6 (std.io.show program.box) in program: f4
+impl i7 (std.io.show num) in std.io: std.io.(show num).show
+impl i8 (std.num.plus num) in std.num: std.num.(plus num).+
 
 fn f0 (program.pretty text).pretty() on x%0: text -> text
   ret x%0
@@ -31,10 +31,10 @@ fn f2 (program.pretty num).pretty(x%0: num) -> text
 
 fn f3 (program.mapper num).apply_to(f%0: fn(num) -> num fn, k%1: num, x%2: num) -> num [scope]
   let %3: num = apply f%0(x%2) written "f"  # (f x)
-  let %4: num = method num.plus.+#0[num] by i8(%3) on k%1  # (f x) + k
+  let %4: num = method std.num.plus.+#0[num] by i8(%3) on k%1  # (f x) + k
   ret %4
 
-fn f4 (io.show program.box).show(x%0: program.box) -> text
+fn f4 (std.io.show program.box).show(x%0: program.box) -> text
   let %4: text = case x%0
     b b%1 =>
       let n%2: num = b%1
@@ -67,27 +67,27 @@ fn main main() -> nothing [scope]
   let %9: text = method program.pretty.pretty#0[(program.chain num)] by i1(i2)() on %8  # (pretty (link (1, (link (2, stop)))))
   let %10: program.box = tag b(3)  # (b 3)
   let %14: fn(num) -> num = closure by_ref id #0(x%11) "(id * 2)"
-    let %12: num = builtin pipe.id <id(any) -> any>[num]() on x%11  # id
-    let %13: num = method num.arith.*#1[num] by i3(%12) on 2  # (id * 2)
+    let %12: num = builtin std.pipe.id <id(any) -> any>[num]() on x%11  # id
+    let %13: num = method std.num.arith.*#1[num] by i3(%12) on 2  # (id * 2)
     ret %13
   end  # (id * 2)
   let %15: num = method program.mapper.apply_to#0[num] by i4(%14, 1) on 5  # (apply_to (id * 2) 1 5)
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[?0]{i5, i5, i6, i7}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
+  do builtin std.io.print where <print(cx; &dict->str...) -> nothing>[?0]{i5, i5, i6, i7}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
   ret nothing
 
 program owned
-literal lit0: text = io.of_literal("n")
-literal lit1: text = io.of_literal(".")
-literal lit2: text = io.of_literal("s")
+literal lit0: text = std.io.of_literal("n")
+literal lit1: text = std.io.of_literal(".")
+literal lit2: text = std.io.of_literal("s")
 impl i0 (program.pretty text) in program: [f4]
 impl i1 (program.pretty (program.chain a)) in program: [f0 f1]
 impl i2 (program.pretty num) in program: [f5]
-impl i3 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
+impl i3 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
 impl i4 (program.mapper num) in program: [f2]
-impl i5 (io.show text) in io: io.(show text).show
-impl i6 (io.show program.box) in program: [f3]
-impl i7 (io.show num) in io: io.(show num).show
-impl i8 (num.plus num) in num: num.(plus num).+
+impl i5 (std.io.show text) in std.io: std.io.(show text).show
+impl i6 (std.io.show program.box) in program: [f3]
+impl i7 (std.io.show num) in std.io: std.io.(show num).show
+impl i8 (std.num.plus num) in std.num: std.num.(plus num).+
 
 fn f0 (program.pretty (program.chain a)).pretty() on l%0: (program.chain text) borrow -> text [of [text]]
   let %5: text = case l%0
@@ -113,10 +113,10 @@ fn f1 (program.pretty (program.chain a)).pretty() on l%0: (program.chain num) bo
 
 fn f2 (program.mapper num).apply_to(f%0: fn(num) -> num fn borrow, k%1: num take, x%2: num take) -> num
   let %3: num = apply f%0(x%2) written "f"  # (f x)
-  let %4: num = method num.plus.+#0[num] by i8(%3) on k%1  # (f x) + k
+  let %4: num = method std.num.plus.+#0[num] by i8(%3) on k%1  # (f x) + k
   ret %4
 
-fn f3 (io.show program.box).show(x%0: program.box borrow) -> text
+fn f3 (std.io.show program.box).show(x%0: program.box borrow) -> text
   let %4: text = case x%0
     b b%1 =>
       let n%2: num = b%1
@@ -166,10 +166,10 @@ fn main main() -> nothing
   let %9: text = call f1 (program.pretty (program.chain a)).pretty() on %8 depth 1  # (pretty (link (1, (link (2, stop)))))
   let %10: program.box = tag b(3)  # (b 3)
   let %14: fn(num) -> num = closure by_ref id #0(x%11) "(id * 2)"
-    let %12: num = builtin pipe.id <id(any) -> any>[num]() on x%11  # id
-    let %13: num = method num.arith.*#1[num] by i3(%12) on 2  # (id * 2)
+    let %12: num = builtin std.pipe.id <id(any) -> any>[num]() on x%11  # id
+    let %13: num = method std.num.arith.*#1[num] by i3(%12) on 2  # (id * 2)
     ret %13
   end  # (id * 2)
   let %15: num = call f2 (program.mapper num).apply_to(%14, 1, 5) on nothing depth 1  # (apply_to (id * 2) 1 5)
-  do builtin io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i5, i5, i6, i7}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
+  do builtin std.io.print where <print(cx; &dict->str...) -> nothing>[nothing]{i5, i5, i6, i7}(%3, %9, %10, %15)  # (print (pretty (link ("s", stop))) (pretty (link (1, (link (2, stop))))) (b 3) (apply_to (id * 2) 1 5))
   ret nothing

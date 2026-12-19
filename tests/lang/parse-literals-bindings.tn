@@ -52,7 +52,7 @@
 (import imports.lits)
 "ab"
 
-# expect error: 3:1: "ab": string literals are bound twice here: io (literal string text io.of_literal) and imports.lits (literal string sym toy.sym_of)
+# expect error: 3:1: "ab": string literals are bound twice here: std.io (literal string text io.of_literal) and imports.lits (literal string sym toy.sym_of)
 
 # ---
 # toy.sym_of converts literals; a program does not call it.

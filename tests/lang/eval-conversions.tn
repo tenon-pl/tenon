@@ -49,14 +49,14 @@
 
 # ---
 # Types and functions are apart: num and f64 are both; f64 is also a module, f64.round its round.
-(import @qualified f64)
+(import @qualified std.f64)
 (def (half x:num) (f64 x) / 2.0)
 (print (half 3) (num (half 9)) (f64.round (half 5)) (f64 (f32 0.5)))
 
 # expect stderr: 1.5 4 3.0 0.5
 
 # ---
-(import f64)
+(import std.f64)
 (print (round (f64 7u8)) (floor (-1.5)) (ceil 1.2) (f64 3))
 
 # expect stderr: 7.0 -2.0 2.0 3.0

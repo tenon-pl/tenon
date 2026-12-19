@@ -364,24 +364,24 @@ trait 和实现的错误都在检查时报，求值不出错。
 <a id="builtin-traits"></a>
 ## 7. std 的 trait：`eq`、`ord`、`plus`、`arith` 和 `show`
 
-std 的源声明九个 trait，管相等、先后、相加、算术、整数的位、写出、数的转换读的东西、类型的零和数的大小与幂，每个程序都看得见（模块 `num`、`io` 都是打开的）。本节讲 `eq`、`ord`、`plus`、`arith`、`show`；`bitwise`、`number`、`zero`、`power` 见《[标准库](std_cn.md#num)》 第 5 节。
+std 的源声明九个 trait，管相等、先后、相加、算术、整数的位、写出、数的转换读的东西、类型的零和数的大小与幂，每个程序都看得见（模块 `std.num`、`std.io` 都是打开的）。本节讲 `eq`、`ord`、`plus`、`arith`、`show`；`bitwise`、`number`、`zero`、`power` 见《[标准库](std_cn.md#num)》 第 5 节。
 
 ```text
-(trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 num：x 等于 y 时为 1
-(trait @order (ord a)                       # 模块 num：x 在 y 之前、x 在 y 之前或等于 y 时为 1
+(trait @equality (eq a) @pure (== x:a y:a) num)   # 模块 std.num：x 等于 y 时为 1
+(trait @order (ord a)                       # 模块 std.num：x 在 y 之前、x 在 y 之前或等于 y 时为 1
   @pure (< x:a y:a) num @pure (<= x:a y:a) num)
-(trait (plus a) @pure (+ x:a y:a) a)        # 模块 num：x 加 y；文本、列表接起来，x 在前
-(trait (arith a)                            # 模块 num：x 减、乘、除 y，x / y 剩下的；0 减 x
+(trait (plus a) @pure (+ x:a y:a) a)        # 模块 std.num：x 加 y；文本、列表接起来，x 在前
+(trait (arith a)                            # 模块 std.num：x 减、乘、除 y，x / y 剩下的；0 减 x
   @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
-(trait (bitwise a)                          # 模块 num：x 和 y 的位，x 移 n 位，x 的每一位取反
+(trait (bitwise a)                          # 模块 std.num：x 和 y 的位，x 移 n 位，x 的每一位取反
   @pure (& x:a y:a) a @pure (| x:a y:a) a @pure (^ x:a y:a) a @pure (<< x:a n:a) a @pure (>> x:a n:a) a @prefix @pure (~ x:a) a)
-(trait @display (show a) @pure (show x:a) text)   # 模块 io：x 写成的文本
-(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # 模块 num：x 的位、最近的 f64、它的种类
-(trait (zero a) @pure (zero) a)             # 模块 num：a 的零，sum 从它起
-(trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)   # 模块 num：x 去掉符号，x 的 n 次幂
+(trait @display (show a) @pure (show x:a) text)   # 模块 std.io：x 写成的文本
+(trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # 模块 std.num：x 的位、最近的 f64、它的种类
+(trait (zero a) @pure (zero) a)             # 模块 std.num：a 的零，sum 从它起
+(trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)   # 模块 std.num：x 去掉符号，x 的 n 次幂
 ```
 
-- `==`、`<`、`<=`、`+ - * / %`、`& | ^ << >>` 和前缀的 `-`、`~` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
+- `==`、`<`、`<=`、`+ - * / %`、`& | ^ << >>` 和前缀的 `-`、`~` 是这些 trait 的方法，只写成中缀或前缀（`a == b`、`a <= b`、`-a`、带模块 `a num.< b`），不按名字写成调用。`!= > >=` 不是方法，是模块 `std.num` 的 `@inline` 定义（《[表达式](expressions_cn.md#operators)》 第 1 节）：一个类型有 `ord` 就有 `> >=`，有 `eq` 就有 `!=`。
 - `eq` 的两边要是同一类型，没有例外：一边是 `X?`、另一边是 `X` 也是类型不同。
 - 数和文本有 `eq`、`ord`、`plus`、`zero`、`show`，数类型还有 `arith`、`power`，整数类型有 `bitwise`；列表有 `plus`、`zero`；列表、`X?`、元组在它们带的值有时有 `eq`、`show`，元组还有 `ord`；类型定义经 `@derive` 或写出的 `impl` 有（第 8 节）；函数类型都没有（见下面的表）。
 - 方法 `show` 是普通的函数：`(show x)`、`x |> show`。整个列表的文本写 `(show l)`；`[num] |> show` 报错。
@@ -462,7 +462,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 | `text` | 同一段文本 | 逐个字节的字典序，前缀在前 | 接起来，`x` 在前 | 没有 | 原样 | 同上 |
 | `[a]` | 长度相同、逐个位置按 `a` 的相等，要 `a: eq` | 没有 | 接起来，`x` 在前，同 `list.concat` | 没有 | `[x, y, ...]`，要 `a: show` | 同上 |
 | `a?`（`opt` 的类型定义） | 都是 none 为相等，一个是 none 不等，否则按 `a` 的，要 `a: eq` | 没有 | 没有 | 没有 | 值照 `a` 的写，none 写 `none`，要 `a: show` | 同上 |
-| `(dict k v)`（模块 `dict`） | 项数相同，每个位置的键和值照 `k`、`v` 的相等；需要 `k: eq`、`v: eq` | 没有 | 没有 | 没有 | `{a: 1, b: 2}`、`{}`；需要 `k: show`、`v: show` | `tenon-std/src/dict.tn` |
+| `(dict k v)`（模块 `std.dict`） | 项数相同，每个位置的键和值照 `k`、`v` 的相等；需要 `k: eq`、`v: eq` | 没有 | 没有 | 没有 | `{a: 1, b: 2}`、`{}`；需要 `k: show`、`v: show` | `tenon-std/src/dict.tn` |
 | 元组 | 语言的规则：每个位置的类型有 `eq` 时有，逐个位置比 | 语言的规则：每个位置的类型有 `ord` 时有，逐个位置看：`<` 成立的位置给出 1，`<=` 不成立的（在后，或比不出先后，如 `nan`）给出 0，否则看下一个；到头时 `<` 给出 0、`<=` 给出 1（`(nan, 1) < (nan, 2)` 是 0，同 Rust 的元组） | 没有 | 没有 | 同样，写成 `(a, b, ...)` | 无 |
 | 宿主的外部类型 | 登记它的源写的实现（可以没有） | 同左 | 同左 | 同左 | 同左 | 登记它的源 |
 | 类型定义 | `@derive eq` 或写出的 `impl` | `@derive ord` 或写出的 `impl` | 写出的 `impl` | 写出的 `impl` | `@derive show` 或写出的 `impl` | 类型定义所在的模块 |

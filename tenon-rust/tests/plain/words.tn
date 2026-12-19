@@ -1,7 +1,7 @@
 # The module words: string literals of a type of plain-lib, in a module that does not import io,
 # whose string literals are texts.
 
-(import num)
+(import std.num)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib::literals)
@@ -14,7 +14,7 @@
 # The number of letters of w.
 (extern (letters w:word) num)
 # w as a text.
-(extern @rust plain_lib::literals::text_of (shown w:word) io.text)
+(extern @rust plain_lib::literals::text_of (shown w:word) std.io.text)
 
 # A word of three letters, with an escape.
 (def (abc) "a\"c")

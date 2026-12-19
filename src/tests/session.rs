@@ -336,7 +336,7 @@ fn a_name_is_all_it_means() {
     s.feed("num = 5").unwrap();
     let num = s.info("num").unwrap();
     let kinds: Vec<&str> = num.lines().filter(|l| l.starts_with("num is ")).collect();
-    assert_eq!(kinds, ["num is a variable of module program", "num is a built-in function of module num", "num is a type of module num", "num is a module"]);
+    assert_eq!(kinds, ["num is a variable of module program", "num is a built-in function of module std.num", "num is a type of module std.num", "num is the module std.num"]);
     s.feed("(type num <mine>)").unwrap();
     assert_eq!(s.info("num").unwrap().lines().filter(|l| l.starts_with("num is a type ")).count(), 2, "two types that a program tells apart by their full names");
     assert_eq!(s.info("program.num").unwrap().lines().filter(|l| l.starts_with("program.num is ")).count(), 2);
@@ -810,7 +810,7 @@ fn a_call_made_before_runs_a_definition_put_in_place_whatever_its_body_starts_fr
 
 #[test]
 fn a_module_imported_again_changes_nothing() {
-    for imports in [&["(import f64)", "(import f64)"][..], &["(import @qualified f64)", "(import f64)", "(import @qualified f64)"], &["(import f64)\n(import f64)"]] {
+    for imports in [&["(import std.f64)", "(import std.f64)"][..], &["(import @qualified std.f64)", "(import std.f64)", "(import @qualified std.f64)"], &["(import std.f64)\n(import std.f64)"]] {
         let mut s = session();
         s.feed("(type t <a | b>)").unwrap();
         imports.iter().for_each(|i| s.feed(*i).map(|_| ()).unwrap());

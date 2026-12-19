@@ -1,28 +1,28 @@
 program poly
 global g0 program.scale: num
-impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i1 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
-impl i2 (num.plus num) in num: num.(plus num).+
-impl i3 (io.show num) in io: io.(show num).show
+impl i0 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i1 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
+impl i2 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i3 (std.io.show num) in std.io: std.io.(show num).show
 
 fn f0 program.fib(n%0: num) -> num
   let %3: fn(num) -> num = closure by_ref id none(x%1) "(n < 2)"
-    let %2: num = method num.ord.<#0[num] by i0(n%0) on 2  # (n < 2)
+    let %2: num = method std.num.ord.<#0[num] by i0(n%0) on 2  # (n < 2)
     ret %2
   end  # (n < 2)
   let %6: fn(num) -> num = closure by_ref branch id #0(x%4) "id"
-    let %5: num = builtin pipe.id <id(any) -> any>[num]() on x%4  # id
+    let %5: num = builtin std.pipe.id <id(any) -> any>[num]() on x%4  # id
     ret %5
   end  # id
   let %13: fn(num) -> num = closure by_ref branch id none(x%7) "((fib (n - 1)) + (fib (n - 2)))"
-    let %8: num = method num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
+    let %8: num = method std.num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
     let %9: num = call f0 program.fib(%8) on nothing depth 1  # (fib (n - 1))
-    let %10: num = method num.arith.-#0[num] by i1(n%0) on 2  # (n - 2)
+    let %10: num = method std.num.arith.-#0[num] by i1(n%0) on 2  # (n - 2)
     let %11: num = call f0 program.fib(%10) on nothing depth 1  # (fib (n - 2))
-    let %12: num = method num.plus.+#0[num] by i2(%9) on %11  # ((fib (n - 1)) + (fib (n - 2)))
+    let %12: num = method std.num.plus.+#0[num] by i2(%9) on %11  # ((fib (n - 1)) + (fib (n - 2)))
     ret %12
   end  # ((fib (n - 1)) + (fib (n - 2)))
-  let %14: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %13) on n%0  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
+  let %14: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %13) on n%0  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
   ret %14
 
 fn main main() -> num [scope]
@@ -36,29 +36,29 @@ value shown by i3
 
 program owned
 global g0 program.scale: num
-impl i0 (num.ord num) in num: num.(ord num).<, num.(ord num).<=
-impl i1 (num.arith num) in num: num.(arith num).-, num.(arith num).*, num.(arith num)./, num.(arith num).%, @prefix num.(arith num).-
-impl i2 (num.plus num) in num: num.(plus num).+
-impl i3 (io.show num) in io: io.(show num).show
+impl i0 (std.num.ord num) in std.num: std.num.(ord num).<, std.num.(ord num).<=
+impl i1 (std.num.arith num) in std.num: std.num.(arith num).-, std.num.(arith num).*, std.num.(arith num)./, std.num.(arith num).%, @prefix std.num.(arith num).-
+impl i2 (std.num.plus num) in std.num: std.num.(plus num).+
+impl i3 (std.io.show num) in std.io: std.io.(show num).show
 
 fn f0 program.fib(n%0: num take) -> num
   let %3: fn(num) -> num = closure by_ref id none(x%1) "(n < 2)"
-    let %2: num = method num.ord.<#0[num] by i0(n%0) on 2  # (n < 2)
+    let %2: num = method std.num.ord.<#0[num] by i0(n%0) on 2  # (n < 2)
     ret %2
   end  # (n < 2)
   let %6: fn(num) -> num = closure by_ref branch id #0(x%4) "id"
-    let %5: num = builtin pipe.id <id(any) -> any>[num]() on x%4  # id
+    let %5: num = builtin std.pipe.id <id(any) -> any>[num]() on x%4  # id
     ret %5
   end  # id
   let %13: fn(num) -> num = closure by_ref branch id none(x%7) "((fib (n - 1)) + (fib (n - 2)))"
-    let %8: num = method num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
+    let %8: num = method std.num.arith.-#0[num] by i1(n%0) on 1  # (n - 1)
     let %9: num = call f0 program.fib(%8) on nothing depth 1  # (fib (n - 1))
-    let %10: num = method num.arith.-#0[num] by i1(n%0) on 2  # (n - 2)
+    let %10: num = method std.num.arith.-#0[num] by i1(n%0) on 2  # (n - 2)
     let %11: num = call f0 program.fib(%10) on nothing depth 1  # (fib (n - 2))
-    let %12: num = method num.plus.+#0[num] by i2(%9) on %11  # ((fib (n - 1)) + (fib (n - 2)))
+    let %12: num = method std.num.plus.+#0[num] by i2(%9) on %11  # ((fib (n - 1)) + (fib (n - 2)))
     ret %12
   end  # ((fib (n - 1)) + (fib (n - 2)))
-  let %14: num = builtin num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %13) on n%0  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
+  let %14: num = builtin std.num.if @tail <if_then(cx; &any->bool, &@tail any, &@tail any, any) -> tail any>[num, num](%3, %6, %13) on n%0  # (if (n < 2) id ((fib (n - 1)) + (fib (n - 2))) n)
   ret %14
 
 fn main main() -> num [scope]

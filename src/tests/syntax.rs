@@ -160,11 +160,11 @@ fn operators_nest_by_precedence() {
     assert_eq!(o, "&&");
     assert!(matches!(op_written(&ands[1]), Some((o, a)) if o == "!" && a.len() == 1));
     let Pipe::App(Fun::Def(gt), gt_args) = &ands[0] else { panic!("{p:?}") };
-    assert!(gt.def.inline && gt.def.is_full(crate::sym::Full::of_text("num.>")), "> is the @inline def of num");
+    assert!(gt.def.inline && gt.def.is_full(crate::sym::Full::of_text("std.num.>")), "> is the @inline def of num");
     assert_eq!(&gt_args[..], &[op("+", vec![app("id", vec![]), word(1)]), word(2)]);
     assert_eq!(show(&p), "(filter (id + 1 > 2 && !id || id == 3))", "printed infix as written");
     let Pipe::App(Fun::Def(and), _) = &ors[0] else { panic!("{p:?}") };
-    assert!(and.def.inline && and.def.is_full(crate::sym::Full::of_text("num.&&")) && matches!(and.def.params[1].ty, Ty::Fn(..)), "&& is the @inline def of num, its later operand a function");
+    assert!(and.def.inline && and.def.is_full(crate::sym::Full::of_text("std.num.&&")) && matches!(and.def.params[1].ty, Ty::Fn(..)), "&& is the @inline def of num, its later operand a function");
     let p = read("[num]", "(filter (id > 1 && id < 3 && id != 2))");
     let Some((o, outer)) = op_written(&args(&p)[0]) else { panic!("{p:?}") };
     assert_eq!(o, "&&");

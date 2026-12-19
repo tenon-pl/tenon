@@ -1,7 +1,7 @@
 # Functions of a host written as operators (tests/toy/ops.tn): two numbers and one, also where the
 # function may fail or takes the run's context.
 (import toy)
-(import ops)
+(import toy.ops)
 n = 7
 (def (both a:num b:num) a <+ b)
 (print (1 <+ 2) (1 <+ 2 <+ 3) (<+4) (<+(<+4)) (n <+ n) (<+n) (both 3 4) (2 * (n <+ 1)))
@@ -16,7 +16,7 @@ n = 7
 
 # ---
 # Texts, read and taken; a variable read again after it is taken.
-(import ops)
+(import toy.ops)
 (import imports.flow)
 s = "ab"
 (def (around t:text) t <~> (<~>t) <~~> t)
@@ -30,7 +30,7 @@ s = "ab"
 
 # ---
 # f64 and f32, and operands of two types, the number first or last.
-(import ops)
+(import toy.ops)
 (import imports.flow)
 x = 3.0
 (print (3.0 <*> 4.0) (x <*> x <*> x) (<*>3.0) (<*>x) (1.5_f32 <*.> 2.0_f32) ((<*>8.0) <*> x))
@@ -41,7 +41,7 @@ x = 3.0
 
 # ---
 # Lists and tuples, also of a function generic in their type; a list read again after it is taken.
-(import ops)
+(import toy.ops)
 l = [1, 2, 3]
 (print (l <.> l) ([1, 2] <.> l) ((1, 2) <..> (3, 4)) (l <++> [7, 8, 9]) (["a"] <++> ["b", "c"]) (l <++> l) (<++>l) (<++>["a", "b"]) l)
 (print (<->(1, "a")) (<->(l, 2.5)) (<->(<->(1, "a"))) (<++>[(1, "a"), (2, "b")]))
@@ -52,7 +52,7 @@ l = [1, 2, 3]
 
 # ---
 # X?, of one type and of any.
-(import ops)
+(import toy.ops)
 none_t:text? = none
 (print ((some "a") <|> "b") (none_t <|> "b") (<|>none_t) (<|>(some "a")))
 (print ((some 1) <|~> none) (none_t <|~> (some "b")) (none_t <|~> none_t) (<|~>(some 2)) (<|~>(some [1.5])))
@@ -62,7 +62,7 @@ none_t:text? = none
 
 # ---
 # Operands of any type, each call's result of the types it is given.
-(import ops)
+(import toy.ops)
 t = (1, "a")
 (def (kept a b) a <-> b)
 (print (1 <-> "a") ("a" <-> 1) ("a" <-/> [1.5]) (2.5 <-/> t) (t <-> t) (kept t 1) (kept "a" 1.5) t)
@@ -72,7 +72,7 @@ t = (1, "a")
 # ---
 # Constraints: one, two of a type and one on each of two types; the dictionaries of a number, a
 # text, a list, a tuple, a type of the program and a type variable.
-(import ops)
+(import toy.ops)
 (type @derive eq @derive show color <red | blue>)
 (type pair <pair: (num, num)>)
 (impl (eq pair) (def (== x y) (case (pair (a, _)) (case (pair (b, _)) a == b y) x)))
@@ -93,7 +93,7 @@ t = (1, "a")
 
 # ---
 # Values of a foreign type.
-(import ops)
+(import toy.ops)
 (import imports.flow)
 a = (sym "ab")
 (print (a <&> (sym "cd")) (a <&> a) (<&>a) ((<&>a) <&> a) a)
@@ -104,7 +104,7 @@ a = (sym "ab")
 
 # ---
 # An operator without a result.
-(import ops)
+(import toy.ops)
 ("a" <!> "a")
 (<!>"a")
 (print 1)
@@ -114,7 +114,7 @@ a = (sym "ab")
 # expect error: 6:1: a is not b
 
 # ---
-(import ops)
+(import toy.ops)
 (print (<~>"a"))
 (<!>"")
 
@@ -123,7 +123,7 @@ a = (sym "ab")
 
 # ---
 # The error of an operator's function is at the operator's call.
-(import ops)
+(import toy.ops)
 (print (4 <+! 2))
 (print (1 + (4 <+! 0)))
 
@@ -131,7 +131,7 @@ a = (sym "ab")
 # expect error: 4:13: 4 over 0
 
 # ---
-(import ops)
+(import toy.ops)
 none_n:num? = none
 (print (<|~>none_n))
 
@@ -140,7 +140,7 @@ none_n:num? = none
 # ---
 # An operator's result in a condition, as the operand of another module's operator and in a step.
 (import toy)
-(import ops)
+(import toy.ops)
 (def (word n:num) (if ("a" <~> "b" == "ab") "yes" "no" n))
 (print (word 1) (("a" <~> "b") + (<~>"c")) (list.filter ((id <~> "b") == "ab") ["a", "b"]))
 

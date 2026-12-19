@@ -1,4 +1,4 @@
-# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
+# The module std.num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
 # nan, the traits eq, ord, plus, arith and bitwise, whose methods are the operators == < <= + - *
 # / % & | ^ << >> and the prefixes - and ~, the operators != > >= written by them, the condition
 # !, the conditions && and || written by if, the trait number, and the conversions between the

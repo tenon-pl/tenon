@@ -70,9 +70,9 @@
 
 # ---
 (print 1)
-(import @qualified list))
+(import @qualified std.list))
 
-# expect error: 2:25: unexpected ): it closes no (
+# expect error: 2:29: unexpected ): it closes no (
 
 # ---
 (print 1)

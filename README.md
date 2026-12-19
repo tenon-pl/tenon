@@ -122,8 +122,8 @@ uses; `tenonc build` writes and builds a Rust program that calls them directly
 ([`regex/`](examples/regex)).
 
 ```
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 (crate "regex" "1")
 (rust regex)
 (foreign @rust regex::Regex regex obj)

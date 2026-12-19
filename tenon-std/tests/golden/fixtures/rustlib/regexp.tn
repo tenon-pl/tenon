@@ -1,6 +1,6 @@
 # A library's source: a Rust package and the functions it has, read only by tenonc build.
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "regex" "1")
 (rust regex)

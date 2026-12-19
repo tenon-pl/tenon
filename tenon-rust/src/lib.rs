@@ -69,21 +69,21 @@ pub struct Build<'a> {
     pub programs: &'a [(&'a str, &'a str)],
     /// The file of `OUT_DIR` the modules are written to, which the crate `include!`s.
     pub out: &'a str,
-    /// The modules of a library of the host's own and the file of `OUT_DIR` its registration
+    /// The name of the host's own library and the file of `OUT_DIR` its registration
     /// (`host_registration`) is written to, which the crate `include!`s where it builds the
     /// library.
-    pub registration: Option<(&'a [&'a str], &'a str)>,
+    pub registration: Option<(&'a str, &'a str)>,
 }
 
-/// The host's library `name` declared by its sources alone (`Library::declared_host`): each module and the
-/// path of its file, relative to the package's root; `opens` the modules every program opens.
+/// The host's library `name` declared by its sources alone (`Library::declared_host`): the name of each source
+/// (`Library::source`) and the path of its file, relative to the package's root; `opens` those every program opens.
 pub fn declared(name: &'static str, sources: &[(&'static str, &str)], opens: &[&'static str]) -> Result<Library, Error> {
     let mut lib = Library::declared_host(name);
-    for (module, path) in sources {
-        lib.source(module, read_file(path)?.leak(), "");
+    for (source, path) in sources {
+        lib.source(source, read_file(path)?.leak(), "");
     }
-    for module in opens {
-        lib.opens(module);
+    for source in opens {
+        lib.opens(source);
     }
     Ok(lib)
 }
@@ -140,8 +140,8 @@ pub fn build(b: Build) -> Result<(), Error> {
         let file = std::path::Path::new(&dir).join(name);
         std::fs::write(&file, text).map_err(|e| Error::new(format!("cannot write {}: {}", file.display(), e.kind())))
     };
-    if let Some((modules, file)) = b.registration {
-        write(file, host_registration(modules)?)?;
+    if let Some((library, file)) = b.registration {
+        write(file, host_registration(library)?)?;
     }
     write(b.out, out)
 }

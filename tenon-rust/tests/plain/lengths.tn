@@ -1,8 +1,8 @@
 # A type of plain-lib (tests/plain-lib) that does not know Tenon: a length of NaN metres does not
 # equal itself, and writing it is an error.
 
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib::lengths)

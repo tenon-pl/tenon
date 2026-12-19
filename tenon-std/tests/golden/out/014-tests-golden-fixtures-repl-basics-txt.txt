@@ -75,7 +75,7 @@ twice is a function of module program
 k is a variable of module program
 k:num = 5
 > :i filter
-filter is a built-in function of module list
+filter is a built-in function of module std.list
 # The elements c holds for, each taken alone.
 (extern @pure (list.filter c:a->num l:[a]) [a])
 > :i nosuch

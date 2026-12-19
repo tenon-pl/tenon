@@ -28,7 +28,7 @@ An operator expression is a call written infix or prefix.
 - An operator expression gives the result of its function, and is a value wherever it is written.
 - A **condition** is a function that gives a value with the carrier `word`; non-zero is true.
 
-**std's operators** are all functions written by module `num`, with these declarations:
+**std's operators** are all functions written by module `std.num`, with these declarations:
 
 ```text
 (infix left 1 ||)
@@ -166,7 +166,7 @@ What each operation gives on `num`; the rules for std's other number types follo
   - comparing with `nan` gives 0 for `== < <= > >=` and 1 for `!=`;
   - `f32` rounds to single precision at each operation.
 - `! && ||` take only `num`.
-- These functions are declared and defined in module `num` (`tenon-std/src/num.tn`).
+- These functions are declared and defined in module `std.num` (`tenon-std/src/num.tn`).
 
 **Errors**
 
@@ -189,7 +189,7 @@ A numeric function (a function that gives a number) computes on each call and st
 - Those junction definitions write no junction for `X?`, so a `num?` (as `list.index` gives) is not given to a function that wants `num`. For the value it carries, write `else` or `case`.
 - `(list.index I R)` is element `I` (from 0) of `R` and gives `a?`; when `I` is out of range, it is none.
 - `(else D X)` is the value of `X` when it has one, and `D` when it is none.
-- `(same r x)` (module `pipe`, `(same r:a? x:a?) num where a: eq`) is 1 when `r` and `x` both have values and the two values are equal ([Values, types and pipelines](pipeline.md#equality-printing) section 5), and 0 when either is none.
+- `(same r x)` (module `std.pipe`, `(same r:a? x:a?) num where a: eq`) is 1 when `r` and `x` both have values and the two values are equal ([Values, types and pipelines](pipeline.md#equality-printing) section 5), and 0 when either is none.
 - `(any C)`: some element on its own satisfies `C`. `(all C)`: the list is not empty and every element on its own satisfies it. `C` is `a->num`; both give 0 on an empty list.
 - **Variables as operands**: a variable used as an operand reads its currently bound value: `l |> (filter (id <= keep))` is `[1]` when `keep = 1`.
 
@@ -233,7 +233,7 @@ For the functions of std's modules, see [The standard library (std)](std.md); fo
 
 - `(list.index I R)`: when `R` is not written, it reads the previous step's output: `(index 0)` is the first element of the previous step's output.
 - `(else D X)`:
-  - It is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))` of module `opt`, expanded at the call site and used as `(else d:a x:a?) a`.
+  - It is the `@inline` definition `(def @inline (else d x) (case (some v) v none d x))` of module `std.opt`, expanded at the call site and used as `(else d:a x:a?) a`.
   - `D` is a value parameter and, like all value parameters, is evaluated at each call ([Function definitions](functions.md#value-params) section 2.1).
   - `X` is the last parameter: `(index 0) |> (else 7)` is the same as `(else 7 (index 0))`.
 - `(same r x)`:

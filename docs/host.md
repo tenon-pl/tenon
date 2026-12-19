@@ -73,7 +73,7 @@ A `Library` holds a host's sources, opened modules, foreign types and code.
 
 - `Library::new(name)` is an empty library named `name`. The methods below all return `&mut Library` and can be chained.
 - std's modules are also such a library, `tenon_std::library()`; a host that wants it passes it to `install` together with its own libraries (section 5).
-- The module `sys` (files, standard input, arguments) is a library of its own, `tenon_std::sys::library()` ([The standard library (std)](std.md#sys) section 10). A host whose programs may use it installs it after std; without it, no function of std reads or writes a file. The arguments are those of the run (`Options::args`, section 6).
+- The module `std.sys` (files, standard input, arguments) is a library of its own, `tenon_std::sys::library()` ([The standard library (std)](std.md#sys) section 10). Its library is named `std.sys`, so that its one source, of that name too, is the module. A host whose programs may use it installs it after std; without it, no function of std reads or writes a file. The arguments are those of the run (`Options::args`, section 6).
 
 The toy host's (`tests/toy/mod.rs`, abridged):
 
@@ -98,17 +98,18 @@ pub fn library() -> Library {
 
 **Sources**
 
-- `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration, a source another one imports at that import at the latest.
-- `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`). A registered source opens nothing it does not import, this library's own sources included: each writes `(import M)` for the modules it uses, std's too (`(import num)`) ([Names and modules](modules.md#import) section 3).
+- `source(name, text, about)`: the source text `text` named `name` (usually `include_str!`), read in the order of registration, a source another one imports at that import at the latest.
+- **The library's name comes first in the name of each of its modules.** The source `sym` of the library `toy` is the module `toy.sym`; the source named as the library itself is the library's name alone, so the source `toy` of `toy` is the module `toy`. A library's code writes the names without it, in every method: `l.opens("sym")`, `l.typed("sym.size", ...)`. The sources and programs that import a module write its whole name (`(import toy.sym)`), and its functions with as much of it as they like (`sym.size`, [Names and modules](modules.md#lookup) section 4).
+- `opens(name)`: every program opens the module of the source `name`, one of this library's (`toy` opens `sym`). A registered source opens nothing it does not import, this library's own sources included: each writes `(import M)` for the modules it uses, std's too (`(import std.num)`) ([Names and modules](modules.md#import) section 3).
 - A `@junction` or a `@convert` of a source counts in the programs and files that open its module, and in the registered sources that import it, only with `@export` ([Names and modules](modules.md#import) section 3). What the sources of a library use among themselves is left without it, and no program is affected.
-- Other sources are read in by the program with `(import MODULE)` (`(import toy)`). A program cannot import a module every program opens.
-- `optional(module, about)`: says that `module` is of another library, which a host may leave out, and in a few words what it is. Where no installed library has the module, an import of it is an error that says so: `import sys: this host does not provide the module sys (files, standard input and arguments)`, as std says of `sys`.
-- A module's name is the one `source` gives, which may hold `.` (`toy.geo`); a file with the same module name is an error where a program imports it.
+- Other modules are read in by the program with `(import MODULE)` (`(import toy)`). A program cannot import a module every program opens.
+- `optional(name, about)`: says that the module `LIBRARY.name` is of another library, which a host may leave out, and in a few words what it is. Where no installed library has the module, an import of it is an error that says so: `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`, as std says of `sys`.
+- The name of a library and of a source may hold `.` (`std.sys`; the source `a.geo` of `toy` is `toy.a.geo`), and each part is a name, as in an import. A file with the same module name is an error where a program imports it; one named as the module ends is another module (`text.tn` is `text`, beside `std.text`).
 - The foreign types a source declares belong to its module and are seen where its other names are ([Values, types and pipelines](pipeline.md#foreign) section 4): a host whose types every program should name without importing declares them in a module it opens (the toy's `sym`).
 
 **Foreign types**
 
-- `foreign::<T>(path)` is `carried::<T>(T::NAME, path, Carrier::Obj)`: values of foreign type `T::NAME` are held by Rust type `T`, carrier `obj`. The name is that of a foreign type of one of this library's sources; where two of them declare it, it is the full name `M.NAME` (`library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name`).
+- `foreign::<T>(path)` is `carried::<T>(T::NAME, path, Carrier::Obj)`: values of foreign type `T::NAME` are held by Rust type `T`, carrier `obj`. The name is that of a foreign type of one of this library's sources; where two of them declare it, it is written with its source, `SOURCE.NAME` (`library t: Table (table) names the foreign types t.t1.table and t.t2.table: register it with its source, t1.table or t2.table`).
 - `path` is the Rust path of `T`, written out: `rust_path!(Sym)`, which gives `lang_files::toy::Sym` in module `toy` of the test `lang_files`. It is not `std::any::type_name`, whose output is not guaranteed stable.
 - The registered source must also have a `(foreign NAME obj)` item. Its Rust path (`@rust PATH` or `MODULE::NAME` of `(rust MODULE)`, [The standard library (std)](std.md#rust-paths) section 1) must equal `path`; the toy host writes `(foreign @clone @rust crate::toy::Sym sym obj)`.
 
@@ -120,8 +121,8 @@ pub fn library() -> Library {
 - `source`:
   - `about` is a few words of description, written next to the module name when modules are listed (`Module::about`, section 9).
   - From a source only `(import ...)`, `foreign`, `trait`, `type`, `extern`, `impl`, `(infix ...)`, `(prefix ...)`, `(literal ...)` items and definitions (including `def`s with `@junction` and `@convert`) are read ([The standard library (std)](std.md#declarations) sections 1 and 1.1). Its imports name registered sources only.
-- `source_file(module, path, text)`: like `source`, with `text` read from the file `path`. Its canonical path is recorded, and `about` is empty.
-  - `(import module)`, and an import whose path names this file under the name `module`, read this registered source; an import whose path names the file under another name is an error ([Names and modules](modules.md#import) section 3).
+- `source_file(name, path, text)`: like `source`, with `text` read from the file `path`. Its canonical path is recorded, and `about` is empty.
+  - An import of its module, also one whose path names this file, reads this registered source; an import whose path names the file under another name is an error ([Names and modules](modules.md#import) section 3).
   - The `@path` of `(crate ...)` in the source is relative to this file's directory.
   - `tenon_rust::file_libraries` registers the sources of the libraries a program imports this way.
 
@@ -171,30 +172,30 @@ std registers through the same route (`word`, `carried`, `foreign`):
 
 ### 2.2 Code
 
-The code of each `extern` item (an `extern` method of an `impl` too) is registered by **full name**.
+The code of each `extern` item (an `extern` method of an `impl` too) is registered by its name with its source.
 
 - Functions: `"sym.size"`, `"toy.memo"`.
-- Methods: `"sym.(show sym).show"`, `"toy.(show tally).show"` (module, `.`, `(TRAIT type)`, `.`, method name).
+- Methods: `"sym.(show sym).show"`, `"toy.(show tally).show"` (source, `.`, `(TRAIT type)`, `.`, method name).
 - Short names are not accepted.
 
 **Methods**
 
-- `typed(full, typed!(f))`: the typed host function `f` (section 3).
+- `typed(name, typed!(f))`: the typed host function `f` (section 3).
   - The path of `f` must be the Rust path its item declares (section 5).
-- `glue(full, Named { f, path })`: as `typed`, for glue code that calls a Rust function not written for the language the way compiled code calls it (`tenonc tenon`, `tenonc python`, section 10.1); only such code may be the code of an item with a `@rust TYPE`, `@mut` or `@closure` parameter (section 5).
+- `glue(name, Named { f, path })`: as `typed`, for glue code that calls a Rust function not written for the language the way compiled code calls it (`tenonc tenon`, `tenonc python`, section 10.1); only such code may be the code of an item with a `@rust TYPE`, `@mut` or `@closure` parameter (section 5).
 - `on_start(f)`: calls `f(&Start)` each time a program starts running, before the first step.
 
 <details>
 <summary>Details</summary>
 
-- An operator written before its operand (`@prefix`, [Function definitions](functions.md#def) section 1) is registered as `"@prefix num.!"`. The same module may also have an infix operator of the same name, `"num.!"`.
+- An operator written before its operand (`@prefix`, [Function definitions](functions.md#def) section 1) is registered as `"@prefix num.!"`. The same source may also have an infix operator of the same name, `"num.!"`.
 - The `extern` of an operator must write `@rust PATH`. Its function is written and registered as any other (section 3), its operands the parameters in order: one or two values, so no function, no `...` and no `@literal` parameter.
 
 **Methods**
 
-- `has_code(full)`, `has_type(name)`: whether this library has already registered the code of the item with full name `full`, or the Rust type of foreign type `name`. Generated registration code registers only what the host has not registered yet (section 10.2).
+- `has_code(name)`, `has_type(name)`: whether this library has already registered the code of the item `name` (`SOURCE.NAME`), or the Rust type of foreign type `name`. Generated registration code registers only what the host has not registered yet (section 10.2).
 - `typed`:
-  - `full` is a `&'static str` (a literal or `concat!`) and is not copied when interned.
+  - `name` is a `&'static str` (a literal or `concat!`) and is not copied when interned.
   - This and `glue` are the only ways to register code. std uses `typed` too, and so does operator code (the implementations of `eq`, `ord`, `plus`, `arith` for `num`, and `!`).
 - `on_start`:
   - It runs for programs run in process (`execute`, each item of a `Session`, section 6), and for programs compiled to Rust in a process where this library is installed (the generated `run_with`, section 10).
@@ -517,7 +518,7 @@ Code made by `NativeFn::of` keeps a description of its Rust function, given by `
 
 **Errors**
 
-- `(extern @pure (t1.f l:[a]) [a] where a: t1.weighed): trait t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`: a trait that constrains an `extern` declares no Rust trait.
+- `(extern @pure (t.t1.f l:[a]) [a] where a: t1.weighed): trait t.t1.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source`: a trait that constrains an `extern` declares no Rust trait.
 
 </details>
 
@@ -537,7 +538,7 @@ Its methods:
   - During `f`, `with_state` puts an `Rc<T>` innermost, visible to this run and the runs it starts (the toy host's `scope` puts a `Depth` one level deeper, and `scopes` reads it).
 - `scoped(f)`: runs `f` as a scope: assignments inside last until it ends. In a program compiled to Rust this also opens a scope for the generated code's global variables, `rt::scope`.
 - `output(text)`: writes `text` to this run's output sink (section 6, `Options::output`); std's `print` writes a line this way.
-- `args()`: the arguments of this run (section 6, `Options::args`), which `args` of the module `sys` gives.
+- `args()`: the arguments of this run (section 6, `Options::args`), which `args` of the module `std.sys` gives.
 
 **`Step`, `Cond`**
 
@@ -694,41 +695,41 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - `no libraries are installed: call tenon_lang::install first`: the panic of `installed()`.
 - `toy/sym.tn:8:1: ...`: a misread item or a check error in a source, at its place ([Checks and warnings](errors.md#positions) section 0), from `install` and `check`. Code that does not fit its declaration is an error at the `extern` item.
 
-The consistency checks and their error reports (`NAME` is the library name, `t` is the test's library name and `t1` its module):
+The consistency checks and their error reports (`NAME` is the library name, `t` is the test's library name and `t1` its source):
 
 | Check | Error report |
 |---|---|
-| The modules of the sources of all libraries are distinct | `library t: module t1 has two sources` |
+| The modules of the sources of all libraries are distinct | `library t: module t.t1 has two sources` |
 | Sources can be read as items (balanced parentheses, closed strings) | `t/t1.tn:4:1: unclosed form: ...`, `t/t1.tn:4:29: unexpected ): it closes no (` ([Checks and warnings](errors.md#reading) section 1.10) |
 | The carrier of a `foreign` item is known | `t/t1.tn:2:16: thing: unknown carrier words` |
-| What `opens` names is one of this library's sources | `library t opens module list, which is none of its sources` |
+| What `opens` names is one of this library's sources | `library t opens module t.list, which is none of its sources` |
 | What a source imports is a registered source | `t/a.tn:2:9: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |
-| The imports of sources are in no cycle | `library t: import cycle: one -> two -> one` |
-| A full name is declared once | `t/t1.tn:4:1: t1.f is declared twice` |
+| The imports of sources are in no cycle | `library t: import cycle: t.one -> t.two -> t.one` |
+| A full name is declared once | `t/t1.tn:4:1: t.t1.f is declared twice` |
 | An `extern` whose name is no Rust name, or a Rust keyword without a raw form, writes `@rust PATH` | `t/t1.tn:3:1: extern @prefix ~: ~ is no Rust name: write @rust PATH`, `... extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
 | An `extern` has at most twenty parameters, its constraints counted | `t/t1.tn:2:10: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
 | Each `extern` method of an `impl` fits the trait's: parameters, result, `@pure`, and no method missing or extra | `lib/w.tn:5:16: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text`, `... (impl (eq w)): == is @pure in eq, and its extern is not`, `... (impl (ord w)) has no <=: write (def (<= x y) ...)`, `... same is no method of eq; its methods: ==` |
-| The code of a full name is registered once | `library t: the code of t1.f is registered twice` |
-| Each piece of code has an `extern` in this library | `library t: the code of t1.g is registered, and its sources declare no extern t1.g` |
-| Each `extern` (methods of an `impl` too) has code | `library t: extern t1.f has no code: register it`, `library t: extern t1.(show num).show has no code: register it` |
+| The code of a full name is registered once | `library t: the code of t.t1.f is registered twice` |
+| Each piece of code has an `extern` in this library | `library t: the code of t.t1.g is registered, and its sources declare no extern t.t1.g` |
+| Each `extern` (methods of an `impl` too) has code | `library t: extern t.t1.f has no code: register it`, `library t: extern t.t1.(show num).show has no code: register it` |
 | A Rust type is registered once | `library t: the Rust type of table is registered twice` |
-| A name that two sources of the library declare is registered by its full name | `library t: Table (table) names the foreign types t1.table and t2.table: register it by its full name` |
+| A name that two sources of the library declare is registered with its source | `library t: Table (table) names the foreign types t.t1.table and t.t2.table: register it with its source, t1.table or t2.table` |
 | Types with carrier `word` are registered with `word` | `library c: u64 (cw) is carried as word: register it with Library::word` |
 | A registered Rust type has a `foreign` item in this library | `library t: Table (table) is registered for the foreign type table, which its sources do not declare` |
 | Carriers agree | `library t: the foreign type table is carried as word; its Rust type Table is carried as obj` |
-| Each `foreign` item has a Rust type | `library t: the foreign type t1.thing has no Rust type: register it (Library::foreign)` |
-| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `twin/twin.tn:4:7: @written "[_]" is declared on array and on boxed: one type has it` |
+| Each `foreign` item has a Rust type | `library t: the foreign type t.t1.thing has no Rust type: register it (Library::foreign)` |
+| The notations of all sources (`@written`) are well formed, each type has one at most, no two types share one or read alike, and each printed form reads back (all rows: [Lexical structure and syntax](syntax.md#types) section 4) | `twin.tn:4:7: @written "[_]" is declared on array and on boxed: one type has it` |
 | At most one type definition of all sources has `@rust Option`, of one parameter and two tags, one carrying it ([Sum types, case and type definitions](sums.md#type-definitions) section 2) | `lib/m.tn:3:7: @rust Option is declared on opt and on maybe: one type has it` |
-| The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
-| The code of a declaration with a `@rust TYPE`, `@mut` or `@closure` parameter is registered by `glue` | `(extern (t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`, `... @mut x: ...`, `... @closure f: ...` |
+| The code of a declaration with a `@tail` parameter is a typed host function that gives a `Tail`, and the declaration of code that gives a `Tail` has a `@tail` parameter; `TailParam` lines up with the `@tail` parameters, and the `A` of `Tail<A>` matches the parameter type of each `@tail` parameter | `(extern (t.t1.plain @tail p:a->a x:a) a): a parameter is @tail, so its code is a typed host function that gives a Tail`, `(extern (t.t1.tail_first p:a->a x:a) a): its code gives a Tail, so a function parameter is @tail`, `... takes a @tail parameter on any value as parameter 2` |
+| The code of a declaration with a `@rust TYPE`, `@mut` or `@closure` parameter is registered by `glue` | `(extern (t.t1.plain @rust u64 x:a) a): @rust x: its code is a host function written for the language, which takes the language's values; @rust is for a library declared by its source alone`, `... @mut x: ...`, `... @closure f: ...` |
 | Traits that constrain an `extern` (methods of an `impl` too) all declare a Rust trait (checked for declaration-only libraries too) | `(extern ...): trait M.T declares no Rust trait: write (trait @rust PATH (T a) ...) in its source` |
-| Code with `Typed` takes dictionaries right after `cx`, one per constraint (except the constraint of `x:a...` where each argument has its own type) | `(extern @pure (t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
+| Code with `Typed` takes dictionaries right after `cx`, one per constraint (except the constraint of `x:a...` where each argument has its own type) | `(extern @pure (t.t1.f l:[a]) [a] where a: eq): tenon_lang::tests::builtins::no_dictionary (...) takes 0 dictionaries right after the context; it takes one for each constraint of the declaration, 1` |
 | Code with `Typed`: the number of parameters (not counting dictionaries) | `(extern ...): PATH (SIG) takes 2 parameters` |
-| Code with `Typed`: the shape of each parameter | `(extern @pure (t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1`, `... takes a tally as parameter 1` |
-| Code with `Typed`: the shape of the result | `(extern @pure (t1.f x:num) num): ... gives a text` |
-| Code with `Typed`: each number and float is of the Rust type registered for its declared type, and each text of a type of the host's own of that type alone (above) | `(extern (t1.f x:num) num): PATH (SIG) takes as parameter 1 u32 for num: num is i64`, `(extern (t1.f i:num) u8): ... gives u64 for u8: u8 is u8`, `... gives parameter 1 u64 for u8: u8 is u8` (what it gives a function parameter), `... takes as parameter 1 host::Millis for num: num is i64`, `... takes as parameter 1 str for label: label is held as host::Label, not as Arc<str>` |
+| Code with `Typed`: the shape of each parameter | `(extern @pure (t.t1.f x:num) num): tenon_lang::tests::builtins::text_of (fn(&str) -> i64) takes a text as parameter 1`, `... takes a tally as parameter 1` |
+| Code with `Typed`: the shape of the result | `(extern @pure (t.t1.f x:num) num): ... gives a text` |
+| Code with `Typed`: each number and float is of the Rust type registered for its declared type, and each text of a type of the host's own of that type alone (above) | `(extern (t.t1.f x:num) num): PATH (SIG) takes as parameter 1 u32 for num: num is i64`, `(extern (t.t1.f i:num) u8): ... gives u64 for u8: u8 is u8`, `... gives parameter 1 u64 for u8: u8 is u8` (what it gives a function parameter), `... takes as parameter 1 host::Millis for num: num is i64`, `... takes as parameter 1 str for label: label is held as host::Label, not as Arc<str>` |
 | The `R` of `&[&dyn Apply<R>]`: what each method of one parameter of the constraint's trait gives | `... takes as parameter 1 a word for text, which show gives` |
-| Code with `Typed` takes `&Cx` only as the first parameter | `(extern (t1.context_second n:num t:sym) num): host::context_second (...) takes the context as parameter 2: a host function takes it first` |
+| Code with `Typed` takes `&Cx` only as the first parameter | `(extern (t.t1.context_second n:num t:sym) num): host::context_second (...) takes the context as parameter 2: a host function takes it first` |
 | The item of code with `Typed` declares a Rust path, equal to the one `typed!` gives (`crate::` is the crate that registers it; type arguments of generic functions are not compared) | `... is registered, and its item declares no Rust path: write (rust MODULE) in its source or @rust PATH on it`, `... is registered, and its item declares the Rust path crate::other::f` |
 | Each `foreign` item with a registered Rust type declares a Rust path, equal to the registered one | `library t: the foreign type thing declares no Rust path: write (foreign @rust host::Thing ...)`, `library t: the foreign type thing is declared @rust crate::Other, and its Rust type is host::Thing` |
 | A source has at most one `(rust MODULE)` item, an item at most one `@rust`, and paths use `::` | `t/t1.tn:2:1: a source has one (rust MODULE)`, `... @rust is written once`, `... a Rust path is written with ::, not .: host.f` |
@@ -816,7 +817,7 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 **`shell::main(libs, args)`**: the body of the command `tenon`.
 
 - It installs `libs` and, by `args` (without the program name), runs `FILE`, `-e SOURCE` or `-` (read from stdin), each with the program's arguments after it, or `repl` to start an interactive session. `shell::args()` gives the process's arguments without its name.
-- The bin `tenon` installs std and the library `sys`. A host's bin that installs its own libraries is named `tenon-LIBRARY` by the same pattern, with the same usage, so they do not overwrite each other in one target directory.
+- The bin `tenon` installs std and the library `std.sys`. A host's bin that installs its own libraries is named `tenon-LIBRARY` by the same pattern, with the same usage, so they do not overwrite each other in one target directory.
 
 <details>
 <summary>Examples</summary>
@@ -1319,7 +1320,7 @@ toy.and_then(|toy| {
 .unwrap_or_else(|e| panic!("{e}"));
 ```
 
-- `tenon_rust::declared(name, sources, opens)` is the host's library with only sources registered: `Library::declared_host(name)` registers `sources` (modules and file paths, relative to the package root) and `opens` (section 2.3).
+- `tenon_rust::declared(name, sources, opens)` is the host's library with only sources registered: `Library::declared_host(name)` registers `sources` (the names of the sources and their file paths, relative to the package root) and `opens` (section 2.3).
   - The build script sees only the declarations, so the program's host functions take and give the Rust types of [Using Rust libraries: tenonc](tenonc.md#types) section 3, as rustc finds them, not each type of section 7: a number is the Rust type of its type (`i64` for `num`), also in lists and options, and a function parameter takes and gives the Rust types of section 10.3 (`Step<i64, i64>`, `Step<Arc<str>, B>`). Another type of section 7 (`List<String>` for `[text]`, `Step<String, String>`) is an error of rustc in the host's crate, where the same function registered (`install`) is converted: write the host function at one of those.
   - A function generic over types whose declaration writes a type where the type variable is (`fn turned<A>(l: List<A>)` for `l:[num]`) has its type arguments inferred by rustc; where it finds none (`type annotations needed`) write them on the path (`@rust PATH::<i64>`) or a type variable in the declaration.
   - Only a function of any type takes a tuple of more than 12 positions, so a value that holds one is given and taken as compiled code holds it (section 10.3).
@@ -1371,12 +1372,12 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 <details>
 <summary>Details</summary>
 
-**Registration code** (`registration: Some((modules, file))`)
+**Registration code** (`registration: Some((library, file))`)
 
-- `build` also writes the registration code of the host's libraries (modules `modules`, already installed) to `OUT_DIR/file` (`tenon_rust::host_registration(modules)`).
+- `build` also writes the registration code of the host's library named `library`, already installed, to `OUT_DIR/file` (`tenon_rust::host_registration(library)`).
 - It is a `pub(crate) fn register(l: &mut Library)`. For each foreign type and each `extern` item (methods of an `impl` too) that the host has not registered yet (`Library::has_type`, `has_code`), it registers it by its declared Rust path:
   - `l.foreign::<PATH>(PATH)` for `obj`, `l.word::<PATH>(NAME, PATH)` for `word`, `l.carried` for other carriers;
-  - `l.typed(FULL, Named { f: PATH, path: PATH })` for items.
+  - `l.typed(SOURCE.NAME, Named { f: PATH, path: PATH })` for items.
 - The item's function must be a host function written by the language's types (section 3).
 - Items that take functions, have type variables in their types or a tuple of more than 12 positions, or have constraints are generic in Rust, and only the host knows the types to instantiate them on (`best::<RunStep<..>>`, `skip::<Value>`).
   - The generated code does not register them; the host registers them itself, before or after calling `register`.

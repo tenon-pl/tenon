@@ -1,6 +1,6 @@
 # The functions of the module f64 beside rounding (docs/std.md section 7): libm's, so a run in
 # process and compiled code give the same bits on every machine.
-(import f64)
+(import std.f64)
 (print (sqrt 2.0) (sqrt 0.0) (sqrt (-0.0)) (sqrt 1.0e300) (sqrt inf) (sqrt (-1.0)) (sqrt nan))
 (print (exp 1.0) (exp 0.0) (exp (-1.0)) (exp 709.0) (exp 710.0) (exp (-inf)) (exp (-1000.0)))
 (print (ln 10.0) (ln 1.0) (ln 0.0) (ln (-0.0)) (ln (-1.0)) (ln inf) (ln (exp 2.0)))
@@ -11,14 +11,14 @@
 
 # ---
 # With @qualified the full names.
-(import @qualified f64)
+(import @qualified std.f64)
 (print (f64.sqrt 16.0) (f64.ln (f64.exp 1.0)) (f64.sqrt (f64.exp 0.0)))
 
 # expect stderr: 4.0 1.0 1.0
 
 # ---
 # They take f64 alone.
-(import f64)
+(import std.f64)
 (print (sqrt 4))
 
 # expect error: 3:14: sqrt takes x:f64; 4 gives num, not an f64
@@ -26,10 +26,10 @@
 # ---
 (print (sqrt 4.0))
 
-# expect error: 1:9: unknown name sqrt; sqrt is f64.sqrt, which this program does not import: (import f64)
+# expect error: 1:9: unknown name sqrt; sqrt is f64.sqrt, which this program does not import: (import std.f64)
 
 # ---
-(import f64)
+(import std.f64)
 (print (sqrt 2.0_f32))
 
 # expect error: 2:14: sqrt takes x:f64; 2.0_f32 gives f32, not an f64

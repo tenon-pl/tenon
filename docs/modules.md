@@ -50,26 +50,26 @@ Every name is either a variable or a function.
 <a id="modules"></a>
 ## 2. Modules and full names
 
-Each function and each global variable belongs to a **module**, and its full name is `module.name`: `list.index`, `opt.some`, `num.inf`, `io.print`, `dir.io.read`.
+Each function and each global variable belongs to a **module**, and its full name is `module.name`: `std.list.index`, `std.num.inf`, `program.keep`, `dir.io.read`.
 
 - A module's name is one name or several joined by `.` (`dir.io`, the file `dir/io.tn`, section 3). In a full name everything before the last `.` is the module and the last part is the name: `dir.io.read` is `read` of module `dir.io`. Names themselves never contain `.`.
 - A name of several parts makes no submodule: `dir.io` and a module `dir` are two modules with nothing in common.
-- A program may leave out the front of a module's name: `io.read` is `dir.io.read` where no other module it reads is meant by `io` (section 4). Where this documentation says that the full name is written, a form so shortened will do.
-- Module names are separate from function, variable and type names: `num` is both a type and a module, and `list.filter` is a function of module `list`.
+- A program may leave out the front of a module's name: `list.index` is `std.list.index`, and `sub.f` is `dir.sub.f`, where no other module it reads is meant by `list` or `sub` (section 4). Where this documentation says that the full name is written, a form so shortened will do.
+- Module names are separate from function, variable and type names: `num` is both a type and the end of the module `std.num`, and `list.filter` is a function of module `std.list`.
 - The name of a type definition also belongs to the module that defines it, and is looked up and printed by the same rules, but is separate from the names of functions and variables ([Sum types, case and type definitions](sums.md#type-definitions) section 2).
 - The tags of a type definition are functions of its module.
 
 | Module | Members | Registered by |
 |---|---|---|
-| `opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | std (`tenon-std/src/opt.tn`, read first among std's sources) |
-| `list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push`, and the literal item of `[a, b]` | std (`tenon-std/src/list.tn`) |
-| `pipe` | `id`, `union`, `first`, `same` | std (`tenon-std/src/pipe.tn`) |
-| `num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, the trait `bitwise` and its methods `& \| ^ << >>` and prefix `~`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, `div`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | std (`tenon-std/src/num.tn`) |
-| `io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | std (`tenon-std/src/io.tn`) |
-| `f64` | `round`, `floor`, `ceil` | std (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
-| `text` | `length`, `split`, `join`, `find`, `slice` | std (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
-| `dict` | the foreign type `dict`, `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | std (`tenon-std/src/dict.tn`); not opened in every program: read in by `import` |
-| `sys` | the type `(result a e)` and its tags `ok` and `err`, `read`, `write`, `append`, `stdin`, `args`, `must`, `check` | the library `sys` (`tenon-std/src/sys.tn`), where the host installs it; read in by `import` |
+| `std.opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | std (`tenon-std/src/opt.tn`, read first among std's sources) |
+| `std.list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push`, and the literal item of `[a, b]` | std (`tenon-std/src/list.tn`) |
+| `std.pipe` | `id`, `union`, `first`, `same` | std (`tenon-std/src/pipe.tn`) |
+| `std.num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, the trait `bitwise` and its methods `& \| ^ << >>` and prefix `~`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, `div`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | std (`tenon-std/src/num.tn`) |
+| `std.io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | std (`tenon-std/src/io.tn`) |
+| `std.f64` | `round`, `floor`, `ceil` | std (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
+| `std.text` | `length`, `split`, `join`, `find`, `slice` | std (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
+| `std.dict` | the foreign type `dict`, `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | std (`tenon-std/src/dict.tn`); not opened in every program: read in by `import` |
+| `std.sys` | the type `(result a e)` and its tags `ok` and `err`, `read`, `write`, `append`, `stdin`, `args`, `must`, `check` | the library `std.sys` (`tenon-std/src/sys.tn`), where the host installs it; read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>
@@ -77,13 +77,13 @@ Each function and each global variable belongs to a **module**, and its full nam
 
 `import` reads another source in as a module: a file is the module its path names, a registered source the module its registration names; opening decides whose names are visible without a module.
 
-- `(import M)` reads in the module `M`: the source the host registers as `M`, or the file whose path `M` names, its parts the directories and the last part the file's name without `.tn` (`(import dir.io)` reads `dir/io.tn`). When both exist it is an error. An import is written only at the top level and is handled during parsing; it is not a runtime function.
+- `(import M)` reads in the module `M`: the source the host registers as `M`, or the file whose path `M` names, its parts the directories and the last part the file's name without `.tn` (`(import dir.io)` reads `dir/io.tn`). `M` is the module's whole name: `(import std.text)` reads std's `text`, and `(import text)` only a file `text.tn`. When a source and a file have the name it is an error. An import is written only at the top level and is handled during parsing; it is not a runtime function.
 - Paths are counted from the directory of the main program's file, whichever file writes the import, so one file has one name in the whole program. A program given as text (`tenon -e`, `tenon -`, `tenon repl`, `Program::new`) counts from the current directory; a host that reads a program's file gives its directory with `Program::in_dir`.
 - Each part of the path is a name: not a word of the language, no `-` or other character outside letters, digits and `_`, not starting with a digit, and no `.` in a directory's or the file's name but that of `.tn`. A file whose path is no module's name, or that lies outside the program's directory (`../x.tn`), cannot be imported.
 - The items of the imported source are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a source is imported only once; writing the import again only opens it here as well. Where it is open already, the import changes nothing, in a registered source too: a source sees the names of every module one of its imports opens, each once, with `@qualified` imports of it before or after.
 - An import reads the source in and opens it; with `@qualified` (`(import @qualified M)`) it only reads it in, and its names are then written with their module.
-- One source is one module, and the statement that defines a module's name decides it: a file's module is its path (`dir/io.tn` is module `dir.io`, and names itself `dir.io` too); a registered source's name is the one its registration gives, which may also hold `.` (`toy.geo`); the program being run is module `program`.
-- Every program opens `opt`, `list`, `pipe`, `num`, `io` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
+- One source is one module, and the statement that defines a module's name decides it: a file's module is its path (`dir/io.tn` is module `dir.io`, and names itself `dir.io` too); a registered source's module is the name of its library and then its own (`std.text`, `toy.sym`), and the library's name alone for the source named as the library (`toy`); the program being run is module `program`.
+- Every program opens `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
 - A registered source opens nothing it does not import: it sees only the modules it imports itself.
 - Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
 - A `@junction` or a `@convert` definition counts only in the module it stands in. With `@export` it counts also in every module that opens that one: by an `(import M)` of its own, or because every program opens it.
@@ -138,7 +138,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 **`import`**
 
-- A name no source is registered as and no file has is an error.
+- A name no source is registered as and no file has is an error. Where a registered module's name ends so, the error names it whole.
 - A path is spelled as the file system holds it, upper and lower case included, also where the file system ignores case: `(import Dir.io)` does not find `dir/io.tn`.
 - A registered source imports registered sources only; files are not looked up for it. Installing a library checks this, and that registered sources import each other in no cycle, whether or not a program imports them.
 - The top-level statements of the imported file run as a sequence of their own (section 3.1).
@@ -156,12 +156,12 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 - Files do not write module declarations.
 - A name is one source, and a source one name: a file and a registered source, or a file and the program, cannot have one module name. A file's path gives it one name in the whole program.
-- The module name of a registered source is its registered name; importing the file it was read from by another name is an error.
-- The program being run is module `program`, whatever its file is named: `prog.tn` and `list.tn` both define `program.f`, and `list.tn` is no second module `list`. Source text given directly by the caller is module `program` too.
+- The module name of a registered source is the one its library gives it; importing the file it was read from by another name is an error.
+- The program being run is module `program`, whatever its file is named: `prog.tn` and `list.tn` both define `program.f`, and `list.tn` is no module `list`. Source text given directly by the caller is module `program` too.
 
 **Opening**
 
-- std's `f64`, `text` and `dict` are not opened and need an `import` ([The standard library (std)](std.md#f64) sections 7 to 9).
+- std's `std.f64`, `std.text` and `std.dict` are not opened and need an `import` ([The standard library (std)](std.md#f64) sections 7 to 9).
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, which `none` without a module then names (section 4); std's is `opt.none`.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
 - A registered source opens only the modules it imports, never those every program opens or another library opens: std's own sources import `num` where they use it. So a host that opens a module declaring `a`, as a foreign type, a type definition or a trait, leaves std's `a` a type variable.
@@ -191,10 +191,11 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'` (also `3d starts with a digit`, `case is a word of the language`, `it has an empty part`)
 - `import nosuch: no source is registered as nosuch, and there is no file nosuch.tn`
-- `import sys: this host does not provide the module sys (files, standard input and arguments)`: a module of a library that this host leaves out ([How a host registers](host.md) section 2.1)
+- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`: a module of a library that this host leaves out ([How a host registers](host.md) section 2.1)
+- `import text: no source is registered as text, and there is no file text.tn; an import writes the whole name of a module: (import std.text)`; for a module every program opens `...; every program opens std.list`
 - `import x: no source is registered as x; a registered source imports only registered sources`
-- `import list: every program opens list`
-- `import f64: the source registered as f64 and the file f64.tn are both module f64`
+- `import std.list: every program opens std.list`
+- `import std.f64: the source registered as std.f64 and the file std/f64.tn are both module std.f64`
 - `import lib.plain: the file lib/plain.tn is the source registered as plain`: a registered source's file under another name
 - `module program is read from the program and from program.tn`
 - `module link is read from sub/b.tn, which is module sub.b`: one file by two paths (`link.tn` is a symbolic link to `sub/b.tn`)
@@ -305,9 +306,9 @@ With the `m.tn` of section 3:
 - `a local name has no '.': a.b`
 - `geo.origin is ambiguous: a.geo.origin and b.geo.origin are both visible; write one of them`: the program reads `lib.a.geo` and `lib.b.geo`, which both have a variable `origin`
 - `no module lst; did you mean list?`; `list has no indx; did you mean list.index?`
-- `no module f64; this program does not import f64: (import f64)`: a module the host registers
+- `no module f64; this program does not import std.f64: (import std.f64)`: a module the host registers
 - `unknown name step; step is not opened: write m.step`: a module that is read in but not open has the name (imported with `@qualified`, or imported by another module)
-- `unknown name NAME; NAME is M.NAME, which this program does not import: (import M)`: a module the host registers, which the program does not import, has the name
+- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`: a module the host registers, which the program does not import, has the name
 
 </details>
 

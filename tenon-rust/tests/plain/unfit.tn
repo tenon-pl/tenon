@@ -1,8 +1,8 @@
 # Functions of plain-lib (tests/plain-lib, module unfit) declared with signatures they do not fit.
 
-(import num)
-(import io)
-(import @qualified dict)
+(import std.num)
+(import std.io)
+(import @qualified std.dict)
 
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::unfit)

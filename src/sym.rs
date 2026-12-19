@@ -88,11 +88,6 @@ impl Sym {
         written(args, Sym::of)
     }
 
-    /// `of_fmt` where the text is interned.
-    pub(crate) fn find_fmt(args: std::fmt::Arguments) -> Option<Sym> {
-        written(args, Sym::find)
-    }
-
     /// The name `s` where it is interned.
     pub fn find(s: &str) -> Option<Sym> {
         let mut numbers = TABLE.numbers.lock().unwrap_or_else(|e| e.into_inner());

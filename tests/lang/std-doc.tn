@@ -319,27 +319,27 @@ l |> (print inc)
 
 # ---
 # 7. f64.
-(import f64)
+(import std.f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan) (f32 (round (f64 2.5_f32))))
 
 # expect stderr: 3.0 3 -2.0 -1 2 0 3.0
 
 # ---
 # 7. Roots, exp and logarithms, and num's abs and pow.
-(import f64)
+(import std.f64)
 (print (sqrt 2.0) (ln 1.0) (exp 0.0) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))
 
 # expect stderr: 1.4142135623730951 0.0 1.0 nan 1.4142135623730951 1.5
 
 # ---
-(import f64)
+(import std.f64)
 (round 2.5_f32)
 
 # expect error: 2:8: round takes x:f64; 2.5_f32 gives f32, not an f64
 
 # ---
 # 7. f64 brought in without opening it.
-(import @qualified f64)
+(import @qualified std.f64)
 (print (f64.round 2.5) (f64 3))
 (round 2.5)
 
@@ -347,7 +347,7 @@ l |> (print inc)
 
 # ---
 # 7. A round of the program's own beside f64's.
-(import f64)
+(import std.f64)
 (def (round x:num) x)
 (print (program.round 3) (f64.round 2.5))
 (round 2.5)
@@ -363,7 +363,7 @@ l |> (print inc)
 
 # ---
 # 8. text: case, white space, parts, repeat and parse.
-(import @qualified text)
+(import @qualified std.text)
 (print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))
 (print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))
 
@@ -372,7 +372,7 @@ l |> (print inc)
 
 # ---
 # 8. parse_f64.
-(import @qualified text)
+(import @qualified std.text)
 (print (text.parse_f64 "4.2") (text.parse_f64 "1e3") (text.parse_f64 "4,2"))
 
 # expect stderr: 4.2 1000.0 none

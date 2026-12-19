@@ -23,26 +23,26 @@ a:num = 3
 f is a function variable of the statements so far
 f:num->num
 > :i some
-some is a tag of module opt
+some is a tag of module std.opt
 # The tag some of (opt a).
 # (some v:a) a?
 > :i show
-show is a method of module io
+show is a method of module std.io
 # A method of show.
 # (show x:a) text where a: show
-show is a trait of module io
+show is a trait of module std.io
 # Values that print writes: show x is the text of x. A tuple has it where the type of each
 # position has it, written (a, b, ...).
 (trait @display (show a) @pure (show x:a) text)
 > :i num
-num is a built-in function of module num
+num is a built-in function of module std.num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
-num is a type of module num
+num is a type of module std.num
 # Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
-num is a module
-# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
+num is the module std.num
+# The module std.num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
 # nan, the traits eq, ord, plus, arith and bitwise, whose methods are the operators == < <= + - *
 # / % & | ^ << >> and the prefixes - and ~, the operators != > >= written by them, the condition
 # !, the conditions && and || written by if, the trait number, and the conversions between the
@@ -53,19 +53,19 @@ num is a module
 # IEEE 754, each operation rounded in their precision: a comparison with NaN is 0 (so != is 1),
 # 0.0 == -0.0, and a 0 divisor gives an infinity or NaN. Every program opens it; the module f64
 # has the rounding of floats.
-# read from the registered source num: the language
+# read from the registered source std.num: the language
 # every program opens it
 > :i @prefix !
-@prefix ! is a built-in function of module num
+@prefix ! is a built-in function of module std.num
 # 1 when a is 0.
 (extern @prefix @pure (num.! a:num) num)
 > :i !=
-!= is a function of module num
+!= is a function of module std.num
 # 1 when x does not equal y.
 # @inline (!= x:a y:a) num where a: eq
 (def @inline (num.!= x y) !(x == y))
 > :i text
-text is a type of module io
+text is a type of module std.io
 # Texts.
 (foreign text str)
 > (type color <red | green: num>)

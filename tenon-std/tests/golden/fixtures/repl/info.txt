@@ -29,7 +29,7 @@
 :i index
 :i num.nosuch
 :i no.such
-(import f64)
+(import std.f64)
 :i f64
 # A value as the list of it alone.
 (def @convert (one x) (list.one x))
@@ -37,7 +37,7 @@
 :i one
 :i program.one
 :show
-(import text)
+(import std.text)
 :i length
 (length "abc")
 (def (f x:text) (length x) + 1)

@@ -12,7 +12,7 @@ const CASE: &str = "TENON_BUILD_CASE";
 const HOST: &str = "\
 # The module host.
 
-(import num)
+(import std.num)
 
 (rust crate::host)
 
@@ -44,8 +44,8 @@ const HOST: &str = "\
 ";
 
 const JAR: &str = "\
-(import num)
-(import io)
+(import std.num)
+(import std.io)
 (rust crate)
 # A jar.
 (foreign @rust crate::Jar jar obj)
@@ -99,13 +99,17 @@ fn cases(name: &str) -> Result<(), tenon_lang::Error> {
         })
     };
     match name {
-        "programs" => build(&[("one", "one.tn"), ("two", "sub/two.tn")], Some((&["host"], "registered.rs"))),
+        "programs" => build(&[("one", "one.tn"), ("two", "sub/two.tn")], Some(("host", "registered.rs"))),
         "no_source" => tenon_rust::declared("host", &[("host", "gone.tn")], &[]).map(drop),
         "no_path" => {
             let mut lib = tenon_lang::Library::declared("host");
             lib.source("bare", "# A thing.\n(foreign thing obj)\n", "");
             tenon_lang::install(vec![tenon_std::library(), lib])?;
-            tenon_rust::host_registration(&["bare"]).map(drop)
+            tenon_rust::host_registration("host").map(drop)
+        }
+        "no_library" => {
+            tenon_lang::install(vec![tenon_std::library()])?;
+            tenon_rust::host_registration("host").map(drop)
         }
         "jars_declared_by_a_host" => on_jars(tenon_lang::Library::declared_host("jars")),
         "jars_of_a_host" => {
@@ -195,7 +199,8 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
         ("no_source", true, "cannot read gone.tn: entity not found"),
         ("no_program", true, "cannot read gone.tn: entity not found"),
         ("bad_program", true, "bad.tn:1:2: unknown name nope; did you mean none?"),
-        ("no_path", true, "the foreign type bare.thing declares no Rust path"),
+        ("no_path", true, "the foreign type host.bare.thing declares no Rust path"),
+        ("no_library", true, "no library host with sources is installed"),
         ("jars_declared_by_a_host", true, ""),
         ("jars_of_a_host", true, ""),
         ("jars_declared", true, "jars.(eq jar): @structural says the impl compares as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)"),

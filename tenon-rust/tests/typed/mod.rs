@@ -274,7 +274,7 @@ impl Host {
     }
 
     fn case(&mut self, name: String, source: String) {
-        self.cases.push(Case { name, source: format!("(import typed)\n(import @qualified dict)\n{}", source.trim_start_matches("(import carriers)\n")) });
+        self.cases.push(Case { name, source: format!("(import typed)\n(import @qualified std.dict)\n{}", source.trim_start_matches("(import carriers)\n")) });
     }
 }
 
@@ -816,12 +816,12 @@ const OTHERS: [(&str, &str); 6] = [
 ];
 
 const TYPES: &str = "\
-(import num)
-(import io)
-(import opt)
-(import list)
-(import pipe)
-(import @qualified dict)
+(import std.num)
+(import std.io)
+(import std.opt)
+(import std.list)
+(import std.pipe)
+(import @qualified std.dict)
 
 (def @export @junction (apply step x) (step x))
 
@@ -1025,7 +1025,7 @@ pub fn show_name(x: String) -> String {
 pub fn refused(rest: &str, code: impl FnOnce(&mut Library)) -> Library {
     let mut l = Library::new("refused");
     let (pure, rest) = rest.strip_prefix("@pure ").map_or(("", rest), |r| ("@pure ", r));
-    l.source("refused", format!("(import num)\n(import io)\n(import opt)\n(import list)\n(import typed)\n(rust crate::typed)\n# f.\n(extern {pure}@rust crate::typed::f (f {rest}\n").leak(), "one function");
+    l.source("refused", format!("(import std.num)\n(import std.io)\n(import std.opt)\n(import std.list)\n(import typed)\n(rust crate::typed)\n# f.\n(extern {pure}@rust crate::typed::f (f {rest}\n").leak(), "one function");
     code(&mut l);
     l
 }

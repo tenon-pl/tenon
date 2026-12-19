@@ -129,7 +129,7 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 | a module read in | the comment its source starts with (with a blank line after it), where it was read from and how the program reads it |
 
 - A name that means several things writes each of them, in this order: the program's variable or function, then types and traits, then `@junction` and `@convert` definitions, then the module. A name in several visible modules writes each, where a program must write the full name ([Names and modules](modules.md#lookup) section 4) or the types choose among its functions ([Evaluation](evaluation.md#by-types) section 3.7).
-- How the program reads a module is its import (`(import f64)`, `(import @qualified lib.util)`), `# every program opens it`, or `# imported by a, b` for one only other modules import.
+- How the program reads a module is its import (`(import std.f64)`, `(import @qualified lib.util)`), `# every program opens it`, or `# imported by a, b` for one only other modules import.
 - `NAME` is written as the program writes it: `map` or `list.map`, and `@prefix -` for an operator written before its operand.
 - Names are found as in the program: a name of a module not opened is written with its module (`util.color`, `lib.util.color`), and a module by its name or the end of it (`util`, `lib.util`), also after `:browse`. One written by the end of its name is told whole: `util is the module lib.util`.
 - A name that means nothing here is an error: `unknown name nosuch`; `unknown name stats; stats is a module this program does not import: (import stats)`.
@@ -138,17 +138,17 @@ A line starting with `:` is a command, unless an item is unfinished; a command i
 > # What a lamp shows.
 > (type num <dark | lit>)
 > :i num
-num is a built-in function of module num
+num is a built-in function of module std.num
 # The number x as a num.
 (extern @pure (num.num x:a) num where a: number)
 num is a type of module program
 # What a lamp shows.
 (type num <dark | lit>)
-num is a type of module num
+num is a type of module std.num
 # Integers from -2^63 to 2^63 - 1, two's complement.
 (foreign num word)
 num is a module
-# The module num: ...
+# The module std.num: ...
 # read from the registered source num: the language
 # every program opens it
 ```

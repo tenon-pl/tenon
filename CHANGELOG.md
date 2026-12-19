@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The name of each module of a library starts with the library's name: std's are `std.list`, `std.num`, `std.text`, and so
+  on. An import writes the whole name, `(import std.text)`; the rest of a program may leave `std.` out, as the next item
+  says. `(import text)` reads only a file `text.tn`, which a program may now have beside `std.text`. A library registers
+  and names its sources without its own name (`Library::source("text", ...)`, `typed("text.trim", ...)`), and the source
+  named as the library is the library's name alone. `tenon_rust::host_registration` and `Build::registration` take the
+  library's name in place of its modules. Positions in a library's source name its module's path, `toy.tn` for `toy`.
 - A name with a module may leave out the front of the module's name: `geo.step` is `lib.a.geo.step`. `M.n` is looked up
   in the modules read whose name is `M` or ends in `.M`: the one named exactly `M` first, then the module it is written
   in, then the others, among which the types choose as they do for a name of several opened modules. Full names work as
@@ -18,7 +24,7 @@
 - A debug build no longer panics where a program defines a `@junction` or a `@convert` of another module anew after a
   module that took it was read.
 - A string literal writes a line end as `\n` and a tab as `\t`.
-- The module `sys` reads and writes files (`read`, `write`, `append`), standard input (`stdin`) and the program's
+- The module `std.sys` reads and writes files (`read`, `write`, `append`), standard input (`stdin`) and the program's
   arguments (`args`). What can fail gives a `(result a e)`, `<ok: a | err: e>`, `e` a text; `must` and `check` end the
   run with what an `err` carries. It is a library of its own, `tenon_std::sys::library()`: the command `tenon` and what
   `tenonc build` and `tenonc tenon` make have it, a Rust host adds it, and a Python program calls `tenon.use_sys()`.

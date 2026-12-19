@@ -48,7 +48,7 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # A function of a module the program does not import.
 (sym "x") |> upper
 
-# expect error: 2:14: unknown name upper; upper is text.upper, which this program does not import: (import text)
+# expect error: 2:14: unknown name upper; upper is text.upper, which this program does not import: (import std.text)
 
 # ---
 # @qualified reads a module without opening it: its names are written in full.

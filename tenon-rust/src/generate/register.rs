@@ -252,22 +252,25 @@ fn pathless(module: Sym, name: Sym) -> String {
 }
 
 /// The Rust function `pub(crate) fn register(l: &mut tenon_lang::Library)` registering the code
-/// of the library of `modules`, installed, whose functions and types are a host's own, written
+/// of the library named `library`, installed, whose functions and types are a host's own, written
 /// for the language (`typed!`, `Foreign`) at the paths its sources declare: each foreign type
 /// and `extern` item the host has not registered yet (`Library::has_type`, `has_code`) at its
 /// declared path. An item taking a function, with a type variable, a constraint or a tuple of more
 /// than 12 positions is generic in
 /// Rust, at types only the host knows, so it is left to the host, as are an item with a `@mut`
 /// or `@rust` parameter and a foreign type with parameters.
-pub fn host_registration(modules: &[&str]) -> Result<String, tenon_lang::Error> {
-    read_impls(modules)?;
-    host_items(modules).map_err(tenon_lang::Error::new)
+pub fn host_registration(library: &str) -> Result<String, tenon_lang::Error> {
+    let sources = tenon_lang::installed().library_sources(library);
+    if sources.is_empty() {
+        return Err(tenon_lang::Error::new(format!("no library {library} with sources is installed")));
+    }
+    read_impls(&sources.iter().map(|(_, m)| m.as_str()).collect::<Vec<_>>())?;
+    host_items(&sources).map_err(tenon_lang::Error::new)
 }
 
-fn host_items(modules: &[&str]) -> R<String> {
+fn host_items(sources: &[(&'static str, Sym)]) -> R<String> {
     let mut out = String::from("/// Registers the code of the library's items the host has not registered (`tenon_rust::host_registration`).\npub(crate) fn register(l: &mut tenon_lang::Library) {\n");
-    for m in modules {
-        let module = Sym::of(m);
+    for &(source, module) in sources {
         for DeclaredType { name, carrier, params, path, .. } in module_types(module) {
             if !params.is_empty() {
                 continue;
@@ -289,8 +292,8 @@ fn host_items(modules: &[&str]) -> R<String> {
                 continue;
             }
             let path = path.ok_or_else(|| format!("{full} declares no Rust path"))?;
-            let full = full.to_string();
-            writeln!(out, "    if !l.has_code({full:?}) {{\n        l.typed({full:?}, tenon_lang::Named {{ f: {path}, path: {:?} }});\n    }}", path.as_str()).unwrap();
+            let name = Full::new(Sym::of(source), full.name()).to_string();
+            writeln!(out, "    if !l.has_code({name:?}) {{\n        l.typed({name:?}, tenon_lang::Named {{ f: {path}, path: {:?} }});\n    }}", path.as_str()).unwrap();
         }
     }
     out += "}\n";

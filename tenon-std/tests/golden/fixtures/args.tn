@@ -1,2 +1,2 @@
-(import sys)
+(import std.sys)
 (print (length args) args)

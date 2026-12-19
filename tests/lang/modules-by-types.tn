@@ -49,7 +49,7 @@
 # One that fits with no @convert and no @junction goes first: names is handed to list.length as it
 # is, not to text.length element by element.
 (import imports.flow)
-(import text)
+(import std.text)
 names = ["ab", "c"]
 names |> length |> print
 "abc" |> length |> print
@@ -423,7 +423,7 @@ l = [inc1]
 # ---
 # The example of docs/evaluation.md section 3.7.
 (import imports.flow)
-(import text)
+(import std.text)
 names = ["ab", "c"]
 (print (length names) (length "xyz"))
 names |> length |> print

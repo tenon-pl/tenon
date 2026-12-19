@@ -1,10 +1,10 @@
 # The module ops: functions of plain-lib (tests/plain-lib) written as operators, over operands of
 # each kind of value.
 
-(import num)
-(import io)
-(import list)
-(import opt)
+(import std.num)
+(import std.io)
+(import std.list)
+(import std.opt)
 (import plain)
 
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)

@@ -216,7 +216,7 @@ def make(lib, r):
     if r.random() < 0.06:
         way = r.choice(["no import", "rust twice", "crate twice", "crate path", "no description"])
         lib.edit = {
-            "no import": lambda t: t.replace(f"(import {r.choice(['num', 'io'])})\n", "", 1),
+            "no import": lambda t: t.replace(f"(import {r.choice(['std.num', 'std.io'])})\n", "", 1),
             "rust twice": lambda t: t.replace("(rust ", f"(rust {library.CRATE}::util)\n(rust ", 1),
             "crate twice": lambda t: re.sub(r"(\(crate .*\n)", r"\1\1", t, count=1),
             "no description": lambda t: t.replace("# One of them.\n", "", 1),

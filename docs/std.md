@@ -2,12 +2,12 @@
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
-- The modules are `opt`, `list`, `pipe`, `num`, `io`, `f64`, `text` and `dict`, together called **std**.
+- The modules are `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.f64`, `std.text` and `std.dict`, together called **std**. A program imports them by these names and writes their functions without the `std.`: `list.map`, `text.trim` ([Names and modules](modules.md#lookup) section 4).
 - Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,f64,text,dict}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, the others import `num`, and `text` and `dict` also `io` and `list` ([Names and modules](modules.md#import) section 3).
-- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64`, `text` and `dict` are not opened: a program writes `(import f64)` or `(import @qualified f64)` (sections 7 to 9).
-- The crate `tenon-std` also has the module `sys` (files, standard input, arguments), a library of its own that a host adds or leaves out (section 10).
+- Each of their sources imports the modules it uses (`(import std.num)`), as every registered source does, and they import each other in no cycle: `std.num` imports nothing, the others import `std.num`, and `std.text` and `std.dict` also `std.io` and `std.list` ([Names and modules](modules.md#import) section 3).
+- Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `std.f64`, `std.text` and `std.dict` are not opened: a program writes `(import std.f64)` or `(import @qualified std.f64)` (sections 7 to 9).
+- The crate `tenon-std` also has the module `std.sys` (files, standard input, arguments), a library of its own that a host adds or leaves out (section 10).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
@@ -150,8 +150,8 @@ A signature writes the parameters with their types, the return type last, and th
 | Type | Note |
 |---|---|
 | foreign types | std's `num` and `text`, and those a host registers (section 1.1); one with type parameters is written `(table a b)` |
-| lists `[X]` | the foreign type `(array X)` of module `list`, declared with `@written "[_]"` |
-| `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the type definition `(opt X)` of module `opt` with `@written "_?"`; the notations of registered sources are read before the `extern` declarations, so a declaration may write `[X]` and `X?` |
+| lists `[X]` | the foreign type `(array X)` of module `std.list`, declared with `@written "[_]"` |
+| `X?` | `X` or none: the result of `list.index`, the `r` of `same`. It is the type definition `(opt X)` of module `std.opt` with `@written "_?"`; the notations of registered sources are read before the `extern` declarations, so a declaration may write `[X]` and `X?` |
 | tuples | `(A, B, ...)` |
 | function types | `A->B` |
 
@@ -332,7 +332,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 
 - `!` and prefix `-` are written in front (`@prefix`).
 - It cannot be called by name: `(+ 1 2)` is an error. It is looked up by name like other functions.
-- The ones in std are all in module `num` (section 5), and their precedence and associativity are given by `num`'s declaration items.
+- The ones in std are all in module `std.num` (section 5), and their precedence and associativity are given by `num`'s declaration items.
 - An `extern` or trait method with an operator name is an operator by its source's `(infix ...)` declaration of it, or `(prefix ...)` with `@prefix`, written before it; without one it is an error, reported by `install` ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - It has no last parameter, since a call writes all operands: exactly two for infix, exactly one for prefix.
 - Each operand of an `extern` operator is a value parameter written once, and the `extern` writes `@rust PATH`.
@@ -523,7 +523,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 </details>
 
 <a id="opt"></a>
-## 2. Module opt
+## 2. Module std.opt
 
 Values that may be absent: `X?` is how `(opt X)` is written, and it is printed that way too ([Values, types and pipelines](pipeline.md#opt) section 3).
 
@@ -560,7 +560,7 @@ l |> (index 1) |> (else 0)       # 2
 </details>
 
 <a id="list"></a>
-## 3. Module list
+## 3. Module std.list
 
 Lists: an ordered sequence of values of one type, first one first, no dedup ([Values, types and pipelines](pipeline.md#lists) section 2). `[a]` is how `(array a)` is written, and it is printed that way too.
 
@@ -676,7 +676,7 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 </details>
 
 <a id="pipe"></a>
-## 4. Module pipe
+## 4. Module std.pipe
 
 Pipeline combinators.
 
@@ -704,7 +704,7 @@ l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
 
 <a id="num"></a>
-## 5. Module num
+## 5. Module std.num
 
 Number types, comparison and arithmetic, conditions, and conversions between numbers.
 
@@ -934,7 +934,7 @@ l |> (id != 1)                                   # [0, 1]
 **Conversion**
 
 - The code takes one `as` from `u64`, `i64` or `f64` by `kind`. Integers do not go through `f64`, so there is no double rounding: `(f32 x)` for a `num` `x` is Rust's `x as f32`.
-- Types and functions are separate namespaces, so the function `num` and the type `num`, and the function `f64`, the type `f64` and the module `f64`, exist side by side: `(f64 3)` is the function, `f64.round` is the `round` of module `f64`.
+- Types and functions are separate namespaces, so the function `num` and the type `num`, and the function `f64`, the type `f64` and the module `std.f64`, exist side by side: `(f64 3)` is the function, `f64.round` is the `round` of module `std.f64`.
 - The signature of `(def (twice x) (f64 x) * 2.0)` is `(twice x:a) f64 where a: number`.
 
 **Operators**
@@ -979,7 +979,7 @@ l |> (id != 1)                                   # [0, 1]
 </details>
 
 <a id="io"></a>
-## 6. Module io
+## 6. Module std.io
 
 Text, and what a program writes out and checks.
 
@@ -1065,12 +1065,12 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 </details>
 
 <a id="f64"></a>
-## 7. Module f64
+## 7. Module std.f64
 
 Rounding floats to integer values, roots, `exp` and logarithms.
 
-- The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `num` and `io` (sections 5 and 6), visible to every program.
-- This module is opened by no library. A program writes `(import f64)` and then uses the short names, or `(import @qualified f64)` and then writes the full name `f64.round`.
+- The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `std.num` and `std.io` (sections 5 and 6), visible to every program.
+- This module is opened by no library. A program writes `(import std.f64)` and then uses the short names, or `(import @qualified std.f64)` and then writes the full name `f64.round`.
 
 ```text
 (extern @pure (f64.round x:f64) f64)
@@ -1095,7 +1095,7 @@ Rounding floats to integer values, roots, `exp` and logarithms.
 - `abs` and `pow` of `f64` are those of the trait `power` of `num` (section 5), visible to every program.
 
 ```tenon
-(import f64)
+(import std.f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # writes 3.0 3 -2.0 -1 2 0
 (print (sqrt 2.0) (ln 1.0) (exp 0.0) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # writes 1.4142135623730951 0.0 1.0 nan 1.4142135623730951 1.5
 ```
@@ -1104,25 +1104,25 @@ Rounding floats to integer values, roots, `exp` and logarithms.
 <summary>Details</summary>
 
 - The module is not opened because its short names such as `round` would clash with a program's own definitions ([Names and modules](modules.md#lookup) section 4).
-- The module `f64` and `num`'s function `f64` exist side by side.
+- The module `std.f64` and `num`'s function `f64` exist side by side.
 - The Rust code is in `tenon_std::float`; the source writes `(rust tenon_std::float)`, since a Rust module named `f64` would shadow the primitive type `f64`.
 - `sqrt`, `exp`, `ln` and the `abs` and `pow` of `f64` and `f32` call `libm` built without its machine-specific code.
 
 **Errors**
 
-- `unknown name round; round is f64.round, which this program does not import: (import f64)`: `round` written with neither import
-- `unknown name round; round is not opened: write f64.round`: `round` written after `(import @qualified f64)`
+- `unknown name round; round is f64.round, which this program does not import: (import std.f64)`: `round` written with neither import
+- `unknown name round; round is not opened: write f64.round`: `round` written after `(import @qualified std.f64)`
 - `round takes x:num; 2.5 gives f64, not a num`: `(round 2.5)` in a program that opens `f64` and defines its own `(def (round x:num) x)`, which `round` without a module names
 
 </details>
 
 <a id="text"></a>
-## 8. Module text
+## 8. Module std.text
 
 Taking texts apart and joining them.
 
 - The type `text`, its literals, `+`, `==`, `<` and `show` are in `io` (section 6), visible to every program.
-- This module is opened by no library, as `f64` (section 7): a program writes `(import text)`, or `(import @qualified text)` and then full names. With `(import text)`, `list.length` is visible too, and the types choose which `length` alone is ([Evaluation](evaluation.md#by-types) section 3.7): `(length "abc")` is `text.length`, `(length [1])` is `list.length`.
+- This module is opened by no library, as `f64` (section 7): a program writes `(import std.text)`, or `(import @qualified std.text)` and then full names. With `(import std.text)`, `list.length` is visible too, and the types choose which `length` alone is ([Evaluation](evaluation.md#by-types) section 3.7): `(length "abc")` is `text.length`, `(length [1])` is `list.length`.
 - A position counts characters (Unicode scalar values) from 0, not bytes.
 
 ```text
@@ -1167,7 +1167,7 @@ Taking texts apart and joining them.
 | `parse_f64` | The `f64` nearest to the number the text writes in decimal, with a sign, a point and an exponent or without (`"2"`, `"-1.5e3"`, `".5"`), or `inf`, `infinity` or `nan` in any case, giving `f64?`: none for any other text (spaces, `_`, a suffix). A number past the largest `f64` gives an infinity. Every text `show` writes of an `f64` reads back as the same value |
 
 ```tenon
-(import @qualified text)
+(import @qualified std.text)
 "a,b,,c" |> (text.split ",") |> print |> (text.join "-")   # writes [a, b, , c], gives "a-b--c"
 (text.split "" "abc")                                       # [a, b, c]
 s = "name: 中文"
@@ -1179,7 +1179,7 @@ s = "name: 中文"
 ```
 
 - `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
-- `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import text)`.
+- `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import std.text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import std.text)`.
 - A `repeat` longer than memory holds runs out of memory, which ends the process, as for `list.range` (section 3).
 
 <details>
@@ -1189,21 +1189,21 @@ s = "name: 中文"
 
 **Errors**
 
-- `unknown name split; split is text.split, which this program does not import: (import text)`: `split` written with neither import
-- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import text)`
+- `unknown name split; split is text.split, which this program does not import: (import std.text)`: `split` written with neither import
+- `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import std.text)`
 - `contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq takes l:[a], and it gets text; text.contains (part:text s:text) num takes part:text, and it gets num`: `(contains 1 "a")`
 - `repeat takes n:num; "a" gives text, not a num`: `(repeat "a" 3)`
-- `import text: the source registered as text and the file text.tn are both module text`: in a directory with a file `text.tn` of its own
+- A file `text.tn` of the program is the module `text`, beside `std.text`: where a program reads both, `text.trim` is the file's where it has a `trim`, and `std.text.trim` is std's.
 
 </details>
 
 <a id="dict"></a>
-## 9. Module dict
+## 9. Module std.dict
 
 Maps from keys to values, each key once, whose entries are in ascending key order.
 
 - The type is `(dict k v)`, a foreign type with two parameters: `(dict text num)` maps texts to numbers. It has no notation of its own and no literal: `(of [("a", 1)])` makes one, and `(of [])` is the empty one.
-- This module is opened by no library, as `text` (section 8): a program writes `(import dict)`, or `(import @qualified dict)` and then full names (`dict.get`, the type `(dict.dict text num)`). With `(import dict)` the types choose between `list.length` and `dict.length` ([Evaluation](evaluation.md#by-types) section 3.7).
+- This module is opened by no library, as `text` (section 8): a program writes `(import std.dict)`, or `(import @qualified std.dict)` and then full names (`dict.get`, the type `(dict.dict text num)`). With `(import std.dict)` the types choose between `list.length` and `dict.length` ([Evaluation](evaluation.md#by-types) section 3.7).
 - A map does not change: `put` and `remove` give another one, and the one they were given stays as it was.
 
 ```text
@@ -1238,7 +1238,7 @@ Maps from keys to values, each key once, whose entries are in ascending key orde
 - A **set** is a map whose values say nothing: `(of (list.map (id, 1) l))` has each distinct member of `l` as a key, `keys` gives them in order, and `(is_some (get x s))` asks for one.
 
 ```tenon
-(import dict)
+(import std.dict)
 (def (tally seen:(dict text num) w:text) (put w ((else 0 (get w seen)) + 1) seen))
 (print (fold tally (of []) ["b", "a", "b"]))      # writes {a: 1, b: 2}
 d = (of [(2, "b"), (1, "a"), (2, "c")])
@@ -1263,21 +1263,21 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 
 **Errors**
 
-- `unknown name of; of is dict.of, which this program does not import: (import dict)`: `of` written with neither import
+- `unknown name of; of is dict.of, which this program does not import: (import std.dict)`: `of` written with neither import
 - `of: [num] has no ord: write (impl (ord [a]) ...)`: `(of [([1], 2)])`, a key that is a list
 - `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`: `(print (of []))`; `m:(dict num text) = (of [])` tells it
 - `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`: `(get "a" (of [(1, 2)]))`
-- `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import dict)`
+- `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import std.dict)`
 
 </details>
 
 <a id="sys"></a>
-## 10. Module sys
+## 10. Module std.sys
 
 Files, standard input and the program's arguments; what can fail gives a `result`, and the program decides what to do about it.
 
 - This module is a library of its own, `tenon_std::sys::library()`, which a host adds or leaves out. The command `tenon`, the programs of `tenonc build` and the commands of `tenonc tenon` have it. A Rust host adds it beside `tenon_std::library()`, a Python program turns it on ([Python bindings](python.md#sys) section 2), and the web has none.
-- No program opens it: a program writes `(import sys)`, or `(import @qualified sys)` and then full names.
+- No program opens it: a program writes `(import std.sys)`, or `(import @qualified std.sys)` and then full names.
 
 ```text
 (type (result a e) <ok: a | err: e>)
@@ -1309,8 +1309,8 @@ Files, standard input and the program's arguments; what can fail gives a `result
 This program, `prog.tn`, uses each way of taking a `result`:
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (def (first_line p:text) (case (ok s) (else "" (list.index 0 (lines s))) (err why) why (read p)))
 (check (write "notes.txt" "one\ntwo\n"))
 (check (append "notes.txt" "three\n"))
@@ -1332,8 +1332,8 @@ prog.tn:9:1: cannot read nosuch.txt: not found
 This one sorts the lines of standard input into the file its argument names:
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (print args)
 p = (else "out.txt" (list.index 0 args))
 sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
@@ -1355,8 +1355,8 @@ Two junctions of the program's own make a pipeline skip the steps after the firs
 `lift` is for a step that gives a plain value, `pass` for one that gives a `result`. Here `go` is `(go p:text) (result num text)`:
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 (def @junction (apply step x) (step x))
 (def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
@@ -1399,16 +1399,16 @@ Several programs can share them: with `@export` they stand in a file that each p
 
 ```text
 # stops.tn
-(import sys)
+(import std.sys)
 (def @export @junction (apply step x) (step x))
 (def @export @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
 (def @export @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
 ```
 
 ```text
-(import sys)
+(import std.sys)
 (import stops)
-(import text)
+(import std.text)
 (def (num_of s:text) (case (some n) (ok n) none (err "not a number") (parse (trim s))))
 (def (plus1 n:num) n + 1)
 (check (write "41.txt" "41\n"))
@@ -1426,8 +1426,8 @@ It writes:
 What `err` carries may be a type of the program's own, and something may have to be done after the steps whether they are done or stopped. Here `run` closes what `work` opened, and `answer` chooses what each reason gives:
 
 ```text
-(import sys)
-(import text)
+(import std.sys)
+(import std.text)
 
 # Why a run of the steps stopped, with what each reason needs.
 (type stop <missing: text | bad_line: (num, text) | too_big: num>)
@@ -1522,8 +1522,8 @@ close a.txt
 
 **Errors**
 
-- `import sys: this host does not provide the module sys (files, standard input and arguments)`: the host leaves it out
-- `unknown name read; read is sys.read, which this program does not import: (import sys)`: `read` written with no import
+- `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`: the host leaves it out
+- `unknown name read; read is sys.read, which this program does not import: (import std.sys)`: `read` written with no import
 - `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`: a `result` nothing takes apart
 
 </details>

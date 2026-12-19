@@ -7,7 +7,7 @@ x = 3 # a comment
 # expect stderr: 3 a # b; (c) say "hi" back\slash
 
 # ---
-(import text)
+(import std.text)
 (print "a\tb\nc" (length "\n\t") (length "\\n") (split "\n" "a\nb") (lines "a\nb\n") ("\n" == "\\n"))
 
 # expect stderr: a	b

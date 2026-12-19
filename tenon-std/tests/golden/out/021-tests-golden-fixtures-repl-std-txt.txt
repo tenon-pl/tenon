@@ -475,7 +475,7 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl (show a?) (extern @pure (show x:a?) text where a: show))
 # a rule: a tuple has show where the type of each position has it, written (a, b, ...)
 > :browse f64
-> (import @qualified f64)
+> (import @qualified std.f64)
 > :browse f64
 # The nearest integral f64, halves away from 0; infinities and NaN as they are.
 (extern @pure (f64.round x:f64) f64)
@@ -489,7 +489,7 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (f64.exp x:f64) f64)
 # The natural logarithm of x: -inf for 0.0, NaN below it.
 (extern @pure (f64.ln x:f64) f64)
-> (import @qualified dict)
+> (import @qualified std.dict)
 > :browse dict
 # Maps from keys of k to values of v, each key once, in ascending key order; written {a: 1, b: 2}.
 (foreign (dict k v) obj)
@@ -512,4 +512,4 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (impl @structural (eq (dict k v)) (extern @pure (== x:(dict k v) y:(dict k v)) num where k: eq, v: eq))
 (impl (show (dict k v)) (extern @pure (show d:(dict k v)) text where k: show, v: show))
 ==== stderr
-no module f64; this program does not import f64: (import f64)
+no module f64; this program does not import std.f64: (import std.f64)
