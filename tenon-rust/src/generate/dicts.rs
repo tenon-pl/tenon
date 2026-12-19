@@ -1,4 +1,4 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::Write;
 use tenon_lang::Full;
 use tenon_lang::ir::*;
@@ -26,6 +26,57 @@ impl<'p> Gen<'p> {
         self.dicts.insert(key, n.clone());
         self.dict_queue.push((m, t, n.clone()));
         Ok(n)
+    }
+
+    /// Writes `rt::Same` for each `enum` that comparing two values of type `t`, whose `==` is
+    /// structural, compares.
+    pub(super) fn by_structure(&mut self, t: &Ty) -> R<()> {
+        let key = self.type_key(t)?;
+        if !self.compared.insert(key) {
+            return Ok(());
+        }
+        for x in self.compared_in(t)?.iter().filter(|x| sum_of(x).is_some() && x.opt_of().is_none()) {
+            let name = self.rty(x)?;
+            let i: usize = name.trim_start_matches('S').parse().map_err(|_| format!("the sum {} held as {name}", ty_text(x)))?;
+            if let Some((slot, at, text)) = self.sames[i].take() {
+                self.enums[slot].insert_str(at, &text);
+            }
+        }
+        Ok(())
+    }
+
+    /// The types of the values `==` by structure compares in one of type `t`, `t` first: what a
+    /// tuple holds, what a sum carries, and the type arguments whose `eq` the `where` of a foreign
+    /// type's `eq` asks for.
+    fn compared_in(&mut self, t: &Ty) -> R<Vec<Ty>> {
+        let eq = trait_of(Role::Eq)?;
+        let mut out = vec![t.clone()];
+        let mut seen = FxHashSet::default();
+        seen.insert(self.type_key(t)?);
+        let mut k = 0;
+        while k < out.len() {
+            let t = out[k].clone();
+            let parts = match &t {
+                Ty::Tuple(ts) => ts.to_vec(),
+                Ty::Foreign(_, ts) if !ts.is_empty() => {
+                    let Some((full, head)) = extern_methods(eq, 0).into_iter().find(|(_, h)| head_matches(h, &t)) else {
+                        return Err(format!("no implementation of {eq} for {}", ty_text(&t)));
+                    };
+                    let mut vars = FxHashMap::default();
+                    matches_ty(&head, &t, &mut vars);
+                    let wheres = extern_decl(full).map_or(&[][..], |d| &d.wheres);
+                    wheres.iter().filter(|(_, w)| w.full_name() == eq).filter_map(|(v, _)| vars.get(v).cloned()).collect()
+                }
+                t => sum_of(t).map_or_else(Vec::new, |s| s.tags.iter().filter_map(|(_, c)| c.as_ref().map(|c| unfold(c, t))).collect()),
+            };
+            for x in parts {
+                if seen.insert(self.type_key(&x)?) {
+                    out.push(x);
+                }
+            }
+            k += 1;
+        }
+        Ok(out)
     }
 
     pub(super) fn drain_dicts(&mut self) -> R<()> {

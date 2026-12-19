@@ -25,7 +25,6 @@ fn types_are_written_as_rust_types() {
         "(type @derive show light <red | green: num>)\n(print (green 2) (some 1.5) (sym \"a\") (list.one (1, \"a\")))\n(print 100000000000000000000.0 (i32 5) 200u8 1.5_f32)\nf:num->num = (id + 2)\n(print (f 1))\nred",
         &[
             "#[derive(Clone)]\npub enum S0 {\n    V0(rt::Carried<i64>),\n    V1,\n}",
-            "impl rt::Same for S0",
             "impl rt::Out<S0> for S0",
             "impl<'a> rt::Part<'a, S0> for &'a S0",
             "rt::Tags::new([\"green\", \"red\"])",
@@ -38,6 +37,18 @@ fn types_are_written_as_rust_types() {
             "rt::FnVal::new(",
         ],
     );
+}
+
+#[test]
+fn the_same_of_an_enum_is_written_where_a_structural_comparison_reaches_it() {
+    let types = "(type @derive eq (box a) <box: a | empty>)\n(type @derive eq tree <node: [tree] | leaf: num>)\n(type @derive eq light <green: num | red>)\n(def (of x) (box x))\n";
+    let of = |code: &str| module(&format!("{types}{code}")).matches("impl rt::Same for S").count();
+    let values = "(b, t, l) = ((of 1), (leaf 1), (some red))\n";
+    assert_eq!(of(&format!("{values}(print 1)")), 0, "nothing is compared");
+    assert_eq!(of(&format!("{values}(print (b == b))")), 1);
+    assert_eq!(of(&format!("{values}(print (t == t))")), 1);
+    assert_eq!(of(&format!("{values}(print (((list.one (of l)), 1) == ((list.one (of l)), 1)))")), 2, "the box and the light in it");
+    assert_eq!(of(&format!("{values}(print (length (distinct (list.one l))) (1 == 1))")), 0, "a dictionary compares by the functions of eq");
 }
 
 #[test]

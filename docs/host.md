@@ -1411,7 +1411,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 | literal with a suffix (`200u8`, `1.5_f32`), string literal | computed by the conversion function when the program starts and stored in thread-local cells |
 | `X?` | `Option<X>` |
 | tuple | a Rust tuple; of more than 12 positions `rt::Long<H, T>` over its groups of 12 (the last of 1 to 12): `H` holds the first half of the groups (rounded up) and `T` the rest, each the Rust tuple of its group where it holds one, else an `rt::Long` again (13 positions: `rt::Long<(A, .., L), (M,)>`; 25: `rt::Long<rt::Long<(..), (..)>, (Y,)>`) |
-| other sum types | one generated `enum` per type: variants in the order of the tag names, carried values in an `rt::Carried` (an `Rc`, dropped on a new stack segment where the stack runs low), `#[derive(Clone)]`, a generated `rt::Same`, `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it); the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
+| other sum types | one generated `enum` per type: variants in the order of the tag names, carried values in an `rt::Carried` (an `Rc`, dropped on a new stack segment where the stack runs low), `#[derive(Clone)]`, a generated `rt::Out` and `rt::Part` (the value itself, from it and from a reference to it, so a generic Rust library function can take and give it), and a generated `rt::Same` where the program compares the type by structure, alone or inside another; the different ways of writing one type (a recursive sum type expanded or not, several mutually recursive ones) are the same `enum` |
 | function type | `rt::FnVal<A, B>` (`Rc<dyn Fn(&Cx, A) -> Result<B, Error>>`, plus a name and number; with several parameters `A` is the type of a tuple of them) |
 
 - So an `rt::Long` nests as deep as the logarithm of its number of groups, and rustc's checks of its types stay within the default `recursion_limit` at any length (a chain of 12 positions per level reached it at about 1500 positions).
@@ -1429,7 +1429,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
   - tuples by position (`a.2`; of an `rt::Long` the path through its tree, `a.1.0` for position 24 of 25 and `a.0.1.3` for position 15);
   - `@derive` sum types as in [Traits and impls](traits.md#builtin-traits) section 7;
   - methods written with `def` call their instance.
-- A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`).
+- A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`). It reaches what a tuple holds, what a sum carries, and the type arguments that the `where` of a foreign type's `eq` names, whose `==` is structural too.
 
 </details>
 

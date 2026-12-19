@@ -389,28 +389,33 @@ fn var_text(k: u32) -> String {
 
 /// `t` written out with full names, the same in any process.
 pub fn ty_text(t: &Ty) -> String {
+    ty_text_in(t, &[])
+}
+
+/// `ty_text`, the first type variables written as `letters`.
+pub(crate) fn ty_text_in(t: &Ty, letters: &[crate::Sym]) -> String {
     let mut out = String::new();
-    ty_into(t, &mut out);
+    ty_into(t, letters, &mut out);
     out
 }
 
-fn ty_into(t: &Ty, out: &mut String) {
+fn ty_into(t: &Ty, letters: &[crate::Sym], out: &mut String) {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| ty_into(t, out));
+        return crate::interp::eval::on_new_stack(|| ty_into(t, letters, out));
     }
     let list = |ts: &mut dyn Iterator<Item = &Ty>, sep: &str, out: &mut String| {
         for (i, x) in ts.enumerate() {
             if i > 0 {
                 out.push_str(sep);
             }
-            ty_into(x, out);
+            ty_into(x, letters, out);
         }
     };
     match t {
         t if let Some((n, args)) = crate::types::notation::of(t) => {
             let args: Vec<String> = args.iter().map(|a| {
                 let mut s = String::new();
-                ty_into(a, &mut s);
+                ty_into(a, letters, &mut s);
                 s
             }).collect();
             out.push_str(&n.written(&args));
@@ -421,13 +426,16 @@ fn ty_into(t: &Ty, out: &mut String) {
             list(&mut args.iter(), " ", out);
             out.push(')');
         }
-        Ty::Var(k) => out.push_str(&var_text(*k)),
+        Ty::Var(k) => match letters.get(*k as usize) {
+            Some(l) => out.push_str(l),
+            None => out.push_str(&var_text(*k)),
+        },
         Ty::Fn(..) => {
             let (ps, r) = t.params_of();
             out.push_str("fn(");
             list(&mut ps.iter(), ", ", out);
             out.push_str(") -> ");
-            ty_into(r, out);
+            ty_into(r, letters, out);
         }
         Ty::Tuple(ts) => {
             out.push('(');

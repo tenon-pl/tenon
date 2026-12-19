@@ -497,16 +497,77 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
 }
 
 /// `==` and `show` of a type that does not implement `Foreign` run its impls, also inside lists,
-/// options, tuples and sums; those of a `@clone` type may be `@structural`.
+/// options and tuples; those of a `@clone` type may be `@structural`.
 #[test]
 fn a_library_type_is_compared_and_written_by_its_impls() {
     const LENGTHS: &str = "1 0 0 1\n1 0 1 0 1 0\n1 2\n1m [1m] (1m, 1) 1m\n1 0 1 5c [5c]\n";
-    const SUMS: &str = "1 0 1 0\n1 0\n(box 1m) (node [(leaf (1m, 1))])\n";
     let (_, exe) = build("lengths_prog");
     assert_eq!(failing(&exe, &[]), format!("{LENGTHS}no length\n"));
     let (_, tenon) = tenonc("tenon", "tests/plain/lengths_prog.tn", &["--name", "tenon-lengths"], "tenon-lengths", "tenon-lengths");
     assert_eq!(failing(&tenon, &["tests/plain/lengths_prog.tn"]), format!("{LENGTHS}lengths_prog.tn:12:1: lengths.(show length).show: no length\n"));
-    assert_eq!(failing(&tenon, &["tests/plain/lengths_sums.tn"]), format!("{SUMS}lengths_sums.tn:10:1: lengths.(show length).show: no length\n"));
+}
+
+/// Sums that hold a type without `Foreign`, derived or without impls, beside sums compared by
+/// structure, compiled and in process.
+#[test]
+fn sums_hold_library_types_compiled_and_in_process() {
+    const SUMS: &str = "1 0 0 1\n1 0 1 0\n1 0\n1 0 0\n1 0\n1 0 1 0\n1 0 1 0 1\n1 2\n3 0 4\n\
+        (box 2m) [empty, (box 2m)] (box 1m) ((box 1m), 1) (step ((green 1), end))\n\
+        (row [1m]) (slot 1m) (pair (1m, 1)) (outer (box 1m)) (node [(leaf (1m, 1))]) (yes 1m) (yes (box 1m))\n";
+    let (_, exe) = build("sums_prog");
+    assert_eq!(failing(&exe, &[]), format!("{SUMS}no length\n"));
+    let (_, tenon) = tenonc("tenon", "tests/plain/sums_prog.tn", &["--name", "tenon-sums"], "tenon-sums", "tenon-sums");
+    assert_eq!(failing(&tenon, &["tests/plain/sums_prog.tn"]), format!("{SUMS}sums_prog.tn:31:1: lengths.(show length).show: no length\n"));
+}
+
+/// `@structural` on an impl for a sum type that carries a type whose impl is not structural is an
+/// error, used or not.
+#[test]
+fn a_structural_impl_for_a_sum_carrying_an_unstructural_type_is_refused() {
+    let base = root().join("../target/tenon-rust-build/structural-sums");
+    std::fs::create_dir_all(&base).unwrap();
+    let lib = tenon_rust::cargo::plain_path(&std::fs::canonicalize(root().join("tests/plain-lib")).unwrap()).to_string_lossy().replace('\\', "/");
+    let eq = |t: &str, wheres: &str| format!("(impl @structural (eq {t}) (extern @rust plain_lib::none::same @pure (== x:{t} y:{t}) num{wheres}))\n");
+    let show = |t: &str, wheres: &str| format!("(impl @structural (show {t}) (extern @rust plain_lib::none::shown @pure (show x:{t}) text{wheres}))\n");
+    let plain = "write the impl without @structural";
+    let cases = [
+        ("direct", "(type s <none_of | one_of: length>)\n".to_string() + &eq("s", ""), "eq s", "one_of carries length", plain),
+        ("in_list", "(type s <many: [length] | no>)\n".to_string() + &eq("s", ""), "eq s", "many carries [length]", plain),
+        ("in_option", "(type s <maybe: length? | no>)\n".to_string() + &eq("s", ""), "eq s", "maybe carries length?", plain),
+        ("in_tuple", "(type s <two: (num, length) | no>)\n".to_string() + &eq("s", ""), "eq s", "two carries (num, length)", plain),
+        ("in_sum", "(type @derive eq inner <inner: length | z>)\n(type s <outer: inner | no>)\n".to_string() + &eq("s", ""), "eq s", "outer carries in_sum.inner", plain),
+        ("in_itself", "(type s <more: (length, s) | no>)\n".to_string() + &eq("s", ""), "eq s", "more carries (length, in_itself.s)", plain),
+        ("no_impl", "(type s <held: bare | no>)\n".to_string() + &eq("s", ""), "eq s", "held carries bare", plain),
+        ("of_parameter", "(type (s k v) <key: k | value: (v, [k])>)\n".to_string() + &eq("(s k v)", " where k: eq"), "eq (s k v)", "value carries (v, [k])", "write where v: eq, or the impl without @structural"),
+        ("shown", "(type s <one_of: (num, length) | no>)\n".to_string() + &show("s", ""), "show s", "one_of carries (num, length)", plain),
+        ("shown_of", "(type (s a) <one_of: a | no>)\n".to_string() + &show("(s a)", " where a: eq"), "show (s a)", "one_of carries a", "write where a: show, or the impl without @structural"),
+    ];
+    let head = format!("(import num)\n(import io)\n(import list)\n(import opt)\n(crate \"plain-lib\" @path {lib:?})\n(rust plain_lib::lengths)\n# A length.\n(foreign @rust plain_lib::lengths::Length length obj)\n(impl (eq length) (extern @rust tenon_lang::rt::eq @pure (== x:length y:length) num))\n# A type without impls.\n(foreign @rust plain_lib::Tally bare obj)\n# A type.\n");
+    for (name, rest, imp, carries, write) in cases {
+        let (does, tr) = if imp.starts_with("eq") { ("compares", "eq") } else { ("writes", "show") };
+        let error = format!("{name}.({imp}): @structural says the impl {does} by the tag and the value it carries, and {carries}, which has no structural {tr}: {write} (tenonc.md 5)");
+        std::fs::write(base.join(format!("{name}.tn")), format!("{head}{rest}")).unwrap();
+        std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n1\n")).unwrap();
+        for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn")), ("python", format!("{name}.tn"))] {
+            let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
+            assert!(!out.status.success(), "{command} {name}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), error, "{command} {name}");
+        }
+    }
+    let fits = format!(
+        "{head}(type (s a) <one_of: (a, num) | more: [(s a)] | no>)\n{}(crate \"aware-lib\" @path {:?})\n\
+         # A twin, its eq structural whatever it holds.\n(foreign @clone @rust aware_lib::Twin<$a> (twin a) obj)\n# x twice.\n(extern @rust aware_lib::twin_of (twin_of x:a) (twin a))\n\
+         (impl @structural (eq (twin a)) (extern @rust aware_lib::same_twin @pure (== x:(twin a) y:(twin a)) num))\n\
+         # x metres.\n(extern (metres x:f64) length)\n",
+        eq("(s a)", " where a: eq"),
+        lib.replace("plain-lib", "aware-lib")
+    );
+    std::fs::write(base.join("fits.tn"), fits).unwrap();
+    let prog = "(import fits)\n(type @derive eq box <box: length | empty>)\n\
+        (print ((one_of (1, 2)) == (one_of (1, 2))) ((more (list.one (one_of (1, 2)))) == no) ((twin_of (box (metres 1.0))) == (twin_of empty)))\n";
+    std::fs::write(base.join("fits_prog.tn"), prog).unwrap();
+    let (_, exe) = tenonc_in(&base, "build", "fits_prog.tn", &[], "structural-sums/fits", "fits_prog");
+    assert_eq!(ran(&exe, &[]), "1 0 0\n");
 }
 
 /// `@structural` on an impl for a library type without `@clone` is an error, used or not.

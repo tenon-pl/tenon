@@ -398,6 +398,15 @@ impl ImplDef {
         self.marked
     }
 
+    /// Of an implementation for a sum type, the first tag and the type it carries that has no
+    /// structural implementation of the trait where those of the context are.
+    pub(crate) fn carries_unstructural(self: &Arc<ImplDef>) -> Option<(Sym, Ty)> {
+        let tags = &self.head.sum()?.tags;
+        tags.iter().filter_map(|(n, _)| Some((*n, self.head.carried(*n)?))).find(|(_, t)| {
+            !src(&self.tr, t, &self.context(), "").is_ok_and(|d| d.structural_with(&mut vec![self.clone()]))
+        })
+    }
+
     /// Its methods, in the order of its trait's.
     pub(crate) fn methods(&self) -> &[Method] {
         self.methods.get_or_init(|| {

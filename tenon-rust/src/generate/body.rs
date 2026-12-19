@@ -907,9 +907,11 @@ impl<'f> Fc<'f> {
             Rhs::Global(i) => format!("g{i}()"),
             Rhs::Call(c) => self.call(g, c)?,
             Rhs::Builtin(b) => self.builtin(g, b, ty)?,
-            Rhs::Same(a, b) => {
-                let a = self.refer(g, a)?;
+            Rhs::Same(x, b) => {
+                let a = self.refer(g, x)?;
                 let b = self.refer(g, b)?;
+                let t = self.atom_ty(x);
+                g.by_structure(&t)?;
                 g.truth(ty, &format!("rt::Same::same({a}, {b})"))?
             }
             Rhs::Method(m) => self.method(g, m, ty)?,

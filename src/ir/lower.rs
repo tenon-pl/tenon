@@ -837,14 +837,45 @@ pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
     crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).map(|s| (s.full_name(), s.params.first().or(s.last.as_ref()).map_or(&s.result, |p| &p.ty).clone())).collect()
 }
 
-/// `Program::structural_methods` of the program whose names the parse under way has.
-pub(super) fn structural_methods() -> Vec<(Role, Full, Ty)> {
+/// An implementation a source writes `@structural`.
+pub struct StructuralImpl {
+    /// The role of its trait.
+    pub role: Role,
+    /// The full name of its `extern` method.
+    pub method: Full,
+    /// The type it is for, in its letters.
+    pub head: Ty,
+    pub unstructural: Option<Unstructural>,
+}
+
+/// What an implementation for a sum type written `@structural` carries that has no structural
+/// implementation of its trait.
+pub struct Unstructural {
+    pub tag: Sym,
+    /// The type `tag` carries, as `ty_text` writes it.
+    pub ty: String,
+    /// A type parameter in it that the implementation's `where` does not constrain by the trait.
+    pub letter: Option<Sym>,
+}
+
+/// `Program::structural_impls` of the program whose names the parse under way has.
+pub(super) fn structural_impls() -> Vec<StructuralImpl> {
     let marked: Vec<_> = crate::parse::names::with(|s| s.impls.iter().filter(|i| i.marked()).cloned().collect());
     let mut out = Vec::new();
     for i in marked {
-        if let ([Method::Extern { sig, .. }], Some(r)) = (i.methods(), role(&i.tr)) {
-            out.push((r, sig.full_name(), i.head.clone()));
-        }
+        let ([Method::Extern { sig, .. }], Some(role)) = (i.methods(), role(&i.tr)) else { continue };
+        let unstructural = i.carries_unstructural().map(|(tag, t)| {
+            let met: Vec<u32> = i.context().iter().filter(|(_, c)| *c == i.tr).map(|(k, _)| *k).collect();
+            let mut letter = None;
+            t.map_vars(&mut |k| {
+                if letter.is_none() && !met.contains(&k) {
+                    letter = i.letters.get(k as usize).copied();
+                }
+                Ty::Var(k)
+            });
+            Unstructural { tag, ty: super::dump::ty_text_in(&t, &i.letters), letter }
+        });
+        out.push(StructuralImpl { role, method: sig.full_name(), head: i.head.clone(), unstructural });
     }
     out
 }

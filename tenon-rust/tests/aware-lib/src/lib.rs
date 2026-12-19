@@ -133,6 +133,14 @@ pub fn twin(n: i64) -> Twin<i64> {
     Twin(n, n + 1)
 }
 
+pub fn twin_of<A: Clone>(x: A) -> Twin<A> {
+    Twin(x.clone(), x)
+}
+
+pub fn same_twin<A: Clone + 'static>(a: &Twin<A>, b: &Twin<A>) -> i64 {
+    tenon_lang::Foreign::same(a, b) as i64
+}
+
 pub fn second(t: &Twin<i64>) -> i64 {
     t.1
 }

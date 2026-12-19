@@ -417,6 +417,12 @@ t = (tally 1)
 <details>
 <summary>细节</summary>
 
+- 标在和类型的实现上，标注说值按标签和带的值比较、写出。和类型带的某个类型没有同一个 trait 的结构化的实现时，`tenonc` 拒绝这个标注，在列表、选项、元组、别的和类型或它自己里面的也算；哪个库的都一样，用没用到也都一样。带的是类型参数时，实现的 `where` 要求了它才算有：
+
+  ```text
+  M.(eq (s a)): @structural says the impl compares by the tag and the value it carries, and one_of carries a, which has no structural eq: write where a: eq, or the impl without @structural (tenonc.md 5)
+  ```
+
 - 对外部类型，这个标注说实现给出的和它的 Rust 类型的 `Foreign::same`、`Foreign::show` 给出的一样，所以不运行实现。`tenonc` 不问 Rust 类型有没有实现 `Foreign`：实现了而声明时没有写 `@clone` 的也拒绝。
 - 对 `show`，错误里的 `compares` 换成 `writes`。带参数的类型一样拒绝（`M.(eq (pair a))`）。
 - `@clone` 的类型实现了 `Foreign`，可以标；载体是 `word`、`float`、`str` 的类型也可以，标注说值按它是的数或文本比较、写出。

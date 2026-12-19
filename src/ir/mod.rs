@@ -28,7 +28,7 @@ pub use lint::lint;
 pub(crate) use crate::sema::core::Left;
 pub(crate) use lower::{Lowered, State, pure_trait};
 pub(crate) use mono::InstKey;
-pub use lower::{DeclaredType, callee, declared_type, extern_decl, extern_methods, extern_path, extern_sig, foreign_path, holds_rc, in_rc, lower, module_externs, module_types, opt_def, opt_tags, role_of, role_trait, rust_trait};
+pub use lower::{DeclaredType, StructuralImpl, Unstructural, callee, declared_type, extern_decl, extern_methods, extern_path, extern_sig, foreign_path, holds_rc, in_rc, lower, module_externs, module_types, opt_def, opt_tags, role_of, role_trait, rust_trait};
 pub use own::ownership;
 pub use text::Text;
 
@@ -613,11 +613,10 @@ impl Program {
         self.names.enter(f)
     }
 
-    /// The `extern` methods of the implementations written `@structural` in the sources it reads,
-    /// used or not, in the order read: the role of the trait, the method's full name and the type
-    /// implemented.
-    pub fn structural_methods(&self) -> Vec<(Role, Full, Ty)> {
-        self.with_names(lower::structural_methods)
+    /// The implementations written `@structural` in the sources it reads, used or not, in the
+    /// order read.
+    pub fn structural_impls(&self) -> Vec<StructuralImpl> {
+        self.with_names(lower::structural_impls)
     }
 
     /// The function `f`.

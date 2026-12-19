@@ -353,6 +353,7 @@ impl<'p> Gen<'p> {
         let (slot, i) = (self.enums.len(), self.enum_keys.len());
         let name = format!("S{i}");
         self.enums.push(String::new());
+        self.sames.push(None);
         self.enum_keys.insert(key, i);
         let mut def = format!("#[derive(Clone)]\npub enum {name} {{\n");
         let mut same = String::new();
@@ -371,7 +372,8 @@ impl<'p> Gen<'p> {
             }
         }
         def += "}\n\n";
-        write!(def, "impl rt::Same for {name} {{\n    fn same(&self, o: &{name}) -> bool {{\n        match (self, o) {{\n{same}            _ => false,\n        }}\n    }}\n}}\n\n").unwrap();
+        let at = def.len();
+        let same = format!("impl rt::Same for {name} {{\n    fn same(&self, o: &{name}) -> bool {{\n        match (self, o) {{\n{same}            _ => false,\n        }}\n    }}\n}}\n\n");
         write!(
             def,
             "impl rt::Out<{name}> for {name} {{\n    fn out(a: {name}) -> {name} {{\n        a\n    }}\n}}\n\n\
@@ -420,6 +422,7 @@ impl<'p> Gen<'p> {
             .unwrap();
         }
         self.enums[slot] = def;
+        self.sames[i] = Some((slot, at, same));
         Ok((name, 0))
     }
 

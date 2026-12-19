@@ -103,6 +103,9 @@
   type need not implement `Foreign`: write the impl without the mark. Before, `tenonc build` failed on `==` with
   an error of rustc, and in process a value could equal itself where the impl says it does not, and the error of
   a `show` was written as the value.
+- `tenonc build` builds a program with a sum type that holds a library type without `@clone`, such as
+  `(type box <box: length | empty>)`; before, any such program failed with an error of rustc. A `@structural` impl for
+  a sum type that carries a type without a structural impl of the same trait is an error of `tenonc`.
 
 ## 0.1.0
 

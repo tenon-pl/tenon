@@ -417,6 +417,12 @@ For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of th
 <details>
 <summary>Details</summary>
 
+- On an impl for a sum type, the mark says that values are compared or written by the tag and the value carried. `tenonc` refuses it, in any library and used or not, where a type the sum carries has no structural impl of the same trait, also inside a list, an option, a tuple, another sum or the sum itself. A type parameter that is carried has one where the impl's `where` asks for it:
+
+  ```text
+  M.(eq (s a)): @structural says the impl compares by the tag and the value it carries, and one_of carries a, which has no structural eq: write where a: eq, or the impl without @structural (tenonc.md 5)
+  ```
+
 - For a foreign type the mark says that the impl gives what `Foreign::same` or `Foreign::show` of its Rust type gives, so the impl is not run. `tenonc` does not ask whether the Rust type implements `Foreign`: one that does and is declared without `@clone` is refused too.
 - For `show` the error says `writes` in place of `compares`. Types with parameters are refused alike (`M.(eq (pair a))`).
 - The mark is taken on a `@clone` type, which implements `Foreign`, and on a type with the carrier `word`, `float` or `str`, where it says that the values are compared and written as the number or the text they are.

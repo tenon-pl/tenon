@@ -712,24 +712,33 @@ pub(super) fn check_library(name: Full, sig: &tenon_lang::Sig) -> R<()> {
     }
 }
 
-/// The error of an implementation `@structural` for a type held in an `Rc` of a library declared
-/// by its source alone, whose Rust type need not implement `tenon_lang::Foreign`, in the sources
-/// `p` reads, used or not.
+/// The error of an implementation written `@structural` in the sources `p` reads, used or not,
+/// that is not structural: one for a type held in an `Rc` of a library declared by its source alone,
+/// whose Rust type need not implement `tenon_lang::Foreign`, or for a sum type carrying a type with
+/// no structural implementation of the trait.
 pub(super) fn check_structural(p: &Program) -> R<()> {
-    for (role, method, t) in p.structural_methods() {
-        let Ty::Foreign(e, _) = &t else { continue };
-        // A library with code registers its Rust types, which implement `Foreign`; a host's own
-        // declared without code implement it where the host is built.
-        if !in_rc(&t) || of_host(e.full()) || tenon_lang::installed().rust_type(*e).is_some() {
-            continue;
-        }
-        let method = method.to_string();
+    for i in p.structural_impls() {
+        let method = i.method.to_string();
         let imp = method.rsplit_once(").").map_or(method.clone(), |(i, _)| format!("{i})"));
-        let does = match role {
+        let name = i.method.name();
+        let tr = name.trim_start_matches('(').split(' ').next().unwrap_or_default();
+        let does = match i.role {
             Role::Show => "writes",
             _ => "compares",
         };
-        return Err(format!("{imp}: @structural says the impl {does} as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)"));
+        if let Some(u) = i.unstructural {
+            let write = match u.letter {
+                Some(a) => format!("write where {a}: {tr}, or the impl without @structural"),
+                None => "write the impl without @structural".to_string(),
+            };
+            return Err(format!("{imp}: @structural says the impl {does} by the tag and the value it carries, and {} carries {}, which has no structural {tr}: {write} (tenonc.md 5)", u.tag, u.ty));
+        }
+        let Ty::Foreign(e, _) = &i.head else { continue };
+        // A library with code registers its Rust types, which implement `Foreign`; a host's own
+        // declared without code implement it where the host is built.
+        if in_rc(&i.head) && !of_host(e.full()) && tenon_lang::installed().rust_type(*e).is_none() {
+            return Err(format!("{imp}: @structural says the impl {does} as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)"));
+        }
     }
     Ok(())
 }
