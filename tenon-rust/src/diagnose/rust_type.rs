@@ -20,6 +20,35 @@ impl RustType {
         (r.at == text.len()).then_some(t)
     }
 
+    /// The type `text` starts with.
+    pub fn start(text: &str) -> Option<RustType> {
+        Reader { text, at: 0 }.ty()
+    }
+
+    /// It with the type `named` says each name written without a path stands for, as a `type` item of the generated
+    /// code gives it; the text is as before.
+    pub fn unnamed(self, named: &dyn Fn(&str) -> Option<RustType>) -> RustType {
+        match named(&self.head).filter(|_| self.text == self.head) {
+            Some(t) => t.unnamed(named),
+            None => RustType { args: self.args.into_iter().map(|t| t.unnamed(named)).collect(), ..self },
+        }
+    }
+
+    /// Its text with the last name of each path, `_` for what `own` says is a name of the generated code's own.
+    pub fn short(&self, own: &dyn Fn(&str) -> bool) -> String {
+        let args: Vec<String> = self.args.iter().map(|t| t.short(own)).collect();
+        match (&*self.head, &args[..]) {
+            ("&", [t]) => format!("&{t}"),
+            ("&mut", [t]) => format!("&mut {t}"),
+            ("()", [t]) => format!("({t},)"),
+            ("()", ts) => format!("({})", ts.join(", ")),
+            ("[]" | "{}" | "dyn" | "fn", _) => self.text.clone(),
+            (h, []) if self.text == h && own(h) => "_".into(),
+            (h, []) => h.into(),
+            (h, ts) => format!("{h}<{}>", ts.join(", ")),
+        }
+    }
+
     /// The parameters of the function type `text` starts with, up to its `)`.
     pub fn params(text: &str) -> Option<Vec<RustType>> {
         let mut r = Reader { text, at: text.find("fn(")? + "fn(".len() };
@@ -229,6 +258,11 @@ mod tests {
         let text = |t: &str| RustType::parse(t).unwrap().text;
         assert_eq!(text("&'a [&'static str]"), "&[&str]");
         assert_eq!(text("(&'d (dyn Debug + 'd), [i64; 2], a::Cow<'_, str>)"), "(&dyn Debug, [i64; 2], a::Cow<str>)");
+        let short = |t: &str| RustType::start(t).unwrap().short(&|n| n == "S0");
+        assert_eq!(short("Result<(std::sync::Arc<str>, S0), tenon_lang::Error> { f(x) }"), "Result<(Arc<str>, _), Error>");
+        assert_eq!(short("Rc<plain_lib::S0>"), "Rc<S0>");
+        let named = |n: &str| (n == "T0").then(|| RustType::parse("Vec<a::B>").unwrap());
+        assert_eq!(RustType::parse("(T0, c::T0)").unwrap().unnamed(&named).short(&|_| false), "(Vec<B>, T0)");
         let may = |a: &str, b: &str| RustType::parse(a).unwrap().may_be(&RustType::parse(b).unwrap());
         assert!(may("&_", "&Tally") && may("(i64, _)", "(_, plain_lib::Tally)") && may("Tally", "plain_lib::Tally"));
         assert!(!may("&Tally", "Rc<Tally>") && !may("&_", "Tally") && !may("(_,)", "(_, _)"));

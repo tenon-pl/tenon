@@ -1613,7 +1613,7 @@ The path an item declares (`@rust PATH`, `MODULE::NAME` of `(rust MODULE)` with 
 
 **Function parameters**
 
-- They are passed by their declared types: `@tail` ones as `TailParam<A>`, `@closure` ones as a Rust closure, others as `&rt::StepFn(..)`.
+- They are passed by their declared types: `@tail` ones as `TailParam<A>`, `@closure` ones as a Rust closure, others as `&rt::StepFn(..)`. `A` and `B` of a `Step<A, B>`, `Cond<A>` or `TailParam<A>` are the types compiled code holds the values as (section 10.3): nothing is converted.
 - A `@closure` argument is a closure literal written in the call of the Rust function, so rustc reads its parameter types from the function's `Fn` bound: it makes its arguments compiled values through `rt::Out`, runs the function value with the context of the run, and gives the result through `rt::Pass` (`rt::Given` for a value held in an `Rc`). Where the function value fails it calls `rt::fail`, which keeps the error in a thread-local cell and unwinds (`resume_unwind`); the call is `rt::caught(|| rt::wrap(PATH(..)).ok("M.NAME"))?`, which catches that unwinding and gives the error, and lets any other panic go on. Such a call is made directly, not through `rt::host`, so the Rust function takes no context.
 - `&rt::StepFn(..)` is a `Step<A, B>`, and also a `Cond<A>` when the Rust type it gives is `rt::Word` (true when not 0).
 - The host function's parameter type decides which is used (`S: Step<A, B>` or `C: Cond<A>`), so the generated code does not need to know; the same holds for declaration-only libraries.

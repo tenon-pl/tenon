@@ -95,6 +95,10 @@
 (extern (pair x:a) [a])
 # A type variable that fits beside a number that does not.
 (extern (counted x:a n:num) (a, num))
+# A function of a type variable, another than the program's.
+(extern @rust aware_lib::misread::steps (steps_of f:nope->num n:num) num)
+# A function that gives one.
+(extern @rust aware_lib::misread::gives (gives_to f:num->nope n:num) num)
 # A type variable in a shape the value is not passed as.
 (extern @rust aware_lib::generic::exact::nested (nested xs:[[a]]) num)
 # A type parameter of what a closure gives, declared a number.

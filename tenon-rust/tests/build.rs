@@ -523,6 +523,8 @@ fn a_misspelled_type_in_a_declaration_is_named() {
             unfit("twice_cx", "misread::twice_cx", "(twice_cx x:a) num", "its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1)"),
             unfit("pair", "misread::pair", "(pair x:a) [a]", "it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2)"),
             unfit("counted", "misread::counted", "(counted x:a n:num) (a, num)", "its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1)"),
+            misread("99:53", "steps_of", "misread::steps", "(steps_of f:nope->num n:num) num", "its parameter for f:nope->num is called on `Coin` for nope", "", ""),
+            misread("101:58", "gives_to", "misread::gives", "(gives_to f:num->nope n:num) num", "its parameter for f:num->nope is to give `Coin` for nope", "", ""),
             unfit("nested", "generic::exact::nested", "(nested xs:[[a]]) num", "its parameter for xs:[[a]] is `&Vec<Vec<_>>`, which the value is not passed as (tenonc.md 3.1)"),
         ]
     );
@@ -567,6 +569,61 @@ fn a_tail_parameter_that_does_not_fit_is_named() {
     let errors = errors.map(|(name, path, sig, param, why)| format!("unfit_tail.{name}: the Rust function aware_lib::{path} does not fit the declaration {sig}: its parameter for {param} {why}"));
     for command in ["build", "tenon"] {
         assert_eq!(tenonc_errors(command, "tests/plain/unfit_tail_prog.tn", &format!("unfit-tail-{command}")), errors);
+    }
+}
+
+/// A function given where the Rust function takes one of another type is one error, which writes both types,
+/// however the Rust function takes it, compiled and in process.
+#[test]
+fn a_function_of_another_type_than_the_rust_function_takes_is_named() {
+    // The declared function and a definition of one, the module of `aware_lib::steps`, and what is taken and given.
+    let cases = [
+        ("text->num", "1", "nums", "Step<i64, i64>", "Step<Arc<str>, i64>"),
+        ("num->text", "\"a\"", "nums", "Step<i64, i64>", "Step<i64, Arc<str>>"),
+        ("text->text", "\"a\"", "nums", "Step<i64, i64>", "Step<Arc<str>, Arc<str>>"),
+        ("light->num", "1", "nums", "Step<i64, i64>", "Step<_, i64>"),
+        ("num->num->num", "1", "nums", "Step<i64, i64>", "Step<(i64, i64), i64>"),
+        ("tally->num", "1", "of_tally", "Step<Tally, i64>", "Step<Rc<Tally>, i64>"),
+        ("num->tally", "(tally 1)", "to_tally", "Step<i64, Tally>", "Step<i64, Rc<Tally>>"),
+        ("tally->tally", "(tally 1)", "tallies", "Step<Tally, Tally>", "Step<Rc<Tally>, Rc<Tally>>"),
+        ("[num]->num", "1", "of_vec", "Step<Vec<i64>, i64>", "Step<List<i64>, i64>"),
+        ("[num]->tally", "(tally 1)", "listed", "Step<List<i64>, Tally>", "Step<List<i64>, Rc<Tally>>"),
+        ("num->text", "\"a\"", "to_text", "Step<i64, String>", "Step<i64, Arc<str>>"),
+        ("num->num", "1", "to_byte", "Step<i64, u8>", "Step<i64, i64>"),
+        ("num->num", "1", "of_two", "Step<(i64, i64), i64>", "Step<i64, i64>"),
+        ("[[[[num]]]]->num", "1", "nums", "Step<i64, i64>", "Step<List<List<List<List<i64>>>>, i64>"),
+        ("num->(num, text)", "(1, \"a\")", "to_two", "Step<i64, (i64, String)>", "Step<i64, (i64, Arc<str>)>"),
+    ];
+    let (mut decls, mut prog, mut errors) = (String::new(), String::new(), Vec::new());
+    let mut add = |name: String, path: String, f: &str, gives: &str, way: &str, takes: &str, passed: &str| {
+        let (dots, first) = (if way.starts_with("many") { "..." } else { "" }, if way == "second" { "g:num->num " } else { "" });
+        decls += &format!("# A function taken.\n(extern @rust aware_lib::steps::{path} ({name} {first}f:{f}{dots} x:num) num)\n");
+        let types: Vec<&str> = f.rsplit_once("->").unwrap().0.split("->").collect();
+        let params: Vec<String> = types.iter().enumerate().map(|(k, t)| format!("x{k}:{t}")).collect();
+        prog += &format!("(def (d_{name} {}) {gives})\n(print (1 |> ({name} {}d_{name})))\n", params.join(" "), if first.is_empty() { "" } else { "inc " });
+        let f = f.replace("light", "generic.light");
+        errors.push(format!(
+            "generic.{name}: the Rust function aware_lib::steps::{path} does not fit the declaration ({name} {first}f:{f}{dots} x:num) num: its parameter for f:{f} takes `{takes}`, \
+             and the function is passed as `{passed}`, which takes and gives values as compiled code holds them (tenonc.md 3.1)"
+        ));
+    };
+    for (k, (f, gives, module, takes, passed)) in cases.into_iter().enumerate() {
+        for way in ["plain", "plain_cx", "erased", "erased_cx", "many", "many_cx", "second"] {
+            add(format!("s{k}_{way}"), format!("{module}::{way}"), f, gives, way, takes, passed);
+        }
+    }
+    add("cond_of".into(), "holds".into(), "text->num", "1", "plain", "Cond<i64>", "Step<Arc<str>, i64>");
+    add("cond_to".into(), "holds".into(), "num->text", "\"a\"", "plain", "Cond<i64>", "Step<i64, Arc<str>>");
+    add("cond_tally".into(), "holds_tally".into(), "tally->num", "1", "plain", "Cond<Tally>", "Step<Rc<Tally>, i64>");
+    let base = root().join("../target/tenon-rust-build/unfit-steps-tn");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("generic.tn"), generic_source(&decls, false)).unwrap();
+    std::fs::write(base.join("steps_prog.tn"), format!("(import generic)\n(def @junction (apply step x) (step x))\n(def (inc n:num) n + 1)\n{prog}")).unwrap();
+    errors.sort();
+    for command in ["build", "tenon"] {
+        let mut found = tenonc_errors(command, &base.join("steps_prog.tn").to_string_lossy(), &format!("unfit-steps-{command}"));
+        found.sort();
+        assert_eq!(found, errors);
     }
 }
 

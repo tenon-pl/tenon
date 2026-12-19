@@ -1613,7 +1613,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **函数参数**
 
-- 按声明的类型交：`@tail` 的是 `TailParam<A>`，`@closure` 的是 Rust 闭包，别的是 `&rt::StepFn(..)`。
+- 按声明的类型交：`@tail` 的是 `TailParam<A>`，`@closure` 的是 Rust 闭包，别的是 `&rt::StepFn(..)`。`Step<A, B>`、`Cond<A>`、`TailParam<A>` 的 `A` 和 `B` 是编译后的代码存这些值的类型（第 10.3 节）：不做转换。
 - `@closure` 的实参是写在 Rust 函数调用里的闭包字面量，rustc 从函数的 `Fn` 约束读出它的参数类型：它经 `rt::Out` 把参数换成编译后的值，用这次运行的上下文运行函数值，结果经 `rt::Pass`（`Rc` 里的值经 `rt::Given`）交出。函数值失败时它调 `rt::fail`，把错误放进线程局部的格子并展开（`resume_unwind`）；调用写成 `rt::caught(|| rt::wrap(PATH(..)).ok("M.NAME"))?`，接住这次展开、给出那个错误，别的 panic 照常继续。这种调用直接调，不经 `rt::host`，所以 Rust 函数不收上下文。
 - `&rt::StepFn(..)` 是 `Step<A, B>`，给出的 Rust 类型是 `rt::Word` 时也是 `Cond<A>`（不是 0 为真）。
 - 宿主函数的参数类型定用哪个（`S: Step<A, B>` 或 `C: Cond<A>`），所以生成的代码不必知道，只有声明的库也一样。

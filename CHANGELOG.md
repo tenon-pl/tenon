@@ -30,6 +30,9 @@
   Most of these were `it is generic, and rustc cannot infer its type arguments`.
 - A library type with `@clone`, a list and a map are passed by reference inside other types too, and a list, a map or a
   library type with type parameters that holds lists, options or tuples by reference (`&Dict<Arc<str>, List<i64>>`).
+- A Rust function that takes a `Step` or `Cond` of another type than the function declared is one error that names the
+  parameter and both types, compiled and in process: `` its parameter for f:num->point takes `Step<i64, Point>`, and the
+  function is passed as `Step<i64, Rc<Point>>` ... ``. It was rustc's own message.
 - An unknown name in a program that opens two modules with a function of one name is `unknown name kept`; the error
   was that the other name is ambiguous.
 - An error in an item of a library's source is at its place, `PATH:LINE:COL`, at the word it is about, in every command

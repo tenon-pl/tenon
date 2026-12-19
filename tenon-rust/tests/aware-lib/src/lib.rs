@@ -501,3 +501,61 @@ pub mod misread {
         n
     }
 }
+
+/// Functions that take a function of one type, in each way one is taken: `tests/build.rs` declares them
+/// with functions of other types.
+pub mod steps {
+    use super::misread::Tally;
+    use tenon_lang::{Cond, Cx, Error, Step};
+    use tenon_std::List;
+
+    macro_rules! steps {
+        ($($name:ident: $a:ty => $b:ty;)*) => {$(
+            pub mod $name {
+                use super::*;
+                pub fn plain<S: Step<$a, $b>>(_: &S, x: i64) -> i64 {
+                    x
+                }
+                pub fn plain_cx<S: Step<$a, $b>>(_: &Cx, _: &S, x: i64) -> Result<i64, Error> {
+                    Ok(x)
+                }
+                pub fn erased(_: &dyn Step<$a, $b>, x: i64) -> i64 {
+                    x
+                }
+                pub fn erased_cx(_: &Cx, _: &dyn Step<$a, $b>, x: i64) -> i64 {
+                    x
+                }
+                pub fn many(_: &[&dyn Step<$a, $b>], x: i64) -> i64 {
+                    x
+                }
+                pub fn many_cx<S: Step<$a, $b>>(_: &Cx, _: &[S], x: i64) -> i64 {
+                    x
+                }
+                pub fn second<S: Step<i64, i64>, T: Step<$a, $b>>(_: &Cx, _: &S, _: &T, x: i64) -> i64 {
+                    x
+                }
+            }
+        )*};
+    }
+
+    steps! {
+        nums: i64 => i64;
+        of_tally: Tally => i64;
+        to_tally: i64 => Tally;
+        tallies: Tally => Tally;
+        of_vec: Vec<i64> => i64;
+        listed: List<i64> => Tally;
+        to_text: i64 => String;
+        to_byte: i64 => u8;
+        of_two: (i64, i64) => i64;
+        to_two: i64 => (i64, String);
+    }
+
+    pub fn holds<C: Cond<i64>>(_: &C, x: i64) -> i64 {
+        x
+    }
+
+    pub fn holds_tally<C: Cond<Tally>>(_: &Cx, _: &C, x: i64) -> i64 {
+        x
+    }
+}

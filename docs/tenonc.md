@@ -146,8 +146,8 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | tuple | a tuple, each position as in this table |
 | a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) or carried by `word`, `float` or `str` as `T` or `&T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
-| function `f:A->B` without `@closure` | `&S` where `S: Step<A, B>` or `S: Cond<A>`, or `&dyn Step<A, B>`, `&dyn Cond<A>`, of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
-| function parameter written `f:A->B...` | `&[&dyn Step<A, B>]`, or `&[S]` where `S: Step<A, B>`, of any number of functions, none included |
+| function `f:A->B` without `@closure` | `&S` where `S: Step<A', B'>` or `S: Cond<A'>`, or `&dyn Step<A', B'>`, `&dyn Cond<A'>`, of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6); `A'` and `B'` are what compiled code holds the values as |
+| function parameter written `f:A->B...` | `&[&dyn Step<A', B'>]`, or `&[S]` where `S: Step<A', B'>`, of any number of functions, none included |
 | `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as the Rust type of its type (above), a text as `String`, `PathBuf` or `Arc<str>`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
 | `@literal s`, the text of a literal ([Lexical structure and syntax](syntax.md#literals) section 8) | `&str`; the result is taken as any function's (section 3.2) |
@@ -209,6 +209,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
   (extern (push x:a @mut xs:[a]) [a])      # fn push<A>(x: A, xs: &mut Vec<A>)
   ```
 - A type parameter that stands for a declared type without a type variable or a sum (`fn count<A>(xs: &[A])` declared `xs:[text]`) may have several Rust types for it, so it is written: a type variable in the declaration, the type on the path, or `@rust TYPE`.
+- A function without `@closure` is called on values as compiled code holds them, and gives such: a text is `Arc<str>`, a list std's `List<X>`, a library type without `@clone` an `Rc<T>`, several parameters a tuple. `(extern (best f:[num]->point xs:[num]) num)` fits `S: Step<List<i64>, Rc<Point>>`, and neither `Step<Vec<i64>, ..>` nor `Step<.., Point>`.
 - A library type held in an `Rc` (section 4) is not passed as `&dyn Display` or `&dyn Debug`, nor as `&dyn Trait` of a library's trait, unless it is declared `Box<dyn Trait>`: rt's impl taking such a value out (`T`) already covers those Rust types, so Rust's coherence rules allow no second one; and the generated crate may not implement rt's traits for a trait of the library (orphan rule).
 
 </details>
@@ -319,6 +320,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for f:num->num is @tail, and the Rust function takes `i64`, not a function `` | takes no function where the parameter is `@tail` |
 | `` its parameter for p:text->text is `TailParam<i64>`, and the value it is called on is held as `Arc<str>` `` | calls the `@tail` parameter on another type |
 | `` its parameter for f:num->num is a function, and the Rust function takes `i64` `` | takes no function where the parameter is one |
+| `` its parameter for f:num->point takes `Step<i64, Point>`, and the function is passed as `Step<i64, Rc<Point>>`, which takes and gives values as compiled code holds them (tenonc.md 3.1) `` | takes a `Step` or `Cond` of another type than compiled code holds the function's values as; `_` is a sum. Where a type variable is at fault, `` its parameter for f:nope->num is called on `Coin` for nope, and no type of that name is known here, so it is a type variable (tenonc.md 3.1) ``, or ``is to give `Coin` for nope`` |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | takes a closure of another parameter type than section 3.2 takes as the declared one |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | takes a closure giving a type the declared result is not passed as (section 3.1) |

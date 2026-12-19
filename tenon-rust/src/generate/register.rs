@@ -132,18 +132,17 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             let (ps, r) = p.ty.params_of();
             let pa = taken(g, ps)?;
             let pr = rust_type(g, r)?;
-            let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, tenon_lang::Step::id(f, cx), move |cx: &tenon_lang::Cx| tenon_lang::Step::name(f, cx))");
+            let step = |f: &str| format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call({f}, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, tenon_lang::Step::id({f}, cx), move |cx: &tenon_lang::Cx| tenon_lang::Step::name({f}, cx))");
             match (p.rep, p.closure) {
                 (ParamRep::Many, _) => {
                     head.push(format!("x{k}: &[tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>]"));
-                    writeln!(body, "    let s{k}: Vec<_> = x{k}.iter().map(|f| {step}).collect();").unwrap();
+                    writeln!(body, "    let s{k}: Vec<_> = x{k}.iter().map(|f| {}).collect();", step("f")).unwrap();
                     writeln!(body, "    let d{k}: Vec<&dyn tenon_lang::Step<{pa}, {pr}>> = s{k}.iter().map(|s| s as &dyn tenon_lang::Step<{pa}, {pr}>).collect();").unwrap();
                     args.push(format!("&d{k}[..]"));
                 }
                 (_, false) => {
                     head.push(format!("x{k}: {run}"));
-                    writeln!(body, "    let f = x{k};\n    let s{k} = {step};").unwrap();
-                    args.push(format!("&s{k}"));
+                    args.push(format!("&{}", step(&format!("x{k}"))));
                 }
                 (_, true) => {
                     closures = true;

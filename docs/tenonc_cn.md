@@ -146,8 +146,8 @@ r = (compile "a+b")
 | 元组 | 元组，每个位置照上表 |
 | 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）和载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
-| 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `&S`（`S: Step<A, B>` 或 `S: Cond<A>`），或 `&dyn Step<A, B>`、`&dyn Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
-| 写成 `f:A->B...` 的函数参数 | `&[&dyn Step<A, B>]`，或 `S: Step<A, B>` 的 `&[S]`，函数个数不限，可以一个也没有 |
+| 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `&S`（`S: Step<A', B'>` 或 `S: Cond<A'>`），或 `&dyn Step<A', B'>`、`&dyn Cond<A'>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节）；`A'` 和 `B'` 是编译后的代码存这些值的类型 |
+| 写成 `f:A->B...` 的函数参数 | `&[&dyn Step<A', B'>]`，或 `S: Step<A', B'>` 的 `&[S]`，函数个数不限，可以一个也没有 |
 | `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是它的类型的 Rust 类型（见上），文本是 `String`、`PathBuf` 或 `Arc<str>`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |
 | `@literal s`，字面量的文本（《[词法和语法](syntax_cn.md#literals)》 第 8 节） | `&str`；结果同别的函数的一样收（第 3.2 节） |
@@ -209,6 +209,7 @@ r = (compile "a+b")
   (extern (push x:a @mut xs:[a]) [a])      # fn push<A>(x: A, xs: &mut Vec<A>)
   ```
 - 类型参数代表的声明类型里没有类型变量也没有和类型时（`fn count<A>(xs: &[A])` 声明成 `xs:[text]`），它可能有几种 Rust 类型，所以要写出来：声明里写类型变量，路径上写类型，或写 `@rust TYPE`。
+- 不带 `@closure` 的函数收的和给出的都是编译后的代码存的值：文本是 `Arc<str>`，列表是 std 的 `List<X>`，不带 `@clone` 的库的类型是 `Rc<T>`，几个参数是元组。`(extern (best f:[num]->point xs:[num]) num)` 接得上 `S: Step<List<i64>, Rc<Point>>`，接不上 `Step<Vec<i64>, ..>` 和 `Step<.., Point>`。
 - 存在 `Rc` 里的库的类型（第 4 节）不能交给 `&dyn Display`、`&dyn Debug`，也不能交给库的 trait 的 `&dyn Trait`，除非声明成 `Box<dyn Trait>`：rt 取出这种值（`T`）的实现已经覆盖了这些 Rust 类型，Rust 的一致性规则不允许第二个；生成的 crate 也不能为库的 trait 实现 rt 的 trait（孤儿规则）。
 
 </details>
@@ -319,6 +320,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for f:num->num is @tail, and the Rust function takes `i64`, not a function `` | 参数是 `@tail`，函数在那里不收函数 |
 | `` its parameter for p:text->text is `TailParam<i64>`, and the value it is called on is held as `Arc<str>` `` | 函数调用 `@tail` 参数时给的是别的类型 |
 | `` its parameter for f:num->num is a function, and the Rust function takes `i64` `` | 参数是函数，函数在那里不收函数 |
+| `` its parameter for f:num->point takes `Step<i64, Point>`, and the function is passed as `Step<i64, Rc<Point>>`, which takes and gives values as compiled code holds them (tenonc.md 3.1) `` | 收的 `Step` 或 `Cond` 的类型不是编译后的代码存这个函数的值的类型；`_` 是和类型。错在类型变量时是 `` its parameter for f:nope->num is called on `Coin` for nope, and no type of that name is known here, so it is a type variable (tenonc.md 3.1) ``，或 ``is to give `Coin` for nope`` |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | 闭包的参数类型按第 3.2 节取不成声明的那个 |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | 闭包给出的类型是声明的结果交不成的（第 3.1 节） |

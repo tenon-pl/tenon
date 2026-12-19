@@ -538,6 +538,55 @@ fn parameter_at_fault(sig: &Sig, p: &Param, ty: &Ty, param: &str, takes: &RustTy
     variable_at_fault(sig, &[ty], takes, given, &format!("{param} takes")).or_else(known)
 }
 
+/// The `Step<A, B>` or `Cond<A>` the Rust function of `c` takes where the compiler's error `m` is that a function
+/// given is none, with what that one takes and gives, and the parameter it is given for; `at_param` is the one at the
+/// error's place. The compiler names an `rt::StepFn` by the place of its closure, and a `&dyn Step` by its type.
+fn function_given<'a>(c: &'a Call, at_param: Option<&'a Param>, m: &Value, label: &str) -> Option<(RustType, RustType, RustType, &'a Param)> {
+    let step = |t: &str| RustType::start(t.trim_start_matches(['&', '[']).trim_start_matches("dyn ")).filter(|t| matches!(&*t.head, "Step" | "Cond"));
+    let notes = m["children"].as_array()?.iter().filter_map(|n| n["message"].as_str());
+    let of_closure = notes.filter_map(|n| n.strip_prefix("required for `")?.split_once("` to implement `")).find(|(g, _)| g.trim_start_matches('&').starts_with("StepFn<{closure@"));
+    if let Some((given, takes)) = of_closure {
+        let mut place = given.split_once(": ")?.0.rsplit(':').map(str::parse::<usize>);
+        let (column, line) = (place.next()?.ok()?, place.next()?.ok()?);
+        let start = c.text.split_inclusive('\n').take(line - 1).map(str::len).sum::<usize>();
+        let at = start + c.text[start..].char_indices().nth(column - 1)?.0;
+        let p = param_of(c.sig, c.args.iter().position(|&(s, e)| s <= at && at < e)?)?;
+        let (x, gives) = c.text[at..].split_once(", x: ")?.1.split_once("| -> ")?;
+        let named = |n: &str| c.text.split_once(&format!("pub type {n} = ")).and_then(|(_, t)| RustType::start(t));
+        return Some((step(takes)?, RustType::parse(x)?.unnamed(&named), RustType::start(gives)?.args.into_iter().next()?.unnamed(&named), p));
+    }
+    let bound = m["message"].as_str()?.strip_prefix("the trait bound `").and_then(|b| b.split_once(": "));
+    let types = || label.strip_prefix("expected `")?.split_once("`, found `").map(|(t, g)| (g, t));
+    let (given, takes) = bound.filter(|(g, _)| g.contains("dyn ")).or_else(types)?;
+    let (given, takes) = (step(given)?, step(takes)?);
+    let many = || c.sig.params.iter().find(|p| p.rep == ParamRep::Many && matches!(p.ty, Ty::Fn(..)));
+    let mut parts = given.args.into_iter();
+    Some((takes, parts.next()?, parts.next()?, at_param.or_else(many)?))
+}
+
+/// Why a function given for a parameter of `c` is not what the Rust function takes there (`function_given`).
+fn function_at_fault(c: &Call, at_param: Option<&Param>, m: &Value, label: &str) -> Option<Why> {
+    let (takes, x, gives, p) = function_given(c, at_param, m, label)?;
+    let wrong = |k: usize, t: &RustType| takes.args.get(k).is_some_and(|a| !a.may_be(t));
+    let (of, to) = (wrong(0, &x), wrong(1, &gives));
+    if !of && !to && takes.head == "Step" {
+        return None;
+    }
+    let param = format!("its parameter for {}:{}", p.name, c.sig.type_text(&p.ty));
+    let (ps, r) = p.ty.params_of();
+    let ps = if let [p] = ps { p.clone() } else { Ty::Tuple(ps.iter().cloned().collect()) };
+    let variable = |wrong: bool, k: usize, t: &Ty, given: &RustType, does: &str| match wrong && has_variable(t) {
+        true => variable_at_fault(c.sig, &[t], &takes.args[k], Some(given), &format!("{param} {does}")),
+        false => None,
+    };
+    // The compiler writes a type of the library without its path too.
+    let numbered = |n: &str, c: char| n.strip_prefix(c).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let sum = p.ty.holds(false, &mut |t| (matches!(t, Ty::Sum(_) | Ty::Rec(_)) && t.opt_of().is_none() || matches!(t, Ty::Var(_))).then_some(true));
+    let own = |n: &str| sum && numbered(n, 'S');
+    let why = || format!("{param} takes `{}`, and the function is passed as `Step<{}, {}>`, which takes and gives values as compiled code holds them (tenonc.md 3.1)", takes.short(&own), x.short(&own), gives.short(&own));
+    variable(of, 0, &ps, &x, "is called on").or_else(|| variable(to, 1, r, &gives, "is to give")).or_else(|| Some(why().into()))
+}
+
 /// The reasons an error of a call gives, and whether it may follow from another error.
 struct Reasons<T> {
     whys: Vec<T>,
@@ -618,6 +667,9 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
         if !whys.is_empty() {
             return Reasons { whys, follows: false, told: true };
         }
+    }
+    if let Some(why) = function_at_fault(c, at_param, m, label) {
+        return Reasons { whys: vec![why], follows: false, told: true };
     }
     // What nothing else tells, a closure whose other branch fails leaves as the type of that.
     if passed().or(given_out) == Some("!") {
