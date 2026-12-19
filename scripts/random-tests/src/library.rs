@@ -127,6 +127,27 @@ impl<T: Dig> Dig for Option<T> {
     }
 }
 
+impl<T: Dig, E: Dig> Dig for Result<T, E> {
+    fn dig(&self) -> i64 {
+        self.as_ref().map_or_else(|e| -e.dig() - 3, |x| x.dig() + 2)
+    }
+}
+
+/// An error that only `Display` writes.
+pub struct Refused(i64);
+
+impl Make for Refused {
+    fn make(h: i64) -> Refused {
+        Refused(h.rem_euclid(100))
+    }
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "refused: {}", self.0)
+    }
+}
+
 impl<K: Dig, V: Dig> Dig for tenon_std::Dict<K, V> {
     fn dig(&self) -> i64 {
         mix(&self.iter().map(|(k, v)| k.dig() * 7 + v.dig()).collect::<Vec<_>>())
@@ -159,6 +180,12 @@ impl<T: Make> Make for [T; 2] {
 impl<T: Make> Make for Option<T> {
     fn make(h: i64) -> Option<T> {
         (h.rem_euclid(3) != 0).then(|| T::make(h + 1))
+    }
+}
+
+impl<T: Make, E: Make> Make for Result<T, E> {
+    fn make(h: i64) -> Result<T, E> {
+        if h.rem_euclid(4) != 0 { Ok(T::make(h + 1)) } else { Err(E::make(h + 2)) }
     }
 }
 
@@ -224,6 +251,11 @@ generic! {
     given<T>(x: Option<&T>) -> i64 { x.is_some() as i64 }
     present<T: Clone>(xs: &[Option<T>]) -> List<T> { xs.iter().flatten().cloned().collect() }
     named<T>(xs: Vec<(T, String)>) -> i64 { xs.len() as i64 }
+    why<T>(x: Option<T>) -> Result<T, Refused> { x.ok_or(Refused(3)) }
+    is_ok<T>(x: Result<&T, &str>) -> i64 { x.is_ok() as i64 }
+    oks<T>(xs: &[Result<T, String>]) -> i64 { xs.iter().filter(|x| x.is_ok()).count() as i64 }
+    other<T>(x: Result<T, i64>) -> Result<i64, T> { match x { Ok(x) => Err(x), Err(e) => Ok(e) } }
+    put<T>(x: T, y: &mut Result<T, i64>) { if y.is_ok() { *y = Ok(x) } }
     beside<T: Clone>(x: (&[T], i64)) -> (List<T>, i64) { (x.0.to_vec().into(), x.1) }
     stored<T: Clone>(xs: &tenon_std::Dict<i64, T>) -> List<T> { xs.iter().map(|x| x.1.clone()).collect() }
     kept<T>(xs: tenon_std::Dict<Arc<str>, Vec<T>>) -> i64 { xs.len() as i64 }

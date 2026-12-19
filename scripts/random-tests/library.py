@@ -36,7 +36,7 @@ class Choices(random.Random):
 
 
 class Ty(NamedTuple):
-    """`kind` a number type, text, list, opt, tup, dict, own (an `Own`), sum (a `Sum`) or gen (a `Generic`
+    """`kind` a number type, text, list, opt, res (a result), tup, dict, own (an `Own`), sum (a `Sum`) or gen (a `Generic`
     and its arguments)."""
 
     kind: str
@@ -96,13 +96,14 @@ class Param(NamedTuple):
 
 
 class Function(NamedTuple):
-    """`bad` is the name of the parameter it fails for where it is BAD."""
+    """`bad` is the name of the parameter it fails for where it is BAD, `soft` of the one it gives an err for."""
 
     name: str
     params: tuple
     result: object
     op: str = ""
     bad: object = None
+    soft: object = None
 
 
 def tn(t):
@@ -112,6 +113,8 @@ def tn(t):
             return f"[{tn(t.of[0])}]"
         case "opt":
             return f"{tn(t.of[0])}?"
+        case "res":
+            return f"(result {tn(t.of[0])} {tn(t.of[1])})"
         case "tup":
             return f"({', '.join(map(tn, t.of))})"
         case "dict":
@@ -147,6 +150,8 @@ def has(t, trait):
             return trait != "ord" and all(has(x, trait) for x in t.of)
         case "tup":
             return all(has(x, trait) for x in t.of)
+        case "res":
+            return False
     return True
 
 
@@ -161,6 +166,8 @@ def inner(r, t):
             return f"Vec<{inner(r, t.of[0])}>"
         case "opt":
             return f"Option<{inner(r, t.of[0])}>"
+        case "res":
+            return f"Result<{inner(r, t.of[0])}, {inner(r, t.of[1])}>"
         case "tup":
             return f"({', '.join(inner(r, x) for x in t.of)})"
     return NUMBERS[t.kind]
@@ -170,7 +177,7 @@ def dynamic(r, t):
     """`&dyn Display` or `&dyn Debug` where a value of `t` is passed as one."""
     flat = lambda t: t.kind in NUMBERS or t == TEXT or t.kind == "own" and t.of[0].clone
     forms = ["&dyn std::fmt::Display"] if flat(t) else []
-    if flat(t) or t.kind in ("list", "opt") and flat(t.of[0]):
+    if flat(t) or t.kind in ("list", "opt", "res") and all(map(flat, t.of)):
         forms.append("&dyn std::fmt::Debug")
     return r.choice(forms) if forms else None
 
@@ -184,6 +191,10 @@ def passed(r, t):
             return r.choice(["&", "&", ""]) + t.of[0].path
         case "dict":
             return r.choice(["&", ""]) + compiled(t)
+        case "res":
+            # One held in an Rc is taken by value too where the result is the parameter.
+            half = lambda x: r.choice(["&", ""]) + x.of[0].path if x.kind == "own" and x.of[0].held else inner(r, x)
+            return f"{r.choice(['', '', '&'])}Result<{half(t.of[0])}, {half(t.of[1])}>"
         case "tup":
             return f"({', '.join(inner(r, x) if held(x) else passed(r, x) for x in t.of)})"
         case "list" | "opt":
@@ -210,6 +221,9 @@ def given(r, t, top=True):
             return t.of[0].path
         case "opt":
             return f"Option<{given(r, t.of[0], False)}>"
+        case "res":
+            error = f"{CRATE}::util::Refused" if t.of[1] == TEXT and r.chance(0.5) else given(r, t.of[1], False)
+            return f"Result<{given(r, t.of[0], False)}, {error}>"
         case "tup":
             return f"({', '.join(given(r, x, False) for x in t.of)})"
         case "list":
@@ -233,6 +247,8 @@ def owned(r, t):
             return f"Vec<{owned(r, t.of[0])}>"
         case "opt":
             return f"Option<{owned(r, t.of[0])}>"
+        case "res":
+            return f"Result<{owned(r, t.of[0])}, {owned(r, t.of[1])}>"
         case "tup":
             return f"({', '.join(owned(r, x) for x in t.of)})"
     return NUMBERS[t.kind]
@@ -241,7 +257,7 @@ def owned(r, t):
 def returned(r, t):
     """A Rust type that what a `@closure` function gives is passed as."""
     # Gap: a text in a tuple is passed as an Arc<str> alone.
-    if t.kind == "tup" and r.gap():
+    if t.kind == "res" or t.kind == "tup" and r.gap():
         return owned(r, t)
     if t.kind in ("list", "opt") and t.of[0] == TEXT:
         return f"{'Vec' if t.kind == 'list' else 'Option'}<{r.choice(['String', PATHBUF, ARC])}>"
@@ -257,6 +273,8 @@ def compiled(t):
             return t.of[0].path
         case "opt":
             return f"Option<{compiled(t.of[0])}>"
+        case "res":
+            return f"Result<{compiled(t.of[0])}, {compiled(t.of[1])}>"
         case "tup":
             return f"({', '.join(map(compiled, t.of))})"
         case "list":
@@ -294,9 +312,13 @@ def opt(t):
     return Ty("opt", (t,))
 
 
+def res(t, e):
+    return Ty("res", (t, e))
+
+
 # Functions of src/library.rs that are generic in Rust: their parameters, each what is written before its name, the
 # name, and its type or that of the function it is; the result; and what the twin's definition of them is, SAME a
-# function that gives what it is given.
+# function that gives what it is given, ONE one that gives 1 for an ok and 0 for an err.
 GENERIC = {
     "count": ([("", "xs", lists(A))], NUM, "(length xs)"),
     "counted": ([("", "xs", lists(A))], NUM, "(length xs)"),
@@ -309,6 +331,11 @@ GENERIC = {
     "given": ([("", "x", opt(A))], NUM, "(case (some _) 1 none 0 x)"),
     "present": ([("", "xs", lists(opt(A)))], lists(A), "(list.filter_map SAME xs)"),
     "named": ([("", "xs", lists(Ty("tup", (A, TEXT))))], NUM, "(length xs)"),
+    "why": ([("", "x", opt(A))], res(A, TEXT), '(case (some z) (ok z) none (err "refused: 3") x)'),
+    "is_ok": ([("", "x", res(A, TEXT))], NUM, "(case (ok _) 1 (err _) 0 x)"),
+    "oks": ([("", "xs", lists(res(A, TEXT)))], NUM, "(list.sum (list.map ONE xs))"),
+    "other": ([("", "x", res(A, NUM))], res(NUM, A), "(case (ok z) (err z) (err e) (ok e) x)"),
+    "put": ([("", "x", A), ("@mut ", "y", res(A, NUM))], res(A, NUM), "(case (ok _) (ok x) (err e) (err e) y)"),
     "beside": ([("", "x", Ty("tup", (lists(A), NUM)))], Ty("tup", (lists(A), NUM)), "x"),
     "stored": ([("", "xs", Ty("dict", (NUM, A)))], lists(A), "(dict.values xs)"),
     "kept": ([("", "xs", Ty("dict", (TEXT, lists(A))))], NUM, "(dict.length xs)"),
@@ -404,10 +431,12 @@ class Library:
             return Ty("gen", (self.generics[0], self.base(), self.base()))
         if depth == 0 or p < 0.65:
             return self.base()
-        if p < 0.8:
+        if p < 0.77:
             return Ty("list", (self.ty(depth - 1, sums),))
-        if p < 0.9:
+        if p < 0.86:
             return Ty("opt", (self.ty(depth - 1, sums),))
+        if p < 0.93:
+            return Ty("res", (self.ty(depth - 1, sums), TEXT if self.chance(0.5) else self.ty(depth - 1, sums)))
         return Ty("tup", tuple(self.ty(depth - 1, sums) for _ in range(self.r.choice([2, 2, 3]))))
 
     def signature_ty(self):
@@ -698,12 +727,17 @@ class Library:
         pure = kind != "tail" and self.chance(0.3)
         numbers = [p for p in params if p.ty == NUM and "dyn" not in p.rust]
         bad = r.choice(numbers) if numbers and self.chance(0.35) else None
+        # Declared a result, an Err is a value. An error of a step has the name of its function in process alone.
+        soft = bad if bad and not library_error and kind != "tail" and result and len(result.of) < 13 and self.chance(0.5) else None
         if context and not pure:
             after = f'cx.output(&format!("{name} {{h}}\\n")); ' + after
         if library_error or bad:
             fails = {ERROR: f'{ERROR}::new("thirteen")', "String": 'format!("{h} is bad")', "&'static str": '"thirteen"', "std::num::TryFromIntError": "u8::try_from(-1i64).unwrap_err()"}
             error = ERROR if library_error or context and self.chance(0.5) else r.choice(list(fails)[1:])
             gives, make = f"Result<{gives}, {error}>", f"Ok({make or '()'})"
+            if soft:
+                bad_result = res(result, TEXT)
+                declared = Ty("tup", (bad_result, *declared.of[1:])) if kind == "mut" else bad_result
             if bad:
                 body = f"if {bad.dig} == {BAD} {{ return Err({fails[error]}); }} " + body
         taken = [f"cx: {CX}"] * context + ["mut " * (mutable and p.name == "f") + f"{p.name}: {p.rust}" for p in params]
@@ -715,7 +749,7 @@ class Library:
         if op:
             text = (f"(prefix 7 {op})\n" if prefix else f"(infix {r.choice(['left', 'right'])} 5 {op})\n") + text
         self.add(text, rust, [op or name], module=module)
-        self.functions.append(Function(op or name, tuple(params), declared, op, bad and bad.name))
+        self.functions.append(Function(op or name, tuple(params), declared, op, None if soft or not bad else bad.name, soft and soft.name))
 
     def mutable_param(self, k):
         """A `@mut` parameter, and the Rust that changes it."""
@@ -739,7 +773,7 @@ class Library:
         flat = [NUM, NUM, TEXT, Ty("f64"), *owns]
         t = self.r.choice(flat)
         in_tuple = self.r.choice([x for x in flat if not held(x)])
-        return self.r.choice([t, t, t, Ty("list", (t,)), Ty("opt", (t,)), Ty("tup", (in_tuple, TEXT))])
+        return self.r.choice([t, t, t, Ty("list", (t,)), Ty("opt", (t,)), Ty("tup", (in_tuple, TEXT)), res(t, self.r.choice([TEXT, NUM]))])
 
     def borrowed(self, k):
         """A parameter that the result borrows, the result's type and Rust type, and the Rust that gives it."""
@@ -798,6 +832,8 @@ class Library:
         path = "cx::" * (which not in ("mapped", "summed") and self.chance(0.4)) + which
         if twin and "SAME" in twin:
             twin = f"(def (same{name} x) x)\n{twin.replace('SAME', f'same{name}')}"
+        if twin and "ONE" in twin:
+            twin = f"(def (one{name} x) (case (ok _) 1 (err _) 0 x))\n{twin.replace('ONE', f'one{name}')}"
         self.add(f"(extern @rust {CRATE}::util::{path} ({name} {head}) {tn(within(result, t))})", "", [name], twin)
         self.shapes.append((name, params, result, None if t == A else t))
 
@@ -845,6 +881,9 @@ class Library:
                 return f"(length {e})"
             case "opt":
                 return f"(case (some _) 1 none 0 {e})"
+            case "res":
+                ys = [self.fresh("y") for _ in t.of]
+                return f"(case (ok {ys[0]}) {self.number_of(ys[0], t.of[0])} (err {ys[1]}) (-1) - {self.number_of(ys[1], t.of[1])} {e})"
             case "dict":
                 return f"(dict.length {e})"
             case "own":
@@ -879,6 +918,8 @@ class Library:
                 return f"[{self.made_of(n, t.of[0])}]"
             case "opt":
                 return f"(some {self.made_of(n, t.of[0])})"
+            case "res":
+                return f"(if ({n} % 2 == 0) (ok {self.made_of(n, t.of[0])}) (err {self.made_of(n, t.of[1])}) 0)"
             case "tup":
                 return f"({', '.join(self.made_of(n, x) for x in t.of)})"
             case "own":
@@ -896,7 +937,7 @@ class Library:
 
     def typed(self, e, t):
         """`e`, its type written where nothing else may tell it."""
-        if "none" not in e and not any(s.name[0] == "(" for s in self.sums):
+        if not re.search(r"\bnone\b|\((ok|err) ", e) and not any(s.name[0] == "(" for s in self.sums):
             return e
         name = self.fresh("a")
         self.lines.append(f"(def ({name} x:{tn(t)}) x)")
@@ -933,6 +974,9 @@ class Library:
                 return f"{both[0]}{', '.join(self.expr(t.of[0], less, fresh) for _ in range(r.choice([1, 2, 2, 3]) if depth else 1))}{both[1]}"
             case "opt":
                 return "none" if self.chance(0.2) else f"(some {self.expr(t.of[0], less, fresh)})"
+            case "res":
+                tag, x = r.choice([("ok", t.of[0]), ("ok", t.of[0]), ("err", t.of[1])])
+                return f"({tag} {self.expr(x, less, fresh)})"
             case "tup":
                 return f"({', '.join(self.expr(x, less if len(t.of) < 9 else 0, fresh) for x in t.of)})"
             case "dict":
@@ -967,7 +1011,7 @@ class Library:
         for p in f.params:
             if p.fn:
                 args += [self.function_value(*p.fn) for _ in range(self.r.choice([0, 1, 1, 2, 3]) if p.written.endswith("...") else 1)]
-            elif bad and p.name == f.bad:
+            elif bad and p.name == f.bad or p.name == f.soft and self.chance(0.4):
                 args.append(str(BAD))
             else:
                 args.append(stale[1] if stale and p == stale[0] else self.expr(p.ty, depth, p.takes))
@@ -1118,7 +1162,7 @@ class Library:
         """The text of each .tn of the library, or of its twin, by its module's name."""
         dict_module = "(import @qualified std.dict)\n" * ("dict" not in self.without)
         crate = f'(crate "{CRATE}" @path "../crate")\n(rust {self.rust})\n'
-        heads = {"": f"(import std.num)\n(import std.io)\n(import std.list)\n(import std.opt)\n(import std.f64)\n{dict_module}", "s": "(import std.num)\n"}
+        heads = {"": f"(import std.num)\n(import std.io)\n(import std.list)\n(import std.opt)\n(import std.result)\n(import std.f64)\n{dict_module}", "s": "(import std.num)\n"}
         heads["x"] = f"{heads['']}(import {self.name})\n"
         out = {m: heads[m[len(self.name):]] + crate for m in self.modules()}
         for i in self.items:
