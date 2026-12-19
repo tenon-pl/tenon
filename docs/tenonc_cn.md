@@ -313,7 +313,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for @literal s is `String`, and the text of a literal is `&str` (tenonc.md 3.1) `` | 转换字面量的函数，收的不是 `&str` |
 | `` it is generic: write its type arguments on the path ... `` | 泛型，路径上没写类型实参，也没有可以写 `@rust TYPE` 的参数（`fn width<T>() -> i64`） |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
-| `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |
+| `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同，运行的上下文不计；这个函数只报这一个错误 |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | 第 3.1 节的表以外的参数 |
 | `` its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1) ``, `` it gives `bool`, which is not taken as num (tenonc.md 3.2) `` | 数不是它的类型的那个 Rust 类型，在列表、option、元组、`@mut` 的副本或闭包里也是（第 3.1 节） |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |

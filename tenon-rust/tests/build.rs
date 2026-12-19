@@ -397,6 +397,29 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
     );
 }
 
+/// A function declared with another number of parameters than it takes, the run's context not
+/// counted, is one error, whatever its other parameters are taken for.
+#[test]
+fn another_number_of_parameters_is_one_error() {
+    let line = |name: &str, path: &str, sig: &str, n: usize, takes: usize| format!("unfit_count.{name}: the Rust function {path} does not fit the declaration ({name} {sig}: the number of its parameters is not the declaration's {n} (it takes {takes})");
+    let errors = [
+        line("each", "aware_lib::each", "fs:num->num... x:num y:num) [num]", 3, 2),
+        line("times", "aware_lib::times", "fs:num->num... x:num y:num) num", 3, 2),
+        line("added", "aware_lib::context::added", "a:num) num", 1, 2),
+        line("turned", "aware_lib::context::turned", "@mut @rust Vec<i64> l:[num] n:num) (num, [num])", 2, 1),
+        line("alike", "tenon_lang::rt::eq", "a:num) num", 1, 2),
+        line("depth", "aware_lib::context::depth", "a:num) num", 1, 0),
+        line("mark", "aware_lib::context::mark", "a:num)", 1, 0),
+    ];
+    for command in ["build", "tenon"] {
+        let found = tenonc_errors(command, "tests/plain/unfit_count_prog.tn", &format!("unfit-count-{command}"));
+        assert_eq!(found.len(), errors.len(), "{found:#?}");
+        for (f, e) in found.iter().zip(&errors) {
+            assert_eq!(f.replace("(expected a tuple with 2 elements, found one with 3 elements)", "(it takes 2)"), *e);
+        }
+    }
+}
+
 /// The function of a literal takes the text as `&str`, compiled and in process.
 #[test]
 fn a_function_of_literals_that_does_not_fit_is_named() {

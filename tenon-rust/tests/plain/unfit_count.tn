@@ -1,0 +1,22 @@
+# Functions of aware-lib (tests/aware-lib) declared with another number of parameters than they take besides
+# the run's context.
+
+(import num)
+(import io)
+(import list)
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib)
+# One more.
+(extern (each fs:num->num... x:num y:num) [num])
+# One fewer.
+(extern (times fs:num->num... x:num y:num) num)
+# One fewer.
+(extern @rust aware_lib::context::added (added a:num) num)
+# One more.
+(extern @rust aware_lib::context::turned (turned @mut @rust Vec<i64> l:[num] n:num) (num, [num]))
+# One of two.
+(extern @rust tenon_lang::rt::eq (alike a:num) num)
+# One of one.
+(extern @rust aware_lib::context::depth (depth a:num) num)
+# None of one.
+(extern @rust aware_lib::context::mark (mark a:num))

@@ -14,6 +14,8 @@
 - A library function that takes the run's context may give what borrows it, such as an `impl Iterator`.
 - `tenon_lang::rt::eq`, `rt::display` and `rt::debug` of an `impl` are called for a `@clone` type, and one carried by
   `word`, `float` or `str`, as they are written in the docs, without the type argument on the path.
+- A library function that takes another number of parameters than declared is one error, also where it takes the
+  run's context.
 - A Rust type carried by `word`, `float` or `str`, also one of another crate such as `String`, is passed and given in
   every place a signature has, in lists, options and tuples, as a `@mut` copy, by a `@closure` function and by a
   literal. It implements what its carrier asks for and no longer `tenon_lang::rt::Out`.

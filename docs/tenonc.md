@@ -313,7 +313,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for @literal s is `String`, and the text of a literal is `&str` (tenonc.md 3.1) `` | converts a literal and takes another type than `&str` |
 | `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and no parameter `@rust TYPE` could be written on (`fn width<T>() -> i64`) |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
-| `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |
+| `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters, the run's context not counted; the function's only error |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |
 | `` its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1) ``, `` it gives `bool`, which is not taken as num (tenonc.md 3.2) `` | a number of another Rust type than its type's, also inside a list, an option, a tuple, a `@mut` copy or a closure (section 3.1) |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |

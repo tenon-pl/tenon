@@ -31,6 +31,8 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     let mut out = String::new();
     let mut seen: Vec<String> = Vec::new();
     let mut named: Vec<&str> = Vec::new();
+    // With another number of parameters each is taken for the next one's.
+    let mut miscounted: Vec<&str> = Vec::new();
     let mut errors = 0;
     for v in &messages {
         let m = &v["message"];
@@ -48,10 +50,13 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
             (None, Some(c)) => {
                 let label = primary(m).and_then(|s| s["label"].as_str()).unwrap_or_default();
                 let (why, follows) = explained(c, at.unwrap_or(0), m, label);
-                if follows && named.contains(&c.name.as_str()) {
+                if follows && named.contains(&c.name.as_str()) || miscounted.contains(&c.name.as_str()) {
                     continue;
                 }
                 named.push(&c.name);
+                if why.contains(COUNT) {
+                    miscounted.push(&c.name);
+                }
                 format!("{why}\n")
             }
             _ if ours(v) && !unfit.is_empty() => continue,
@@ -372,6 +377,36 @@ fn written(sig: &tenon_lang::Sig) -> String {
     }
 }
 
+const COUNT: &str = "the number of its parameters is not the declaration's";
+
+/// How many parameters after the run's context the Rust function takes that the message `msg` says
+/// `rt::host` cannot call: `the trait bound `fn(&Cx<'b>, _) -> _ {PATH}: Host<..>` is not satisfied`.
+fn taken(msg: &str) -> Option<usize> {
+    let (sig, _) = msg.strip_prefix("the trait bound `")?.split_once("}: Host<").or_else(|| msg.strip_prefix("the trait bound `")?.split_once("}: tenon_lang::rt::Host<"))?;
+    let from = sig.find("fn(")? + "fn(".len();
+    let b = sig.as_bytes();
+    let (mut depth, mut params, mut start) = (0, Vec::new(), from);
+    for i in from..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'<' => depth += 1,
+            b'>' if b[i - 1] == b'-' => {}
+            b')' if depth == 0 => {
+                params.push(sig[start..i].trim());
+                break;
+            }
+            b')' | b']' | b'>' => depth -= 1,
+            b',' if depth == 0 => {
+                params.push(sig[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    params.retain(|p| !p.is_empty());
+    let context = params.first().is_some_and(|p| p.starts_with('&') && p.contains("Cx<"));
+    Some(params.len() - context as usize)
+}
+
 /// The message of the compiler's error `m` at byte `at` inside the call `c`, `label` what it says
 /// there, and whether it follows from another error of the call: a copy of a `@mut` argument
 /// inferred as `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds
@@ -429,7 +464,10 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let named = at_param.and_then(|p| Some((p.rust?, sig.type_text(&p.ty))));
     let expected_ty = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `")).map(|(t, _)| t);
     let missing = matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412");
-    let why = if let (Some((t, _)), true) = (&named, missing) {
+    let context = |t: &str| t.starts_with('&') && t.contains("Cx<");
+    let why = if passed().or(expected_ty).is_some_and(context) {
+        format!("{COUNT} {} (it takes {})", params().count(), params().count() - 1)
+    } else if let (Some((t, _)), true) = (&named, missing) {
         format!("{param} is written @rust {t}, and there is no such Rust type ({msg})")
     } else if let (Some((t, _)), "E0308", Some(ty)) = (&named, code, expected_ty) {
         format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
@@ -471,7 +509,9 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     } else if code == "E0061" || label.starts_with("expected a tuple with") {
         let n = params().count();
         let what = if code == "E0061" { msg } else { label };
-        format!("the number of its parameters is not the declaration's {n} ({what})")
+        format!("{COUNT} {n} ({what})")
+    } else if let Some(n) = taken(msg).filter(|n| *n != c.args.len()) {
+        format!("{COUNT} {} (it takes {n})", params().count())
     } else if msg.contains("closure, found `StepFn") || msg.contains("closure, found `&StepFn") {
         format!("{callback} is a Rust closure (`impl Fn`): write @closure before it")
     } else if let Some(ty) = passed() {
