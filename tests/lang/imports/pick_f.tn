@@ -1,0 +1,3 @@
+# Functions of names that pick_g.tn has too: see modules-by-types.tn.
+(def (wrapped o:num??) (case none 10 _ 11 o))
+(def (thrice l:[num] n:num m:[num]) (list.length l) + (list.length m) + n)

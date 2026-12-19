@@ -485,3 +485,41 @@ ox = (opt.some 4)
 # expect warning: z: variable q is bound and never read
 # expect warning: z: (x empty) does not read the previous step's output, which is dropped
 # expect value: 1
+
+# ---
+# y and x are one type, so y is the function tw2 takes or the function that always gives it, as a num is:
+# no type tells which tw2.
+(import imports.flow)
+(import imports.rnd_a)
+(import imports.rnd_b)
+(def @inline (z x:_ y:_) ((case (some v) y none x), (tw2 y x)))
+1
+
+# expect error: 6:54: def @inline (z x y): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
+
+# ---
+(import imports.flow)
+(import imports.rnd_a)
+(import imports.rnd_b)
+(def @inline (z x:num y:num) ((case (some v) y none x), (tw2 y x)))
+1
+
+# expect error: 4:58: def @inline (z x y): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them
+
+# ---
+(import imports.flow)
+(import imports.rnd_a)
+(import imports.rnd_b)
+(def (z x y) ([x, y], (tw2 y x)))
+1
+
+# expect error: 4:24: def (z x y): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE
+
+# ---
+(import imports.flow)
+(import imports.rnd_a)
+(import imports.rnd_b)
+(def (z x) (tw2 x x))
+1
+
+# expect error: 4:13: def (z x): tw2 is imports.rnd_a.tw2 (x:num y:num) num or imports.rnd_b.tw2 (f:num->num x:num) num here, and the types do not tell which: write one of them, or x:TYPE

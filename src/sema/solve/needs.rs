@@ -102,6 +102,9 @@ impl Solver {
                         }
                         return why;
                     }
+                    if t.is_open(b) && p.curried.is_some() && lacked.len() > 1 {
+                        return missing(t);
+                    }
                     match equal(t, b, takes) {
                         true => result,
                         false => {

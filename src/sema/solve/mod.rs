@@ -10,6 +10,7 @@
 //! - `roles.rs`: which `@junction` and `@convert` may be the one.
 //! - `types.rs`: types, unification.
 //! - `needs.rs`: which implementations cannot be there.
+//! - `search.rs`: whether one of several functions of one name fits its use in some way.
 //! - `pairs.rs`: questions about two types alone.
 //!
 //! The implementations a call needs decide no type, but that a function of several of one name is out
@@ -19,6 +20,7 @@ mod needs;
 mod pairs;
 mod roles;
 mod run;
+mod search;
 mod stuck;
 #[cfg(test)]
 mod tests;

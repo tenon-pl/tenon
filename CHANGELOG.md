@@ -14,6 +14,10 @@
   one in its patterns where the `def` used something defined after the tag.
 - `(v, k) = ...` in a branch of `case` that binds `v` now gives that `v` a new value; it bound another variable
   that nothing read.
+- Among functions of one name of several opened modules, one is ruled out only where no types for what is still
+  unknown let it fit: `(def (f x) (tw x x))`, where one `tw` takes `x:num y:num` and the other `f:num->num x:num`,
+  was taken as the first and is now an error that asks which, as with `x:num` written. A `num?` fits no `num??`
+  there.
 - A name that the pattern of a `case` branch binds, or a parameter of a method of an `impl`, is no use of a
   global variable of that name defined later in the text, which was reported as items that use each other.
 - Among functions of one name of several opened modules, a written argument that reads no value, a variable or a

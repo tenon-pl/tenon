@@ -1,0 +1,3 @@
+# See pick_f.tn.
+(def (wrapped l:[num?]) (list.length l) + 20)
+(def (thrice k:num n:num m:[num]) (list.length m) + n + k)

@@ -637,3 +637,32 @@ l = [(a 1)]
 [["a"], ["b"]] |> tally
 
 # expect error: 5:19: imports.pick_e.tally gets [[text]] by @junction apply and @junction map alike: write (imports.pick_e.tally X), X the whole [[text]]
+
+# ---
+# No @convert is between two types of one constructor, so num? goes to [num?] and to no num??.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(print (wrapped (opt.some 1)))
+
+# expect stderr: 21
+
+# ---
+# A value of unknown type may go to each of two places in a way of its own: x is the num that goes to
+# [num] through a @convert, for the one, or as it is, for the other, as with x:num written.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(def (f x) (thrice x x 1))
+1
+
+# expect error: 6:13: def (f x): thrice is imports.pick_f.thrice (l:[num] n:num m:[num]) num or imports.pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them, or x:TYPE
+
+# ---
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(def (f x:num) (thrice x x 1))
+1
+
+# expect error: 4:17: def (f x): thrice is imports.pick_f.thrice (l:[num] n:num m:[num]) num or imports.pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them

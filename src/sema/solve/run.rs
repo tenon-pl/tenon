@@ -3,6 +3,7 @@
 //! that are stuck (`stuck.rs`), and again.
 
 use super::roles::{Candidate, Site, one_param, ways, wraps};
+use super::search::goes;
 use super::stuck::Rank;
 use super::{Choice, Error, Fault, Field, Id, Kind, Outcome, Owner, Pick, Reader, Reading, Reads, Solver, T, Untold, Why};
 use crate::types::Ty;
@@ -252,17 +253,12 @@ impl Solver {
     fn fits(&mut self, p: &Pick, c: &Choice, joined: bool) -> Result<(), Why> {
         let roles = self.roles.clone();
         let value = self.no_function(p.used);
-        self.types.trial(|t| {
+        let found = self.types.trial(|t| {
             let all = t.fresh(&c.types);
             let parts = t.parts(all).to_vec();
             let (params, result) = parts.split_at(parts.len() - 1 - c.needs.len());
             let result = result[0];
-            let goes = |t: &mut super::Types, from: T, to: T, plain: bool| {
-                if t.trial(|t| t.unify(from, to).is_ok()) {
-                    return t.unify(from, to).is_ok();
-                }
-                joined && !plain && !roles.converts(t, from, to).is_empty()
-            };
+            let goes = |t: &mut super::Types, from: T, to: T, plain: bool| goes(t, &roles, from, to, joined, plain);
             for (k, a) in p.args.iter().enumerate() {
                 if c.many.is_some_and(|m| k >= m) {
                     continue;
@@ -323,7 +319,17 @@ impl Solver {
                 return Err(Why::Used);
             }
             Ok(())
-        })
+        });
+        // That took the first way for each value of unknown type.
+        match found {
+            Err(_) if self.waits_open(p) && self.may_fit(p, c, joined) => Ok(()),
+            found => found,
+        }
+    }
+
+    /// Whether `p` is chosen by a value of unknown type.
+    fn waits_open(&self, p: &Pick) -> bool {
+        p.args.iter().chain(&p.gives_alike).flatten().chain(&p.before).any(|t| self.types.is_open(*t))
     }
 
     fn look_give(&mut self, id: Id, from: T, to: T, equal: bool, alone: bool) -> Look {

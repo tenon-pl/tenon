@@ -220,6 +220,11 @@ impl Roles {
         all.clone().filter(|c| !self.converts.all[*c].out_of_convert(types, from, to) && may(types, *c)).collect()
     }
 
+    /// How many `@convert`s there are, `convert` taking each by its place.
+    pub(super) fn all_converts(&self) -> usize {
+        self.converts.all.len()
+    }
+
     /// Makes the types of the `@convert` `c` those of `from` and `to`.
     pub(super) fn convert(&self, types: &mut Types, c: usize, from: T, to: T) -> Option<Use> {
         let o = self.converts.all[c].open(types);
