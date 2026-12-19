@@ -292,8 +292,9 @@ fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) 
         writer::Writer::new(&c.defs, 0, &inlines).inline(d).and_then(|f| check::code(&f.code)).map_err(|e| at(d, e))?;
     }
     for d in inline.iter().chain(&others) {
-        let roles = crate::sema::roles::applying(&c.defs, d.text);
-        taken(choices::of_def(&c.defs, d, &roles, &inlines)).map_err(|e| at(d, e))?;
+        if let Some(roles) = roles_of(c, d.text) {
+            taken(choices::of_def(&c.defs, d, &roles, &inlines)).map_err(|e| at(d, e))?;
+        }
     }
     // One expanded in another is checked there.
     let inline = inline.into_iter().rev().filter(|d| !inlines.expanded.borrow().contains(&(Arc::as_ptr(d) as usize)));
@@ -310,9 +311,19 @@ pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = us
     let (inlines, steps) = (Inlines::default(), choices::Steps::new(c));
     for t in c.program[from..].iter().filter(|t| t.run) {
         let module = if t.seq == 0 { c.globals.space.own } else { c.seqs[t.seq - 1] };
-        taken(steps.find(&t.pipe, module, &crate::sema::roles::applying(&c.defs, module), &inlines))?;
+        if let Some(roles) = roles_of(c, module) {
+            taken(steps.find(&t.pipe, module, &roles, &inlines))?;
+        }
     }
     check::tops(&tops(c, from, before, &inlines)?)
+}
+
+/// The definitions the sites of `module` chose from; none where another module's text has defined one of them
+/// anew since, as the sites keep what they took of those before.
+#[cfg(debug_assertions)]
+fn roles_of(c: &super::program::Compiled, module: crate::sym::Sym) -> Option<Arc<[Arc<Def>]>> {
+    let roles = crate::sema::roles::applying(&c.defs, module);
+    roles.iter().all(|d| d.text == d.module || d.text == module).then_some(roles)
 }
 
 /// An error where `found` is a site that takes another `@junction` or `@convert` than it is to.

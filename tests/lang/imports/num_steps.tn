@@ -1,0 +1,4 @@
+(import imports.num_step)
+(def (inc n:num) n + 1)
+(def (two n:num) n |> inc |> inc)
+(print (1 |> two))

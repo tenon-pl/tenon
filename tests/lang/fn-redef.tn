@@ -475,3 +475,22 @@ cap = 0
 (def (b n:num) (m n) + (a 0))
 
 # expect error: 2:30: m is @inline, a macro put in place where it is written, so it is used only after its definition: define it before this item, or without @inline
+
+# ---
+# A module keeps the junctions it was read with, where the program defines them anew with other types.
+(import imports.num_steps)
+(import imports.num_step)
+(def @export @junction (imports.num_step.apply step l:[num]) (step l))
+(print (two 1) ([1] |> list.length))
+
+# expect stderr: 3
+# expect stderr: 3 1
+
+# ---
+(import imports.num_steps)
+(import imports.num_step)
+(def @export @junction (imports.num_step.call step:num->num x:num) 10 * (step x))
+(print (two 1) (1 |> inc))
+
+# expect stderr: 3
+# expect stderr: 3 20
