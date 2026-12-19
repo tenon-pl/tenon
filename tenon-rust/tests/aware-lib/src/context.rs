@@ -150,3 +150,15 @@ pub fn loud(_: &Cx, a: i64, s: &mut str) {
 pub fn with_more(cx: &Cx, l: &mut impl Extend<i64>, n: i64) {
     l.extend([n, depth(cx)]);
 }
+
+/// Reads the context while its items are read.
+pub fn depths(cx: &Cx, n: i64) -> impl Iterator<Item = i64> {
+    (0..n).map(|k| k + 10 * depth(cx))
+}
+
+pub fn words<'a>(cx: &Cx, s: &'a str) -> Result<impl Iterator<Item = (&'a str, i64)>, String> {
+    match s.is_empty() {
+        true => Err("no words".into()),
+        false => Ok(s.split(' ').map(|w| (w, depth(cx)))),
+    }
+}

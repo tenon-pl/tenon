@@ -1567,7 +1567,7 @@ Every builtin function (std's and each host's) is called as `rt::wrap(rt::host(c
 
 **Context and result**
 
-- `rt::host` decides whether to pass `&Cx` by the function's Rust signature.
+- `rt::host` decides whether to pass `&Cx` by the function's Rust signature. What the function gives may borrow the context.
 - Where an argument becomes the parameter's type only by a coercion (a `@mut @rust Vec<T>` one passed as `&mut [T]`, the one function of a `p...`), the call says how many arguments there are, `rt::host::<_, (_, _), _>(cx, PATH, (a, b))`: with them rustc knows the function's parameters before it checks the arguments, also where the first is `&Cx`.
 - `rt::wrap(..).ok("M.NAME")` takes the result (`M.NAME` names the item in the errors of a build only, [Using Rust libraries: tenonc](tenonc.md#unfit) section 3.3; the compiled program keeps no such text):
   - `Result<T, tenon_lang::Error>` as is;

@@ -221,6 +221,7 @@ r = (compile "a+b")
 
 - 列表在调用后马上照各项来的顺序收齐：迭代器不结束时调用也不返回，`HashMap`、`HashSet` 照它们自己的顺序给出各项。
 - 多于 12 个位置的元组按值给出，在第 3.1 节收它的那些地方。
+- 函数给出的值可以借用它收下的运行上下文（`fn depths(cx: &Cx, n: i64) -> impl Iterator<Item = i64>`）：列表在调用还拿着上下文时收齐。
 - 各行可以任意层嵌套：`[(text, num)]` 可以是 `Vec<(String, i64)>`，`[text]?` 可以是 `Option<Vec<String>>`。
 - 借自参数的值在调用后马上复制：数、文本（`&str`、`&String`、`&Box<str>`、`&Path`、`&PathBuf`）、元组、实现 `Clone` 的类型（带 `@clone` 的库的类型，第 4 节）的引用；`&[X]`、`&Vec<X>` 作列表，`Option<&X>` 作 option。不带 `@clone` 的库的类型的引用接不上（`fn first(ps: &[Point]) -> &Point`）。
 

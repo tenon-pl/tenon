@@ -221,6 +221,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 
 - A list is collected from all the items right after the call, in the order they come: an iterator that never ends makes the call never return, and a `HashMap` or `HashSet` gives its items in its own order.
 - A tuple of more than 12 positions is given by value, where section 3.1 takes one.
+- What the function gives may borrow the context of the run that it takes (`fn depths(cx: &Cx, n: i64) -> impl Iterator<Item = i64>`): the list is collected while the call has it.
 - The rows nest to any depth: `[(text, num)]` may be `Vec<(String, i64)>`, `[text]?` may be `Option<Vec<String>>`.
 - A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 

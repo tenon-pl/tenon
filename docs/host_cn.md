@@ -1567,7 +1567,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 
 **上下文和结果**
 
-- `rt::host` 按函数的 Rust 签名决定传不传 `&Cx`。
+- `rt::host` 按函数的 Rust 签名决定传不传 `&Cx`。函数给出的值可以借用这个上下文。
 - 某个实参只有经过强制转换才成为参数的类型时（`@mut @rust Vec<T>` 的实参作为 `&mut [T]`，`p...` 的那一个函数），调用写出实参的个数，`rt::host::<_, (_, _), _>(cx, PATH, (a, b))`：有了个数，rustc 在检查实参之前就知道函数的参数类型，第一个参数是 `&Cx` 时也一样。
 - `rt::wrap(..).ok("M.NAME")` 收结果（`M.NAME` 只在构建的错误里指出这一项，《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节；编译后的程序不留这段文字）：
   - `Result<T, tenon_lang::Error>` 原样；

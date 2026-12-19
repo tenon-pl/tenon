@@ -45,6 +45,10 @@
 (extern (loud a:num @mut @rust String s:text) text)
 # l with n and the depth after it, l an impl Extend.
 (extern (with_more @mut @rust Vec<i64> l:[num] n:num) [num])
+# The numbers from 0 below n, and 10 for each deeper, read of the context one by one.
+(extern (depths n:num) [num])
+# The words of s, each with the depth; an error where s is empty.
+(extern (words s:text) [(text, num)])
 # The characters of s and the depth, s passed as the Rust type written.
 (extern (chars_of @rust &str s:text) num)
 # f of x one deeper.

@@ -230,11 +230,11 @@ fn functions_take_the_context_or_not_compiled_and_in_process() {
     const CONTEXT: &str = "0 7 depth 0\nmark 0\ntop 0\nSome(\"s\") [1, 2]\n3 3 2 2 one (2, [1]) 3\n\
         mark 1\nin 1\n1 depth 1 103 4 ab1 11 2m at 1\n6\nmark 2\nin 2\n2 depth 2 203 5 ab2 21 3m at 2\n7\n\
         1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 4m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n\
-        (0, [2, 1]) [1, 2, 0]\n(1, [2, 1]) [1, 2, 1]\n1 AB ab\n";
+        (0, [2, 1]) [1, 2, 0] [0, 1, 2] [(a, 0), (b, 0)]\n(1, [2, 1]) [1, 2, 1] [10, 11, 12] [(a, 1), (b, 1)]\n1 AB ab\n1\n";
     let (_, exe) = build("context_prog");
     assert_eq!(failing(&exe, &[]), format!("{CONTEXT}3 is odd at depth 1\n"));
     let (_, tenon) = tenonc("tenon", "tests/plain/context_prog.tn", &["--name", "tenon-context"], "tenon-context", "tenon-context");
-    assert_eq!(failing(&tenon, &["tests/plain/context_prog.tn"]), format!("{CONTEXT}context_prog.tn:24:16: context.even: 3 is odd at depth 1\n"));
+    assert_eq!(failing(&tenon, &["tests/plain/context_prog.tn"]), format!("{CONTEXT}context_prog.tn:25:16: context.even: 3 is odd at depth 1\n"));
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             "unfit.zero: the Rust function plain_lib::muts::zero does not fit the declaration (zero @mut xs:[num]) [num]: its parameter for xs:[num] is `&mut [i64]`, which the value is not passed as: write @rust Vec<i64> before it (tenonc.md 3.1)".to_string(),
             "unfit.lower: the Rust function plain_lib::muts::lower does not fit the declaration (lower @mut s:text) text: its parameter for s:text is `&mut str`, which the value is not passed as: write @rust String before it (tenonc.md 3.1)".to_string(),
             "unfit.figure_text: the Rust function plain_lib::dyns::figure does not fit the declaration (figure_text w:num h:num) text: it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4)".to_string(),
-            format!("unfit.risky: {unfit}::risky does not fit the declaration (risky x:num) num: the trait bound `unsafe fn(i64) -> i64 {{risky}}: Host<_, _>` is not satisfied: the trait `Host<_, _>` is not implemented for fn item `unsafe fn(i64) -> i64 {{risky}}`"),
+            format!("unfit.risky: {unfit}::risky does not fit the declaration (risky x:num) num: the trait bound `unsafe fn(i64) -> i64 {{risky}}: Host<'_, '_, _, _>` is not satisfied: the trait `Host<'_, '_, _, _>` is not implemented for fn item `unsafe fn(i64) -> i64 {{risky}}`"),
             format!("unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
             format!("unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),

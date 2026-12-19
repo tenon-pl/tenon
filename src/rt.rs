@@ -347,16 +347,16 @@ impl<A, B: Word, F: Fn(&Cx, &A) -> Result<B, Error>, T: Into<String>, N: Fn(&Cx)
 }
 
 /// The call of a host function `f` on `args` (a tuple), its context given first where it
-/// takes one (`WithCx`), else left out (`NoCx`).
+/// takes one (`WithCx`), else left out (`NoCx`); what it gives may borrow the context.
 #[inline(always)]
-pub fn host<M, Args, F: Host<M, Args>>(cx: &Cx, f: F, args: Args) -> F::Out {
+pub fn host<'c, 's: 'c, M, Args, F: Host<'c, 's, M, Args>>(cx: &'c Cx<'s>, f: F, args: Args) -> F::Out {
     f.host(cx, args)
 }
 
 /// A function of Rust callable on a tuple of arguments, with or without the context first.
-pub trait Host<M, Args> {
+pub trait Host<'c, 's: 'c, M, Args> {
     type Out;
-    fn host(&self, cx: &Cx, args: Args) -> Self::Out;
+    fn host(&self, cx: &'c Cx<'s>, args: Args) -> Self::Out;
 }
 
 pub struct WithCx;
@@ -364,19 +364,19 @@ pub struct NoCx;
 
 macro_rules! hosts {
     ($(($($a:ident $k:tt),*)),*) => {$(
-        impl<F, R, $($a),*> Host<WithCx, ($($a,)*)> for F where F: Fn(&Cx, $($a),*) -> R {
+        impl<'c, 's: 'c, F, R, $($a),*> Host<'c, 's, WithCx, ($($a,)*)> for F where F: Fn(&'c Cx<'s>, $($a),*) -> R {
             type Out = R;
             #[inline(always)]
             #[allow(unused_variables)]
-            fn host(&self, cx: &Cx, args: ($($a,)*)) -> R {
+            fn host(&self, cx: &'c Cx<'s>, args: ($($a,)*)) -> R {
                 self(cx, $(args.$k),*)
             }
         }
-        impl<F, R, $($a),*> Host<NoCx, ($($a,)*)> for F where F: Fn($($a),*) -> R {
+        impl<'c, 's: 'c, F, R, $($a),*> Host<'c, 's, NoCx, ($($a,)*)> for F where F: Fn($($a),*) -> R {
             type Out = R;
             #[inline(always)]
             #[allow(unused_variables)]
-            fn host(&self, _: &Cx, args: ($($a,)*)) -> R {
+            fn host(&self, _: &'c Cx<'s>, args: ($($a,)*)) -> R {
                 self($(args.$k),*)
             }
         }
