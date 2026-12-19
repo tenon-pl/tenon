@@ -1,0 +1,87 @@
+# The module ops: functions written as operators, none a method of a trait, over operands of each
+# kind of value.
+
+(import num)
+(import io)
+(import list)
+(import opt)
+(import sym)
+
+(rust crate::toy::ops)
+
+(infix left 5 <+ <+! <+@ <~> <~~> <*> <+*> <*+> <*.> <.> <..> <++> <**> <|> <|~> <-> <=> <=/> <&> <!> <-/>)
+(prefix 7 <+ <+@ <~> <~~> <*> <++> <|> <|~> <-> <=> <&> <!>)
+
+# a, then the digit b.
+(extern @rust crate::toy::ops::digit @pure (<+ a:num b:num) num)
+# a with its digits counted from 9.
+(extern @prefix @rust crate::toy::ops::nines @pure (<+ a:num) num)
+# a / b; an error where b is 0.
+(extern @rust crate::toy::ops::divided (<+! a:num b:num) num)
+# a + b and the number of scopes the call is in.
+(extern @rust crate::toy::ops::scoped (<+@ a:num b:num) num)
+# a and the number of scopes the call is in.
+(extern @prefix @rust crate::toy::ops::scoped_one (<+@ a:num) num)
+
+# a, then b.
+(extern @rust crate::toy::ops::join @pure (<~> a:text b:text) text)
+# a in capitals.
+(extern @prefix @rust crate::toy::ops::loud @pure (<~> a:text) text)
+# b, then a, both taken.
+(extern @rust crate::toy::ops::turned_join (<~~> a:text b:text) text)
+# a, its characters the last first, taken.
+(extern @prefix @rust crate::toy::ops::turned (<~~> a:text) text)
+
+# The square root of a * a + b * b.
+(extern @rust crate::toy::ops::far @pure (<*> a:f64 b:f64) f64)
+# Half of a.
+(extern @prefix @rust crate::toy::ops::halved @pure (<*> a:f64) f64)
+# a times b, in single precision.
+(extern @rust crate::toy::ops::times @pure (<*.> a:f32 b:f32) f32)
+# a, then b, b times.
+(extern @rust crate::toy::ops::numbered (<+*> a:text b:num) text)
+# b, then a.
+(extern @rust crate::toy::ops::number_last (<*+> a:num b:text) text)
+
+# The sum of the products of the numbers at the same places.
+(extern @rust crate::toy::ops::dot (<.> a:[num] b:[num]) num)
+# The sum of the products of the numbers at the same places of two pairs.
+(extern @rust crate::toy::ops::dot_pairs (<..> a:(num, num) b:(num, num)) num)
+# An element of a, then one of b, in turn, while both have one.
+(extern @rust crate::toy::ops::in_turn (<++> a:[x] b:[x]) [x])
+# The elements of a, the last first.
+(extern @prefix @rust crate::toy::ops::reversed (<++> a:[x]) [x])
+# The number of elements of a equal to x.
+(extern @rust crate::toy::ops::equals (<**> x:t a:[t]) num where t: eq)
+
+# What a holds, else b.
+(extern @rust crate::toy::ops::or_text (<|> a:text? b:text) text)
+# 1 where a is none.
+(extern @prefix @rust crate::toy::ops::no_text (<|> a:text?) num)
+# a, else b.
+(extern @rust crate::toy::ops::or_else (<|~> a:t? b:t?) t?)
+# a where it is not none, else an error.
+(extern @prefix @rust crate::toy::ops::told (<|~> a:t?) t)
+
+# a, whatever b is.
+(extern @rust crate::toy::ops::first (<-> a:t b:u) t)
+# b, whatever a is.
+(extern @rust crate::toy::ops::second (<-/> a:t b:u) u)
+# The second of a, then the first.
+(extern @prefix @rust crate::toy::ops::swapped (<-> a:(t, u)) (u, t))
+# a as show writes it, then = or / as a equals b or not, then b.
+(extern @rust crate::toy::ops::compared (<=> a:t b:t) text where t: eq + show)
+# a as show writes it between < and >.
+(extern @prefix @rust crate::toy::ops::shown (<=> a:t) text where t: show)
+# a as show writes it, then b as show writes it.
+(extern @rust crate::toy::ops::both_shown (<=/> a:t b:u) text where t: show, u: show)
+
+# a, then b.
+(extern @rust crate::toy::ops::glued (<&> a:sym b:sym) sym)
+# a, its characters the last first.
+(extern @prefix @rust crate::toy::ops::turned_sym (<&> a:sym) sym)
+
+# Nothing; an error where a is not b.
+(extern @rust crate::toy::ops::agree (<!> a:text b:text))
+# Nothing; an error where a is empty, at the call in compiled code too.
+(extern @at @prefix @rust crate::toy::ops::filled (<!> a:text))

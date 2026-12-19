@@ -92,6 +92,8 @@
   `number` take and give `i64`, and a compiled program's `Settings::set_word` and `set_float` take a value of the
   variable's Rust type.
 - Python gets `num` values from -2^63 to 2^63 - 1.
+- An operator declared `extern` that is no method of a trait runs in process on operands of every kind: one whose
+  operands and result were not all numbers of the host's own code panicked, or was given none for an `X?`.
 
 ## 0.1.0
 

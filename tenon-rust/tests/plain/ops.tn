@@ -1,0 +1,59 @@
+# The module ops: functions of plain-lib (tests/plain-lib) written as operators, over operands of
+# each kind of value.
+
+(import num)
+(import io)
+(import list)
+(import opt)
+(import plain)
+
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib::ops)
+
+(infix left 5 <+> <~> <*> <.> <..> <|> <&> <&&> </> <+=> <=+> <!>)
+(prefix 7 <+> <~> <*> <.> <..> <|> <&> <&&> </> <!>)
+
+# a, then b.
+(extern @rust plain_lib::ops::join (<+> a:text b:text) text)
+# a in capitals, taken.
+(extern @prefix @rust plain_lib::shout (<+> a:text) text)
+# The characters of a and b, each passed as the Rust type written.
+(extern @rust plain_lib::ops::chars_of_both (<~> @rust String a:text @rust &str b:text) num)
+# The characters of a, passed as the Rust type written.
+(extern @prefix @rust plain_lib::shapes::chars_of (<~> @rust &str a:text) num)
+# a * b.
+(extern @rust plain_lib::ops::product (<*> a:f64 b:f64) f64)
+# Half of a.
+(extern @prefix @rust plain_lib::half (<*> a:f64) f64)
+# The sum of the products of the numbers at the same places.
+(extern @rust plain_lib::ops::dot (<.> a:[num] b:[num]) num)
+# The texts of a joined by +.
+(extern @prefix @rust plain_lib::shapes::joined (<.> a:[text]) text)
+# The sum of the numbers, and the texts joined.
+(extern @rust plain_lib::ops::both (<..> a:(num, text) b:(num, text)) (num, text))
+# The length of the text times the number.
+(extern @prefix @rust plain_lib::shapes::weigh (<..> a:(text, num)) num)
+# What a holds, else b.
+(extern @rust plain_lib::ops::or_text (<|> a:text? b:text) text)
+# The first word of a; none for none.
+(extern @prefix @rust plain_lib::shapes::first_word (<|> a:text?) text?)
+# The sums of the coordinates.
+(extern @rust plain_lib::ops::moved (<&> a:point b:point) point)
+# |x| + |y|.
+(extern @prefix @rust plain_lib::Point::norm (<&> a:point) num)
+# A tally of both counts, taking a and b.
+(extern @rust plain_lib::ops::merged (<&&> a:tally b:tally) tally)
+# A tally of one more, taking a.
+(extern @prefix @rust plain_lib::bump (<&&> a:tally) tally)
+# a / b; an error where b is 0.
+(extern @rust plain_lib::ops::divided (</> a:num b:num) num)
+# The number a writes; an error where it writes none.
+(extern @prefix @rust plain_lib::parse (</> a:text) num)
+# l with x after its elements.
+(extern @rust plain_lib::ops::pushed (<+=> @mut l:[num] x:num) [num])
+# The last element of l, x where it has none, and l without it.
+(extern @rust plain_lib::ops::popped (<=+> x:num @mut l:[num]) (num, [num]))
+# Nothing; an error where a is not b.
+(extern @rust plain_lib::ops::agree (<!> a:num b:num))
+# Nothing; an error where a is odd.
+(extern @prefix @rust plain_lib::check_even (<!> a:num))

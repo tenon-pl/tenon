@@ -115,20 +115,72 @@ const OPS_NUM: &str = "\
 (infix left 5 ^)
 ";
 
+const DIRECT: &str = "\
+# The module direct: operators that are externs, over values that are no numbers of one kind.
+
+(import num)
+(import io)
+
+(rust crate::lib)
+
+(infix left 5 <+> <+.> <%> <%.>)
+(prefix 7 <+> <+.>)
+
+# a, then b.
+(extern @rust crate::lib::join (<+> a:text b:text) text)
+# a, then a.
+(extern @prefix @rust crate::lib::doubled (<+> a:text) text)
+# a, then b, registered as glue.
+(extern @rust crate::lib::join (<+.> a:text b:text) text)
+# a, then a, registered as glue.
+(extern @prefix @rust crate::lib::doubled (<+.> a:text) text)
+# a * b.
+(extern @rust crate::lib::product (<%> a:f64 b:f64) f64)
+# a * b of numbers, registered as glue that may fail.
+(extern @rust crate::lib::positive_product (<%.> a:num b:num) num)
+";
+
 mod lib {
+    use tenon_lang::Error;
+
     pub fn twice(n: i64) -> i64 {
         n * 2
+    }
+
+    pub fn join(a: &str, b: &str) -> String {
+        format!("{a}{b}")
+    }
+
+    pub fn doubled(a: &str) -> String {
+        join(a, a)
+    }
+
+    pub fn product(a: f64, b: f64) -> f64 {
+        a * b
+    }
+
+    pub fn positive_product(a: i64, b: i64) -> Result<i64, Error> {
+        match a * b {
+            n if n > 0 => Ok(n),
+            n => Err(Error::new(format!("{n} is not positive"))),
+        }
     }
 }
 
 fn install() {
     let mut l = Library::new("opens");
-    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("ops_num", OPS_NUM), ("geo.shapes", SHAPES), ("ka", HALF_NUM), ("kb", HALF_LIST), ("ops", OPS)] {
+    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("ops_num", OPS_NUM), ("geo.shapes", SHAPES), ("ka", HALF_NUM), ("kb", HALF_LIST), ("ops", OPS), ("direct", DIRECT)] {
         l.source(m, text, "a test");
     }
     l.opens("j");
     l.typed("geo.shapes.twice", typed!(lib::twice));
     l.typed("@prefix ops.~", typed!(lib::twice));
+    l.typed("direct.<+>", typed!(lib::join));
+    l.typed("@prefix direct.<+>", typed!(lib::doubled));
+    l.glue("direct.<+.>", typed!(lib::join));
+    l.glue("@prefix direct.<+.>", typed!(lib::doubled));
+    l.typed("direct.<%>", typed!(lib::product));
+    l.glue("direct.<%.>", typed!(lib::positive_product));
     tenon_lang::install(vec![tenon_std::library(), l]).unwrap_or_else(|e| panic!("{e}"));
 }
 
@@ -220,6 +272,16 @@ fn a_registered_source_declares_operators_of_nums_names() {
     assert_eq!(e, "^ is declared infix twice here: num (infix left 5) and ops (infix right 5)");
     let e = run("(import @qualified ops_num)\n1").unwrap_err();
     assert_eq!(e, "^ is declared infix twice here: num (infix left 5) and ops_num (infix left 5)");
+}
+
+/// An operator declared `extern` is given its operands, registered by `typed` or `glue`.
+#[test]
+fn a_registered_operator_takes_operands_of_any_kind() {
+    let run = |e: &str| run(&format!("(import direct)\n{e}"));
+    assert_eq!(run("(\"a\" <+> \"b\" <+> \"c\", <+>\"d\")"), Ok("(abc, dd)".into()));
+    assert_eq!(run("(\"a\" <+.> \"b\" <+.> \"c\", <+.>\"d\")"), Ok("(abc, dd)".into()));
+    assert_eq!(run("(1.5 <%> 2.0, 2 <%.> 3)"), Ok("(3.0, 6)".into()));
+    assert_eq!(run("0 <%.> 3"), Err("0 is not positive".into()));
 }
 
 /// What `check` reports on a library whose source `m` is `source`, the code of `m.one` the

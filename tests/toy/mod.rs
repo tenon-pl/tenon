@@ -1,15 +1,17 @@
 //! The toy host of the language's tests: the library `toy`, with the element type `sym` (module
 //! `sym`, which every program opens) and the module `toy` (`(import toy)`): a budget type
 //! `tally`, built-ins taking functions, the library state and a time limit, which the built-ins
-//! that make or choose symbols check themselves. It uses only the
-//! public interface of `tenon_lang`.
+//! that make or choose symbols check themselves; and the module `ops` (`(import ops)`), of
+//! operators. It uses only the public interface of `tenon_lang`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
-use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCond, RunStep, Start, Step, Tail, TailParam, Value, typed};
+use tenon_lang::{Cond, Cx, Error, Foreign, Full, Global, Library, RepRef, RunCond, RunDict, RunStep, Start, Step, Tail, TailParam, Value, typed};
 use tenon_std::List;
+
+pub mod ops;
 
 /// The value of the toy's `unlimited`: no limit.
 const UNLIMITED: i64 = i64::MAX;
@@ -500,8 +502,20 @@ pub fn library() -> Library {
     let mut l = Library::new("toy");
     l.source("sym", include_str!("sym.tn"), "the toy host's element type");
     l.source("toy", include_str!("toy.tn"), "the toy host's library");
+    l.source("ops", include_str!("ops.tn"), "the toy host's operators");
     l.opens("sym");
     register(&mut l);
+    l.typed("ops.<++>", typed!(ops::in_turn::<Value>));
+    l.typed("@prefix ops.<++>", typed!(ops::reversed::<Value>));
+    l.typed("ops.<**>", typed!(ops::equals::<Value, RunDict>));
+    l.typed("ops.<|~>", typed!(ops::or_else::<Value>));
+    l.typed("@prefix ops.<|~>", typed!(ops::told::<Value>));
+    l.typed("ops.<->", typed!(ops::first::<Value, Value>));
+    l.typed("ops.<-/>", typed!(ops::second::<Value, Value>));
+    l.typed("@prefix ops.<->", typed!(ops::swapped::<Value, Value>));
+    l.typed("ops.<=>", typed!(ops::compared::<Value, RunDict, RunDict>));
+    l.typed("@prefix ops.<=>", typed!(ops::shown::<Value, RunDict>));
+    l.typed("ops.<=/>", typed!(ops::both_shown::<Value, Value, RunDict, RunDict>));
     l.typed("toy.on_chars", typed!(on_chars::<Syms>));
     l.typed("toy.best", typed!(best::<Syms>));
     l.typed("toy.retry", typed!(retry::<RunCond<List<Sym>>, Syms, Syms>));

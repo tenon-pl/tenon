@@ -172,6 +172,16 @@ fn values_are_passed_as_and_given_from_each_rust_type() {
     assert_eq!(ran(&exe, &[]), FORMS);
 }
 
+/// Functions of a library written as operators, over operands of each kind, compiled and in process.
+#[test]
+fn functions_written_as_operators_take_values_of_each_kind() {
+    const OPS: &str = "abc AB ABab 5 2\n3.0 2.5\n14 2 a+b (3, ab) 6\nx y one none\n<4 6> <2 4> 3 3 4\n3 12 [1, 2, 3, 4] (3, [1, 2]) [1, 2, 3]\n";
+    let (_, exe) = build("ops_prog");
+    assert_eq!(failing(&exe, &[]), format!("{OPS}1 over 0\n"));
+    let (_, tenon) = tenonc("tenon", "tests/plain/ops_prog.tn", &["--name", "tenon-ops"], "tenon-ops", "tenon-ops");
+    assert_eq!(failing(&tenon, &["tests/plain/ops_prog.tn"]), format!("{OPS}ops_prog.tn:15:8: ops.</>: 1 over 0\n"));
+}
+
 #[test]
 fn a_rust_tuple_of_more_than_twelve_positions_is_taken_and_given() {
     let (_, exe) = build("long_prog");

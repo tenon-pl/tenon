@@ -3,12 +3,9 @@
 (crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
 (rust plain_lib)
 
-# a - b.
-(extern (diff a:num.num b:num.num) num.num)
-# 1 where n is even, else 0.
-(extern (is_even n:num.num) num.num)
-
 (infix right 5 ^)
 (prefix 7 ~)
-(def (^ a:num.num b:num.num) (diff a b))
-(def @prefix (~ n:num.num) (is_even n))
+# a - b.
+(extern @rust plain_lib::diff (^ a:num.num b:num.num) num.num)
+# 1 where n is even, else 0.
+(extern @prefix @rust plain_lib::is_even (~ n:num.num) num.num)

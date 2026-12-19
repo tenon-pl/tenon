@@ -812,14 +812,13 @@ impl<'a, 'c, 't> Body<'a, 'c, 't> {
             return self.field(t, &x, at);
         }
         let sig = &b.sig;
-        let nothing = sig.gives_nothing();
-        let tail = tail && !nothing && sig.params.iter().any(|p| p.tail);
+        let tail = tail && !sig.gives_nothing() && sig.params.iter().any(|p| p.tail);
         let n = c.args.len();
         // The function a tag carries, its last parameter, outlives the call.
         let function = |i| sig.param(i).filter(|p| matches!(p.ty, Ty::Fn(..)) && !(sig.last.is_some() && i + 1 == n));
         let mut args = self.args(&c.args, |i| function(i).map(|p| tail && p.tail))?;
-        let has_last = sig.last.is_some() || matches!(b.imp, Impl::Method(_)) || nothing && sig.each().is_none();
-        let last = if has_last { args.pop() } else { None };
+        // A host function reads its last value from `last`: an operator's too, though its `Sig::last` is `None`.
+        let last = if sig.each().is_none() { args.pop() } else { None };
         let (types, dicts, span) = (c.types.clone(), self.dicts(c), self.span(t));
         let rhs = if let Impl::Method(m) = &b.imp {
             let dict = dicts.into_iter().next().ok_or("a method's call passes its dictionary")?;

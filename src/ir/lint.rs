@@ -443,9 +443,10 @@ impl Lint<'_> {
             }
             self.same(&self.atom_ty(a), &ty(&p.ty)).map_err(|e| format!("argument {k} of {}: {e}", b.callee.name))?;
         }
-        match (&sig.last, &b.last) {
+        match (sig.last.as_ref().or_else(|| sig.param(b.args.len())), &b.last) {
             (Some(p), Some(l)) => self.same(&self.atom_ty(l), &ty(&p.ty)).map_err(|e| format!("the last argument of {}: {e}", b.callee.name))?,
-            (Some(_), None) => return Err(format!("{} without its last argument", b.callee.name)),
+            (Some(_), None) if sig.each().is_none() => return Err(format!("{} without its last argument", b.callee.name)),
+            (None, Some(_)) => return Err(format!("{} takes no last argument", b.callee.name)),
             _ => {}
         }
         Ok((!sig.gives_nothing()).then(|| ty(&sig.result)))

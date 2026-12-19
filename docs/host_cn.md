@@ -6,7 +6,7 @@
 - 它自己的库（`std`，crate `tenon-std`）也由宿主同自己的库一起装上。
 - 宿主把自己的源和 Rust 代码做成一个 `Library`，进程开头 `install` 一次。之后 `Program`、`run`、`execute` 读、查、跑的程序都看得见它们。
 - `tenon-lang` 的测试有两个宿主：
-  - 玩具宿主 `toy`（`tests/toy/`：`mod.rs` 和源 `sym.tn`、`toy.tn`），由语言文件的测试和 `tests/host.rs` 登记；
+  - 玩具宿主 `toy`（`tests/toy/`：`mod.rs` 和源 `sym.tn`、`toy.tn`、`ops.tn`），由语言文件的测试和 `tests/host.rs` 登记；
   - `table`（`src/tests/table.rs`），由要用内部的单元测试登记。
 - 本文的例子取自玩具宿主。
 
@@ -184,7 +184,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 <summary>细节</summary>
 
 - 写在操作数前的运算符（`@prefix`，《[函数定义](functions_cn.md#def)》 第 1 节）登记为 `"@prefix num.!"`。同一个模块可以另有同名的中缀运算符 `"num.!"`。
-- 运算符的 `extern` 必须写 `@rust PATH`。
+- 运算符的 `extern` 必须写 `@rust PATH`。它的函数和别的函数一样写、一样登记（第 3 节），操作数依次是它的参数：一个或两个值，所以没有函数参数、`...` 参数和 `@literal` 参数。
 
 **方法**
 
@@ -263,7 +263,7 @@ std 也经同一条路（`word`、`carried`、`foreign`）登记：
 
 - 它的形状是 `Fn(&Call, Last) -> Result<Value, Error>`，`Send + Sync`。
 - `Call` 是这次调用（第 4 节）。
-- `Last` 是声明的最后一个参数的类型的一个值：`Last::Own(Value)` 或 `Last::Ref(&Value)`，`get()` 借用，`value()` 取走。没有最后一个参数的声明拿到 `Value::Nothing`。
+- `Last` 是最后一个实参的值：`Last::Own(Value)` 或 `Last::Ref(&Value)`，`get()` 借用，`value()` 取走。每个声明都一样：运算符的声明没有最后一个参数（`Sig::last`），它的最后一个操作数也在这里给出，前缀运算符唯一的操作数也是。没有参数的声明，和最后一个参数是各个实参各有类型的 `x:a...` 的声明，拿到 `Value::Nothing`。
 - 结果是声明的结果类型的值。
 - 值怎样交给最后一个参数（经哪个 `@junction`、`@convert` 定义）检查时已经定好（《[求值](evaluation_cn.md#junctions)》 第 3 节）。代码只看到声明的类型的值。
 - 代码不再判断类型，`Value` 的变体不对时是 `unreachable!`。
@@ -1646,7 +1646,7 @@ let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **没有结果的内置函数**（`print`、`assert`）
 
-- 它们没有声明的最后一个参数。
+- 它们没有声明的最后一个参数（运算符也没有，它的最后一个操作数是 IR 的 `last`）。
 - 少写参数时 IR 的 `last` 是上一步的输出，填下一个参数（`x |> print` 的 `x`）。
 - 写全时最后一个参数是写一次的，`last` 是它的实参（`(assert c m)` 的 `m`）；是 `x:a...` 的没有 `last`。
 - 生成的代码把 `last` 和写出的实参一样交给它的参数。

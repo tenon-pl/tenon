@@ -6,7 +6,7 @@ See also: [The standard library (std)](std.md#declarations) section 1 for the `e
 - Its own library (`std`, the crate `tenon-std`) is also installed by the host, together with the host's libraries.
 - A host makes its sources and Rust code into a `Library` and calls `install` once at the start of the process. After that, the programs that `Program`, `run` and `execute` read, check and run all see them.
 - The tests of `tenon-lang` have two hosts:
-  - the toy host `toy` (`tests/toy/`: `mod.rs` and the sources `sym.tn`, `toy.tn`), registered by the language-file tests and `tests/host.rs`;
+  - the toy host `toy` (`tests/toy/`: `mod.rs` and the sources `sym.tn`, `toy.tn`, `ops.tn`), registered by the language-file tests and `tests/host.rs`;
   - `table` (`src/tests/table.rs`), registered by the unit tests that need the internals.
 - The examples in this document come from the toy host.
 
@@ -184,7 +184,7 @@ The code of each `extern` item (an `extern` method of an `impl` too) is register
 <summary>Details</summary>
 
 - An operator written before its operand (`@prefix`, [Function definitions](functions.md#def) section 1) is registered as `"@prefix num.!"`. The same module may also have an infix operator of the same name, `"num.!"`.
-- The `extern` of an operator must write `@rust PATH`.
+- The `extern` of an operator must write `@rust PATH`. Its function is written and registered as any other (section 3), its operands the parameters in order: one or two values, so no function, no `...` and no `@literal` parameter.
 
 **Methods**
 
@@ -263,7 +263,7 @@ A builtin function's code is a `NativeFn`, made from a typed Rust function that 
 
 - Its shape is `Fn(&Call, Last) -> Result<Value, Error>`, `Send + Sync`.
 - `Call` is this call (section 4).
-- `Last` is a value of the type of the declared last parameter: `Last::Own(Value)` or `Last::Ref(&Value)`; `get()` borrows, `value()` takes. A declaration with no last parameter gets `Value::Nothing`.
+- `Last` is the value of the last argument: `Last::Own(Value)` or `Last::Ref(&Value)`; `get()` borrows, `value()` takes. It is the same for every declaration: an operator's declaration has no last parameter (`Sig::last`), but its last operand is given here too, for a prefix operator its only one. A declaration without parameters, and one whose last is `x:a...` where each argument has its own type, gets `Value::Nothing`.
 - The result is a value of the declared result type.
 - How a value is passed to the last parameter (through which `@junction` or `@convert` definition) is already decided at check time ([Evaluation](evaluation.md#junctions) section 3). The code sees only values of the declared types.
 - The code does not test types again; a wrong `Value` variant is `unreachable!`.
@@ -1646,7 +1646,7 @@ let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 
 **Builtin functions with no result** (`print`, `assert`)
 
-- They have no declared last parameter.
+- They have no declared last parameter (nor has an operator, whose last operand is the IR's `last`).
 - When parameters are left out, the IR's `last` is the previous step's output and fills the next parameter (the `x` of `x |> print`).
 - When all are written, the last parameter is written once, and `last` is its argument (the `m` of `(assert c m)`); `x:a...` has no `last`.
 - The generated code passes `last` to its parameter just like the written arguments.

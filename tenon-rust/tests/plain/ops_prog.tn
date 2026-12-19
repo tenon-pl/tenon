@@ -1,0 +1,15 @@
+(import plain)
+(import ops)
+
+s = "ab"
+(print ("a" <+> "b" <+> "c") (<+>s) ((<+>s) <+> s) (s <~> "cde") (<~>s))
+(print (1.5 <*> 2.0) (<*>5.0))
+ns = [1, 2, 3]
+(print (ns <.> ns) ([2] <.> ns) (<.>["a", "b"]) ((1, "a") <..> (2, "b")) (<..>("abc", 2)))
+(print ((some "x") <|> "y") (none <|> "y") (<|>(some "one two")) (<|>none))
+p = (point 1 2)
+(print (p <&> (point 3 4)) (p <&> p) (<&>p) (count ((tally 1) <&&> (tally 2))) (count (<&&>(tally 3))))
+(print (7 </> 2) (</>"12") (ns <+=> 4) (9 <=+> ns) ns)
+(4 <!> 4)
+(<!>4)
+(print (1 </> 0))

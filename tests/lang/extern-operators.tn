@@ -1,0 +1,147 @@
+# Functions of a host written as operators (tests/toy/ops.tn): two numbers and one, also where the
+# function may fail or takes the run's context.
+(import toy)
+(import ops)
+n = 7
+(def (both a:num b:num) a <+ b)
+(print (1 <+ 2) (1 <+ 2 <+ 3) (<+4) (<+(<+4)) (n <+ n) (<+n) (both 3 4) (2 * (n <+ 1)))
+(print (7 <+! 2) (n <+! 7) (1 <+@ 2) (<+@3) ((1 <+@ 2) <+@ n))
+(scope (map sym_size) [(sym "ab")]) |> print
+(def (sym_size s:sym) (if ((<+@0) == 1 && ((size s) <+@ 0) == 3) (upper s) s 0))
+
+# expect stderr: 12 123 5 4 77 2 34 142
+# expect stderr: 3 1 3 3 10
+# expect stderr: [AB]
+# expect value: [AB]
+
+# ---
+# Texts, read and taken; a variable read again after it is taken.
+(import ops)
+(import imports.flow)
+s = "ab"
+(def (around t:text) t <~> (<~>t) <~~> t)
+(print ("a" <~> "b") ("a" <~> "b" <~> "c") (<~>"a") (<~>(<~>s)) (s <~> s) ((<~>s) <~> "c"))
+(print ("a" <~~> "b") (s <~~> s) (<~~>"abc") (<~~>s) s (around "xy"))
+(print (list.map (id <~> "!") ["a", "b"]) (list.map ("<" <~> id) ["a", "b"]) (list.map (<~~>id) ["ab", "cd"]))
+
+# expect stderr: ab abc A AB abab ABc
+# expect stderr: ba abab cba ba ab xyxyXY
+# expect stderr: [a!, b!] [<a, <b] [ba, dc]
+
+# ---
+# f64 and f32, and operands of two types, the number first or last.
+(import ops)
+(import imports.flow)
+x = 3.0
+(print (3.0 <*> 4.0) (x <*> x <*> x) (<*>3.0) (<*>x) (1.5_f32 <*.> 2.0_f32) ((<*>8.0) <*> x))
+(print ("a" <+*> 2) (3 <*+> "b") ((1 <*+> "c") <+*> 2) (list.map (id <+*> 1) ["a", "b"]))
+
+# expect stderr: 5.0 5.196152422706631 1.5 1.5 3.0 5.0
+# expect stderr: a22 b3 c122 [a1, b1]
+
+# ---
+# Lists and tuples, also of a function generic in their type; a list read again after it is taken.
+(import ops)
+l = [1, 2, 3]
+(print (l <.> l) ([1, 2] <.> l) ((1, 2) <..> (3, 4)) (l <++> [7, 8, 9]) (["a"] <++> ["b", "c"]) (l <++> l) (<++>l) (<++>["a", "b"]) l)
+(print (<->(1, "a")) (<->(l, 2.5)) (<->(<->(1, "a"))) (<++>[(1, "a"), (2, "b")]))
+(def (zipped l:[a] m:[a]) (<++>l) <++> m)
+(print (zipped l l) (zipped ["a", "b"] ["c", "d"]))
+
+# expect error: 6:16: unknown type [a] of parameter l; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], {X ^ Y}, X!, (A, B) and A->B
+
+# ---
+# X?, of one type and of any.
+(import ops)
+none_t:text? = none
+(print ((some "a") <|> "b") (none_t <|> "b") (<|>none_t) (<|>(some "a")))
+(print ((some 1) <|~> none) (none_t <|~> (some "b")) (none_t <|~> none_t) (<|~>(some 2)) (<|~>(some [1.5])))
+
+# expect stderr: a b 1 0
+# expect stderr: 1 b none 2 [1.5]
+
+# ---
+# Operands of any type, each call's result of the types it is given.
+(import ops)
+t = (1, "a")
+(def (kept a b) a <-> b)
+(print (1 <-> "a") ("a" <-> 1) ("a" <-/> [1.5]) (2.5 <-/> t) (t <-> t) (kept t 1) (kept "a" 1.5) t)
+
+# expect stderr: 1 a [1.5] (1, a) (1, a) (1, a) a (1, a)
+
+# ---
+# Constraints: one, two of a type and one on each of two types; the dictionaries of a number, a
+# text, a list, a tuple, a type of the program and a type variable.
+(import ops)
+(type @derive eq @derive show color <red | blue>)
+(type pair <pair: (num, num)>)
+(impl (eq pair) (def (== x y) (case (pair (a, _)) (case (pair (b, _)) a == b y) x)))
+(impl (show pair) (def (show x) "pair"))
+(print (1 <**> [1, 2, 1]) ("a" <**> ["a"]) (nan <**> [nan]) (red <**> [red, blue, red]) ([1] <**> [[1], [2]]) ((1, "a") <**> [(1, "a")]) ((pair (1, 2)) <**> [(pair (1, 3))]))
+(print (1 <=> 1) ("a" <=> "b") (1.5 <=> 1.5) (red <=> blue) ([1] <=> [1]) ((1, "a") <=> (1, "b")) ((pair (1, 2)) <=> (pair (1, 3))))
+(print (<=>1) (<=>"a") (<=>[2.5]) (<=>red) (<=>(some 1)) (<=>(pair (1, 2))))
+(print (1 <=/> "a") ("a" <=/> [1.5]) (red <=/> (pair (1, 2))))
+(def (tell a b) (<=>a) <=/> b)
+(def (same_two a b) a <=> b)
+(print (tell 1 "a") (tell red 2.5) (same_two 1 1) (same_two "a" "b"))
+
+# expect stderr: 2 1 0 2 1 1 1
+# expect stderr: 1=1 a/b 1.5=1.5 red/blue [1]=[1] (1, a)/(1, b) pair=pair
+# expect stderr: <1> <a> <[2.5]> <red> <1> <pair>
+# expect stderr: 1 a a [1.5] red pair
+# expect stderr: <1> a <red> 2.5 1=1 a/b
+
+# ---
+# Values of a foreign type.
+(import ops)
+(import imports.flow)
+a = (sym "ab")
+(print (a <&> (sym "cd")) (a <&> a) (<&>a) ((<&>a) <&> a) a)
+(print (list.map (id <&> a) [(sym "x")]) (list.map (<&>id) [a]) (a <=> a) (a <**> [a]) (a <-> 1))
+
+# expect stderr: abcd abab ba baab ab
+# expect stderr: [xab] [ba] ab=ab 1 ab
+
+# ---
+# An operator without a result.
+(import ops)
+("a" <!> "a")
+(<!>"a")
+(print 1)
+("a" <!> "b")
+
+# expect stderr: 1
+# expect error: 6:1: a is not b
+
+# ---
+(import ops)
+(print (<~>"a"))
+(<!>"")
+
+# expect stderr: A
+# expect error: 3:1: an empty text
+
+# ---
+# The error of an operator's function is at the operator's call.
+(import ops)
+(print (4 <+! 2))
+(print (1 + (4 <+! 0)))
+
+# expect stderr: 2
+# expect error: 4:13: 4 over 0
+
+# ---
+(import ops)
+none_n:num? = none
+(print (<|~>none_n))
+
+# expect error: 3:8: none to tell
+
+# ---
+# An operator's result in a condition, as the operand of another module's operator and in a step.
+(import toy)
+(import ops)
+(def (word n:num) (if ("a" <~> "b" == "ab") "yes" "no" n))
+(print (word 1) (("a" <~> "b") + (<~>"c")) (list.filter ((id <~> "b") == "ab") ["a", "b"]))
+
+# expect stderr: yes abC [a]

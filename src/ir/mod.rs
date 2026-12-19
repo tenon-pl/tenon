@@ -345,9 +345,11 @@ pub struct BuiltinCall {
     pub callee: Callee,
     pub types: Vec<Ty>,
     pub dicts: Vec<DictExpr>,
-    /// The arguments before the last parameter: values, closures for function parameters.
+    /// The arguments before the last one: values, closures for function parameters.
     pub args: Vec<Atom>,
-    /// The last parameter's value, where it has one.
+    /// The last argument, also the last operand of an operator; `None` where the call has none or
+    /// the last parameter is one written `x:a...` whose arguments each have a type of their own,
+    /// all in `args`.
     pub last: Option<Atom>,
     /// In tail position of the function it is in, with its `@tail` parameters' closures made
     /// there.

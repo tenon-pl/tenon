@@ -277,6 +277,59 @@ pub mod shapes {
     }
 }
 
+/// Functions that `tests/plain/ops.tn` declares as operators.
+pub mod ops {
+    use super::{Point, Tally};
+
+    pub fn join(a: &str, b: &str) -> String {
+        format!("{a}{b}")
+    }
+
+    pub fn chars_of_both<S: AsRef<str>, T: AsRef<str>>(a: S, b: T) -> i64 {
+        (a.as_ref().chars().count() + b.as_ref().chars().count()) as i64
+    }
+
+    pub fn product(a: f64, b: f64) -> f64 {
+        a * b
+    }
+
+    pub fn dot(a: &[i64], b: &[i64]) -> i64 {
+        a.iter().zip(b).map(|(x, y)| x * y).sum()
+    }
+
+    pub fn both(a: (i64, String), b: (i64, &str)) -> (i64, String) {
+        (a.0 + b.0, a.1 + b.1)
+    }
+
+    pub fn or_text(a: Option<&str>, b: &str) -> String {
+        a.unwrap_or(b).to_string()
+    }
+
+    pub fn moved(a: &Point, b: &Point) -> Point {
+        Point { x: a.x + b.x, y: a.y + b.y }
+    }
+
+    pub fn merged(a: Tally, b: Tally) -> Tally {
+        Tally { n: a.n + b.n }
+    }
+
+    pub fn divided(a: i64, b: i64) -> Result<i64, String> {
+        a.checked_div(b).ok_or_else(|| format!("{a} over {b}"))
+    }
+
+    pub fn pushed(l: &mut Vec<i64>, x: i64) {
+        l.push(x);
+    }
+
+    pub fn popped(x: i64, l: &mut Vec<i64>) -> i64 {
+        l.pop().unwrap_or(x)
+    }
+
+    pub fn agree(a: i64, b: i64) -> Result<(), String> {
+        if a == b { Ok(()) } else { Err(format!("{a} is not {b}")) }
+    }
+}
+
 /// Functions of lists, options and tuples nested in each other.
 pub mod nested {
     use super::Point;
