@@ -30,6 +30,10 @@
 (extern (pay @mut r:(result coin text) n:num) (result coin text))
 # f on n, then on what that gives.
 (extern (chain f:num->(result num text) n:num) (result num text))
+# f on n, then on what that gives, or what the Error of f says.
+(extern @rust aware_lib::twice (twice_or f:num->num n:num) (result num text))
+# Half of the number s is; another text ends the run.
+(extern @rust aware_lib::results::half_text (half_end s:text) num)
 # p on an even n, q on an odd one; a number below 0 ends the run.
 (extern (even_or @tail p:num->(result num text) @tail q:num->(result num text) n:num) (result num text))
 (literal integer h aware_results.half_literal)

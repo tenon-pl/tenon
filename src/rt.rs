@@ -568,7 +568,7 @@ pub fn caught<T>(f: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
 /// A host function's result, `wrap(r).ok(NAME)`: a `Result` with the language's `Error` as it
 /// is, with another error `E: Display` the error `E` writes, any other value `Ok`; `NAME`, the
 /// function's full name, is only for the errors of a build (`tenon_rust::diagnose`).
-/// `wrap(r).named(NAME)` gives the error `NAME: E` in place of `E`. The three are told apart by
+/// `wrap(r).named(NAME)` gives the error `E` as that of the function `NAME`. The three are told apart by
 /// method lookup (`Fallible` by value, `Plain` by `&mut`), so the value sits in an `Option` the
 /// last takes it out of.
 pub struct Wrap<T>(Option<T>);
@@ -699,7 +699,7 @@ fn failed(e: &dyn std::fmt::Display) -> Error {
 #[cold]
 #[inline(never)]
 fn failed_in(name: &str, e: &dyn std::fmt::Display) -> Error {
-    Error::new(format!("{name}: {e}"))
+    failed(e).of_function(name)
 }
 
 /// `Wrap::ok` and `Wrap::named` for a result that is no `Result`.

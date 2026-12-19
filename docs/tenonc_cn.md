@@ -265,7 +265,7 @@ r = (compile "a+b")
 - 运行的错误写出 `extern` 的全名和 `e` 的 `Display`：`plain.parse: invalid digit found in string`（《[标准库](std_cn.md#crates)》 第 1 节）。
 - `result` 的 `E`：声明成 `text` 时是 `Display` 写出的文本，所以文本类型就是那段文本（`PathBuf` 也是，同表里一样）；声明成别的类型时照表收：库的类型、数、元组、`X?`。
 - 别的类型里的 `Result` 也是 `result`：`Vec<Result<T, E>>` 是 `[(result t e)]`，`Option<Result<T, E>>` 是 `(result t e)?`。整个结果是 `Result<Result<T, E1>, E2>` 时，声明成 `(result t e1)` 由外层的 `Err` 结束运行，声明成 `(result (result t e1) e2)` 两层都给出。
-- `tenon_lang::Error` 同别的 `E` 一样：声明成 `text` 时是它的消息。函数值失败时给出的是运行的错误，在进程里以失败的库函数的名字开头。
+- `tenon_lang::Error` 同别的 `E` 一样：声明成 `text` 时是它的消息，函数值失败时给出的错误也是。
 - `Result<(), E>` 不是 `result`，因为 `ok` 没有值可带：不要声明结果。
 - 声明不说 Rust 的类型，同一个 Tenon 类型可以接几种。
 

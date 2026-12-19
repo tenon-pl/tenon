@@ -5,11 +5,12 @@
 #[derive(Clone, PartialEq)]
 pub struct Error(Box<Message>);
 
-/// The message of an `Error` and its position, boxed so that an `Error` is one pointer and a
+/// The message of an `Error`, the library function it comes from and its position, boxed so that an `Error` is one pointer and a
 /// `Result` holding one comes back in registers.
 #[derive(Clone, PartialEq)]
 struct Message {
     text: String,
+    function: Option<Box<str>>,
     at: Option<Position>,
 }
 
@@ -54,12 +55,23 @@ impl Error {
     }
 
     fn of(message: String) -> Error {
-        Error(Box::new(Message { text: message, at: None }))
+        Error(Box::new(Message { text: message, function: None, at: None }))
     }
 
-    /// What it says, without its position.
+    /// What it says, without its function and position.
     pub fn message(&self) -> &str {
         &self.0.text
+    }
+
+    /// The library function (`M.NAME`) it comes from, where it ran in process and gave an error of its library's own.
+    pub fn function(&self) -> Option<&str> {
+        self.0.function.as_deref()
+    }
+
+    /// It as that of the library function `name`.
+    pub(crate) fn of_function(mut self, name: &str) -> Error {
+        self.0.function = Some(name.into());
+        self
     }
 
     /// Where in source it is, if anywhere.
@@ -83,13 +95,12 @@ impl Error {
         self
     }
 
-    /// The line a command writes for it: `PATH:LINE:COL: MESSAGE`, or `MESSAGE` without a
-    /// position.
+    /// The line a command writes for it, `PATH:LINE:COL: M.NAME: MESSAGE`: without the position or the
+    /// function where it has none.
     pub fn report(&self) -> String {
-        match &self.0.at {
-            Some(at) => format!("{at}: {}", self.0.text),
-            None => self.0.text.clone(),
-        }
+        let at = self.0.at.as_ref().map_or(String::new(), |at| format!("{at}: "));
+        let function = self.0.function.as_ref().map_or(String::new(), |f| format!("{f}: "));
+        format!("{at}{function}{}", self.0.text)
     }
 }
 

@@ -271,7 +271,7 @@ fn literals_of_a_library_are_converted_compiled_and_in_process() {
     // A literal its function refuses is an error when the compiled program starts, in process when it is read.
     let (_, exe) = build("literals_refused");
     assert_eq!(failing(&exe, &[]), "its digits are all 0\n");
-    assert_eq!(failing(&tenon, &["tests/plain/literals_refused.tn"]), "literals_refused.tn:3:13: 0_ds: literals.digit_sum: its digits are all 0\n");
+    assert_eq!(failing(&tenon, &["tests/plain/literals_refused.tn"]), "literals_refused.tn:3:13: 0_ds: its digits are all 0\n");
 }
 
 /// Functions that take the run's context and functions that do not, compiled and in process.
@@ -332,11 +332,12 @@ fn a_library_written_for_tenon_gives_and_takes_results() {
     ok 3 err 3 is odd err 3 is odd\n\
     ok 40 err 5 ok 4 err 7 is odd\n\
     err 3 is odd ok 4 err invalid digit found in string ok 2 [ok 2, err 5 is odd] [ok 2, err invalid digit found in string]\n\
+    err invalid digit found in string err invalid digit found in string\n\
     ok 3\n";
     let (_, exe) = build("aware_results_prog");
     assert_eq!(failing(&exe, &[]), format!("{AWARE_RESULTS}below 0\n"));
     let (_, tenon) = tenonc("tenon", "tests/plain/aware_results_prog.tn", &["--name", "tenon-aware-results"], "tenon-aware-results", "tenon-aware-results");
-    assert_eq!(failing(&tenon, &["tests/plain/aware_results_prog.tn"]), format!("{AWARE_RESULTS}aware_results_prog.tn:13:47: below 0\n"));
+    assert_eq!(failing(&tenon, &["tests/plain/aware_results_prog.tn"]), format!("{AWARE_RESULTS}aware_results_prog.tn:15:47: below 0\n"));
 }
 
 /// Results that hold a type variable or a sum, a type carried by word or str.

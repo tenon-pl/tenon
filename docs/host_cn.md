@@ -819,9 +819,9 @@ pub fn scopes(cx: &Cx) -> i64 {
 **`Error`**
 
 - 读、查、跑的错误都是 `Error`。`run`、`execute`、`install`、`check` 和原生代码都返回 `Result<_, tenon_lang::Error>`。
-- 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 只写出消息。
+- 消息是私有的：`Error::new(msg)` 做一个，`message()` 读，`Display` 只写出消息。在进程里运行的库函数给出它自己的错误时，`function()` 是那个函数的全名（`M.NAME`）。
 - `position()` 给出错误在源里的位置，一个 `Position`（`path()`、`line()`、`column()`，列数字符，`Display` 写成 `PATH:LINE:COL`），没有位置的错误没有（《[检查与警告](errors_cn.md#positions)》 第 0 节）。`Error::new` 做的没有位置，`at(position)` 放上一个；读、查、跑给出的错误带着各自的位置，宿主函数给出的错误取它那次调用的位置。
-- `report()` 是命令为它写的那一行：`PATH:LINE:COL: MESSAGE`，没有位置时只有 `MESSAGE`；`tenon`、`tenon repl`、`tenonc`、编译后程序的 `main`、Python 模块和网站都写这一行。
+- `report()` 是命令为它写的那一行：`PATH:LINE:COL: M.NAME: MESSAGE`，没有位置或函数时不写那一部分；`tenon`、`tenon repl`、`tenonc`、编译后程序的 `main`、Python 模块和网站都写这一行。
 - 宿主函数的 panic 穿过这次运行，到启动它的地方。接住它的宿主看到的全局变量、输出去向和状态都和这次运行之前一样，`Session` 和送入这段文本之前一样；下一次运行不受影响。在进程里和编译后相同。
 
 **`Session`**：交互式会话（《[交互式会话](repl_cn.md)》），一个逐项增长的程序。

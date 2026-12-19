@@ -265,7 +265,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - The error of the run says the full name of the `extern` and the `Display` of `e`: `plain.parse: invalid digit found in string` ([The standard library (std)](std.md#crates) section 1).
 - The `E` of a `result`: declared `text`, what `Display` writes of it, so a text type is that text (a `PathBuf` too, as in the table); declared another type, what the table takes for that type: a library type, a number, a tuple, `X?`.
 - A `Result` inside another type is a `result` too: `Vec<Result<T, E>>` is `[(result t e)]`, `Option<Result<T, E>>` is `(result t e)?`. In the place of the whole result, a `Result<Result<T, E1>, E2>` declared `(result t e1)` ends the run on the outer `Err`, and declared `(result (result t e1) e2)` gives both.
-- `tenon_lang::Error` is an `E` as any other: declared `text`, its message. That of a function value that failed is the error of the run, which in process starts with the name of the library function that failed.
+- `tenon_lang::Error` is an `E` as any other: declared `text`, its message. The error of a function value that failed is one too.
 - `Result<(), E>` is not a `result`, since `ok` has no value to carry: leave the result out.
 - The declaration does not name the Rust types, so one Tenon type can fit several.
 

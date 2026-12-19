@@ -10,6 +10,8 @@
 (print (said (even_or ten not_even 4)) (said (even_or ten not_even 5)) (said 8h) (said 7h))
 (def (each_half xs) (map said (map halved xs)))
 (print (said (halved 3)) (said (halved "9")) (said (halved "x")) (said (halved (coin 4))) (each_half [4, 5]) (each_half ["4", "q"]))
+(def (end_of n:num) (half_end (if (n > 1) "x" "4" 0)))
+(print (said (twice_or end_of 1)) (said (twice_or end_of 0)))
 (def (low n:num) (if (n > 1) (ok n - 1) (must (half_in (-1)) |> ok) 0))
 (print (said (chain low 5)))
 (print (said (chain low 2)))

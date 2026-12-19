@@ -144,7 +144,7 @@ def test_literals_of_a_library_are_converted(monkeypatch):
     literals = module_of("literals_prog.tn", "literals_py", "py-literals")
     monkeypatch.chdir(PLAIN)
     assert literals.run("(import literals)\n(12_ds, 102pl, 50.0pc, (most 1))") == (3, [1, 0, 2], 0.5, 15)
-    with pytest.raises(literals.Error, match="0_ds: literals.digit_sum: its digits are all 0"):
+    with pytest.raises(literals.Error, match="0_ds: its digits are all 0"):
         literals.run("(import literals)\n0_ds")
 
 

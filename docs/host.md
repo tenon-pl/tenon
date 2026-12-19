@@ -664,7 +664,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - `Registry::builtins`, `Registry::module_listing` and `ir::module_externs` first read the sources they tell about.
 - Where the errors of a source not read at `install` are given:
   - an error in one source (an item misread, an import of no registered source, an `extern` without code or with code that does not fit, a foreign type without its Rust type) is given by each import that reaches the source, at its place in the source; one without a place there is at the import. An import of other sources does not give it;
-  - an error about two sources (an import cycle, a Rust type registered for a name both declare) is given by the import that reads the second. Two notations that clash, two types `@rust Option` and two traits of one role are always errors of `install`;
+  - an error about two sources (an import cycle, a Rust type registered for a name both declare) is given by the import that reads the second. Two notations that clash, two types `@rust Option` (or `@rust Result`) and two traits of one role are always errors of `install`;
   - code registered for `SOURCE.NAME` that the source does not declare is an error of the import that reads `SOURCE`; a Rust type or code that fits no source of the library is one of the import that reads the last source of the library;
   - the names of modules and what `opens` names are always checked by `install`.
 
@@ -819,9 +819,9 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 **`Error`**
 
 - Errors from reading, checking and running are all `Error`. `run`, `execute`, `install`, `check` and native code all return `Result<_, tenon_lang::Error>`.
-- The message is private: `Error::new(msg)` makes one, `message()` reads it, and `Display` writes it, the message alone.
+- The message is private: `Error::new(msg)` makes one, `message()` reads it, and `Display` writes it, the message alone. Where a library function run in process gave an error of its own, `function()` is its full name (`M.NAME`).
 - `position()` gives where in source the error is, a `Position` (`path()`, `line()`, `column()`, the column in characters, `Display` `PATH:LINE:COL`), none where it has no place ([Checks and warnings](errors.md#positions) section 0). `Error::new` makes one at no position and `at(position)` puts one; reading, checking and running put theirs, and an error a host function gives takes the position of its call.
-- `report()` is the line a command writes for it, `PATH:LINE:COL: MESSAGE`, or `MESSAGE` alone without a position; `tenon`, `tenon repl`, `tenonc`, a compiled program's `main`, the Python module and the site all write that line.
+- `report()` is the line a command writes for it, `PATH:LINE:COL: M.NAME: MESSAGE`, without the position or the function where it has none; `tenon`, `tenon repl`, `tenonc`, a compiled program's `main`, the Python module and the site all write that line.
 - A panic of a host function goes through the run to whoever started it. A host that catches it finds the global variables, the output sink and the states as they were before the run, and a `Session` as it was before the text fed; the next run is not affected. This is the same in process and compiled.
 
 **`Session`**: an interactive session ([Interactive sessions](repl.md)), a program that grows item by item.
