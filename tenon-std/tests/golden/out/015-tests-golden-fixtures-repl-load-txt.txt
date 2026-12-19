@@ -23,7 +23,7 @@ tests.golden.fixtures.repl.lib.rounds is a variable of module tests.golden.fixtu
 tests.golden.fixtures.repl.lib.rounds:num = 3
 > :browse tests.golden.fixtures.repl.lib
 # defined by def:
-@junction (tests.golden.fixtures.repl.lib.apply step:a->b x:a) b
+@export @junction (tests.golden.fixtures.repl.lib.apply step:a->b x:a) b
 (tests.golden.fixtures.repl.lib.dbl n:num) num
 # variables:
 tests.golden.fixtures.repl.lib.rounds:num

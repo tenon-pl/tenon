@@ -51,7 +51,7 @@
 (import toy)
 (def @pipe (f g) rewrite)
 
-# expect error: 2:7: unknown attribute @pipe of def; known: @inline @prefix @junction @convert
+# expect error: 2:7: unknown attribute @pipe of def; known: @inline @prefix @junction @convert @export
 
 # ---
 (import toy)

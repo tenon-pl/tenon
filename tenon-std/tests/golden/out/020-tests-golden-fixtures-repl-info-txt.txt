@@ -149,8 +149,8 @@ f64 is a module
 > :i apply
 apply is a @junction definition of module tests.golden.fixtures.repl.lib
 # A module the sessions of the snapshots load.
-# @junction (apply step:a->b x:a) b
-(def @junction (apply step x) (step x))
+# @export @junction (apply step:a->b x:a) b
+(def @export @junction (apply step x) (step x))
 > :i one
 one is a built-in function of module list
 # The list of x alone.

@@ -653,7 +653,7 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
   - **它的函数体用到的**，直接用到或经过函数、全局变量的定义用到，在它之前读，不用它：否则两者互相用到。有 `(def @convert (one x) (h x))` 时，`(def (h x) (list.take (list.length (tl 3)) (list.one x)))` 报 `def (h x): tl takes l:[num]; 3 gives num`。函数体用到什么只看名字：它里面写的这个文本的函数和变量。
   - **有几个时**，函数体不用这个文本的函数和变量、上面除了文本开头的没有别的 import 的，处处有效。别的按文本的顺序读，每个在它的函数体用到的之后；一个函数体用到的项，对这些只用第一个用到它的那个上面的。`(def @convert (some x:num) (h x))` 写在 `(def @convert (one x:num) (g x))` 上面，又有 `(def (h x:num) (list.index 0 (tl x)))` 时，报 `def (h x) takes @convert one, which is read after @convert some, which uses this item: define it above @convert some`。
   - **同一个表达式不会在文本的一处用这一个、在另一处用另一个。** 函数体用到的项找到了一个合适的，而文本别处会用的是在这里无效的另一个时，是错误：`(def @convert (one x) (list.one x))` 之后 `(def (h) (list.length (tl 3)))` 是对的；文本里还有 `(def @convert (two x:num) (list.take h (list.one x)))` 时，报 `def (h) takes @convert one where @convert two fits too, which uses this item: write the call of a function there instead`，这里写 `(tl (list.one 3))`。
-  - **导入的模块的也对整个文本有效。** 但 `import` 在它上面的语句和全局变量的定义之后读，所以也在这些用到的函数之后。这样的定义和这样的函数不用这个 import 带来的、写在它下面的、函数体用到它下面的东西的：要用这样一个时是错误，并说出该移动什么，如 `m = (tl 3) takes @convert one, which is defined below the import at prog.tn:4:1: write that import before this item`。import 上面的语句全都可以用，import 上面的语句和定义都没有用到的函数也是。
+  - **`(import M)` 带来的，即 `M` 导出的，也对整个文本有效。** 但 `import` 在它上面的语句和全局变量的定义之后读，所以也在这些用到的函数之后。这样的定义和这样的函数不用这个 import 带来的、写在它下面的、函数体用到它下面的东西的：要用这样一个时是错误，并说出该移动什么，如 `m = (tl 3) takes @convert one, which is defined below the import at prog.tn:4:1: write that import before this item`。import 上面的语句全都可以用，import 上面的语句和定义都没有用到的函数也是。
   - 类型、标签、trait 和方法的名字，import 带来的名字，只在它们那一项的下面看得见，不管各项按什么顺序读：`(def (f) (g (a 1)))` 写在 `(type t <a: num>)` 上面报 `unknown name a`。
   - 之前的源文本保持它选定的：会话里之前输入的不用之后输入的（《[交互会话](repl_cn.md)》 第 1 节）。
 
@@ -977,6 +977,11 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - 由函数体推出的签名定它用在哪里：流过来的值和下一步的类型套得上它时才用；几个都套得上取最具体的（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - 函数体里不选接点：`|>` 后面读前一步的值的一步是错误，同没有接点定义时一样。函数体用写出参数的调用，如 `(step x)`。它不能递归；要循环就调用普通的递归 `def`（下面的 `fold_from`）。
 - 一个定义对它所在的整个源文本有效，在它上面和下面都算，只除了它自己的函数体用到的（第 6 节）。
+- 它只在自己的模块里起作用。和 `@junction` 或 `@convert` 同写（顺序随意）的 **`@export`** 让它在打开那个模块的模块里也起作用：自己写 `(import M)` 打开的，或者因为每个程序都打开它（《[名字和模块](modules_cn.md#import)》 第 3 节）：
+
+  ```tenon
+  (def @export @junction (apply step x) (step x))
+  ```
 
 ```tenon
 (def @junction (apply step x) (step x))                  # (apply step:a->b x:a) b
@@ -1019,14 +1024,15 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 **写法**
 
 - `@junction` 和 `@convert` 不同时写。
-- 一个源文本里一个名字只定义一次；之后的源文本里同一个名字的定义要带同样的属性（第 6 节），替换前面的。
+- `@export` 只和它们之一同写：模块的别的 `def` 不写它也能导入。
+- 一个源文本里一个名字只定义一次；之后的源文本里同一个名字的定义要带同样的属性（第 6 节），替换前面的。可以加上 `@export`，不能去掉它：导入前面那个的模块可能在用它。
 
 **名字不在普通的名字空间里**
 
 - 只在选接点和打印时用，不能按名字调用，函数体里调用自己也不行。
 - 不和别的 `def`、标签撞名：`@convert some` 和标签 `some` 并存，`(def (apply n) ...)` 和 `@junction apply` 并存。
 - 它们仍属于所在的模块：
-  - 别的模块的接点按全名重新定义（模块 `m` 的：`(def @junction (m.apply step x) (step x))`），在看得到 `m` 的接点的模块里代替原来的定义；
+  - 别的模块的接点按全名重新定义（模块 `m` 的：`(def @junction (m.apply step x) (step x))`），在原来的定义起作用的地方代替它：它带 `@export` 时是打开 `m` 的模块，这里也要写 `@export`；
   - `m` 自己的接点读入 `m` 时已经选定，不变（《[名字和模块](modules_cn.md#import)》 第 3 节）；
   - 不带模块的同名定义是本模块的新定义，和原来的一起参加重叠的检查。
 
@@ -1037,7 +1043,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - 函数体里的调用要实现时，签名带上约束：`(def @convert (self_eq x) x == x)` 是 `@convert (self_eq x:a) num where a: eq`。
 - `@junction` 的第一个参数必须推出函数类型。
 - 接点处的下一步总是一个参数（缺几个参数就是它们的元组，《[求值](evaluation_cn.md#junction-site)》 第 3.1 节）。所以要填几个值时函数体交给 `step` 一个元组 `(step (st, e))`；`step` 推出两个参数的定义在接点处套不上。
-- 打印程序时在注释里写出属性和推出的签名（`# @junction (apply step:a->b x:a) b`），定义照写的样子写出。
+- 打印程序时在注释里写出属性和推出的签名（`# @junction (apply step:a->b x:a) b`，`# @export @junction ...`），定义照写的样子写出。
 
 **函数体里没有数据流动**
 
@@ -1052,12 +1058,12 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 **重叠**
 
-- 读完整个程序（包括导入的所有模块，不看打开了哪些）后，同一种角色的定义两两比较，按它们匹配的类型：
+- 读完整个程序后，对程序的每个模块，在它里面起作用的同一种角色的定义两两比较，按它们匹配的类型：
   - `@junction` 是（流过来的值，下一步）的类型；
   - `@convert` 是（转换前，转换后）的类型。
 - 一个定义**比另一个具体**，是它的类型是另一个的特例（单向匹配：另一个的类型变量换掉就得到它的）。
 - 两个定义的类型能合一时，合一的结果（两者的交）要被盖住：其中一个比另一个具体（`each` 的下一步给列表，比 `map` 的 `step:a->b` 具体），或者有第三个定义的类型正好是这个交。否则报错。
-- 类型一样（只差类型变量的名字）的两个定义报错；导入了有 `@junction apply` 的模块、程序再写自己的 `@junction apply` 也是。
+- 类型一样（只差类型变量的名字）的两个定义报错；导入了导出 `@junction apply` 的模块、程序再写自己的 `@junction apply` 也是，程序导入两个导出同样定义的模块也是。别的模块里不带 `@export` 的不比较。
 - 后面的定义替换同名的前一个，只比较最后的那个。
 - 这个检查只看定义之间。步的签名是多态的、在接点处才分不出的（`apply` 和 `map` 不重叠，`id` 却两个都匹配），在接点处报（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 
@@ -1065,14 +1071,16 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 - `def @junction: a @junction def is @inline already; write @junction alone, without @inline`
 - `a def is @junction or @convert, not both`
+- `def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export`
 - `a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)`；`a @convert def takes one parameter, the value it converts: (NAME x)`
 - `def @convert (f l): a value goes to a place of its own outermost type only as it is, so no @convert makes [num] [text]: write a def and call it`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）
 - `a @junction def has a body, the value it gives`
 - `j is already defined as a function @junction; a later definition replaces it only with the same attributes`
+- `def @junction (m.j step x): m.j is already defined with @export, and modules that import it may use it; a later definition replaces it only with @export too`
 - `unknown name apply`：按名字调用接点 `(apply inc 4)`，或在函数体里调用自己。
 - `its first parameter n is the step, a function; here a`
 - `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`：`(step x) |> id * 2`。
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that`（`@convert` 写 `both convert num to (num, num)`）：交没被盖住。
-- `@junction apply and call both take a step a->b on a; keep one`，导入的和程序自己的 `apply` 时是 `@junction apply and apply both ...`：类型一样。
+- `@junction apply and call both take a step a->b on a; keep one`，导入的模块导出的 `apply` 和程序自己的是 `@junction apply and apply both ...`：类型一样。
 
 </details>

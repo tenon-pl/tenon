@@ -205,6 +205,10 @@ o = (list.index 5 l)                            # num?，none
   - 签名里类型没定的参数，写它在这个调用里的类型：`if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - 报第一个这样的步骤：`"a" |> inc |> inc`；后面一步不读值也不改变它：`"a" |> inc |> 2`
 - **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错说值接得上、没有 `@junction` 交它。没有接点定义时，在 `(def (g n:num) n)` 之后，`3 |> g` 报 `g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`，`3 |> id + 1` 报 `id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`。
+- **有一个接得上，但在这里不起作用**（《[名字和模块](modules_cn.md#import)》 第 3 节）：读入的模块里有一个 `@junction` 或 `@convert`，用上它这一处就对，它却在这个模块里不起作用时，报错末尾写出它的全名、它为什么不起作用和该写什么。带上它再检查一遍，到这一处为止没有错误时才写出它。
+  - 没有导出：`inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...; @junction m.apply would fit, but m does not export it: write @export on it`
+  - 它的模块没有打开：`len takes l:[num]; 3 gives num; @convert m.one would fit, but m is imported only with @qualified: write (import m)`；还有 `m is imported only by other modules: write (import m)`
+  - 一个不够时：`@junction m.apply and @convert m.one would fit together, but m does not export them: write @export on each`
 - 那一步是没有上一步输出的调用时，写出为什么没有：`(the program starts with no previous output)`、`(the body starts with no previous output)`。
   - 作程序的值、递归或重定义的 `def` 的函数体的结果时同样写出：`the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`
 
@@ -275,6 +279,7 @@ o = (list.index 5 l)                            # num?，none
 - 运算符名的 `def` 没有它的模块写在它之前的声明，`(infix ...)`，写 `@prefix` 的 `(prefix ...)`：`def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one`（《[函数定义](functions_cn.md#def)》 第 1 节）。`extern` 和 trait 的方法也一样。
 - 运算符名的 `def` 不是恰好两个参数（写 `@prefix` 的不是恰好一个）（《[函数定义](functions_cn.md#def)》 第 1 节）。
 - `@prefix` 写在不是运算符名的 `def` 上，或和 `@junction`、`@convert` 同写。
+- `@export` 写在既不是 `@junction` 也不是 `@convert` 的 `def` 上：`def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export`
 - `@convert` 的 `def` 用运算符名：`def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _`（《[函数定义](functions_cn.md#def)》 第 1 节）。
 - 参数是语言的词，或重复。
 - 参数用作两种类型，比如既作数又作函数。
@@ -291,7 +296,8 @@ o = (list.index 5 l)                            # num?，none
 - 下一步推出的不是函数。
 - `@convert` 的两个类型最外层的构造相同，比如 `[num]` 和 `[text]`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）。
 - 按名字调用，也包括调用自己：`unknown name j`
-- 读完程序后：两个定义的类型相交而谁也不比谁具体、也没有第三个定义正好是交；或两个的类型一样。
+- 再次定义时去掉了原有的 `@export`（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。
+- 读完程序后：在一个模块里都起作用的两个定义的类型相交而谁也不比谁具体、也没有第三个定义正好是交；或两个的类型一样。
 
 **`extern`、`foreign` 和 `@default`**
 
@@ -418,7 +424,7 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 - 括号：`unclosed form: (print (1`，在第一个没收尾的括号处，写出那一行从它开始的部分；`unexpected ): it closes no (`，在那个 `)` 处。它们和没收尾的字符串一样，是把文本分成项时发现的，所以先于这个文本的其他错误报告，每个命令、每个文件都给出位置，`install` 和 `check` 读的登记的源也是（`toy/sym.tn:8:1: ...`）
 - 步骤和元组：`expected = after x:num, found 3`、`expected , or ) in a tuple, found 3`、`expected an expression, found )`
 - 括号字面量（《[词法和语法](syntax_cn.md#literals)》 第 8 节）：`expected , or ] in [...], found 2`、`an element of [...] is a value, not an assignment: x = ...`、`an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`、`no (literal "{_}" ...) is visible: {1, 2} has no type`；项的：`(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` 和那里列的其余几条
-- `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`
+- `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert @export`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`
 - `trait`：`expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`、`expected a trait name after (trait (, found 3`、`expected a parameter or ) in (trait (t ...), found 3`、`expected ( of a signature after (trait, found m`、`expected a parameter NAME:TYPE or ) in (m ...), found 3`、`expected : after x, found )`、`m: @tail: the parameters of a method take no attributes`、`method @prefix (m ...): only an operator's name is written before its operand`
 - `impl`：`expected (impl (TRAIT TYPE) (def ...) ...), found num`、`expected a trait name after (impl (, found 3`、`expected a type after the trait, found )`、`expected a type, found 3`、`expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk`
 - `type`：`expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`、`unknown attribute @foo of a type; known: @derive @written @default @rust`、`(type (t) ...): a type without parameters is written (type t <...>)`、`expected a type parameter or ) in (type (t ...), found 3`、`expected ) after the type t names, found x`、`expected a trait after @derive, found 3`、`expected the function after @default, found 3`、`@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`

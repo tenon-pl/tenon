@@ -144,7 +144,7 @@ k = 5
 
 # ---
 (import imports.again)
-(def @convert (imports.again.boxed x:num) (bx (x * k)))
+(def @export @convert (imports.again.boxed x:num) (bx (x * k)))
 k = 5
 (print (open 3))
 
@@ -152,7 +152,7 @@ k = 5
 
 # ---
 (import imports.again)
-(def @convert (imports.again.boxed x:num) (bx (x * k)))
+(def @export @convert (imports.again.boxed x:num) (bx (x * k)))
 (print (open 3))
 k = 5
 
@@ -160,7 +160,7 @@ k = 5
 
 # ---
 (import imports.again)
-(def @junction (imports.again.over step l) (list.map step (list.take k l)))
+(def @export @junction (imports.again.over step l) (list.map step (list.take k l)))
 k = 2
 [1, 2, 3] |> (id + 1)
 

@@ -652,7 +652,7 @@ Function names belong to modules; one source text defines a name once, and a `de
   - **What its body uses**, itself or through functions and definitions of global variables, is read before it and does not take it: the two would use each other. With `(def @convert (one x) (h x))`, `(def (h x) (list.take (list.length (tl 3)) (list.one x)))` is `def (h x): tl takes l:[num]; 3 gives num`. Names alone tell what a body uses, by the functions and variables of this text written in it.
   - **Of several**, those whose bodies use no function and no variable of this text, and that stand below no import but those at its start, count everywhere. The others are read in the order of the text, each after what its body uses, and what the body of one uses takes of them only those above the first that uses it. With `(def @convert (some x:num) (h x))` above `(def @convert (one x:num) (g x))`, and `(def (h x:num) (list.index 0 (tl x)))`: `def (h x) takes @convert one, which is read after @convert some, which uses this item: define it above @convert some`.
   - **An expression never takes one of them in one place of the text and another elsewhere.** Where what a body uses finds one that fits, but one that does not count there is the one the rest of the text would take, it is an error: after `(def @convert (one x) (list.one x))`, `(def (h) (list.length (tl 3)))` is right, and with `(def @convert (two x:num) (list.take h (list.one x)))` in the text it is `def (h) takes @convert one where @convert two fits too, which uses this item: write the call of a function there instead`, here `(tl (list.one 3))`.
-  - **Those of an imported module count for the whole text too.** But an `import` is read after the statements and the definitions of global variables above it, and so after the functions these use. Such a definition and such a function take none that the import brings, that stands below it or whose body uses something below it: where one would, it is an error that tells what to move, as `m = (tl 3) takes @convert one, which is defined below the import at prog.tn:4:1: write that import before this item`. A statement above the import takes them all, and so does a function that no statement or definition above the import uses.
+  - **Those that an `(import M)` brings, the exported ones of `M`, count for the whole text too.** But an `import` is read after the statements and the definitions of global variables above it, and so after the functions these use. Such a definition and such a function take none that the import brings, that stands below it or whose body uses something below it: where one would, it is an error that tells what to move, as `m = (tl 3) takes @convert one, which is defined below the import at prog.tn:4:1: write that import before this item`. A statement above the import takes them all, and so does a function that no statement or definition above the import uses.
   - The names of types, tags, traits and methods, and those an import brings, are seen only below their item, whatever order the items are read in: `(def (f) (g (a 1)))` above `(type t <a: num>)` is `unknown name a`.
   - An earlier source text keeps the ones it took: what a session entered before does not take one entered later ([Interactive sessions](repl.md) section 1).
 
@@ -976,6 +976,11 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).
 - No junction is chosen in the body: a step after `|>` that reads the value before it is an error, as with no junction definitions. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
 - A definition counts for the whole source text it stands in, above and below it, but for what its own body uses (section 6).
+- It counts in its own module only. **`@export`**, written with `@junction` or `@convert` in any order, makes it count also in the modules that open that module, by an `(import M)` of their own or because every program opens it ([Names and modules](modules.md#import) section 3):
+
+  ```tenon
+  (def @export @junction (apply step x) (step x))
+  ```
 
 ```tenon
 (def @junction (apply step x) (step x))                  # (apply step:a->b x:a) b
@@ -1018,14 +1023,15 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 **How to write**
 
 - `@junction` and `@convert` are not written together.
-- One source text defines a name once; a later source text's definition of the same name must have the same attributes (section 6), and replaces the earlier.
+- `@export` is written only with one of them: any other `def` of a module can be imported without it.
+- One source text defines a name once; a later source text's definition of the same name must have the same attributes (section 6), and replaces the earlier. It may add `@export`, but not leave it out: modules that import the earlier one may use it.
 
 **The names are not in the ordinary name space**
 
 - They are used only for choosing junctions and printing, and cannot be called by name, not even by the body itself.
 - They do not clash with other `def`s or tags: `@convert some` and the tag `some` coexist, and `(def (apply n) ...)` and `@junction apply` coexist.
 - They still belong to their module:
-  - a junction of another module is redefined by full name (module `m`'s: `(def @junction (m.apply step x) (step x))`), replacing the original definition in modules that see `m`'s junctions;
+  - a junction of another module is redefined by full name (module `m`'s: `(def @junction (m.apply step x) (step x))`), replacing the original definition where that one counts: in the modules that open `m` where it has `@export`, which is then written here too;
   - `m`'s own junctions were already chosen when `m` was read in and do not change ([Names and modules](modules.md#import) section 3);
   - a definition of the same name without a module is a new definition of this module, and takes part in the overlap check together with the original.
 
@@ -1036,7 +1042,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - When calls in the body need impls, the signature carries constraints: `(def @convert (self_eq x) x == x)` is `@convert (self_eq x:a) num where a: eq`.
 - The first parameter of `@junction` must be inferred as a function type.
 - The next step at a junction site always has one parameter (when several parameters are missing, it is their tuple, [Evaluation](evaluation.md#junction-site) section 3.1). So to fill several values the body hands `step` a tuple, `(step (st, e))`; a definition where `step` is inferred with two parameters does not fit at junction sites.
-- When a program is printed, the attribute and the inferred signature are written in the comment (`# @junction (apply step:a->b x:a) b`), and the definition is written as written.
+- When a program is printed, the attributes and the inferred signature are written in the comment (`# @junction (apply step:a->b x:a) b`, `# @export @junction ...`), and the definition is written as written.
 
 **No data flows in the body**
 
@@ -1051,12 +1057,12 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 **Overlap**
 
-- After the whole program is read (including all imported modules, whether or not they are opened), definitions of the same role are compared pairwise by the types they match:
+- After the whole program is read, the definitions of the same role that count in one module are compared pairwise by the types they match, for each module of the program:
   - for `@junction`, the types of (the value that flows in, the next step);
   - for `@convert`, the types of (before conversion, after conversion).
 - One definition is **more specific than** another when its type is a special case of the other's (one-way matching: replacing the other's type variables gives it).
 - When the types of two definitions unify, the result of unification (the intersection of the two) must be covered: either one is more specific than the other (the next step of `each` gives a list, more specific than `map`'s `step:a->b`), or a third definition's type is exactly this intersection. Otherwise it is an error.
-- Two definitions with the same type (differing only in the names of type variables) are an error, also when a module with `@junction apply` is imported and the program writes its own `@junction apply`.
+- Two definitions with the same type (differing only in the names of type variables) are an error, also when a module that exports its `@junction apply` is imported and the program writes its own `@junction apply`, or when the program imports two modules that export the same. Those without `@export` in other modules are not compared.
 - A later definition replaces an earlier one with the same name, and only the last is compared.
 - This check only looks at the definitions themselves. A step whose signature is polymorphic and cannot be told apart until the junction site (`apply` and `map` do not overlap, but `id` matches both) is reported at the junction site ([Evaluation](evaluation.md#choosing) section 3.2).
 
@@ -1064,14 +1070,16 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 - `def @junction: a @junction def is @inline already; write @junction alone, without @inline`
 - `a def is @junction or @convert, not both`
+- `def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export`
 - `a @junction def takes two parameters, the step, a function, and then the value that flows to it: (NAME step x)`; `a @convert def takes one parameter, the value it converts: (NAME x)`
 - `def @convert (f l): a value goes to a place of its own outermost type only as it is, so no @convert makes [num] [text]: write a def and call it` ([Evaluation](evaluation.md#convert) section 3.3)
 - `a @junction def has a body, the value it gives`
 - `j is already defined as a function @junction; a later definition replaces it only with the same attributes`
+- `def @junction (m.j step x): m.j is already defined with @export, and modules that import it may use it; a later definition replaces it only with @export too`
 - `unknown name apply`: calling a junction by name, `(apply inc 4)`, or in its own body.
 - `its first parameter n is the step, a function; here a`
 - `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`: `(step x) |> id * 2`.
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that` (`@convert` writes `both convert num to (num, num)`): an intersection not covered.
-- `@junction apply and call both take a step a->b on a; keep one`, or `@junction apply and apply both ...` for an imported and a program's own `apply`: the same type.
+- `@junction apply and call both take a step a->b on a; keep one`, or `@junction apply and apply both ...` for an exported `apply` of an imported module and the program's own: the same type.
 
 </details>

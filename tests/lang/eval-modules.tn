@@ -1,4 +1,5 @@
 # A file is the module its path names, counted from the program's directory; its imports open it.
+(import imports.flow)
 (import imports.modf)
 (sym "y") |> f |> (index 0) |> show
 (print imports.modf.hits hits)

@@ -342,12 +342,12 @@ Rules: [Variables and scope](variables.md#global-scope) sections 1 and [4](varia
 <a id="modules"></a>
 ## 12. Split a program into files
 
-`(import geometry)` reads `geometry.tn` from the program's directory and makes its names visible. Junctions are no exception: each file uses only the junctions it defines or imports, so both files import `flow.tn`. Save the three blocks as `flow.tn`, `geometry.tn` and a program file beside them.
+`(import geometry)` reads `geometry.tn` from the program's directory and makes its names visible. A file uses the junctions it defines, and those written with `@export` in the files it imports itself, so both files import `flow.tn`. Save the three blocks as `flow.tn`, `geometry.tn` and a program file beside them.
 
 ```tenon program
 # flow.tn
-(def @junction (apply step x) (step x))
-(def @junction (map step l) (list.map step l))
+(def @export @junction (apply step x) (step x))
+(def @export @junction (map step l) (list.map step l))
 ```
 
 ```tenon program

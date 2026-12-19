@@ -777,7 +777,7 @@ fn a_shared_node_is_another_memo_key_where_a_program_redefines_what_it_calls() {
     std::fs::write(&lib, "(import toy)\n(def (step g:[sym]) g |> upper)\n(def (run g:[sym]) g |> (memo \"ml\" budget (best 1 step)))\n").unwrap();
     let run = |own: &str| {
         let mut p = Program::in_dir(&dir);
-        p.read(format!("(import ml)\n{own}\n(sym \"ab\") |> list.one |> run")).unwrap_or_else(|e| panic!("{e}"));
+        p.read(format!("(import ml)\n(import toy)\n{own}\n(sym \"ab\") |> list.one |> run")).unwrap_or_else(|e| panic!("{e}"));
         let (c, _) = p.finish().unwrap_or_else(|e| panic!("{e}"));
         execute(&c, &Options::default()).unwrap_or_else(|e| panic!("{e}")).written.unwrap()
     };

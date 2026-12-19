@@ -1395,6 +1395,34 @@ cannot read nosuch.txt: not found
 (def @junction (pass step:_->_? o:_?) (case (some v) (step v) none none o))
 ```
 
+Several programs can share them: with `@export` they stand in a file that each program imports ([Names and modules](modules.md#import) section 3). Here that file is `stops.tn`, beside the program:
+
+```text
+# stops.tn
+(import sys)
+(def @export @junction (apply step x) (step x))
+(def @export @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @export @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+```
+
+```text
+(import sys)
+(import stops)
+(import text)
+(def (num_of s:text) (case (some n) (ok n) none (err "not a number") (parse (trim s))))
+(def (plus1 n:num) n + 1)
+(check (write "41.txt" "41\n"))
+(print ("41.txt" |> read |> num_of |> plus1 |> must))
+(print ("nosuch.txt" |> read |> num_of |> plus1 |> (case (ok n) n (err _) 0)))
+```
+
+It writes:
+
+```text
+42
+0
+```
+
 What `err` carries may be a type of the program's own, and something may have to be done after the steps whether they are done or stopped. Here `run` closes what `work` opened, and `answer` chooses what each reason gives:
 
 ```text

@@ -1,0 +1,270 @@
+# @junction and @convert definitions count in their own module, and with @export in those that open it.
+(import imports.private)
+(print (pv_two 1) (pv_bump 1) pv_seen)
+
+# expect stderr: 3 1 1
+
+# ---
+(import imports.private)
+1 |> pv_inc
+
+# expect error: 2:6: pv_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.private.apply would fit, but imports.private does not export it: write @export on it
+
+# ---
+(import imports.private)
+(print (pv_len 3))
+
+# expect error: 2:16: pv_len takes l:[num]; 3 gives num; @convert imports.private.one would fit, but imports.private does not export it: write @export on it
+
+# ---
+# Both are needed, and neither counts.
+(import imports.private)
+3 |> pv_len
+
+# expect error: 3:6: pv_len takes l:[num]; here it gets a num: (pv_len l:[num]) num (no @junction here hands a step the value before it); @junction imports.private.apply and @convert imports.private.one would fit together, but imports.private does not export them: write @export on each
+
+# ---
+# A definition that counts and one that does not are told apart.
+(import imports.private)
+(def @junction (apply step x) (step x))
+3 |> pv_len
+
+# expect error: 4:6: pv_len takes l:[num]; here it gets a num: (pv_len l:[num]) num; @convert imports.private.one would fit, but imports.private does not export it: write @export on it
+
+# ---
+# Those of the importer are no second ones, whatever they match.
+(import imports.private)
+(def @junction (apply step x) (step (step x)))
+(def @convert (one x) (list.concat (list.one x) (list.one x)))
+(print (pv_two 1) (pv_bump 1) pv_seen (1 |> pv_inc) (pv_len 3))
+
+# expect stderr: 3 1 1 3 2
+
+# ---
+# So are those of another module opened.
+(import imports.flow)
+(import imports.private)
+(print (pv_two 1) (1 |> pv_inc) (3 |> pv_len))
+
+# expect stderr: 3 2 1
+
+# ---
+# Two modules that export the same.
+(import imports.flow)
+(import imports.junction_apply)
+1
+
+# expect error: imports/junction_apply.tn:2:1: @junction apply and apply both take a step a->b on a; keep one
+
+# ---
+(import imports.flow)
+(def @junction (call step x) (step x))
+1
+
+# expect error: 2:1: @junction apply and call both take a step a->b on a; keep one
+
+# ---
+# One of them with @qualified is no second one.
+(import imports.flow)
+(import @qualified imports.junction_apply)
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect value: 2
+
+# ---
+# What an imported module imports does not count.
+(import imports.through)
+(print (th_two 1))
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect error: 5:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.flow.apply would fit, but imports.flow is imported only by other modules: write (import imports.flow)
+
+# ---
+# Not exported, and imported only by another module.
+(import imports.through)
+(def (len l:[num]) (list.length l))
+(def @junction (apply step x) (step x))
+(import @qualified imports.flow)
+3 |> len
+
+# expect error: 6:6: len takes l:[num]; here it gets a num: (len l:[num]) num; @convert imports.flow.one would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
+
+# ---
+(import @qualified imports.flow)
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect error: 3:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.flow.apply would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
+
+# ---
+(import @qualified imports.flow)
+(def (len l:[num]) (list.length l))
+3 |> len
+
+# expect error: 3:6: len takes l:[num]; here it gets a num: (len l:[num]) num (no @junction here hands a step the value before it); @junction imports.flow.apply and @convert imports.flow.one would fit together, but imports.flow is imported only with @qualified: write (import imports.flow)
+
+# ---
+# Both imports, in either order, are as the one that opens.
+(import @qualified imports.flow)
+(import imports.flow)
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect value: 2
+
+# ---
+(import imports.flow)
+(import @qualified imports.flow)
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect value: 2
+
+# ---
+# The import that opens counts for what stands above it too, also where @qualified read the module before.
+(import @qualified imports.flow)
+(def (len l:[num]) (list.length l))
+(def (f) (len 3))
+(import imports.flow)
+(print f)
+
+# expect stderr: 1
+
+# ---
+(import @qualified imports.flow)
+(def (len l:[num]) (list.length l))
+m = (len 3)
+(import imports.flow)
+
+# expect error: 3:10: m = (len 3) takes a @junction or a @convert of the import at <test>:4:1: write that import before this item
+
+# ---
+# An import with @qualified brings none, so that nothing above it waits for it.
+(def (len l:[num]) (list.length l))
+(def @convert (one x) (list.one x))
+m = (len 3)
+(import @qualified imports.conv)
+(print m (len 3))
+
+# expect stderr: 1 1
+
+# ---
+# An import is not told to be moved where what it reads does not count.
+(def (len l:[num]) (list.length l))
+m = (len 3)
+(import imports.private)
+
+# expect error: 3:10: m = (len 3): len takes l:[num]; 3 gives num
+
+# ---
+# The first of two errors tells what would fit, whatever the second is.
+(import imports.private)
+1 |> pv_inc
+(pv_inc "a")
+
+# expect error: 3:6: pv_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.private.apply would fit, but imports.private does not export it: write @export on it
+
+# ---
+# No definition is named that would not mend the place.
+(import imports.private)
+"a" |> pv_inc
+
+# expect error: 3:8: pv_inc takes n:num; here it gets a text: (pv_inc n:num) num (no @junction here hands a step the value before it)
+
+# ---
+(import imports.private)
+(pv_inc "a")
+
+# expect error: 2:9: pv_inc takes n:num; "a" gives text, not a num
+
+# ---
+# A name several functions have, where one fits by a @convert that does not count.
+(import imports.pick_f)
+(import imports.pick_g)
+(import @qualified imports.flow)
+(print (item "a"))
+
+# expect error: 5:9: item fits none of its functions here: imports.pick_f.item (x:num) num takes x:num, and it gets text; imports.pick_g.item (o:text?) num takes o:text?, and it gets text; @convert imports.flow.some would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
+
+# ---
+# @export stands with @junction or @convert, in any order.
+(def @junction @export (apply step x) (step x))
+(def @export @convert (one x) (list.one x))
+(def (len l:[num]) (list.length l))
+3 |> len
+
+# expect value: 1
+
+# ---
+(def @export (f n:num) n)
+
+# expect error: 1:14: def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export
+
+# ---
+(def @export @inline (f n:num) n)
+
+# expect error: 1:22: def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export
+
+# ---
+(infix left 5 +.)
+(def @prefix @export (~~ n:num) n)
+
+# expect error: 2:22: def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export
+
+# ---
+(def @inline @export @junction (apply step x) (step x))
+
+# expect error: 1:23: def @junction: a @junction def is @inline already; write @junction alone, without @inline
+
+# ---
+(type box <bx: num>)
+(trait (sized a) (size_of x:a) num)
+(impl (sized box) (def @export (size_of x) 1))
+
+# expect error: 3:32: def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export
+
+# ---
+# A definition of another module again: one without @export gains it, one with it keeps it.
+(import imports.private)
+(def @export @junction (imports.private.apply step x) (step x))
+1 |> pv_inc
+
+# expect value: 2
+
+# ---
+(import imports.private)
+(def @junction (imports.private.apply step x) (step x))
+1 |> pv_inc
+
+# expect error: 3:6: pv_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.private.apply would fit, but imports.private does not export it: write @export on it
+
+# ---
+(import imports.junction_apply)
+(def @junction (imports.junction_apply.apply step x) (step x))
+1
+
+# expect error: 2:17: def @junction (imports.junction_apply.apply step x): imports.junction_apply.apply is already defined with @export, and modules that import it may use it; a later definition replaces it only with @export too
+
+# ---
+# Both reasons.
+(import @qualified imports.private)
+1 |> imports.private.pv_inc
+
+# expect error: 3:6: imports.private.pv_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.private.apply would fit, but imports.private does not export it: write @export on it, and imports.private is imported only with @qualified: write (import imports.private)
+
+# ---
+# One of two is exported.
+(import @qualified imports.half)
+(def (len l:[num]) (list.length l))
+3 |> len
+
+# expect error: 4:6: len takes l:[num]; here it gets a num: (len l:[num]) num (no @junction here hands a step the value before it); @junction imports.half.apply and @convert imports.half.one would fit together, but imports.half does not export imports.half.one: write @export on imports.half.one, and imports.half is imported only with @qualified: write (import imports.half)
+
+# ---
+(import imports.half)
+(def (len l:[num]) (list.length l))
+3 |> len
+
+# expect error: 3:6: len takes l:[num]; here it gets a num: (len l:[num]) num; @convert imports.half.one would fit, but imports.half does not export it: write @export on it

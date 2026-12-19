@@ -266,6 +266,7 @@ cap = 0
 # expect error: imports/deep.tn:5:23: recursion deeper than 2000 calls in +., the run's limit
 
 # ---
+(import imports.flow)
 (import @qualified imports.deep)
 (imports.deep.down (id + imports.deep.one) 1)
 

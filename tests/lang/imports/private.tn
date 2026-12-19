@@ -1,0 +1,8 @@
+# A module that keeps its @junction and its @convert to itself.
+(def @junction (apply step x) (step x))
+(def @convert (one x) (list.one x))
+(def (pv_inc n:num) n + 1)
+(def (pv_len l:[num]) (list.length l))
+(def (pv_two n:num) n |> pv_inc |> pv_inc)
+(def @inline (pv_bump x) x |> pv_inc |> pv_len)
+pv_seen = (3 |> pv_len)

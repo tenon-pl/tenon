@@ -85,7 +85,7 @@
 - 每个程序打开 `opt`、`list`、`pipe`、`num`、`io` 和宿主声明每个程序都打开的模块，它们不经 `import`。程序导入的文件也打开这些。
 - 登记的源不打开它没有导入的模块：它只看得见自己导入的模块。
 - 打开只对写 `import` 的那个源有效：导入的文件打开的模块，导入它的程序看不到。
-- 一个模块的接点从它自己的、它不经 import 就打开的模块的（登记的源没有这样的模块）、它读入的模块的定义里选，不用读入它的程序的。
+- `@junction` 或 `@convert` 的定义只在它所在的模块里起作用。带 `@export` 时，它在每个打开那个模块的模块里也起作用：自己写 `(import M)` 打开的，或者因为每个程序都打开它。
 
 <details>
 <summary>例子</summary>
@@ -112,6 +112,21 @@ keep = 2
 ```
 
 这里写 `(print (twice 3))` 是错误 `unknown name twice; twice is not opened: write m.twice`。
+
+一个文件把自己的接点给导入它的程序用，和一个这样的程序：
+
+```text
+# flow.tn
+(def @export @junction (apply step x) (step x))
+(def @junction (map step l) (list.map step l))
+```
+
+```text
+(import flow)
+(def (inc n:num) n + 1)
+(print (1 |> inc))      # 2，用 flow.tn 的 apply
+[1, 2] |> inc           # 错误：flow 没有导出它的 map
+```
 
 有 `lib/a.tn` 和 `lib/b.tn`，`a.tn` 里写 `(import lib.b)`：路径是程序的，不从 `lib/` 数起。
 
@@ -152,15 +167,19 @@ keep = 2
 - 登记表在任何程序之前读登记的源的声明（`extern`、`foreign`、`type`、`trait`、`impl`），带着它所有 import 打开的模块；它的其他项按顺序读，从 import 那里起看得见那个模块。
 - 登记的源和文件一样，不能互相导入成环。
 
-**接点和转换看读入，不看打开**
+**哪些接点和转换在一个模块里起作用**
 
 - 模块 `M` 里的接点处只用这些 `@junction`、`@convert` 定义：
-  - `M` 自己的；
-  - 每个程序都打开的模块的，`M` 是登记的源时除外；
-  - `M` 读入的模块的（`import` 的，`@qualified` 的也算，连同它们再读入的）。
-- 不用读入 `M` 的模块的。所以一个模块的接点在读入它时就选定，读入它的程序再写什么接点都不变。
+  - `M` 自己的，带不带 `@export` 都算；
+  - `M` 打开的模块的带 `@export` 的：它自己的文本用 `(import N)` 导入的模块，和每个程序都打开的模块（`M` 是登记的源时除外）。
+- 所以这些在 `M` 里不起作用：
+  - 别的模块的不带 `@export` 的。每个模块都可以写自己的 `apply`，导入它的看不见；
+  - `M` 只用 `@qualified` 导入的模块的。文本里 `(import @qualified N)` 和 `(import N)` 都有时，不管先后，`N` 是打开的，它导出的起作用；
+  - 只由 `M` 导入的模块去导入的模块的：`M` 导入 `A`、`A` 导入 `B` 时，`M` 要用 `B` 的就写 `(import B)`；
+  - 导入 `M` 的模块的。所以导入一个模块的程序写什么接点，都不改变那个模块。
+- `@export` 只和 `@junction` 或 `@convert` 同写；模块的别的定义不写它也能导入（《[函数定义](functions_cn.md#junction-defs)》 第 10 节）。
+- 起作用的都接不上、而 `M` 读入的模块（它自己读入的或经别的模块读入的）里有一个接得上却不起作用的定义时，报错指出它，说明它为什么不起作用、该写什么（《[检查和警告](errors_cn.md#types)》 第 1.4 节）。
 - 它们在 `M` 的整个文本里有效，不管它们和 import 写在哪里；import 上面的和定义自己的函数体用到的，见《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节。
-- 程序的接点定义只在程序自己的语句和函数体里起作用。
 - `@inline` 函数的函数体和别的函数体一样，用定义它的模块的接点和转换；调用所在的模块不影响。
 - 按全名重新定义别的模块的函数时（第 5 节），新的函数体照写它的模块选（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 

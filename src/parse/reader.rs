@@ -2288,7 +2288,7 @@ impl<'t> Reader<'t> {
         let mut types: Vec<Option<Ty>> = Vec::new();
         let mut role = None;
         let mut kind = DefKind::Run;
-        let mut prefix = false;
+        let (mut prefix, mut export) = (false, false);
         let attr = matches!(self.peek(), Some(Tok::At)).then(|| self.place_at(self.at));
         while matches!(self.peek(), Some(Tok::At)) {
             self.bump();
@@ -2301,6 +2301,10 @@ impl<'t> Reader<'t> {
                     prefix = true;
                     continue;
                 }
+                "export" => {
+                    export = true;
+                    continue;
+                }
                 "inline" if let Some(r) = role => return Err(inline_role(r).into()),
                 "inline" => {
                     kind = DefKind::Inline;
@@ -2309,7 +2313,7 @@ impl<'t> Reader<'t> {
                 "junction" => Role::Junction,
                 "convert" => Role::Convert,
                 a => {
-                    let known = "@inline @prefix @junction @convert";
+                    let known = "@inline @prefix @junction @convert @export";
                     return Err(format!("unknown attribute @{a} of def; known: {known}").into());
                 }
             };
@@ -2323,6 +2327,9 @@ impl<'t> Reader<'t> {
                 None => role = Some(r),
             }
             kind = DefKind::Inline;
+        }
+        if export && role.is_none() {
+            return Err("def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export".into());
         }
         self.expect(Tok::Open, "(NAME) after def")?;
         let mut places = vec![self.place_at(self.at)];
@@ -2368,7 +2375,7 @@ impl<'t> Reader<'t> {
             types.push(ty);
         }
         self.bump();
-        Ok(Head { kind, role, name, params, types, places, attr })
+        Ok(Head { kind, role, export, name, params, types, places, attr })
     }
 }
 

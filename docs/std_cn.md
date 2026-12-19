@@ -1395,6 +1395,34 @@ cannot read nosuch.txt: not found
 (def @junction (pass step:_->_? o:_?) (case (some v) (step v) none none o))
 ```
 
+几个程序可以共用它们：写上 `@export`，放在一个文件里，由每个程序导入（《[名字和模块](modules_cn.md#import)》 第 3 节）。这里这个文件是程序旁边的 `stops.tn`：
+
+```text
+# stops.tn
+(import sys)
+(def @export @junction (apply step x) (step x))
+(def @export @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @export @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+```
+
+```text
+(import sys)
+(import stops)
+(import text)
+(def (num_of s:text) (case (some n) (ok n) none (err "not a number") (parse (trim s))))
+(def (plus1 n:num) n + 1)
+(check (write "41.txt" "41\n"))
+(print ("41.txt" |> read |> num_of |> plus1 |> must))
+(print ("nosuch.txt" |> read |> num_of |> plus1 |> (case (ok n) n (err _) 0)))
+```
+
+它写出：
+
+```text
+42
+0
+```
+
 `err` 带的也可以是程序自己的类型，步骤之后的收尾做完了和停下了都要执行。下面的 `run` 关闭 `work` 打开的东西，`answer` 决定每种原因给出什么：
 
 ```text

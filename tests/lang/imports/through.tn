@@ -1,0 +1,4 @@
+# A module that opens flow.tn and private.tn, whose importers get the @junctions of neither from it.
+(import imports.flow)
+(import imports.private)
+(def (th_two n:num) n |> pv_inc |> pv_inc)

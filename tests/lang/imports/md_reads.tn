@@ -1,4 +1,4 @@
-# A module that reads flow.tn without opening it: its junctions apply here all the same.
+# A module that reads flow.tn without opening it: the junctions flow.tn exports do not count here.
 (import @qualified imports.flow)
 (def (md_add2 n:num) n + 2)
 (def (md_once l:[num]) l |> md_add2)

@@ -156,6 +156,8 @@ pub(crate) struct Head {
     pub(crate) kind: DefKind,
     /// `@junction` or `@convert`, which make it `@inline` too.
     pub(crate) role: Option<crate::sema::defs::Role>,
+    /// `@export`, of a `role` only.
+    pub(crate) export: bool,
     pub(crate) name: Sym,
     pub(crate) params: Vec<Sym>,
     pub(crate) types: Vec<Option<Ty>>,

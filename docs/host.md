@@ -100,6 +100,7 @@ pub fn library() -> Library {
 
 - `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration, a source another one imports at that import at the latest.
 - `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`). A registered source opens nothing it does not import, this library's own sources included: each writes `(import M)` for the modules it uses, std's too (`(import num)`) ([Names and modules](modules.md#import) section 3).
+- A `@junction` or a `@convert` of a source counts in the programs and files that open its module, and in the registered sources that import it, only with `@export` ([Names and modules](modules.md#import) section 3). What the sources of a library use among themselves is left without it, and no program is affected.
 - Other sources are read in by the program with `(import MODULE)` (`(import toy)`). A program cannot import a module every program opens.
 - `optional(module, about)`: says that `module` is of another library, which a host may leave out, and in a few words what it is. Where no installed library has the module, an import of it is an error that says so: `import sys: this host does not provide the module sys (files, standard input and arguments)`, as std says of `sys`.
 - A module's name is the one `source` gives, which may hold `.` (`toy.geo`); a file with the same module name is an error where a program imports it.

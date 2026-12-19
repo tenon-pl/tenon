@@ -435,12 +435,17 @@ impl Space {
         self.loaded.iter().any(|(n, ..)| *n == m)
     }
 
-    /// The modules whose `@junction` and `@convert` definitions apply at the sites of `m`:
-    /// `m`, those every program opens unless `m` is a registered source, which opens only what
-    /// it imports, and those `m` reads, directly or through others.
-    pub(crate) fn read_by(&self, m: Sym) -> Vec<Sym> {
+    /// The modules whose `@export` definitions count at the sites of `m`: those its own text opens by an
+    /// import, and those every program opens unless `m` is a registered source, which opens only what it imports.
+    pub(crate) fn opened_by(&self, m: Sym) -> Vec<Sym> {
         let opens = crate::host::registry::installed().source(m.as_str()).is_none();
-        let mut out: Vec<Sym> = std::iter::once(m).chain(core().iter().copied().filter(|_| opens)).collect();
+        let all = core().iter().copied().filter(|_| opens);
+        all.chain(self.opened_at.iter().filter(|(by, ..)| *by == m).map(|(_, o, _)| *o)).collect()
+    }
+
+    /// `m`, those of `opened_by`, and the modules `m` reads, directly or through others.
+    pub(crate) fn read_by(&self, m: Sym) -> Vec<Sym> {
+        let mut out: Vec<Sym> = std::iter::once(m).chain(self.opened_by(m)).collect();
         let mut i = 0;
         while i < out.len() {
             let by = out[i];

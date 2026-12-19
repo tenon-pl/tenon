@@ -205,6 +205,10 @@ Types are checked against signatures, and the signature is attached to the error
   - a parameter whose type the signature leaves open is written with its type at the call: `if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - the first such step is reported: `"a" |> inc |> inc`; a step after it that reads nothing changes nothing: `"a" |> inc |> 2`
 - **No junction for a value that fits**: where the value is of the type the step takes, or no `@junction` is in view at all, the error says that the value fits and that no `@junction` hands it on. With no junction definitions, after `(def (g n:num) n)`, `3 |> g` reports `g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`, `3 |> id + 1` reports `id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`, and `(list.filter (id == 2) xs)` reports `id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`.
+- **One that would fit does not count here** ([Names and modules](modules.md#import) section 3): where a module read in has a `@junction` or a `@convert` with which the place is right, but which does not count in this module, the error ends with its full name, why it does not count and what to write. It is named only where the check, made again with it, finds no error up to there.
+  - not exported: `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...; @junction m.apply would fit, but m does not export it: write @export on it`
+  - of a module that is not opened: `len takes l:[num]; 3 gives num; @convert m.one would fit, but m is imported only with @qualified: write (import m)`; also `m is imported only by other modules: write (import m)`
+  - where one alone is not enough: `@junction m.apply and @convert m.one would fit together, but m does not export them: write @export on each`
 - When the step is a call with no previous output, the reason is written: `(the program starts with no previous output)`, `(the body starts with no previous output)`.
   - The same is written when it is the program's value, or the result of the body of a recursive or redefined `def`: `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`
 
@@ -275,6 +279,7 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - A `def` with an operator name and no declaration of its module written before it, `(infix ...)`, or `(prefix ...)` with `@prefix`: `def (~~ a b): no (infix ...) of module program declares ~~ before it; a function with an operator name needs one` ([Function definitions](functions.md#def) section 1). The same for an `extern` and a trait method.
 - A `def` with an operator name that does not have exactly two parameters (exactly one with `@prefix`) ([Function definitions](functions.md#def) section 1).
 - `@prefix` written on a `def` whose name is not an operator name, or together with `@junction` or `@convert`.
+- `@export` on a `def` that is no `@junction` and no `@convert`: `def @export: only a @junction or a @convert def is exported; an importer calls any other def by its name, so leave out @export`
 - A `@convert` def with an operator name: `def @convert (^^ ...): a @convert def is no operator, so its name is letters, digits and _` ([Function definitions](functions.md#def) section 1).
 - A parameter that is a word of the language, or repeated.
 - A parameter used as two types, as a number and as a function for example.
@@ -291,7 +296,8 @@ Errors in the items that define functions, junctions, conversions, builtin funct
 - The next step is not inferred as a function.
 - A `@convert` between two types of one outermost constructor, as `[num]` and `[text]` ([Evaluation](evaluation.md#convert) section 3.3).
 - Called by name, calling itself included: `unknown name j`
-- After the program is read: two definitions whose types overlap, with neither more specific than the other and no third definition exactly at the overlap; or two with the same type.
+- Defined again without the `@export` it had ([Function definitions](functions.md#junction-defs) section 10).
+- After the program is read: two definitions that count in one module and whose types overlap, with neither more specific than the other and no third definition exactly at the overlap; or two with the same type.
 
 **`extern`, `foreign` and `@default`**
 
@@ -418,7 +424,7 @@ An item that does not read as the grammar writes it ([Lexical structure and synt
 - Parentheses: `unclosed form: (print (1`, at the first parenthesis left open, its line written from there; `unexpected ): it closes no (`, at that `)`. They are found while a text is split into items, as an unclosed string is, so they are reported before any other error of the text, at their place in every command and for every file, also in a registered source by `install` and `check` (`toy/sym.tn:8:1: ...`)
 - Steps and tuples: `expected = after x:num, found 3`, `expected , or ) in a tuple, found 3`, `expected an expression, found )`
 - Bracket literals ([Lexical structure and syntax](syntax.md#literals) section 8): `expected , or ] in [...], found 2`, `an element of [...] is a value, not an assignment: x = ...`, `an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`, `no (literal "{_}" ...) is visible: {1, 2} has no type`; the items: `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` and the others listed there
-- `def`: `expected (NAME) after def, found )`, `expected an attribute after @, found 3`, `unknown attribute @foo of def; known: @inline @prefix @junction @convert`, `expected a name after (def (, found 3`, `expected a parameter name or ) in (def (f ...), found 3`, `expected a type after :, found )`
+- `def`: `expected (NAME) after def, found )`, `expected an attribute after @, found 3`, `unknown attribute @foo of def; known: @inline @prefix @junction @convert @export`, `expected a name after (def (, found 3`, `expected a parameter name or ) in (def (f ...), found 3`, `expected a type after :, found )`
 - `trait`: `expected (trait [@ATTR] (NAME a) (METHOD PARAM:TYPE ...) RESULT ...), found (`, `expected a trait name after (trait (, found 3`, `expected a parameter or ) in (trait (t ...), found 3`, `expected ( of a signature after (trait, found m`, `expected a parameter NAME:TYPE or ) in (m ...), found 3`, `expected : after x, found )`, `m: @tail: the parameters of a method take no attributes`, `method @prefix (m ...): only an operator's name is written before its operand`
 - `impl`: `expected (impl (TRAIT TYPE) (def ...) ...), found num`, `expected a trait name after (impl (, found 3`, `expected a type after the trait, found )`, `expected a type, found 3`, `expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk`
 - `type`: `expected (type NAME <...>) or (type (NAME PARAM ...) <...>), found 3`, `unknown attribute @foo of a type; known: @derive @written @default @rust`, `(type (t) ...): a type without parameters is written (type t <...>)`, `expected a type parameter or ) in (type (t ...), found 3`, `expected ) after the type t names, found x`, `expected a trait after @derive, found 3`, `expected the function after @default, found 3`, `@written takes the pattern of a notation in quotes, as in @written "[_]"; found 3`

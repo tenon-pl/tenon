@@ -100,6 +100,7 @@ pub fn library() -> Library {
 
 - `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读，被别的源导入的最晚在那个 import 处读。
 - `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。登记的源不打开它没有导入的模块，本库自己的源也一样：每个源为用到的模块写 `(import M)`，std 的源也是（`(import num)`）（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 源里的 `@junction` 或 `@convert` 带 `@export` 时，才在打开它的模块的程序和文件里、在导入它的登记的源里起作用（《[名字和模块](modules_cn.md#import)》 第 3 节）。只给自己的源用的就不写 `@export`，任何程序都不受影响。
 - 别的源由程序 `(import MODULE)` 读入（`(import toy)`）。程序不能导入每个程序都打开的模块。
 - `optional(module, about)`：说明 `module` 属于另一个宿主可以不装的库，并用几个词说它是什么。装上的库都没有这个模块时，导入它的错误就这样说：`import sys: this host does not provide the module sys (files, standard input and arguments)`，std 这样说明 `sys`。
 - 模块名是 `source` 给的名字，可以含 `.`（`toy.geo`）；程序导入时，有同一个模块名的文件是错误。

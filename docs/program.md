@@ -12,7 +12,7 @@ A **program** is a piece of source text made of top-level items, one item per li
 | `(def ...)` | a function ([Function definitions](functions.md)) |
 | `(type ...)` | a type definition and its tags ([Sum types, case and type definitions](sums.md#type-definitions) section 2); seen by the items below it |
 | `(trait ...)`, `(impl ...)` | a trait and its methods, and impls ([Traits and impls](traits.md)); the trait is seen by the items below it |
-| `(def @junction ...)`, `(def @convert ...)` | how a step's value is given to the next step, in the whole text; the core comes with no such definitions ([Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junctions) section 3) |
+| `(def @junction ...)`, `(def @convert ...)` | how a step's value is given to the next step, in the whole text, and with `@export` in the modules that open this one; the core comes with no such definitions ([Function definitions](functions.md#junction-defs) section 10, [Evaluation](evaluation.md#junctions) section 3) |
 | `(infix ...)`, `(prefix ...)`, `(literal ...)` | how an operator groups, the type of literals; in effect from there on ([Lexical structure and syntax](syntax.md#fixity) section 7, [Lexical structure and syntax](syntax.md#literals) section 8) |
 | `NAME = VALUE`, `NAME:TYPE = VALUE` | **defines** the global variable `NAME` ([Variables and scope](variables.md#top-level-definitions) section 7) |
 | `(import MODULE)` | reads in and opens a module ([Names and modules](modules.md#import) section 3) |

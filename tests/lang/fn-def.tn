@@ -171,7 +171,7 @@ xs = (list.concat (list.one 3) (list.one 5))
 (import imports.flow)
 (def @nope (f a:num) a)
 
-# expect error: 2:7: unknown attribute @nope of def; known: @inline @prefix @junction @convert
+# expect error: 2:7: unknown attribute @nope of def; known: @inline @prefix @junction @convert @export
 
 # ---
 # A function with no result is no value.

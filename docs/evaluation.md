@@ -4,7 +4,7 @@ See also: [Values, types and pipelines](pipeline.md); [Function definitions](fun
 
 **About the examples**
 
-- The value of one step goes to the next step only through the `@junction` and `@convert` definitions that the program reads in (section 3).
+- The value of one step goes to the next step only through the `@junction` and `@convert` definitions that count in its module (section 3).
 - The examples in sections 0–8 run after the set of junction definitions from section 3.2 (`tests/lang/imports/flow.tn` is the same set) and the lines below. Section 9 adds its own set of definitions.
 - The examples run in `tests/lang/evaluation.tn`, `eval-partial.tn` and `eval-sequence-examples.tn`; lists are written as printed, `[1, 2]`.
 
@@ -295,6 +295,8 @@ Three principles:
    - a step that reads no value (`5 |> (inc 1)`) drops the one before it, with a warning (section 2);
    - a step that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... but no @junction here hands it on: ...`.
 
+A definition counts in its own module, and with `@export` in the modules that open it ([Names and modules](modules.md#import) section 3). So a set of junctions can stand in one file that the others import.
+
 A program's own junctions can also make a pipeline skip the steps after the first failure: [The standard library (std)](std.md#stop-at-err) section 10.
 
 <a id="junction-site"></a>
@@ -377,8 +379,8 @@ From this (`inc` takes `num`, `dup` takes `num` and gives `[num]`, `takes_list` 
 
 **Definitions in view**
 
-- A junction site looks only at the definitions in effect in its own module: those of the module itself, of the modules every program opens (not for a registered source, which opens only what it imports), and of the modules it reads in.
-- Not those of the modules that read it in ([Names and modules](modules.md#import) section 3).
+- A junction site looks only at the definitions that count in its own module: those of the module itself, and those with `@export` of the modules it opens, by an `(import M)` of its own or because every program opens them (a registered source opens only what it imports).
+- Not those without `@export` of another module, those of a module imported only with `@qualified` or only by other modules, nor those of the modules that import this one ([Names and modules](modules.md#import) section 3).
 - Those of the module itself count in its whole text, also above the place they stand at, but for what their own bodies use ([Function definitions](functions.md#redefinition-recursion) section 6).
 
 **Matching**

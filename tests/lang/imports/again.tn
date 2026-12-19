@@ -6,6 +6,6 @@
 keep = 7
 (def (kept n:num) n + keep)
 (type box <bx: num>)
-(def @convert (boxed x:num) (bx x))
+(def @export @convert (boxed x:num) (bx x))
 (def (open b:box) (case (bx n) n b))
-(def @junction (over step l) (list.map step l))
+(def @export @junction (over step l) (list.map step l))

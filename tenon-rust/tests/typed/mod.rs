@@ -823,7 +823,7 @@ const TYPES: &str = "\
 (import pipe)
 (import @qualified dict)
 
-(def @junction (apply step x) (step x))
+(def @export @junction (apply step x) (step x))
 
 # A foreign type stored directly.
 (foreign @clone @rust crate::typed::Mark mark obj)
@@ -885,7 +885,7 @@ const TYPES: &str = "\
 (literal integer q typed.q_of)
 # The mark of n.
 (extern @rust crate::typed::mark_of (mark_of n:num) mark)
-(def @convert (marked n) (mark_of n))
+(def @export @convert (marked n) (mark_of n))
 # Writes what show writes of each.
 (extern @rust crate::typed::shown_all (shown_all xs:a...) where a: show)
 # Whether y is in x, with a number below 256.

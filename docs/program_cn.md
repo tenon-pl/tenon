@@ -12,7 +12,7 @@
 | `(def ...)` | 函数（《[函数定义](functions_cn.md)》） |
 | `(type ...)` | 类型定义和它的标签（《[和类型、case 和类型定义](sums_cn.md#type-definitions)》 第 2 节），它下面的项看得见 |
 | `(trait ...)`、`(impl ...)` | trait 和它的方法、实现（《[trait 和实现](traits_cn.md)》），trait 它下面的项看得见 |
-| `(def @junction ...)`、`(def @convert ...)` | 一步的值怎样交给下一步，对整个文本有效，核心不带任何这样的定义（《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junctions)》 第 3 节） |
+| `(def @junction ...)`、`(def @convert ...)` | 一步的值怎样交给下一步，对整个文本有效，带 `@export` 时在打开本模块的模块里也有效；核心不带任何这样的定义（《[函数定义](functions_cn.md#junction-defs)》 第 10 节，《[求值](evaluation_cn.md#junctions)》 第 3 节） |
 | `(infix ...)`、`(prefix ...)`、`(literal ...)` | 运算符怎样结合、字面量的类型，从写到处起生效（《[词法和语法](syntax_cn.md#fixity)》 第 7 节、《[词法和语法](syntax_cn.md#literals)》 第 8 节） |
 | `NAME = VALUE`、`NAME:TYPE = VALUE` | **定义**全局变量 `NAME`（《[变量与作用域](variables_cn.md#top-level-definitions)》 第 7 节） |
 | `(import MODULE)` | 读入并打开一个模块（《[名字和模块](modules_cn.md#import)》 第 3 节） |

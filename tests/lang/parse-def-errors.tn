@@ -9,7 +9,7 @@
 (import toy)
 (def @pure (f) id)
 
-# expect error: 2:7: unknown attribute @pure of def; known: @inline @prefix @junction @convert
+# expect error: 2:7: unknown attribute @pure of def; known: @inline @prefix @junction @convert @export
 
 # ---
 (import toy)
@@ -46,7 +46,7 @@
 (import toy)
 (def @pipe (f g) g |> (clip cap))
 
-# expect error: 2:7: unknown attribute @pipe of def; known: @inline @prefix @junction @convert
+# expect error: 2:7: unknown attribute @pipe of def; known: @inline @prefix @junction @convert @export
 
 # ---
 (import toy)

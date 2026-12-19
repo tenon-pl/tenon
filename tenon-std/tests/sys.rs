@@ -176,23 +176,30 @@ fn a_host_gives_the_arguments() {
     assert_eq!(said(&Options::default()), "[]", "the arguments are those of one run");
 }
 
-/// The programs of the section on `sys` of `docs/NAME` without their comments, each with what it writes: a
-/// block that starts with `(import sys)`, and the block after it.
-fn examples(name: &str) -> Vec<(String, String)> {
+/// Files by name.
+type Files = Vec<(String, String)>;
+
+/// Of the section on `sys` of `docs/NAME`: the files, blocks that start with `# NAME.tn`; and the programs
+/// without their comments, each with what it writes: a block that starts with `(import sys)`, and the block after it.
+fn examples(name: &str) -> (Files, Vec<(String, String)>) {
     let doc = text(&repository().join("docs").join(name));
     let section = doc.split_once("<a id=\"sys\"></a>").expect("the section on sys").1;
     let blocks: Vec<(&str, &str)> = section.split("```").skip(1).step_by(2).filter_map(|b| b.split_once('\n')).collect();
     let code = |b: &str| b.lines().filter(|l| !l.starts_with('#')).map(|l| format!("{l}\n")).collect::<String>();
-    blocks.windows(2).filter(|w| w[0].1.starts_with("(import sys)")).map(|w| (code(w[0].1), w[1].1.to_string())).collect()
+    let file = |b: &str| Some((b.lines().next()?.strip_prefix("# ").filter(|n| n.ends_with(".tn"))?.to_string(), b.to_string()));
+    let programs = blocks.windows(2).filter(|w| w[0].1.starts_with("(import sys)")).map(|w| (code(w[0].1), w[1].1.to_string())).collect();
+    (blocks.iter().filter_map(|b| file(b.1)).collect(), programs)
 }
 
 #[test]
 fn the_examples_of_the_document_write_what_it_says() {
     let found = examples("std.md");
-    assert_eq!(found.len(), 4, "{found:?}");
+    assert_eq!((found.0.len(), found.1.len()), (1, 5), "{found:?}");
     assert_eq!(found, examples("std_cn.md"), "both languages have the same examples");
-    for (program, output) in found {
+    let (files, programs) = found;
+    for (program, output) in programs {
         let d = Dir::new("doc");
+        files.iter().for_each(|(name, text)| std::fs::write(d.0.join(name), text).unwrap());
         std::fs::write(d.0.join("prog.tn"), &program).unwrap();
         let (_, out, err) = d.tenon(&["prog.tn", "notes.txt"], b"b\na\n");
         assert_eq!(format!("{err}{out}"), output, "{program}");

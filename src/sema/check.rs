@@ -17,7 +17,7 @@ impl Compiled {
         let tops = self.seqs.len() + 1;
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
-        super::roles::scope(self.defs.iter(), || self.check_flow()).map_err(|e| self.unseen_error(e))?;
+        super::roles::told(self.defs.iter(), true, || self.check_flow()).map_err(|e| self.unseen_error(e))?;
         self.check_unseen()?;
         self.check_early(0)?;
         unsaved_in_defs(&all[tops..])
@@ -164,12 +164,14 @@ impl Compiled {
     }
 
     /// Checks the items of the module read as the sequence `seq`, once as it is read, with the junctions
-    /// that apply in it (`roles::scope`).
+    /// that count in it (`roles::told`).
     pub(crate) fn check_module(&self, seq: usize, defs: &super::defs::Defs) -> Result<(), CheckError> {
         let origin = super::judge::Origin { module: Some(self.seqs[seq - 1]), session: false };
-        let mut items = super::judge::Items::new(origin, Default::default());
-        let tops = &mut self.program.iter().filter(|t| t.seq == seq);
-        super::roles::scope(defs.roles(), || items.tops(tops, super::judge::Last::Dropped, &self.drafts)).map_err(|e| self.unseen_error(e))?;
+        let check = || {
+            let mut items = super::judge::Items::new(origin, Default::default());
+            items.tops(&mut self.program.iter().filter(|t| t.seq == seq), super::judge::Last::Dropped, &self.drafts)
+        };
+        super::roles::told(defs.roles(), true, check).map_err(|e| self.unseen_error(e))?;
         self.check_unseen()
     }
 
@@ -187,7 +189,7 @@ impl Compiled {
         lost_assignments(&all)?;
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
-        let (value, wheres, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, typed)).map_err(|e| self.unseen_error(e))?;
+        let (value, wheres, shows, by_type) = super::roles::told(self.defs.iter(), true, || self.check_flow_from(from, top, typed)).map_err(|e| self.unseen_error(e))?;
         self.check_unseen()?;
         self.check_early(from)?;
         let warnings = self.warnings_new(from, &all[..tops], &all[tops..]);

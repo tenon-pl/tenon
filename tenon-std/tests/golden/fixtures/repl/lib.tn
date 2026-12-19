@@ -1,5 +1,5 @@
 # A module the sessions of the snapshots load.
-(def @junction (apply step x) (step x))
+(def @export @junction (apply step x) (step x))
 
 # Doubles n.
 (def (dbl n:num) n * 2)

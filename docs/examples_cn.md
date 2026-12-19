@@ -342,12 +342,12 @@ net 50 tax 10
 <a id="modules"></a>
 ## 12. 把程序分成几个文件
 
-`(import geometry)` 从程序所在目录读进 `geometry.tn`，让它的名字可见。接点也一样：每个文件只用自己定义或导入的接点，所以两个文件都导入 `flow.tn`。把三块分别存成 `flow.tn`、`geometry.tn` 和旁边的一个程序文件。
+`(import geometry)` 从程序所在目录读进 `geometry.tn`，让它的名字可见。一个文件用它自己定义的接点，和它自己导入的文件里写了 `@export` 的接点，所以两个文件都导入 `flow.tn`。把三块分别存成 `flow.tn`、`geometry.tn` 和旁边的一个程序文件。
 
 ```tenon program
 # flow.tn
-(def @junction (apply step x) (step x))
-(def @junction (map step l) (list.map step l))
+(def @export @junction (apply step x) (step x))
+(def @export @junction (map step l) (list.map step l))
 ```
 
 ```tenon program

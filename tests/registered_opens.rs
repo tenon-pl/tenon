@@ -10,8 +10,18 @@ const J: &str = "\
 # The module j: a junction and a function, opened by every program.
 
 (import num)
+(import io)
 
-(def @junction (apply step x) (step x))
+(def @export @junction (apply step x) (step x))
+
+# The text of n, where one is taken.
+(def @convert (worded n:num) (show n))
+
+# The text t as it is.
+(def (said t:text) t)
+
+# The text of 3.
+(def (three) (said 3))
 
 # n plus one.
 (def (inc n:num) n + 1)
@@ -203,6 +213,14 @@ fn run(source: &str) -> Result<String, String> {
 #[test]
 fn a_program_opens_what_every_program_opens() {
     assert_eq!(run("3 |> inc"), Ok("4".into()));
+}
+
+#[test]
+fn a_module_every_program_opens_gives_what_it_exports() {
+    assert_eq!(run("(three)"), Ok("3".into()));
+    let e = run("(said 3)").unwrap_err();
+    assert_eq!(e, "said takes t:text; 3 gives num, not a text; @convert j.worded would fit, but j does not export it: write @export on it");
+    assert_eq!(run("(def @convert (word n:num) \"own\")\n(said 3)"), Ok("own".into()));
 }
 
 #[test]

@@ -59,7 +59,7 @@ x                                     # 5
 
 **Redefinition**
 
-- `@inline`, `@junction` and `@convert` definitions have no late binding: a new definition affects only items read afterwards; earlier items keep the original (the expanded body, the chosen junction).
+- `@inline`, `@junction` and `@convert` definitions have no late binding: a new definition affects only items read afterwards; earlier items keep the original (the expanded body, the chosen junction). So it is with a module loaded again after `@export` was written on one of its definitions: the items after `:reload` may use it.
 - `NAME = VALUE` for a variable already defined (the program's own, or another module's by full name, `toy.limit = 5`) is an assignment run at this point; its type must be the definition's. (The item that defined it has already run and stays as it was.)
 
 **Errors**

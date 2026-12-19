@@ -259,7 +259,8 @@ impl Compiled {
         }
         let checks: Vec<_> = reads.iter().map(|r| r.check()).collect();
         let check = || super::names::checked(|| crate::sema::judge::check_defs(&checks));
-        let types = crate::sema::roles::scope(defs.roles(), check).map_err(|e| (items_read[0].0, e))?;
+        // The functions are checked with the `@inline` ones first, so that a place tells no order among them.
+        let types = crate::sema::roles::told(defs.roles(), inline == 0, check).map_err(|e| (items_read[0].0, e))?;
         drop(checks);
         let mut definitions = Vec::with_capacity(reads.len());
         for ((k, ..), (r, t)) in items_read.iter().zip(reads.into_iter().zip(types)) {
@@ -851,7 +852,7 @@ impl Compiled {
         let Pipe::Bind(Slot::Global(i), e, ..) = &pipe else { unreachable!("a definition of a global variable") };
         let module = (top.seq != 0).then(super::names::own);
         let check = || crate::sema::judge::defined_type(&mut top.types, &pipe, module);
-        if let Some(t) = crate::sema::roles::scope(defs.roles(), check)? {
+        if let Some(t) = crate::sema::roles::told(defs.roles(), true, check)? {
             if t.has_vars() || !t.is_value() && !matches!(t, Ty::Tuple(_)) {
                 let gives = format!("{} gives {t}", crate::sema::ast::stage(e));
                 let e = match t {
@@ -2066,7 +2067,8 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
     }
     let mut deps = Lists::with_capacity(n, 2 * n);
     let others = kinds.iter().position(|k| !matches!(k, Defines::Type | Defines::Import)).unwrap_or(n);
-    let late: Vec<usize> = (others..n).filter(|k| kinds[*k] == Defines::Import).collect();
+    let opens = |k: &usize| kinds[*k] == Defines::Import && import_of(items[*k].1).is_ok_and(|(_, qualified)| !qualified);
+    let late: Vec<usize> = (others..n).filter(opens).collect();
     let ordered = roles.contains(&true) || !late.is_empty();
     let mut chain: Vec<Option<usize>> = if ordered { vec![None; n] } else { Vec::new() };
     let mut last: Option<usize> = None;
@@ -2162,7 +2164,8 @@ struct Uses {
     roles: Vec<usize>,
     /// Those of them that need nothing but types and the imports the text starts with.
     alone: Vec<usize>,
-    /// The imports below another item than an import or a declaration of types, operators or literals.
+    /// The imports that open a module and stand below another item than an import or a declaration of types,
+    /// operators or literals: they may bring `@junction`s and `@convert`s.
     late: Vec<usize>,
     /// The full names of the functions the items define anew, in the order of the items, which take their
     /// places in the program in that order.
@@ -2447,7 +2450,7 @@ impl Ordered<'_> {
         (0..self.order.groups.len()).for_each(|g| self.order.groups.get(g).iter().for_each(|k| read[*k] = g));
         let is_role = |j: usize| self.uses.roles.binary_search(&j).is_ok();
         let roles = self.uses.roles.iter().copied().filter(|j| read[*j] > g && !self.uses.needs(*j, k));
-        let imports = (k..self.items.len()).filter(|j| self.uses.kinds[*j] == Defines::Import && read[*j] > g);
+        let imports = self.uses.late.iter().copied().filter(|j| *j >= k && read[*j] > g);
         let mut needed: Vec<(usize, Vec<bool>)> = roles.chain(imports).map(|j| (j, self.reached(j))).collect();
         let mends = |with: &[(usize, Vec<bool>)]| !with.is_empty() && {
             let (mut passes, mut defs, mut lets, globals) = start.clone();
@@ -2542,7 +2545,7 @@ struct EarlyItems {
     roles: usize,
     imports: usize,
     items: Vec<(usize, Code, bool)>,
-    /// How many `@junction` and `@convert` definitions the imports read so far brought.
+    /// How many `@junction` and `@convert` definitions counted for the text before the import read.
     known: usize,
     /// The imports that brought some, with how many of `items` are before each.
     brought: Vec<(usize, usize)>,
@@ -2556,7 +2559,7 @@ impl EarlyItems {
     /// Before the items `group` are read.
     fn next(&mut self, uses: &Uses, group: &[usize], defs: &Defs) {
         if self.imports > 0 && uses.kinds[group[0]] == Defines::Import {
-            self.known = defs.roles().count();
+            self.known = crate::sema::roles::counting(defs.roles());
         }
     }
 
@@ -2571,7 +2574,7 @@ impl EarlyItems {
                 continue;
             }
             if o.uses.kinds[k] == Defines::Import {
-                if defs.roles().count() > self.known && !self.items.is_empty() {
+                if crate::sema::roles::counting(defs.roles()) > self.known && !self.items.is_empty() {
                     self.brought.push((k, self.items.len()));
                 }
                 self.imports -= usize::from(o.uses.late.binary_search(&k).is_ok());

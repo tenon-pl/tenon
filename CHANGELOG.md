@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A `@junction` or a `@convert` counts only in its own module, unless it is written with the new attribute `@export`:
+  `(def @export @junction (apply step x) (step x))`. An exported one counts also in each module that writes
+  `(import M)` itself, and for a module every program opens in all programs and files; `(import @qualified M)` brings
+  none, nor does the import of a module that imports `M`. Before, those of every module read in counted, so the private
+  junctions of a file could change or break its importer. A file or a host's source that gives its junctions to others
+  now writes `@export` on each. Two equal definitions are an error only where both count in one module. Where one that
+  would fit does not count, the error says which, why and what to write.
 - A string literal writes a line end as `\n` and a tab as `\t`.
 - The module `sys` reads and writes files (`read`, `write`, `append`), standard input (`stdin`) and the program's
   arguments (`args`). What can fail gives a `(result a e)`, `<ok: a | err: e>`, `e` a text; `must` and `check` end the

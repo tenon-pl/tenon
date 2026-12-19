@@ -180,6 +180,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 重新定义 `def`、先调用后定义、递归、递归层数、自尾调用 | [functions_cn.md #redefinition-recursion](functions_cn.md#redefinition-recursion) |
 | 函数类型、函数值、函数变量 | [functions_cn.md #function-values](functions_cn.md#function-values) |
 | `@junction`、`@convert` 的定义和重叠 | [functions_cn.md #junction-defs](functions_cn.md#junction-defs) |
+| 把接点给别的模块用、`@export` | [modules_cn.md #import](modules_cn.md#import) |
 | 元组的写法和类型 | [tuples_cn.md #syntax](tuples_cn.md#syntax) |
 | 拆开绑定 `(a, b) = t` | [tuples_cn.md #binding](tuples_cn.md#binding) |
 | 和类型 `(type NAME <a \| b: T>)`、它们的比较 | [sums_cn.md #sum-types](sums_cn.md#sum-types) |

@@ -53,7 +53,8 @@ t |> toy.rewrite |> pipe.id |> toy.main |> io.show
 # ---
 # @qualified reads a module without opening it: its names are written in full.
 (import @qualified toy)
-(sym "x") |> toy.upper |> toy.main |> show
+(def @junction (apply step x) (step x))
+(sym "x") |> toy.upper |> show
 
 # expect value: X
 

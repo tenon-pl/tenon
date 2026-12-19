@@ -232,7 +232,7 @@ READ    := FIELD | '.' TYPENAME FIELD      # one token; TYPENAME a type definiti
 CHANGE  := '(' READ '=' arg (',' READ '=' arg)* ')'
 OP      := operator name, may have a module M.SYM   # a symbol string that is not a reserved symbol string (section 1)
 def     := '(' 'def' ATTR* '(' (NAME | OP) param* ')' body? ')'    # define a function ([Function definitions](functions.md)); with no body there is no result
-ATTR    := '@inline' | '@prefix' | '@junction' | '@convert'   # attributes of def (below)
+ATTR    := '@inline' | '@prefix' | '@junction' | '@convert' | '@export'   # attributes of def (below)
 param   := NAME | NAME ':' TYPE            # for TYPE see the types below ([Function definitions](functions.md#function-values) section 8)
 body    := program                         # there is only one kind of function body; its result type is given by the check
 TYPE    := FOREIGN | '(' FOREIGN ATYPE+ ')' | DEFINED | '(' DEFINED ATYPE+ ')' | NOTATION | '(' TYPE (',' TYPE)+ ')' | TYPE '->' TYPE | '(' TYPE ')' | '_'   # '_' a part the check infers (section 4), only in the types of `param`, of a `step` and an `item` that bind a name, and of `BIND`
@@ -247,7 +247,7 @@ ATYPE   := TYPE                            # type parameters of a foreign type (
 
 **Attributes**
 
-- `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1).
+- `def`: only one of `@inline`, `@junction`, `@convert` ([Function definitions](functions.md#junction-defs) section 10). `@prefix` only on a `def` whose name is an operator name, and it may go with `@inline` ([Function definitions](functions.md#def) section 1). `@export` only with `@junction` or `@convert` ([Function definitions](functions.md#junction-defs) section 10).
 - `extern`: `@pure`, `@prefix` and `@rust PATH`; `@rust PATH` is required when the name is no Rust name, as an operator name is. `@tail`, `@closure`, `@mut` or `@rust RTYPE` (a Rust type: a Rust path with its type arguments, `&RTYPE`, `[RTYPE]` or `dyn PATH`) may be written before a parameter ([The standard library (std)](std.md#declarations) section 1, [The standard library (std)](std.md#rust-paths)).
 - `foreign` may also write `@rust PATH`, and a registered source may also write one item `(rust MODULE)`.
 - `type`: `@derive TRAIT` ([Traits and impls](traits.md#derive) section 8), `@default F` ([Sum types, case and type definitions](sums.md#type-definitions) sections 2 and 7); in a registered source also `@written "PATTERN"` (section 4) and `@rust Option` ([Sum types, case and type definitions](sums.md#type-definitions) section 2).

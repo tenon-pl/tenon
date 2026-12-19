@@ -1,5 +1,5 @@
 # Defs that write `_` in types, which tests/lang/type-holes.tn reads.
 (type (lz a) <nil | cons: (a, num->(lz a))>)
-(def @junction (apply step:_->_ x:_) (step x))
+(def @export @junction (apply step:_->_ x:_) (step x))
 (def (count n:num _k:num) (cons (n, (count (n + 1)))))
 (def (take k:num l:(lz _)) (if (k == 0) empty (case nil empty (cons (x, next:_->_)) (list.concat (list.one x) (take (k - 1) (next 0))) l) 0))

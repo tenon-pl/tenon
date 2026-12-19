@@ -50,6 +50,7 @@ inc
 
 # ---
 # Nested imports: each module's statements are a sequence of their own.
+(def @junction (apply step x) (step x))
 (print "program starts")
 1
 (import imports.outer)
@@ -128,7 +129,7 @@ mine = (3 |> oj_inc)
 # A junction of a module redefined by its full name replaces it in the program's sites; the
 # module's own sites keep the one chosen when it was read.
 (import imports.own_junction)
-(def @junction (imports.own_junction.apply step x) (step (step x)))
+(def @export @junction (imports.own_junction.apply step x) (step (step x)))
 mine = (3 |> oj_inc)
 ((oj_bump 3), imports.own_junction.oj_seen, mine)
 

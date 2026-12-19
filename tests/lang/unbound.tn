@@ -6,7 +6,7 @@
 
 # ---
 # The pipeline argument of tag, after its value parameters, is checked like any other.
-(import @qualified toy)
+(import toy)
 (def (f g:[sym]) g |> (num.if 0 (r = id) id) |> (toy.tag "x" (r |> id)))
 (sym "x") |> f
 

@@ -376,10 +376,12 @@ impl Items {
 
     /// Whether a `def` of the source, no `@junction` or `@convert`, defines `name`, read anew: for an error.
     pub(crate) fn defines(&self, name: &str) -> bool {
-        use crate::parse::lexer::{Tok, lex};
-        let head = |item: &str| Some(lex(item).ok()?.iter().skip(1).skip_while(|t| t.tok != Tok::Open).nth(1)?.tok == Tok::Name(name));
-        let named = |item: &str| item.starts_with("(def ") && !item.starts_with("(def @junction") && !item.starts_with("(def @convert");
-        self.lexed.items.iter().any(|(_, item)| named(item) && head(item) == Some(true))
+        let named = |item: &str| {
+            let toks = crate::parse::lexer::lex(item).ok()?;
+            let (head, _) = crate::parse::reader::head_at(&toks, item)?;
+            (head.role.is_none() && head.name == name).then_some(())
+        };
+        self.lexed.items.iter().any(|(_, item)| named(item).is_some())
     }
 
     /// The text of the item that declares the `extern` named `name` in the source `text`, its part where it is a

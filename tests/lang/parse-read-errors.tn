@@ -135,7 +135,7 @@
 # ---
 (def @foo (f) 1)
 
-# expect error: 1:7: unknown attribute @foo of def; known: @inline @prefix @junction @convert
+# expect error: 1:7: unknown attribute @foo of def; known: @inline @prefix @junction @convert @export
 
 # ---
 (def (3) 1)

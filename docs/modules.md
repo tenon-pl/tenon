@@ -85,7 +85,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 - Every program opens `opt`, `list`, `pipe`, `num`, `io` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
 - A registered source opens nothing it does not import: it sees only the modules it imports itself.
 - Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
-- A module's junctions are chosen from its own definitions, those of the modules it opens without an import (none for a registered source) and those it reads in, never from the program that reads it in.
+- A `@junction` or a `@convert` definition counts only in the module it stands in. With `@export` it counts also in every module that opens that one: by an `(import M)` of its own, or because every program opens it.
 
 <details>
 <summary>Examples</summary>
@@ -112,6 +112,21 @@ keep = 2
 ```
 
 There `(print (twice 3))` is the error `unknown name twice; twice is not opened: write m.twice`.
+
+A file that gives its junctions to those that import it, and a program that does:
+
+```text
+# flow.tn
+(def @export @junction (apply step x) (step x))
+(def @junction (map step l) (list.map step l))
+```
+
+```text
+(import flow)
+(def (inc n:num) n + 1)
+(print (1 |> inc))      # 2, by the apply of flow.tn
+[1, 2] |> inc           # error: flow does not export its map
+```
 
 With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths are the program's, not counted from `lib/`.
 
@@ -152,15 +167,19 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 - The registry reads the declarations of a registered source (`extern`, `foreign`, `type`, `trait`, `impl`) before any program, with every module its imports open; its other items are read in order, and see a module from its import on.
 - Registered sources cannot import each other in a cycle, as files cannot.
 
-**Junctions and conversions follow what is read in, not what is open**
+**Which junctions and conversions count in a module**
 
 - At a junction in module `M`, only these `@junction` and `@convert` definitions are used:
-  - those of `M` itself;
-  - those of the modules every program opens, unless `M` is a registered source;
-  - those of the modules `M` reads in (by `import`, `@qualified` included, together with what they read in in turn).
-- The definitions of the modules that read in `M` are not used. So a module's junctions are chosen when it is read in, and nothing the program that reads it in writes about junctions changes them.
+  - those of `M` itself, with `@export` or without;
+  - those with `@export` of the modules `M` opens: the ones its own text imports by `(import N)`, and the ones every program opens unless `M` is a registered source.
+- So these do not count in `M`:
+  - one without `@export` of another module. Every module may write its own `apply`, and no importer sees it;
+  - one of a module that `M` imports only with `@qualified`. With `(import @qualified N)` and `(import N)` both in the text, in either order, `N` is opened and its exported ones count;
+  - one of a module that only the modules `M` imports import: where `M` imports `A` and `A` imports `B`, `M` writes `(import B)` to use those of `B`;
+  - one of a module that imports `M`. So nothing the program that imports a module writes about junctions changes that module.
+- `@export` goes with `@junction` or `@convert` only; every other definition of a module can be imported without it ([Function definitions](functions.md#junction-defs) section 10).
+- Where none that counts fits, the error names one that would fit but does not count, where a module that `M` reads, itself or through others, has one; it says why that one does not count and what to write ([Checks and warnings](errors.md#types) section 1.4).
 - They count in the whole text of `M`, wherever they and the imports stand in it; what stands above an import and what a definition's own body uses: [Function definitions](functions.md#redefinition-recursion) section 6.
-- The program's junction definitions act only in the program's own statements and function bodies.
 - The body of an `@inline` function takes the junctions and conversions of the module that defines it, as any body does; the module of the call changes nothing.
 - When a function of another module is redefined by its full name (section 5), the new body chooses by the module that wrote it ([Evaluation](evaluation.md#junctions) section 3).
 

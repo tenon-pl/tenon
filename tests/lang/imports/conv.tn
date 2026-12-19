@@ -1,2 +1,2 @@
 # A @convert more specific than one of any type.
-(def @convert (two x:num) (list.take 0 (list.one x)))
+(def @export @convert (two x:num) (list.take 0 (list.one x)))

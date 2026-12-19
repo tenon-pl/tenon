@@ -103,6 +103,8 @@ impl Role {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoleSig {
     pub role: Role,
+    /// `@export`: it counts in the modules that open its own.
+    pub export: bool,
     pub sig: Sig,
     pub wheres: crate::types::traits::WhereCell,
     /// The item as written, on one line: the body read prints `(step x)` as `x |> step`, which
@@ -440,8 +442,8 @@ pub fn sig_of(d: &Def) -> Sig {
 /// attribute where it has one; `full`: the name with its module.
 pub fn sig_comment(d: &Def, full: bool) -> String {
     let (attr, s) = match &d.role {
-        Some(r) => (r.role.attr(), r.sig()),
-        None => (if d.inline { "@inline" } else { "" }, sig_of(d)),
+        Some(r) => (format!("{}{}", if r.export { "@export " } else { "" }, r.role.attr()), r.sig()),
+        None => (if d.inline { "@inline" } else { "" }.to_string(), sig_of(d)),
     };
     let s = match (full, &d.role) {
         (true, _) => s.full_written(),
@@ -580,7 +582,11 @@ fn elaborate(
 ) -> Result<Definition, CheckError> {
     let r = read(item, toks, s, defs, redefines)?;
     let check = || super::judge::check_defs(&[r.check()]);
-    let types = super::roles::scope(defs.roles(), check)?;
+    let types = match item.head.role {
+        // No step of its body takes a @junction in the end (`role_sig`).
+        Some(_) => super::roles::scope(defs.roles(), check),
+        None => super::roles::told(defs.roles(), true, check),
+    }?;
     let types = types.into_iter().next().expect("the types of the definition");
     let what = r.what.clone();
     let mut d = r.finish(types, used)?;
@@ -622,7 +628,7 @@ fn role_sig(
     let body = Arc::new(std::mem::replace(&mut d.pipe, super::ast::given_value()));
     let run = Arc::new(Def::of(&d, body, None));
     let needs = !obs.is_empty();
-    Ok((RoleSig { role, sig, wheres: d.wheres, text, run, needs, shared: Shared::default() }, obs))
+    Ok((RoleSig { role, export: item.head.export, sig, wheres: d.wheres, text, run, needs, shared: Shared::default() }, obs))
 }
 
 /// The `def` item `s` of the method `sig` (its types those of the implementation's type) of the
@@ -659,7 +665,7 @@ pub(crate) fn method_definition(s: &str, defs: &Defs, sig: &Sig, inside: &str, u
             r.result = Some(sig.result.clone());
         }
         let check = || super::judge::check_defs(&[r.check()]);
-        let types = super::roles::scope(defs.roles(), check)?;
+        let types = super::roles::told(defs.roles(), true, check)?;
         let types = types.into_iter().next().expect("the types of the definition");
         let mut others = types.params.iter();
         let got: Vec<Ty> = (0..want.len()).map(|i| if Some(i) == r.lead_at { types.last.clone() } else { others.next().cloned().unwrap_or(Ty::Nothing) }).collect();
@@ -784,6 +790,9 @@ fn read_as<'a>(item: &DefItem, toks: &'a [Token<'a>], s: &'a str, defs: &'a Defs
                      replaces it only with the same attributes"
                 ),
             ));
+        }
+        Some(d) if !item.head.export && d.def.as_ref().and_then(|f| f.role.as_ref()).is_some_and(|r| r.export) => {
+            return Err(CheckError::about(named_at, format!("{what}: {name} is already defined with @export, and modules that import it may use it; a later definition replaces it only with @export too")));
         }
         _ => {}
     }

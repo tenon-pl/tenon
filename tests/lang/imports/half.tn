@@ -1,0 +1,3 @@
+# A module that exports its @junction and keeps its @convert.
+(def @export @junction (apply step x) (step x))
+(def @convert (one x) (list.one x))

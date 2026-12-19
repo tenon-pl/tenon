@@ -180,6 +180,7 @@ The file and section where each topic is written.
 | redefining `def`, calling before defining, recursion, recursion depth, self tail calls | [functions.md #redefinition-recursion](functions.md#redefinition-recursion) |
 | function types, function values, function variables | [functions.md #function-values](functions.md#function-values) |
 | defining `@junction` and `@convert`, and their overlap | [functions.md #junction-defs](functions.md#junction-defs) |
+| giving junctions to other modules, `@export` | [modules.md #import](modules.md#import) |
 | how tuples are written and typed | [tuples.md #syntax](tuples.md#syntax) |
 | destructuring binding `(a, b) = t` | [tuples.md #binding](tuples.md#binding) |
 | sum types `(type NAME <a \| b: T>)`, comparing them | [sums.md #sum-types](sums.md#sum-types) |
