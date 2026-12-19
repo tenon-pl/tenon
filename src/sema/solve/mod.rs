@@ -86,6 +86,8 @@ pub(crate) struct Pick {
     pub(crate) curried: Option<T>,
     /// Of each function, why it was ruled out; none while it is not.
     pub(crate) out: std::cell::RefCell<Vec<Option<Why>>>,
+    /// The only one that fits with no `@convert` and no `@junction` by the types known when last looked at.
+    plain: Cell<Option<usize>>,
 }
 
 /// The types of one of the functions a `Pick` chooses among, as its signature declares them.
@@ -412,7 +414,7 @@ impl Solver {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn pick(&mut self, at: At, all: Vec<Choice>, args: Vec<Option<T>>, gives_alike: Vec<Option<T>>, before: Option<T>, used: T, gives: Vec<T>, curried: Option<T>) -> Id {
         let out = std::cell::RefCell::new(vec![None; all.len()]);
-        self.add(at, Kind::Pick(Rc::new(Pick { all, args, gives_alike, before, used, gives, curried, out })))
+        self.add(at, Kind::Pick(Rc::new(Pick { all, args, gives_alike, before, used, gives, curried, out, plain: Cell::new(None) })))
     }
 
     /// The place that `id` takes a value to turned out to be declared a type variable (`equal`).

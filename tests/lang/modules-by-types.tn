@@ -639,6 +639,68 @@ l = [(a 1)]
 # expect error: 5:19: imports.pick_e.tally gets [[text]] by @junction apply and @junction map alike: write (imports.pick_e.tally X), X the whole [[text]]
 
 # ---
+# One that fits as it is while a type is unknown is not chosen for that where one that takes a @convert may
+# be the only one left: a literal, a variable and a call choose the same, by the type they turn out to have.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+l = ["a"]
+ll = [["a"]]
+t = ("a", 2)
+(def (mk x) [x])
+(print (lit l) (lit ["a"]) (lit (mk "a")) (lit [(show 1)]) (lit [1]) (lit (mk 1)))
+(print (deep ll) (deep [["a"]]) (deep [l]) (deep [(mk "a")]) (deep [["a"], []]) (deep [[1]]))
+(print (item "a") (item 1) (two t) (two ("a", 2)) (two (1, 2)))
+(print (["a"] |> lit) (l |> lit) ([1] |> lit))
+
+# expect stderr: 21 21 21 21 11 11
+# expect stderr: 21 21 21 21 22 11
+# expect stderr: 20 11 20 20 13
+# expect stderr: 21 21 11
+
+# ---
+# Where nothing tells more, the one that fits as it is is chosen: an empty list is a list of numbers.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(def (f x) (lit [x]))
+(def (g l:[_]) (lit l))
+(print (lit []) (lit empty) (deep []) (deep [[]]) (f 1) (g [1]))
+
+# expect stderr: 10 10 10 11 11 11
+
+# ---
+# What other uses tell comes first, before the choice and after it.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(def (len t:text) (list.length [t]))
+(def (f x) (lit [x]) + (len x))
+(def (g x) (len x) + (lit (list.one x)))
+(print (f "a") (g "a"))
+
+# expect stderr: 22 22
+
+# ---
+# The elements of a literal tell its type, so it goes where a variable of that type does.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(print (lits [(opt.some 1)]) (lits ["a"]))
+(print (lits [1]))
+
+# expect error: 6:9: lits fits none of its functions here: imports.pick_f.lits (l:[num?]) num takes l:[num?], and it gets [num]; imports.pick_g.lits (o:[text]?) num takes o:[text]?, and it gets [num]
+
+# ---
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+l = [1]
+(print (lits l))
+
+# expect error: 5:9: lits fits none of its functions here: imports.pick_f.lits (l:[num?]) num takes l:[num?], and it gets [num]; imports.pick_g.lits (o:[text]?) num takes o:[text]?, and it gets [num]
+
+# ---
 # No @convert is between two types of one constructor, so num? goes to [num?] and to no num??.
 (import imports.flow)
 (import imports.pick_f)

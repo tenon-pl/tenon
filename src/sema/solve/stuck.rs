@@ -63,7 +63,8 @@ impl Solver {
                 continue;
             }
             let (free, blocked): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| !self.waits_for_others(*id));
-            if free.is_empty() {
+            let plain = |id: &Id| matches!(&self.all[id.0 as usize].kind, Kind::Pick(p) if p.plain.get().is_some());
+            if free.is_empty() || !free.iter().any(plain) && blocked.iter().any(plain) {
                 return blocked;
             }
             self.hold_up(blocked);
@@ -221,7 +222,15 @@ impl Solver {
                     self.fail(id, Fault::UntoldField { of: f.of, none: false });
                 }
             }
-            Rank::Pick => batch.into_iter().for_each(|id| self.fail(id, Fault::UntoldName)),
+            Rank::Pick => {
+                let plain = |id: &Id| if let Kind::Pick(p) = &self.all[id.0 as usize].kind { p.plain.get().map(|k| (*id, k)) } else { None };
+                let found: Vec<(Id, usize)> = batch.iter().filter_map(plain).collect();
+                if found.is_empty() {
+                    return batch.into_iter().for_each(|id| self.fail(id, Fault::UntoldName));
+                }
+                found.into_iter().for_each(|(id, k)| self.done(id, Outcome::Picked(k), reads));
+                batch.into_iter().for_each(|id| self.look_at(id));
+            }
             Rank::Constant => self.constants(batch, reads),
             Rank::Untold => {
                 let mut found: Vec<(Id, usize)> = batch.iter().flat_map(|id| self.by_place(*id)).collect();

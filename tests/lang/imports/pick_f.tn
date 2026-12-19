@@ -1,3 +1,8 @@
-# Functions of names that pick_g.tn has too: see modules-by-types.tn.
+# Functions of names that pick_g.tn has too, each taking numbers: see modules-by-types.tn.
+(def (lit l:[num]) (list.length l) + 10)
+(def (deep l:[[num]]) (list.length l) + 10)
+(def (item x:num) x + 10)
+(def (two t:(num, num)) (a, b) = t |> a + b + 10)
+(def (lits l:[num?]) (list.length l) + 10)
 (def (wrapped o:num??) (case none 10 _ 11 o))
 (def (thrice l:[num] n:num m:[num]) (list.length l) + (list.length m) + n)

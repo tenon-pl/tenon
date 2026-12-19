@@ -228,17 +228,20 @@ impl Solver {
         let (mut plain, mut joined) = (Vec::new(), Vec::new());
         for k in (0..p.all.len()).filter(|k| out[*k].is_none()).collect::<Vec<_>>() {
             let c = &p.all[k];
-            match self.fits(p, c, false).and_then(|()| self.needs_met(p, c, false)) {
+            match self.fits(p, c, false, false).and_then(|()| self.needs_met(p, c, false)) {
                 Ok(()) => plain.push(k),
-                Err(_) => match self.fits(p, c, true).and_then(|()| self.needs_met(p, c, true)) {
+                Err(_) => match self.fits(p, c, true, false).and_then(|()| self.needs_met(p, c, true)) {
                     Ok(()) => joined.push(k),
                     Err(why) => out[k] = Some(why),
                 },
             }
         }
         *p.out.borrow_mut() = out;
+        p.plain.set(if let [k] = plain[..] { Some(k) } else { None });
         match (&plain[..], &joined[..]) {
-            ([k], _) | ([], [k]) => Look::Done(Outcome::Picked(*k)),
+            ([k], []) | ([], [k]) => Look::Done(Outcome::Picked(*k)),
+            // A type still unknown may leave it fit only as the others do.
+            ([k], _) if self.fits(p, &p.all[*k], false, true).is_ok() => Look::Done(Outcome::Picked(*k)),
             ([], []) => Look::Fail(Fault::NoneFits),
             _ => {
                 let mut on = Vec::new();
@@ -249,11 +252,14 @@ impl Solver {
     }
 
     /// Whether the function `c` of `p` fits its use with the types known, through `@convert`s and a
-    /// `@junction` where `joined`; else what does not fit.
-    fn fits(&mut self, p: &Pick, c: &Choice, joined: bool) -> Result<(), Why> {
+    /// `@junction` where `joined`, whatever the unknowns are where `always`; else what does not fit.
+    fn fits(&mut self, p: &Pick, c: &Choice, joined: bool, always: bool) -> Result<(), Why> {
         let roles = self.roles.clone();
         let value = self.no_function(p.used);
         let found = self.types.trial(|t| {
+            if always {
+                t.hold();
+            }
             let all = t.fresh(&c.types);
             let parts = t.parts(all).to_vec();
             let (params, result) = parts.split_at(parts.len() - 1 - c.needs.len());
@@ -322,7 +328,7 @@ impl Solver {
         });
         // That took the first way for each value of unknown type.
         match found {
-            Err(_) if self.waits_open(p) && self.may_fit(p, c, joined) => Ok(()),
+            Err(_) if !always && self.waits_open(p) && self.may_fit(p, c, joined) => Ok(()),
             found => found,
         }
     }

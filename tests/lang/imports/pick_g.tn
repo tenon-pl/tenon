@@ -1,3 +1,8 @@
-# See pick_f.tn.
+# See pick_f.tn: these take texts, through a @convert, so that only the types of the arguments tell.
+(def (lit o:[text]?) (case (some l) (list.length l) + 20 none 0 o))
+(def (deep o:[[text]]?) (case (some l) (list.length l) + 20 none 0 o))
+(def (item o:text?) (case none 0 _ 20 o))
+(def (two o:(text, num)?) (case none 0 _ 20 o))
+(def (lits o:[text]?) (case (some l) (list.length l) + 20 none 0 o))
 (def (wrapped l:[num?]) (list.length l) + 20)
 (def (thrice k:num n:num m:[num]) (list.length m) + n + k)
