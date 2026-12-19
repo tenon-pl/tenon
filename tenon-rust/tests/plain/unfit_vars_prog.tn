@@ -15,3 +15,6 @@
 (print (calls of 1) (makes tally 1) (steps worth 1) (gives coin 1) (1 |> (many worth worth)) (worth (either id id (coin 1))))
 (print (joined ((coin 1), ((tally 1), 1))) (joined_cx 1 ((coin 1), ((tally 1), 1)) 1) (unfit_vars.nope 1 (tally 1)) (halve "a") (word tally 1) (total (dict.of [("a", 1)])))
 (print (worth (richest [(coin 1)])) (twin_of "a") == (twin_of "b") (twice 1) (twice_cx 1) (pair 1) (counted 1 2))
+(def (inc n:num) n + 1)
+(def (nums_of xs:[num]) (unfit_vars.map_nums inc xs))
+(print (unfit_vars.nested [[1]]) (nums_of [1]))

@@ -23,6 +23,13 @@
 - The failure of a library function inside a `def` of a library's source is at the program's call of that `def`; it was
   at a place in the library's source.
 - An unknown name that a `def` of a module not imported defines is said to be of that module, as that of an `extern` is.
+- A generic Rust function is called on values of every type where its declaration writes a type variable or a sum in
+  another type, with nothing written on the path: `(extern (count xs:[a]) num)` for `fn count<A>(xs: &[A]) -> i64` on
+  texts, lists, options, tuples, sums, functions and library types of any carrier, also as `Vec<A>`, `Option<A>`,
+  `&[Vec<A>]`, `&[(A, String)]`, `&mut Vec<A>`, `Dict<K, Vec<A>>`, and in what a `@closure` function takes and gives.
+  Most of these were `it is generic, and rustc cannot infer its type arguments`.
+- A library type with `@clone`, a list and a map are passed by reference inside other types too, and a list, a map or a
+  library type with type parameters that holds lists, options or tuples by reference (`&Dict<Arc<str>, List<i64>>`).
 - An unknown name in a program that opens two modules with a function of one name is `unknown name kept`; the error
   was that the other name is ambiguous.
 - An error in an item of a library's source is at its place, `PATH:LINE:COL`, at the word it is about, in every command

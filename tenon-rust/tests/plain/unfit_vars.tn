@@ -95,3 +95,7 @@
 (extern (pair x:a) [a])
 # A type variable that fits beside a number that does not.
 (extern (counted x:a n:num) (a, num))
+# A type variable in a shape the value is not passed as.
+(extern @rust aware_lib::generic::exact::nested (nested xs:[[a]]) num)
+# A type parameter of what a closure gives, declared a number.
+(extern @rust aware_lib::generic::map (map_nums @closure f:num->num xs:[num]) [num])

@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Deep, Each, Form, FormDeep, FormOut, FormOwned, FormPart, Given, Out, Owned, Part, Pass, Same};
+use tenon_lang::rt::{Conv, Deep, Each, Form, FormDeep, FormOut, FormOwned, FormPart, Given, Makes, MakesDeep, MakesOwned, Out, Owned, Part, Pass, Same, Whole};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
 use super::num::{Eq, Ord, Plus, Zero};
 
@@ -227,6 +227,27 @@ impl<'a, T: Clone> Pass<'a, List<T>> for Vec<T> {
     }
 }
 
+impl<'a, T> Whole<'a, List<T>> for &'a [T] {
+    #[inline(always)]
+    fn whole(x: &'a List<T>) -> &'a [T] {
+        x
+    }
+}
+
+impl<'a, T> Whole<'a, List<T>> for &'a Vec<T> {
+    #[inline(always)]
+    fn whole(x: &'a List<T>) -> &'a Vec<T> {
+        x
+    }
+}
+
+impl<'a, T: Clone> Whole<'a, List<T>> for Vec<T> {
+    #[inline(always)]
+    fn whole(x: &'a List<T>) -> Vec<T> {
+        x.0.clone()
+    }
+}
+
 impl<C, X: Owned<C>> Owned<List<C>> for Vec<X> {
     #[inline(always)]
     fn owned(x: List<C>, name: &str) -> Result<Vec<X>, Error> {
@@ -318,6 +339,13 @@ impl<'a, X, A: Part<'a, X>> Part<'a, List<X>> for List<A> {
     }
 }
 
+impl<'a, X> Part<'a, List<X>> for &'a List<X> {
+    #[inline(always)]
+    fn part(x: &'a List<X>) -> &'a List<X> {
+        x
+    }
+}
+
 impl<'a, X, A: Part<'a, X>> Deep<'a, List<X>> for &'a [A] {
     type Store = Vec<A>;
     #[inline(always)]
@@ -351,6 +379,13 @@ where
     }
 }
 
+impl<'a, F: Form> FormPart<'a, List<F>> for &'a List<F::Held> {
+    #[inline(always)]
+    fn part_of(x: &'a List<F::Held>) -> &'a List<F::Held> {
+        x
+    }
+}
+
 impl<'a, F: Form, A: FormPart<'a, F>> FormDeep<'a, List<F>> for &'a [A]
 where
     F::Held: 'a,
@@ -360,6 +395,45 @@ where
     fn deep_of(x: &'a List<F::Held>, s: &'a mut Vec<A>) -> &'a [A] {
         *s = x.iter().map(A::part_of).collect();
         s
+    }
+}
+
+impl<'a, A, F: Makes<'a, A>> Makes<'a, Vec<A>> for List<F>
+where
+    F::Held: 'a,
+{
+    #[inline(always)]
+    fn make(x: &'a List<F::Held>) -> Vec<A> {
+        x.iter().map(F::make).collect()
+    }
+}
+
+impl<'a, A, F: Makes<'a, A>> Makes<'a, List<A>> for List<F>
+where
+    F::Held: 'a,
+{
+    #[inline(always)]
+    fn make(x: &'a List<F::Held>) -> List<A> {
+        x.iter().map(F::make).collect()
+    }
+}
+
+impl<'a, A, F: Makes<'a, A>> MakesDeep<'a, &'a [A]> for List<F>
+where
+    F::Held: 'a,
+{
+    type Store = Vec<A>;
+    #[inline(always)]
+    fn make_deep(x: &'a List<F::Held>, s: &'a mut Vec<A>) -> &'a [A] {
+        *s = x.iter().map(F::make).collect();
+        s
+    }
+}
+
+impl<A, F: MakesOwned<A>> MakesOwned<Vec<A>> for List<F> {
+    #[inline(always)]
+    fn make_owned(x: List<F::Held>, name: &str) -> Result<Vec<A>, Error> {
+        x.0.into_iter().map(|x| F::make_owned(x, name)).collect()
     }
 }
 

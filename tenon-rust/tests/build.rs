@@ -427,7 +427,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("unfit.halved: {unfit}::halved does not fit the declaration (halved @mut x:num) num: it gives `u32`, which is not taken as num (tenonc.md 3.2)"),
             format!("unfit.wide_in: {unfit}::wide does not fit the declaration (wide_in t:{texts}) {nums}: its parameter for t:{texts} is `i64`, which the value is not passed as (tenonc.md 3.1)"),
             format!("unfit.wide_out: {unfit}::wide does not fit the declaration (wide_out t:{nums}) {text_last}: it gives `i64`, which is not taken as {text_last} (tenonc.md 3.2)"),
-            format!("unfit.second: {unfit}::one does not fit the declaration (second x:key y:v ys:[v] d:(dict.dict key v)) v: the number of its parameters is not the declaration's 4 (expected a tuple with 1 element, found one with 4 elements)"),
+            format!("unfit.second: {unfit}::one does not fit the declaration (second x:key y:v ys:[v] d:(dict.dict key v)) v: the number of its parameters is not the declaration's 4 (it takes 1)"),
         ]
     );
     assert_eq!(
@@ -485,6 +485,12 @@ fn a_misspelled_type_in_a_declaration_is_named() {
     assert_eq!(
         tenonc_errors("build", "tests/plain/unfit_vars_prog.tn", "unfit_vars_prog"),
         [
+            unfit(
+                "map_nums",
+                "generic::map",
+                "(map_nums @closure f:num->num xs:[num]) [num]",
+                "it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or type variables in the declaration (tenonc.md 3.1)",
+            ),
             misread("19:18", "count", "misread::count", "(count t:tallly) num", "its parameter for t:tallly takes `&Tally` for tallly", BY_VALUE, "tally"),
             misread("21:21", "count_cx", "misread::count_cx", "(count_cx t:nope) num", "its parameter for t:nope takes `&Tally` for nope", BY_VALUE, ""),
             misread("23:18", "taken", "misread::taken", "(taken t:nope) num", "its parameter for t:nope takes `Tally` for nope", "", ""),
@@ -517,6 +523,7 @@ fn a_misspelled_type_in_a_declaration_is_named() {
             unfit("twice_cx", "misread::twice_cx", "(twice_cx x:a) num", "its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1)"),
             unfit("pair", "misread::pair", "(pair x:a) [a]", "it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2)"),
             unfit("counted", "misread::counted", "(counted x:a n:num) (a, num)", "its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1)"),
+            unfit("nested", "generic::exact::nested", "(nested xs:[[a]]) num", "its parameter for xs:[[a]] is `&Vec<Vec<_>>`, which the value is not passed as (tenonc.md 3.1)"),
         ]
     );
 }
@@ -972,6 +979,186 @@ fn sums_that_carry_functions_go_to_generic_rust_functions() {
     std::fs::write(base.join("use_sums.tn"), prog).unwrap();
     let (_, exe) = tenonc("build", &base.join("use_sums.tn").to_string_lossy(), &[], "fn-sums/use_sums", "use_sums");
     assert_eq!(ran(&exe, &[]), "2 7 [6, 6]\n");
+}
+
+/// The functions of `aware_lib::generic` that give what they find: the name, the type of the parameter in
+/// which `a` is what they find, and a value of it made of one, `E`.
+const FOUND: &[(&str, &str, &str)] = &[
+    ("slice", "[a]", "[E, E]"),
+    ("vec", "[a]", "[E]"),
+    ("vec_ref", "[a]", "[E]"),
+    ("list", "[a]", "[E]"),
+    ("list_ref", "[a]", "[E]"),
+    ("option", "a?", "(some E)"),
+    ("option_ref", "a?", "(some E)"),
+    ("option_of_option", "a??", "(some (some E))"),
+    ("option_of_vec", "[a]?", "(some [E])"),
+    ("rows", "[[a]]", "[[E], [E, E]]"),
+    ("vec_of_vecs", "[[a]]", "[[E], [E]]"),
+    ("vec_of_lists", "[[a]]", "[[E]]"),
+    ("cube", "[[[a]]]", "[[[E]]]"),
+    ("options", "[a?]", "[(some E)]"),
+    ("vec_of_options", "[a?]", "[(some E)]"),
+    ("beside", "([a], num)", "([E], 1)"),
+    ("slice_beside", "([a], text)", "([E], \"t\")"),
+    ("option_beside", "(a?, text)", "((some E), \"t\")"),
+    ("pairs", "[(a, text)]", "[(E, \"t\"), (E, \"u\")]"),
+    ("vec_of_pairs", "[(a, num)]", "[(E, 1)]"),
+    ("option_of_pair", "(a, text)?", "(some (E, \"t\"))"),
+    ("dict", "(dict.dict text a)", "(dict.of [(\"k\", E)])"),
+    ("dict_ref", "(dict.dict text a)", "(dict.of [(\"k\", E)])"),
+    ("dict_of_vecs", "(dict.dict text [a])", "(dict.of [(\"k\", [E, E])])"),
+    ("dicts", "[(dict.dict text a)]", "[(dict.of [(\"k\", E)])]"),
+    ("twin", "(twin a)", "(twin_of E)"),
+    ("twin_ref", "(twin a)", "(twin_of E)"),
+    ("twins", "[(twin a)]", "[(twin_of E)]"),
+    ("option_of_twin", "(twin a)?", "(some (twin_of E))"),
+    ("twin_of_lists", "(twin [a])", "(twin_of [E])"),
+];
+
+/// A library source declaring what `decls` writes of aware-lib, after a type of each kind with its `show`.
+fn generic_source(decls: &str, own: bool) -> String {
+    let lib = tenon_rust::cargo::plain_path(&std::fs::canonicalize(root().join("tests/aware-lib")).unwrap());
+    let mut s = format!(
+        "(import num)\n(import io)\n(import f64)\n(import @qualified dict)\n(crate \"aware-lib\" @path \"{}\")\n(rust aware_lib::generic)\n\
+         # A light.\n(type @derive show light <red | green: num>)\n\
+         # A count.\n(foreign @rust aware_lib::misread::Tally tally obj)\n(impl (show tally) (extern @rust aware_lib::generic::shown @pure (show t:tally) text))\n\
+         # A count of n.\n(extern @rust aware_lib::misread::tally (tally n:num) tally)\n\
+         # A coin.\n(foreign @clone @rust aware_lib::Coin coin obj)\n(impl (show coin) (extern @rust tenon_lang::rt::display @pure (show c:coin) text))\n\
+         # A coin of n cents.\n(extern @rust aware_lib::coin (coin n:num) coin)\n",
+        lib.to_string_lossy().replace('\\', "/")
+    );
+    if own {
+        for (name, path, carrier, of) in [("tick", "Tick", "word", "num"), ("rate", "Rate", "float", "f64"), ("code", "Code", "str", "text")] {
+            s += &format!(
+                "# A {name}.\n(foreign @rust aware_lib::carriers::{path} {name} {carrier})\n(impl (show {name}) (extern @rust aware_lib::carriers::show_{name} @pure (show x:{name}) text))\n\
+                 # A {name} of x.\n(extern @rust aware_lib::carriers::{name}_of ({name} x:{of}) {name})\n"
+            );
+        }
+        s += "# A value twice.\n(foreign @clone @rust aware_lib::Twin<$a> (twin a) obj)\n# x twice.\n(extern @rust aware_lib::twin_of (twin_of x:a) (twin a))\n";
+    }
+    s + decls
+}
+
+/// What the program `prog` on the library source `lib` writes, which `tenonc COMMAND` builds in `name`.
+fn generic_run(name: &str, command: &str, lib: &str, prog: &str) -> String {
+    let base = root().join("../target/tenon-rust-build").join(name);
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("generic.tn"), lib).unwrap();
+    let file = format!("{}.tn", name.replace('-', "_"));
+    std::fs::write(base.join(&file), format!("(import generic)\n(import @qualified dict)\n{prog}")).unwrap();
+    match command {
+        "build" => ran(&tenonc_in(&base, "build", &file, &[], &format!("{name}-crate"), &name.replace('-', "_")).1, &[]),
+        _ => {
+            let exe = format!("tenon-{name}");
+            let (_, tenon) = tenonc_in(&base, "tenon", &file, &["--name", &exe], &exe, &exe);
+            ran(&tenon, &[&base.join(&file).to_string_lossy()])
+        }
+    }
+}
+
+/// A type variable in a list, an option, a tuple, std's maps and a library's own type, at each kind of type: the
+/// type parameter of the Rust function is the Rust type compiled code holds it as, in each shape of the parameter.
+#[test]
+fn a_type_variable_in_another_type_is_passed_to_each_rust_shape() {
+    let values = [
+        ("3", "3"),
+        ("\"a\"", "a"),
+        ("7u8", "7"),
+        ("1.5", "1.5"),
+        ("red", "red"),
+        ("(green 2)", "(green 2)"),
+        ("(tally 4)", "4 tallied"),
+        ("(coin 5)", "5c"),
+        ("(tick 6)", "6"),
+        ("(rate 2.5)", "2.5"),
+        ("(code \"c\")", "c"),
+        ("(1, \"b\")", "(1, b)"),
+        ("[\"x\", \"y\"]", "[x, y]"),
+        ("[(tick 1)]", "[1]"),
+        ("[(tally 2)]", "[2 tallied]"),
+        ("(some \"q\")", "q"),
+        ("[red, (green 1)]", "[red, (green 1)]"),
+        ("((tally 1), (rate 0.5))", "(1 tallied, 0.5)"),
+    ];
+    let (mut decls, mut prog, mut expected) = (String::new(), String::new(), String::new());
+    for (name, ty, value) in FOUND {
+        for (cx, path) in [("", ""), ("_cx", "cx::")] {
+            decls += &format!("# Found.\n(extern @rust aware_lib::generic::{path}{name} (f_{name}{cx} x:{ty}) [a])\n");
+            let calls: Vec<String> = values.iter().map(|(v, _)| format!("(f_{name}{cx} {})", value.replace('E', v))).collect();
+            // `twin` holds its value twice.
+            let n = value.matches('E').count() * if ty.contains("twin") { 2 } else { 1 };
+            let shown: Vec<String> = values.iter().map(|(_, s)| format!("[{}]", vec![*s; n].join(", "))).collect();
+            prog += &format!("(print {})\n", calls.join(" "));
+            expected += &format!("{}\n", shown.join(" "));
+        }
+    }
+    assert_eq!(generic_run("generic-found", "build", &generic_source(&decls, true), &prog), expected);
+}
+
+/// The examples of `docs/tenonc.md` section 3.1.
+#[test]
+fn a_generic_function_is_called_on_values_of_several_types() {
+    assert_eq!(ran(&build("generic_prog").1, &[]), "2 1\n[a, b] [a, b]\n");
+}
+
+/// A sum declared in those places, which the Rust function has as a type parameter too, compiled and in process.
+#[test]
+fn a_sum_in_another_type_is_passed_to_each_rust_shape() {
+    let (mut decls, mut prog, mut expected) = (String::new(), String::new(), String::new());
+    for (name, ty, value) in FOUND.iter().filter(|(_, ty, _)| !ty.contains("twin")) {
+        for (cx, path) in [("", ""), ("_cx", "cx::")] {
+            let ty = ty.replace("a)", "light)").replace("a]", "light]").replace("a?", "light?").replace("(a,", "(light,");
+            decls += &format!("# Found.\n(extern @rust aware_lib::generic::{path}{name} (f_{name}{cx} x:{ty}) [light])\n");
+            prog += &format!("(print (f_{name}{cx} {}) (f_{name}{cx} {}))\n", value.replace('E', "red"), value.replace('E', "(green 2)"));
+            let of = |s: &str| format!("[{}]", vec![s; value.matches('E').count()].join(", "));
+            expected += &format!("{} {}\n", of("red"), of("(green 2)"));
+        }
+    }
+    let lib = generic_source(&decls, false);
+    for command in ["build", "tenon"] {
+        assert_eq!(generic_run(&format!("generic-sums-{command}"), command, &lib, &prog), expected);
+    }
+}
+
+/// Type variables in several parameters, in `@mut` ones, in what functions take and give, of functions as values, and of
+/// Rust functions that are not generic there, which a value is converted for as for any other type.
+#[test]
+fn type_variables_are_passed_in_every_kind_of_parameter() {
+    let decls = "# Turned.\n(extern (turned xs:[[a]]) [[a]])\n\
+        # The first n.\n(extern (several xs:[a] n:num ys:[[a]] z:(b, [a])? w:a) ([a], b?))\n\
+        # xs and x.\n(extern (push x:a @mut xs:[a]) [a])\n\
+        # The last and the others.\n(extern (pop @mut xs:[a]) (a?, [a]))\n\
+        # Changed.\n(extern (flip @mut xs:[[a]] @mut x:a? @mut y:a) ([[a]], a?, a))\n\
+        # f of each.\n(extern (map_by @closure f:a->b xs:[a]) [b] @rust aware_lib::generic::map)\n\
+        # All of f of each.\n(extern (spread @closure f:a->[b] xs:[a]) [b])\n\
+        # x by f.\n(extern (fold @closure f:b->a->b x:b xs:[[a]]) b)\n\
+        # The sum of f.\n(extern (step f:a->num xs:[[a]]) num)\n\
+        # The number.\n(extern @rust aware_lib::generic::exact::texts (texts xs:[a]) num)\n\
+        # The number.\n(extern @rust aware_lib::generic::exact::paths (paths xs:[(a, num)]) num)\n\
+        # The length.\n(extern @rust aware_lib::generic::exact::word (word x:a?) num)\n\
+        # The sum.\n(extern @rust aware_lib::generic::exact::refs (refs xs:[(a, num)]) num)\n\
+        # The worth.\n(extern @rust aware_lib::generic::exact::coins (coins xs:[(coin, coin)]) num)\n\
+        # The number.\n(extern @rust aware_lib::generic::exact::counts (counts xs:(dict.dict text [num])) num)\n\
+        # The sum.\n(extern @rust aware_lib::generic::exact::lists (lists xs:(twin [num])) num)\n"
+        .replace("(map_by @closure f:a->b xs:[a]) [b] @rust aware_lib::generic::map)", "@rust aware_lib::generic::map (map_by @closure f:a->b xs:[a]) [b])");
+    let prog = "(def (two x) [x, x])\n(def (first x y) x)\n(def (one x) 1)\n(def (inc n:num) n + 1)\n(def (made n:num) (tally n))\n(def (tallies n:num) [(tally n)])\n\
+        (print (turned [[\"a\"], [\"b\", \"c\"]]) (turned [[(tick 1)], []]))\n\
+        (print (several [\"a\"] 9 [[\"b\"], [\"c\"]] (some ((tally 1), [\"d\"])) \"e\") (several [red] 2 [[(green 1)]] (some (1, [red])) red))\n\
+        (print (generic.push \"b\" [\"a\"]) (generic.push (tally 2) [(tally 1)]) (generic.push red []) (pop [(1, \"a\"), (2, \"b\")]) (pop [(code \"z\")]))\n\
+        (print (flip [[\"a\"], [\"b\"]] none \"c\") (flip [[(tally 1)]] (some (tally 2)) (tally 3)))\n\
+        (print (map_by two [\"a\", \"b\"]) (map_by made [1, 2]) (map_by one [(tally 1)]) (map_by two [(some red)]))\n\
+        (print (spread two [(tick 1), (tick 2)]) (spread tallies [1, 2]) (generic.fold first \"x\" [[1], [2]]) (generic.fold first (tally 1) [[\"a\"]]))\n\
+        (print (step one [[\"a\"], [\"b\"]]) (step one [[inc]]) (length (f_slice [inc, inc])) (length (generic.push inc [inc])))\n\
+        (print (texts [\"a\", \"b\"]) (paths [(\"a\", 1)]) (word (some \"abc\")) (refs [(red, 1), (red, 2)]) (refs [((tally 1), 3)]))\n\
+        (print (coins [((coin 2), (coin 3))]) (counts (dict.of [(\"a\", [1, 2])])) (lists (twin_of [1, 2])))\n";
+    let lib = generic_source(&format!("{decls}# Found.\n(extern @rust aware_lib::generic::slice (f_slice xs:[a]) [a])\n"), true);
+    assert_eq!(
+        generic_run("generic-kinds", "build", &lib, prog),
+        "[[b, c], [a]] [[], [1]]\n([a, b, c, d, e], 1 tallied) ([red, (green 1)], 1)\n[a, b] [1 tallied, 2 tallied] [red] ((2, b), [(1, a)]) (z, [])\n\
+         ([[b], [a]], c, b) ([[1 tallied]], 3 tallied, 1 tallied)\n[[a, a], [b, b]] [1 tallied, 2 tallied] [1] [[red, red]]\n\
+         [1, 1, 2, 2] [1 tallied, 2 tallied] x 1 tallied\n2 1 2 2\n2 1 3 3 3\n6 2 6\n"
+    );
 }
 
 #[test]

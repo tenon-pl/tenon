@@ -144,7 +144,7 @@ r = (compile "a+b")
 | 数、`text`、带 `@clone` 的库的类型 | 也可以是 `&dyn Display`（std 的 `std::fmt::Display`），值的 Rust 类型实现它时 |
 | 这些、`X?` 和 `[X]` | 也可以是 `&dyn Debug`，值的 Rust 类型实现它时：文本写在引号里（`"a"`），`X?` 写成 `Some(..)`、`None`，`[X]` 写成 `[..]` |
 | 元组 | 元组，每个位置照上表 |
-| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T`，载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
+| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）和载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `&S`（`S: Step<A, B>` 或 `S: Cond<A>`），或 `&dyn Step<A, B>`、`&dyn Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
 | 写成 `f:A->B...` 的函数参数 | `&[&dyn Step<A, B>]`，或 `S: Step<A, B>` 的 `&[S]`，函数个数不限，可以一个也没有 |
@@ -152,8 +152,8 @@ r = (compile "a+b")
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |
 | `@literal s`，字面量的文本（《[词法和语法](syntax_cn.md#literals)》 第 8 节） | `&str`；结果同别的函数的一样收（第 3.2 节） |
 | 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md)》 第 3 节） |
-| `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
-| 类型变量 `a`：源里看不见同名类型的名字，怎么拼都算（《[词法和语法](syntax_cn.md#types)》 第 4 节） | 类型参数 `A`，按值收，就是编译后的代码存这个值的类型（列表是 std 的 `List<T>`，存在 `Rc` 里的库类型是 `Rc`）；在 `[a]`、`a?` 和函数收、给的值里，是它在这次调用里代表的类型 |
+| `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数 `A`，按值收（参数本身是和类型时也可以是 `&A`）；在别的类型里（`[light]`、`light?`、`[(light, num)]`）同下一行的 `a`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
+| 类型变量 `a`：源里看不见同名类型的名字，怎么拼都算（《[词法和语法](syntax_cn.md#types)》 第 4 节） | 类型参数 `A`，按值收，就是编译后的代码存这个值的类型（列表是 std 的 `List<T>`，存在 `Rc` 里的库类型是 `Rc`）；在别的类型里（`[a]`、`a?`、`[(a, text)]`、`@mut` 参数、`@closure` 函数收和给的值），是本表的各种形状，`a` 的地方是 `A`：`&[A]`、`Vec<A>`、`Option<A>`、`Option<&A>`、`&[Vec<A>]`、`Vec<(A, String)>`、`&mut Vec<A>` |
 
 <details>
 <summary>细节</summary>
@@ -201,6 +201,14 @@ r = (compile "a+b")
 - 同一个变量可以交给几个 `@mut` 参数：每个各得一份自己的复制（`(halve xs xs)`）。
 - `@mut` 参数不写成 `...`，不是函数。参数同时写了 `@rust Vec<T>` 或 `@rust String` 时才收 `&mut [T]` 和 `&mut str`：副本是那个类型，Rust 把它借成切片或 `str`（`fn zero(xs: &mut [i64])` 声明成 `(extern @rust plain_lib::muts::zero (zero @mut @rust Vec<i64> xs:[num]) [num])`）。
 - `&dyn Display`、`&dyn Debug` 借的是编译后的代码存的值：`num` 是 `i64`，文本是 `Arc<str>`，所以 `Debug` 照 Rust 对这些类型的写法写。
+- 声明的类型里有类型变量的值，生成的代码按 Rust 函数那个参数的类型交，取下面第一个合适的：编译后的代码存的值本身；它的引用，或列表的 `&[A]`、`&Vec<A>`、`Vec<A>`；照函数收的形状由它造出的值，变量代表的那部分是编译后的代码存的；没有变量的同一类型会交成的。所以一次调用给 `A` 的无论是什么类型，文本、列表、和类型、函数也在内，rustc 都推得出它，路径上什么也不用写：
+
+  ```text
+  (extern (count xs:[a]) num)              # fn count<A>(xs: &[A]) -> i64                   [[red], []]：A 是 List<light>
+  (extern (joined xs:[[a]]) [a])           # fn joined<A: Clone>(xs: &[Vec<A>]) -> List<A>  [["a"], ["b"]]：A 是 Arc<str>
+  (extern (push x:a @mut xs:[a]) [a])      # fn push<A>(x: A, xs: &mut Vec<A>)
+  ```
+- 类型参数代表的声明类型里没有类型变量也没有和类型时（`fn count<A>(xs: &[A])` 声明成 `xs:[text]`），它可能有几种 Rust 类型，所以要写出来：声明里写类型变量，路径上写类型，或写 `@rust TYPE`。
 - 存在 `Rc` 里的库的类型（第 4 节）不能交给 `&dyn Display`、`&dyn Debug`，也不能交给库的 trait 的 `&dyn Trait`，除非声明成 `Box<dyn Trait>`：rt 取出这种值（`T`）的实现已经覆盖了这些 Rust 类型，Rust 的一致性规则不允许第二个；生成的 crate 也不能为库的 trait 实现 rt 的 trait（孤儿规则）。
 
 </details>
@@ -216,7 +224,7 @@ r = (compile "a+b")
 | 库的类型 `T` | `T`；声明成 `Box<dyn Trait>` 的 `T`：`Box<dyn Trait>` |
 | `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
 | `X?` | `X` 可以给出的类型的 `Option` |
-| `X?` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<T: Clone>(xs: &[T]) -> Option<T>`） |
+| `X?` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<A: Clone>(xs: &[A]) -> Option<A>`） |
 | 带类型变量的类型 | 编译后的代码存的类型：`a` 是 `A`，`a?` 是 `Option<A>`，`[a]` 是 `tenon_std::List<A>`；不做转换 |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
@@ -314,8 +322,9 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | 闭包的参数类型按第 3.2 节取不成声明的那个 |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | 闭包给出的类型是声明的结果交不成的（第 3.1 节） |
-| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | 有 `@closure` 参数的函数：泛型或参数位置的 `impl Trait`，参数上没写 `@rust TYPE`，路径上也没写类型实参，rustc 从实参推不出这个参数的 Rust 类型 |
+| `` it is generic, and rustc cannot infer the Rust type of its parameter for s:text: write @rust TYPE before the parameter, or its type arguments on the path ... `` | 有 `@closure` 参数的函数：泛型或参数位置的 `impl Trait`，参数上没写 `@rust TYPE`，路径上也没写类型实参，rustc 从实参推不出这个参数的 Rust 类型；声明里写类型变量也能定下它（第 3.1 节） |
 | `` it is generic, and rustc cannot infer its type arguments: write them on the path (...), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1) `` | 别的、有没写 `@rust TYPE` 的值参数的函数，同上 |
+| `` it is generic, and rustc cannot infer its type arguments: write them on the path (...), or type variables in the declaration (tenonc.md 3.1) `` | 收的闭包给出类型参数（`impl Fn(i64) -> B`），声明里写的不是类型变量 |
 | `` its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` 给出的类型不是这个值能交成的（第 3.1 节） |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | 收的类型不是参数的 `@rust TYPE` |
 | `` its parameter for @literal s is `String`, and the text of a literal is `&str` (tenonc.md 3.1) `` | 转换字面量的函数，收的不是 `&str` |

@@ -272,6 +272,36 @@ impl<'p> Gen<'p> {
         }
     }
 
+    /// The `rt::Form` of a value of type `t` declared `p`, which holds a type variable, a sum or a
+    /// function (`open`): each of those and each number as compiled code holds it, the rest as `form`
+    /// converts it.
+    pub(super) fn open_form(&mut self, p: &Ty, t: &Ty) -> R<String> {
+        if tenon_lang::rt::stack_low() {
+            return tenon_lang::rt::on_new_stack(|| self.open_form(p, t));
+        }
+        if matches!(t.carrier(), Some(Carrier::Word | Carrier::Float)) && !own_carrier(t) {
+            return Ok(format!("rt::ByValue<{}>", self.rty(t)?));
+        }
+        if !open(p) {
+            return self.form_text(t);
+        }
+        if let (Some(p), Some(t)) = (p.opt_of(), t.opt_of()) {
+            return Ok(format!("Option<{}>", self.open_form(p, t)?));
+        }
+        let coded = |t: &Ty| matches!(t, Ty::Foreign(e, _) if tenon_lang::installed().rust_type(*e).is_some());
+        match (p, t) {
+            (Ty::Tuple(ps), Ty::Tuple(ts)) => {
+                let parts = ps.iter().zip(ts.iter()).map(|(p, t)| self.open_form(p, t)).collect::<R<Vec<_>>>()?;
+                Ok(tuple_ty(&parts))
+            }
+            (Ty::Foreign(_, ps), Ty::Foreign(_, ts)) if coded(t) => {
+                let parts = ps.iter().zip(ts.iter()).map(|(p, t)| self.open_form(p, t)).collect::<R<Vec<_>>>()?;
+                foreign_path(t, &parts).ok_or_else(|| format!("the foreign type {} without a Rust path", ty_text(t)))
+            }
+            _ => Ok(format!("rt::ByValue<{}>", self.rty(t)?)),
+        }
+    }
+
     /// A text that names the type `t`, the same for every way it is written: types held as one
     /// Rust type have their own implementations, so dictionaries go by it.
     pub(super) fn type_key(&mut self, t: &Ty) -> R<String> {
@@ -507,6 +537,17 @@ fn params(args: Vec<Text>) -> String {
 /// Whether `t` names a type variable.
 pub(super) fn has_vars(t: &Ty) -> bool {
     t.holds(false, &mut |t| matches!(t, Ty::Var(_)).then_some(true))
+}
+
+/// Whether a declared type is or holds a type variable, a sum or a function, whose Rust type a
+/// library function can only have as a type parameter.
+pub(super) fn open(p: &Ty) -> bool {
+    match p {
+        Ty::Var(_) | Ty::Fn(..) => true,
+        Ty::Tuple(ts) | Ty::Foreign(_, ts) => ts.iter().any(open),
+        Ty::Sum(_) | Ty::Rec(_) => p.opt_of().is_none_or(open),
+        _ => false,
+    }
 }
 
 /// Whether values of `t` are carried by `word`.

@@ -12,6 +12,9 @@ use std::sync::Arc;
 
 pub use crate::interp::eval::{on_new_stack, run_low, stack_low};
 
+mod fit;
+pub use fit::*;
+
 /// A value of the tag `tag` as `show` writes it by the fields `fields`, which hold what `values` write.
 pub fn by_field(tag: &str, fields: &[&str], values: &[String]) -> String {
     let each: Vec<String> = fields.iter().zip(values).map(|(f, v)| format!(".{f} = {v}")).collect();
@@ -796,6 +799,13 @@ impl<'a, T: crate::host::value::Foreign + Clone> Part<'a, T> for T {
     #[inline(always)]
     fn part(x: &'a T) -> T {
         x.clone()
+    }
+}
+
+impl<'a, T: crate::host::value::Foreign> Part<'a, T> for &'a T {
+    #[inline(always)]
+    fn part(x: &'a T) -> &'a T {
+        x
     }
 }
 

@@ -9,7 +9,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Budget, Gen, R};
-use super::calls::{check_library, check_structural, given, has_coerced, holds_long, mut_index, mutable_arg, mutable_call, on_host, out_expr, pass_expr};
+use super::calls::{check_library, check_structural, closure_gives, given, holds_long, mutable_arg, mutable_call, on_host, out_expr, pass_expr, reads_types, typed_by_function};
 use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
 
@@ -154,10 +154,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                         1 => outs[0].clone(),
                         _ => tuple_of(&outs, joined),
                     };
-                    let back = match holds_rc(r) {
-                        true => format!("match rt::Given::given(v, &mut Default::default(), {:?}) {{ Ok(v) => v, Err(e) => rt::fail(e) }}", full.to_string()),
-                        false => "rt::Pass::pass(&v, &mut Default::default())".to_string(),
-                    };
+                    let back = closure_gives(g, r, r, full)?;
                     args.push(format!("|{}| {{ let x: {pa} = {x}; match tenon_lang::Step::call(x{k}, cx, rt::Conv::value(&x)) {{ Ok(v) => {{ let v: {pr} = rt::Conv::of_taken(&v, true); {back} }} Err(e) => rt::fail(e) }} }}", ys.join(", ")));
                 }
             }
@@ -180,9 +177,9 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             }
         }
         let e = match (p.mutable, holds_rc(&p.ty)) {
-            (true, _) => mutable_arg(g, &p.ty, &format!("a{k}"), mut_index(sig, p), full)?,
+            (true, _) => mutable_arg(g, sig, p, &p.ty, &format!("a{k}"), full)?,
             (false, true) => given(&format!("a{k}"), full),
-            (false, false) => pass_expr(g, &p.ty, &p.ty, &format!("&a{k}"), full, false)?,
+            (false, false) => pass_expr(g, &p.ty, &p.ty, &format!("&a{k}"), full, false, typed_by_function(p))?,
         };
         args.push(match (p.mutable, p.rust) {
             (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
@@ -191,7 +188,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     }
     let call = match closures {
         true => format!("rt::caught(|| rt::wrap({path}({})).named({:?}))?", args.join(", "), full.to_string()),
-        false => format!("rt::wrap({}).named({:?})?", on_host("cx", &path, &args, has_coerced(sig)), full.to_string()),
+        false => format!("rt::wrap({}).named({:?})?", on_host("cx", &path, &args, reads_types(sig)), full.to_string()),
     };
     let (result, end) = match &sig.result {
         _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),

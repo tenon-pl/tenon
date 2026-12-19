@@ -596,10 +596,10 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
         msg.contains(": tenon_lang::Foreign`").then_some(())?;
         notes.filter_map(|n| n.strip_prefix("required for `")).find_map(|n| n.split_once("` to implement `Pass<")).map(|(ty, _)| ty)
     };
-    let passed = || ["Pass", "Given", "Deep", "Part", "FormDeep", "FormPart"].into_iter().find_map(&bound).or_else(dynamic);
+    let passed = || ["Pass", "Given", "Deep", "Part", "FormDeep", "FormPart", "Converted"].into_iter().find_map(&bound).or_else(dynamic);
     let declared = sig.type_text(&sig.result);
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
-    let owned = || bound("Owned").or_else(|| bound("FormOwned"));
+    let owned = || ["Owned", "FormOwned", "ConvertedOwned"].into_iter().find_map(&bound);
     let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<").or_else(|| r.split_once(": FormOut<"))).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
     let found_ty = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
     let found = found_ty.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
@@ -618,6 +618,11 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
         if !whys.is_empty() {
             return Reasons { whys, follows: false, told: true };
         }
+    }
+    // What nothing else tells, a closure whose other branch fails leaves as the type of that.
+    if passed().or(given_out) == Some("!") {
+        let why = "it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or type variables in the declaration (tenonc.md 3.1)";
+        return Reasons { whys: vec![why.to_string().into()], follows: false, told: false };
     }
     let of_context = passed().or(expected_ty).is_some_and(is_context);
     let tail_closure = msg.contains("closure, found `") && found_any.as_ref().is_some_and(|t| t.head == "TailParam");

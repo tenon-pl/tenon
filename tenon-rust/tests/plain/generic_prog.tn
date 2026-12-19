@@ -1,0 +1,4 @@
+(import @qualified generic)
+
+(print (generic.count [[generic.red], []]) (generic.count ["a"]))
+(print (generic.joined [["a"], ["b"]]) (generic.push "b" ["a"]))

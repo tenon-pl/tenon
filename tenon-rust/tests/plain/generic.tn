@@ -1,0 +1,15 @@
+# Generic functions of aware-lib (tests/aware-lib) declared with type variables.
+
+(import num)
+(import io)
+(import list)
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::generic)
+# A light.
+(type @derive show light <red | green: num>)
+# The number of xs.
+(extern (count xs:[a]) num)
+# The elements of each of xs.
+(extern (joined xs:[[a]]) [a])
+# xs and x.
+(extern (push x:a @mut xs:[a]) [a])

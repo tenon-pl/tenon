@@ -1573,7 +1573,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 **上下文和结果**
 
 - `rt::host` 按函数的 Rust 签名决定传不传 `&Cx`。函数给出的值可以借用这个上下文。
-- 某个实参只有经过强制转换才成为参数的类型时（`@mut @rust Vec<T>` 的实参作为 `&mut [T]`，`p...` 的那一个函数，作为 `&dyn Step` 的函数），调用写出实参的个数，`rt::host::<_, (_, _), _>(cx, PATH, (a, b))`：有了个数，rustc 在检查实参之前就知道函数的参数类型，第一个参数是 `&Cx` 时也一样。
+- 某个实参只有经过强制转换才成为参数的类型时（`@mut @rust Vec<T>` 的实参作为 `&mut [T]`，`p...` 的那一个函数，作为 `&dyn Step` 的函数），或者实参按函数收的类型造出时（`rt::fit`），调用写出实参的个数，`rt::host::<_, (_, _), _>(cx, PATH, (a, b))`：有了个数，rustc 在检查实参之前就知道函数的参数类型，第一个参数是 `&Cx` 时也一样。
 - `rt::wrap(..).ok("M.NAME")` 收结果（`M.NAME` 只在构建的错误里指出这一项，《[用 Rust 库：tenonc](tenonc_cn.md#unfit)》 第 3.3 节；编译后的程序不留这段文字）：
   - `Result<T, tenon_lang::Error>` 原样；
   - 别的 `Result<T, E>`（`E: Display`，库自己的错误，如 `ParseIntError`）：错误成为运行时错误（下面）；
@@ -1601,9 +1601,14 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 - 第二个实参是调用的语句里的临时值（`Pass::Store`，多半是 `()`），要借一份复制出来的值的（`&String`、`&[String]`、`&[&str]`、数的切片）放在那里。
 - 类型变量的值原样交（拿走），元组里的位置也是（`t:(a, num)`）；参数写了类型而登记的宿主函数在那里收任何值（`Value`）时也是。
 - 多于 12 个位置的元组，类型是类型变量或在函数的类型里时，作为 `rt::Long` 交（`Step<rt::Long<..>, B>`）。只有声明的库在参数或结果的声明里写出它时（也包括在别的元组里），Rust 函数收和给出位置一样多的 Rust 元组：每个位置各自转换。在列表、option、库的类型、`@mut` 参数里，或 `@closure` 函数收的和给的值里，用源单独声明的库是 `tenonc` 的错误，宿主自己的库（`Library::declared_host`）按 `rt::Long` 交（《[用 Rust 库：tenonc](tenonc_cn.md#params)》 第 3.1 节）。
-- 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，或者放在临时值里的部分的切片）。生成的代码只按形状认出这些值，不按类型的名字。
+- 只有声明的库里，option 或带类型实参的库的类型的值里面又有 option、元组或这种库的类型时（`[(text, num)]`、`[text]?`、`[[num]]`），经 `rt::Deep::deep(&x, &mut Default::default())` 交。`Deep` 经 `rt::Part` 整个造出值（rt 为数、文本、外来的值和它们的引用、option 和元组实现它）；库为自己的类型实现 `Part` 和 `Deep`（std：部分组成的 `Vec` 或 `List`，放在临时值里的部分的切片，或者列表的引用）。生成的代码只按形状认出这些值，不按类型的名字。
 - 库自己的、载体是 `word`、`float` 或 `str` 的 Rust 类型没有实现 `Part`、`Deep`、`Owned` 和 `Out`，生成的代码也不能替它实现（Rust 的孤儿规则）。要换的值里有这种类型时，换法写在调用里，是一个形式（`rt::Form`）：这种类型写成 `rt::Carrying<T>`，那些 trait 会换的类型写成 `rt::AsIs<T>`，还有由形式组成的 `Option`、元组和 `tenon_std::List`。`rt::FormDeep`、`rt::FormPart`、`rt::FormOwned`、`rt::FormOut` 就做那四个 trait 做的事。库为整个编译后的类型实现了 `Out` 时，结果走 `Out`（`rt::formed(..).held()`）。带代码的库为自己的带类型参数的类型实现 `Form` 和这几个 trait（std 的 `List` 和 `Dict`）。
-- 函数由 rustc 按实参推出 Rust 类型，所以泛型的库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
+- 声明的类型是和类型，或者在别的类型里有类型变量、和类型或函数时，由函数自己的参数定下转换：对函数的类型参数，几种转换都造得出值，rustc 就一个也推不出。
+  - 写成 `match (&x, &mut Default::default()) { (x, s) => 'fit: { let f = rt::fit::<_, X, FORM, HOW>(); if false { let p = f.taken(); unreachable!(); break 'fit p } (&&&&f).made(x, s) } }`。`break` 从不运行：它让 rustc 在找 `made` 之前先知道参数的类型 `P`。
+  - 方法查找再取第一个给得出 `P` 的：`x` 本身，复制出来（`X`）；`rt::Whole<X>`，它的引用，和库为它实现的（std：列表的 `&[T]`、`&Vec<T>`、`Vec<T>`），切片不复制元素；`rt::MakesDeep<P>`，由形式实现，其中 `rt::ByValue<T>` 是类型变量、和类型、函数或数的那一部分，原样交；option 的 `Option<&T>`；最后是 `HOW`，别的值都用的转换（`Pass`、`Deep` 或一个形式）。
+  - `@mut` 的实参由 `owned` 这样造（`rt::MakesOwned`），`@closure` 函数的结果由 `made`，里面有 `Rc` 里的值时由 `given`。
+  - 带代码的库为自己每个带类型参数的类型的形式实现 `rt::Makes` 和 `rt::MakesOwned`，并为它能借成的类型实现 `rt::Whole`。
+- 别的地方由 rustc 按实参推出函数的 Rust 类型，所以类型参数代表别的类型的泛型库函数要在路径上写出类型实参，方法照 Rust 的完整路径写（《[用 Rust 库：tenonc](tenonc_cn.md#sources)》 第 2 节）。
 - 写了 `@rust TYPE` 的参数，实参照上面转换，再作为 `rt::arg_as::<TYPE>(..)` 交出；这是恒等函数，rustc 就把 `TYPE` 当作转换的目标和函数参数的类型（`impl Trait`、类型参数），不用推断；`@mut` 的参数声明 `let mut mut_argJ: TYPE;`。为语言写的宿主函数不收这种参数：代码不是由 `Library::glue` 登记的，`install` 就拒绝（第 5 节）。
 
 **函数参数**

@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Each, Form, FormOut, FormPart, Out, Part, Same};
+use tenon_lang::rt::{Conv, Each, Form, FormOut, FormPart, Makes, Out, Part, Same};
 use tenon_lang::{Arg, Carrier, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Value};
 use super::io::Show;
 use super::list::{List, same_type, sorted, written};
@@ -370,6 +370,12 @@ impl<'a, X, Y, K: Part<'a, X>, V: Part<'a, Y>> Part<'a, Dict<X, Y>> for Dict<K, 
     }
 }
 
+impl<'a, K, V> Part<'a, Dict<K, V>> for &'a Dict<K, V> {
+    fn part(x: &'a Dict<K, V>) -> &'a Dict<K, V> {
+        x
+    }
+}
+
 impl<K: Form, V: Form> Form for Dict<K, V> {
     type Held = Dict<K::Held, V::Held>;
 }
@@ -381,6 +387,22 @@ where
 {
     fn part_of(x: &'a Dict<F::Held, G::Held>) -> Dict<K, V> {
         x.mapped(|k, v| (K::part_of(k), V::part_of(v)))
+    }
+}
+
+impl<'a, K, V, F: Makes<'a, K>, G: Makes<'a, V>> Makes<'a, Dict<K, V>> for Dict<F, G>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    fn make(x: &'a Dict<F::Held, G::Held>) -> Dict<K, V> {
+        x.mapped(|k, v| (F::make(k), G::make(v)))
+    }
+}
+
+impl<'a, F: Form, G: Form> FormPart<'a, Dict<F, G>> for &'a Dict<F::Held, G::Held> {
+    fn part_of(x: &'a Dict<F::Held, G::Held>) -> &'a Dict<F::Held, G::Held> {
+        x
     }
 }
 
