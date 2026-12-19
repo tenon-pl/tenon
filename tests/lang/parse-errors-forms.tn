@@ -53,7 +53,46 @@
 (import toy)
 (sym "x") |> main |> rewrite)
 
-# expect error: 2:29: unexpected ) after the pipeline
+# expect error: 2:29: unexpected ): it closes no (
+
+# ---
+)
+(print 1)
+
+# expect error: 1:1: unexpected ): it closes no (
+
+# ---
+(def (f x:num)
+  x + 1) # one: )
+  )
+
+# expect error: 3:3: unexpected ): it closes no (
+
+# ---
+(print 1)
+(import @qualified list))
+
+# expect error: 2:25: unexpected ): it closes no (
+
+# ---
+(print 1)
+x = (print (2)
+
+# expect error: 2:5: unclosed form: (print (2)
+
+# ---
+# The first parenthesis left open is named, and its line alone.
+(def (f x:num) (x + 1)
+(print ")" (f 1)) # )
+
+# expect error: 2:1: unclosed form: (def (f x:num) (x + 1)
+
+# ---
+# A bracket left open too is none of the error.
+(def (f xs:[num) xs)
+(print 1
+
+# expect error: 3:1: unclosed form: (print 1
 
 # ---
 (import toy)

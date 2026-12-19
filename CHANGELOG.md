@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An unclosed parenthesis or string and a `)` too many are errors at their place, `PATH:LINE:COL`, in every command
+  and file: in a library source `tenonc` and `install` named no line. The place of an unclosed parenthesis is the
+  first one left open, not the start of its item, and only its line is written.
 - A parameter, or a name that a branch of `case` binds, may have the name of a function, global variable, tag,
   type or `def` of its own module, the `def` it is of included, and hides it where it is visible, as it hides
   names of opened modules; the full name, `program.n`, still means the other. Before, it was an error where the

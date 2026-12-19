@@ -34,7 +34,7 @@ o = (list.index 5 l)                            # num?，none
 
 在源里有位置的错误写成一行 `PATH:LINE:COL: MESSAGE`（`prog.tn:3:6: unknown name sqrr; did you mean sqr?`）；没有位置的错误，如读不了的文件、安装库的错误、用错的命令行，只写 `MESSAGE`。前面不加 `error:` 这样的词。
 
-- 读错误、检查错误和运行时失败（第 2 节）都有位置：在程序自己的文本里、在它导入的文件里，或在它导入的库登记的源里；编译成 Rust 的程序只给声明为 `@at` 的函数（如 `assert`）的失败位置（第 2 节）。`install` 在登记的源里发现的错误则在消息里写出行号（`the source of w: line 2: ...`）。
+- 读错误、检查错误和运行时失败（第 2 节）都有位置：在程序自己的文本里、在它导入的文件里，或在它导入的库登记的源里；编译成 Rust 的程序只给声明为 `@at` 的函数（如 `assert`）的失败位置（第 2 节）。`install` 在登记的源里发现的错误则在消息里写出行号（`the source of w: line 2: ...`），但括号或字符串没收尾的错误也有位置（第 1.10 节）。
 - `LINE` 和 `COL` 从 1 数起。`COL` 数字符，不数字节：`数` 占一列。
 - 位置是消息所说的东西开始的地方：读拒绝的那个记号；检查拒绝的名字、参数、属性、实参、模式、类型、变量的读取、表达式或步骤（`prog.tn:1:9: def (f _): parameter _ is a word of the language`，在那个 `_`）；只有消息说的是整个项时才是项本身，如一个名字定义了两次、几个项互相使用；失败的那个调用。消息先写出部分所在的项或步骤时（`def (f _): ...`、`x = (1 + _): ...`），位置仍是那个部分。
 - 绑定里，说变量装不下某个值的错误在那个值上，如果右边写出了它（`(h, k) = (f, 2)` 在 `f`，`x = 1 |> x = "a"` 在 `"a"`），否则在模式里的那个变量上（`(h, k) = t` 在 `h`）；说模式里的模式和它的值对不上的错误（`((a, b), c) = (1, 2)`）在那个里面的模式上；说给已装着别的类型的变量写的类型的错误在那个变量上。顶层变量装不下它的值（`f = sq`，一个函数值）时，错误在那个值上。括号里的赋值的位置是它的名字或模式开始的地方，不是那个 `(`。
@@ -411,7 +411,8 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 
 不照文法（《[词法和语法](syntax_cn.md#grammar)》 第 3 节）读得通的项在读停下的地方报错。词法错误和数、字面量的错误列在《[词法和语法](syntax_cn.md#lexical)》 第 1、8 节。
 
-- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found ]`、`unclosed form: (print (1`
+- 项后面跟的东西或项的结尾：`unexpected ( after the pipeline`（一行两个项）、`expected ), found .`、`expected a name or (, found ]`
+- 括号：`unclosed form: (print (1`，在第一个没收尾的括号处，写出那一行从它开始的部分；`unexpected ): it closes no (`，在那个 `)` 处。它们和没收尾的字符串一样，是把文本分成项时发现的，所以先于这个文本的其他错误报告，每个命令、每个文件都给出位置，`install` 和 `check` 读的登记的源也是（`toy/sym.tn:8:1: ...`）
 - 步骤和元组：`expected = after x:num, found 3`、`expected , or ) in a tuple, found 3`、`expected an expression, found )`
 - 括号字面量（《[词法和语法](syntax_cn.md#literals)》 第 8 节）：`expected , or ] in [...], found 2`、`an element of [...] is a value, not an assignment: x = ...`、`an element of [...] is one value or step: write a pipeline in parentheses, as in [(1 |> ...), 1]`、`no (literal "{_}" ...) is visible: {1, 2} has no type`；项的：`(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"` 和那里列的其余几条
 - `def`：`expected (NAME) after def, found )`、`expected an attribute after @, found 3`、`unknown attribute @foo of def; known: @inline @prefix @junction @convert`、`expected a name after (def (, found 3`、`expected a parameter name or ) in (def (f ...), found 3`、`expected a type after :, found )`

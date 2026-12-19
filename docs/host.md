@@ -695,7 +695,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | Check | Error report |
 |---|---|
 | The modules of the sources of all libraries are distinct | `library t: module t1 has two sources` |
-| Sources can be read as items (balanced parentheses) | `library t: the source of t1: unclosed declaration: ...` |
+| Sources can be read as items (balanced parentheses, closed strings) | `t/t1.tn:4:1: unclosed form: ...`, `t/t1.tn:4:29: unexpected ): it closes no (` ([Checks and warnings](errors.md#reading) section 1.10) |
 | The carrier of a `foreign` item is known | `library t: the source of t1: line 2: thing: unknown carrier words` |
 | What `opens` names is one of this library's sources | `library t opens module list, which is none of its sources` |
 | What a source imports is a registered source | `library t: the source of a: line 2: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |

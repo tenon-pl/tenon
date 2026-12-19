@@ -125,6 +125,36 @@ fn wrong_usage_is_told() {
 }
 
 #[test]
+fn a_text_not_split_into_items_is_an_error_at_its_place() {
+    const HEAD: &str = "(import num)\n(crate \"one-lib\" \"1.2\")\n(rust one_lib)\n# a + b.\n";
+    let sources = [
+        ("open", "(extern (add a:num b:num) num\n# a.\n(extern (one a:num) num)\n", "5:1: unclosed form: (extern (add a:num b:num) num"),
+        ("over", "(extern (add a:num b:num) num))\n", "5:31: unexpected ): it closes no ("),
+        ("twice", "(def (f x:num) x))\n", "5:18: unexpected ): it closes no ("),
+        ("string", "(extern @rust \"one_lib::add (add a:num b:num) num)\n", "5:15: unclosed string: \"one_lib::add (add a:num b:num) num)"),
+    ];
+    let mut files = Vec::new();
+    for (name, text, _) in sources {
+        files.push((format!("{name}.tn"), format!("{HEAD}{text}")));
+        files.push((format!("by_{name}.tn"), format!("(import {name})\n(add 1 2)\n")));
+        files.push((format!("far_{name}.tn"), format!("(import by_{name})\n(add 1 2)\n")));
+    }
+    files.push(("prog.tn".into(), "x = 1\ny = (show (x)\n".into()));
+    let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (&**f, &**t)).collect();
+    let d = dir("split", &files);
+    for (name, _, at) in sources {
+        let (lib, by, far) = (format!("{name}.tn"), format!("by_{name}.tn"), format!("far_{name}.tn"));
+        let want = format!("{lib}:{at}\n");
+        for args in [&["tenon", &*lib][..], &["python", &lib], &["tenon", &by], &["build", &by], &[&by], &["build", &far], &["tenon", &far]] {
+            assert_eq!(error(&d, args, &[]), want, "{args:?}");
+        }
+    }
+    for args in [&["prog.tn"][..], &["build", "prog.tn"], &["tenon", "prog.tn"]] {
+        assert_eq!(error(&d, args, &[]), "prog.tn:2:5: unclosed form: (show (x)\n", "{args:?}");
+    }
+}
+
+#[test]
 fn a_program_is_written_as_a_module_a_main_or_its_ir() {
     let d = dir("module", &[("prog.tn", "(import lib)\n(add 1 2)\n"), ("lib.tn", LIB), ("bad.tn", "(nope 1)\n")]);
     let module = made(&d, &["prog.tn"], &[]);

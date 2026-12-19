@@ -159,7 +159,8 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `unexpected . after the pipeline` (`1.`); `expected a name or (, found .` (`.5`)
 - `unknown escape \q in a string: only \" and \\ are read`: any `\` other than `\"` and `\\`
 - `unclosed string`: a string not closed at the end of the line
-- `unclosed form: (print (1`: a parenthesis not closed at the end of the source
+- `unclosed form: (print (1`: a parenthesis not closed at the end of the source, the first such one
+- `unexpected ): it closes no (`: a `)` after the item it would close is closed
 - `1 + "x" has operands of two types: num and text` (`(1 + "x")`)
 - `filter takes c:a->num; "x" gives text, not a num`: a string in a position of function type (`(filter "x" empty)`)
 - `unexpected character ';' in pipeline`

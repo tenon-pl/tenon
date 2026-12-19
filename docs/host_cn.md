@@ -695,7 +695,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 | 检查 | 报错 |
 |---|---|
 | 各库的源的模块互不相同 | `library t: module t1 has two sources` |
-| 源能读成项（括号配对） | `library t: the source of t1: unclosed declaration: ...` |
+| 源能读成项（括号配对，字符串收尾） | `t/t1.tn:4:1: unclosed form: ...`、`t/t1.tn:4:29: unexpected ): it closes no (`（《[检查与警告](errors_cn.md#reading)》第 1.10 节） |
 | `foreign` 项的载体认得 | `library t: the source of t1: line 2: thing: unknown carrier words` |
 | `opens` 的是本库的源 | `library t opens module list, which is none of its sources` |
 | 源导入的是登记的源 | `library t: the source of a: line 2: import nosuch: no source is registered as nosuch; a registered source imports only registered sources` |

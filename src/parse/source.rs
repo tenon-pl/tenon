@@ -965,10 +965,15 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
     })
 }
 
-/// The text of the registered source `s`, named `LIBRARY/MODULE.tn` (`std/list.tn`, `lib/a/b.tn`
-/// for the module `a.b`) wherever it was read from.
+/// The text of the registered source `s` (`registered_name`), wherever it was read from.
 pub(crate) fn registered_text(s: &crate::host::registry::Source) -> Text {
-    Text::from(s.text).named(format!("{}/{}", s.library, module_path(s.module)))
+    Text::from(s.text).named(registered_name(s.library, s.module))
+}
+
+/// The path positions in the source of `module` of the library `library` are written with:
+/// `LIBRARY/MODULE.tn` (`std/list.tn`, `lib/a/b.tn` for the module `a.b`).
+fn registered_name(library: &str, module: &str) -> String {
+    format!("{library}/{}", module_path(module))
 }
 
 /// The key a registered source is imported by: its file where it was read from one, else its
@@ -1048,25 +1053,50 @@ pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), CheckError> {
 /// code to its last, comments between kept (`shown` writes it without them).
 pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, CheckError> {
     let codes = super::lexer::line_codes(text);
-    let Unclosed { from, to } = match split_items(text, &codes) {
-        Ok(items) => return Ok(items),
-        Err(at) => at,
-    };
+    match split_items(text, &codes) {
+        Ok(Split { items, over: None }) => return Ok(items),
+        Ok(Split { items, over: Some(item) }) => return match unpaired(item)? {
+            Some(at) => Err(CheckError::about(Some(&written(&item[at..at + 1])), "unexpected ): it closes no (")),
+            None => Ok(items),
+        },
+        Err(_) => {}
+    }
     // An unclosed bracket may be one of a type written wrong, which the reader names: the items as
     // the parentheses alone divide them.
     let parens: Vec<(&str, i32)> = codes.iter().map(|(c, _)| (*c, super::lexer::paren_depth(c))).collect();
-    if let Ok(items) = split_items(text, &parens) {
-        return Ok(items);
+    let item = match split_items(text, &parens) {
+        Ok(split) => return Ok(split.items),
+        Err(item) => item,
+    };
+    let form = &item[unpaired(item)?.unwrap_or(0)..];
+    Err(CheckError::about(Some(&written(form)), format!("unclosed form: {}", shown(form.lines().next().unwrap_or(form)))))
+}
+
+/// The place in `item` of the first `)` that closes no `(`, else of the first `(` left open.
+fn unpaired(item: &str) -> Result<Option<usize>, CheckError> {
+    let mut open = Vec::new();
+    for t in lex(item)? {
+        match t.tok {
+            Tok::Open => open.push(t.start as usize),
+            Tok::Close if open.pop().is_none() => return Ok(Some(t.start as usize)),
+            _ => {}
+        }
     }
-    lex(&text[from..to])?;
-    Err(CheckError::about(Some(&written(&text[from..to])), format!("unclosed form: {}", shown(&text[from..to]))))
+    Ok(open.first().copied())
+}
+
+/// The items of a text (`items_of`), and the first that closes more than it opens.
+struct Split<'s> {
+    items: Vec<(usize, &'s str)>,
+    over: Option<&'s str>,
 }
 
 /// The items of `text` by the code of each line and the delimiters it opens less those it closes
-/// (`items_of`).
-fn split_items<'s>(text: &'s str, codes: &[(&'s str, i32)]) -> Result<Vec<(usize, &'s str)>, Unclosed> {
+/// (`items_of`), or the text of the last where it is unclosed.
+fn split_items<'s>(text: &'s str, codes: &[(&'s str, i32)]) -> Result<Split<'s>, &'s str> {
     let (mut open, mut depth, mut start, mut from, mut to) = (false, 0i32, 0, 0, 0);
     let mut items: Vec<(usize, &str)> = Vec::new();
+    let mut over = None;
     let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
     // The code of the next line with any, which continues an item when it starts with `|>`.
     let next_code = |n: usize| codes[n + 1..].iter().map(|c| c.0.trim()).find(|c| !c.is_empty());
@@ -1084,18 +1114,15 @@ fn split_items<'s>(text: &'s str, codes: &[(&'s str, i32)]) -> Result<Vec<(usize
             continue;
         }
         items.push((start, &text[from..to]));
+        if depth < 0 && over.is_none() {
+            over = Some(&text[from..to]);
+        }
         (open, depth) = (false, 0);
     }
-    if open {
-        return Err(Unclosed { from, to });
+    match open {
+        true => Err(&text[from..to]),
+        false => Ok(Split { items, over }),
     }
-    Ok(items)
-}
-
-/// The last item of a text, unclosed: the bytes it takes.
-struct Unclosed {
-    from: usize,
-    to: usize,
 }
 
 /// The items of a source text and their tokens, lexed once (`items_lexed`).
@@ -1124,7 +1151,7 @@ impl<'s> LexedItems<'s> {
 }
 
 /// `items_of(text)` and the tokens of each item, as `lex` gives them, from one lexing of the
-/// whole text; `None` where it does not lex or an item is unclosed.
+/// whole text; `None` where it does not lex or an item is not closed, or closes more than it opens.
 pub(crate) fn items_lexed(text: &str) -> Option<LexedItems<'_>> {
     let mut toks = lex(text).ok()?;
     let b = text.as_bytes();
@@ -1138,6 +1165,9 @@ pub(crate) fn items_lexed(text: &str) -> Option<LexedItems<'_>> {
         }
         if depth > 0 {
             continue;
+        }
+        if depth < 0 {
+            return None;
         }
         // As `items_of`, an item ends with a line where no `|>` joins the next.
         let end = toks[k].end as usize;
@@ -1567,6 +1597,13 @@ fn declared_only(item: &str) -> bool {
     matches!(item_word(item), Some(ItemWord::Extern | ItemWord::Foreign | ItemWord::Rust | ItemWord::Crate))
 }
 
+/// The error of splitting the source `text` of `module` of the library `library` into items.
+pub(crate) fn split_error(library: &str, module: &str, text: &'static str) -> Option<CheckError> {
+    let text = Text::from(text).named(registered_name(library, module));
+    let _reading = Reading::of(&text);
+    items_of(&text).err()
+}
+
 /// Whether the source `text` is a library's: it has a `(crate ...)` or `(rust ...)` item.
 fn library_source(text: &str) -> bool {
     items_of(text).is_ok_and(|items| items.iter().any(|(_, i)| matches!(item_word(i), Some(ItemWord::Crate | ItemWord::Rust))))
@@ -1630,7 +1667,8 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
             }
         }
     }
-    fn walk(root: &std::path::Path, text: &str, seen: &mut Seen, out: &mut Vec<LibraryFile>) -> Result<(), CheckError> {
+    fn walk(root: &std::path::Path, text: &Text, seen: &mut Seen, out: &mut Vec<LibraryFile>) -> Result<(), CheckError> {
+        let _reading = Reading::of(text);
         for (_, item) in items_of(text)? {
             if !matches!(item_word(item), Some(ItemWord::Import)) {
                 continue;
@@ -1641,10 +1679,13 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
             if !first(&key, module, &written, seen)? {
                 continue;
             }
-            let text = std::fs::read_to_string(&key).map_err(|e| format!("import {module}: {e}"))?;
-            walk(root, &text, seen, out).map_err(|e| e.map(|e| format!("{written}: {e}")))?;
+            let text = Text::from(std::fs::read_to_string(&key).map_err(|e| format!("import {module}: {e}"))?).named(&*written);
+            walk(root, &text, seen, out).map_err(|e| match e.place() {
+                Some(_) => e,
+                None => e.map(|e| format!("{written}: {e}")),
+            })?;
             if library_source(&text) {
-                out.push(LibraryFile { module: module.to_string(), path: key, text });
+                out.push(LibraryFile { module: module.to_string(), path: key, text: text.to_string() });
             }
         }
         Ok(())
@@ -1654,6 +1695,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
         let file = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let text = std::fs::read_to_string(&file).map_err(|e| Error::new(format!("cannot read {}: {}", path.display(), e.kind())))?;
         let written = path.display().to_string();
+        let text = Text::from(text).named(&*written);
         if !library_source(&text) {
             seen.push((file.clone(), Sym::of_static(PROGRAM), written));
             let root = path.parent().unwrap_or(std::path::Path::new(""));
@@ -1667,7 +1709,7 @@ pub fn library_files(paths: &[&std::path::Path]) -> Result<Vec<LibraryFile>, Err
         };
         if first(&file, Sym::of(&name), &written, &mut seen).map_err(Error::new)? {
             walk(std::path::Path::new(""), &text, &mut seen, &mut out).map_err(CheckError::error)?;
-            out.push(LibraryFile { module: name, path: file, text });
+            out.push(LibraryFile { module: name, path: file, text: text.to_string() });
         }
     }
     Ok(out)

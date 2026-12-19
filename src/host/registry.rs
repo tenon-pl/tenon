@@ -318,10 +318,7 @@ impl Items {
     pub(crate) fn of(text: &'static str) -> Result<Items, String> {
         let lexed = match crate::parse::source::items_lexed(text) {
             Some(l) => l,
-            None => match crate::parse::source::items_of(text) {
-                Ok(all) => crate::parse::source::LexedItems::unlexed(all),
-                Err(_) => return Items::by_lines(text),
-            },
+            None => crate::parse::source::LexedItems::unlexed(crate::parse::source::items_of(text).map_err(|e| e.into_message())?),
         };
         let mut items = Items::default();
         let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
@@ -346,59 +343,6 @@ impl Items {
             }
         }
         items.lexed = lexed;
-        Ok(items)
-    }
-
-    /// `of` line by line, for its error where `source::items_of` finds an item unclosed.
-    fn by_lines(text: &str) -> Result<Items, String> {
-        let mut items = Items::default();
-        let mut doc: Option<&str> = None;
-        let (mut decl, mut decl_doc) = (String::new(), None);
-        let (mut open, mut depth, mut kept): (Option<usize>, i32, Option<(Bucket, Spans)>) = (None, 0, None);
-        let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
-        let mut from = 0;
-        for (n, line) in text.lines().enumerate() {
-            let (code, d) = crate::parse::lexer::code_depth(line);
-            let code = code.trim();
-            if open.is_some() {
-                if kept.is_some() {
-                    decl += " ";
-                    decl += code;
-                }
-            } else if code.is_empty() {
-                doc = line.trim().strip_prefix('#').map(str::trim);
-                continue;
-            } else {
-                open = Some(n);
-                from = at(code);
-                kept = Items::bucket(code);
-                decl_doc = doc.take();
-                if kept.is_some() {
-                    decl = code.to_string();
-                }
-            }
-            depth += d;
-            if depth > 0 {
-                continue;
-            }
-            let start = open.take().unwrap_or(n);
-            depth = 0;
-            if let Some((bucket, spans)) = kept.take() {
-                let doc = decl_doc.take().filter(|d| !d.is_empty()).map(str::to_string);
-                bucket(&mut items).push((start + 1, doc, std::mem::take(&mut decl)));
-                let span = from..at(line) + line.len();
-                if let Some(s) = spans(&mut items) {
-                    s.push(span);
-                } else if items.impls.len() > items.impl_spans.len() {
-                    items.impl_spans.push(span);
-                }
-            }
-        }
-        if let Some(start) = open {
-            let lines = text.lines().skip(start);
-            let decl: Vec<&str> = lines.map(|l| crate::parse::lexer::code_part(l).trim()).collect();
-            return Err(format!("unclosed declaration: {}", decl.join(" ")));
-        }
         Ok(items)
     }
 
@@ -871,12 +815,20 @@ pub fn install(libs: Vec<Library>) -> Result<(), Error> {
         }
         return r.outcome.get().cloned().unwrap_or(Ok(()));
     }
-    let (sources, paths, modules) = check_names(&libs).map_err(Error::new)?;
+    let (sources, paths, modules) = check_names(&libs).map_err(|e| misread(&libs, e))?;
     let r: &'static Registry = Box::leak(Box::new(registry(libs, sources, paths, modules)));
     INSTALLED.set(r).unwrap_or_else(|_| unreachable!("installed under the lock"));
     let outcome = build().map_err(Error::new);
     r.outcome.set(outcome.clone()).unwrap_or_else(|_| unreachable!("installed under the lock"));
     outcome
+}
+
+/// The error `e` of `check_names`, or that of the first source of `libs` whose text is not split
+/// into items, at its place.
+fn misread(libs: &[Library], e: String) -> Error {
+    let sources = libs.iter().flat_map(|l| l.sources.iter().map(|(m, text, ..)| (l.name, *m, *text)));
+    let split = sources.into_iter().find_map(|(lib, m, text)| crate::parse::source::split_error(lib, m, text));
+    split.map_or_else(|| Error::new(e), CheckError::error)
 }
 
 /// The registry of `libs`, whose sources' items are `sources`, the module of each Rust type
@@ -920,7 +872,7 @@ fn build() -> Result<(), String> {
 /// installed, in place of those of their names and modules. Reads every source of theirs, also one
 /// no program opens, as a program that imports it does.
 pub fn check(libs: &[Library]) -> Result<(), Error> {
-    let (sources, paths, types) = check_names(libs).map_err(Error::new)?;
+    let (sources, paths, types) = check_names(libs).map_err(|e| misread(libs, e))?;
     let names: Vec<&str> = libs.iter().map(|l| l.name).collect();
     let modules: Vec<&'static str> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| *m)).collect();
     let mut r = INSTALLED.get().map_or_else(Registry::empty, |r| r.without(&names, &modules));

@@ -167,6 +167,20 @@ fn halves(x: Option<f32>) -> f64 {
 }
 
 #[test]
+fn check_reports_a_source_not_split_into_items_at_its_place() {
+    super::install();
+    for (text, report) in [
+        ("# f.\n(extern @pure (f x:num) num", "t/t1.tn:4:1: unclosed form: (extern @pure (f x:num) num"),
+        ("# f.\n(extern @pure (f x:num) num))", "t/t1.tn:4:29: unexpected ): it closes no ("),
+        ("(def (g x:num) x))", "t/t1.tn:3:18: unexpected ): it closes no ("),
+        ("(import opt))", "t/t1.tn:3:13: unexpected ): it closes no ("),
+        ("# f.\n(extern @rust \"a (f x:num) num)", "t/t1.tn:4:15: unclosed string: \"a (f x:num) num)"),
+    ] {
+        assert_eq!(crate::check(&[lib(text, |_| {})]).unwrap_err().report(), report);
+    }
+}
+
+#[test]
 fn install_reports_an_extern_without_code() {
     assert_eq!(error(&[lib(F, |_| {})]), "library t: extern t1.f has no code: register it");
     let method = "# a method\n(impl (show num) (extern @pure (show x:num) text))";

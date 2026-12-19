@@ -313,6 +313,8 @@ const CASES: &[Case] = &[
         program: "",
         error: "(extern (t.f x:text y:a) text where a: t.plain): trait t.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source",
     },
+    case("unclosed", &[("w", "# A w.\n(foreign w obj\n# A v.\n(foreign v obj)\n")], "lib/w.tn:2:1: unclosed form: (foreign w obj"),
+    case("closed_twice", &[("v", "# A v.\n(foreign v obj)\n"), ("a.w", "# A w.\n(foreign w obj))\n")], "lib/a/w.tn:2:16: unexpected ): it closes no ("),
     Case {
         name: "closed_without_holes",
         sources: &[("w", "# A star.\n(foreign @written \"{*}\" star obj)\n# A plain one.\n(type @written \"{%}\" plain <plain>)\n")],
@@ -493,13 +495,13 @@ fn check_reports_what_install_does() {
         return;
     }
     for c in CASES.iter().filter(|c| !c.first) {
-        // An error of reading the program is at the place `PATH:LINE:COL` of the source.
+        // An error of reading the program is at the place `PATH:LINE:COL` of the source, where `check` names the line.
         let e = match c.error.strip_prefix("lib/").and_then(|e| e.split_once(".tn:")) {
+            _ if c.program.is_empty() => c.error.to_string(),
             Some((path, rest)) => {
                 let (line, rest) = rest.split_once(':').unwrap();
                 format!("the source of {}: line {line}: {}", path.replace('/', "."), rest.split_once(": ").unwrap().1)
             }
-            None if c.program.is_empty() => c.error.to_string(),
             None => "fits".to_string(),
         };
         assert_eq!(written_by(TEST, c.name), e, "{}", c.name);
