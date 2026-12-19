@@ -1,0 +1,4 @@
+# An @inline function whose body takes the @convert of its module.
+(def (tl l:[num]) l)
+(def @convert (one x) (list.one x))
+(def @inline (wrap x:num) (tl x))

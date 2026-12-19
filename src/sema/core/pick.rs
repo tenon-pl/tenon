@@ -1,9 +1,10 @@
 //! The `@junction` and the `@convert` of a site chosen from its final types alone, by a matcher
-//! of its own: what the solver chose is checked against it in debug builds (`core::check`) and in
-//! the solver's tests.
+//! of its own: what the solver chose is checked against it (`core::choices`), in debug builds at every
+//! site, and in the solver's tests.
 
 use crate::sema::defs::{Def, Role};
 use crate::sema::roles::{instance_of, same_constructor};
+use crate::sym::Full;
 use crate::types::Ty;
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use std::sync::Arc;
 pub(crate) enum Pick<T> {
     One(T),
     Zero,
-    Many(Vec<crate::sym::Sym>),
+    Many(Vec<Full>),
 }
 
 /// A junction chosen, and the `@convert` its filled value takes.
@@ -114,7 +115,7 @@ fn pair((x, y): (Ty, Ty)) -> Ty {
 }
 
 /// The one of `found` more specific than every other, by their patterns; else all of them.
-fn most_specific<T: Clone>(found: Vec<(T, Ty, crate::sym::Sym)>) -> Pick<T> {
+fn most_specific<T: Clone>(found: Vec<(T, Ty, Full)>) -> Pick<T> {
     if found.is_empty() {
         return Pick::Zero;
     }
@@ -142,7 +143,7 @@ fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def
         let mut map = Vec::new();
         let (f, g) = (t.renamed(&f, &|_| false, &mut map), t.renamed(&g, &|_| false, &mut map));
         if t.unify(&f, from) && t.unify(&g, to) {
-            found.push(((t, d.clone()), pair((f, g)), d.name));
+            found.push(((t, d.clone()), pair((f, g)), d.full()));
         }
     }
     match most_specific(found) {
@@ -213,7 +214,7 @@ pub(crate) fn junction(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty) -> P
             t.freeze(site);
             if t.unify(gives, &result) {
                 let chosen = Chosen { junction: d.clone(), convert };
-                found.push((chosen, pair((flow, step.clone())), d.name));
+                found.push((chosen, pair((flow, step.clone())), d.full()));
             }
         }
         match most_specific(found) {

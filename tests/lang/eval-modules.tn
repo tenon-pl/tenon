@@ -126,3 +126,12 @@ imports.modf.hits = 5
 
 # expect stderr: h
 # expect value: x
+
+# ---
+# The body of an @inline function takes the @convert of its module where one of the program fits better.
+(import imports.conv_inline)
+(def @convert (two x:num) (list.take 0 (list.one x)))
+(def (f) (wrap 3))
+(print (wrap 3) f (tl 3))
+
+# expect stderr: [3] [3] []

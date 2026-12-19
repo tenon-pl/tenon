@@ -6,6 +6,8 @@
 
 #[cfg(debug_assertions)]
 mod check;
+#[cfg(debug_assertions)]
+mod choices;
 pub(crate) mod draft;
 mod expand;
 pub(crate) mod packed;
@@ -289,12 +291,16 @@ fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) 
     let (inline, others): (Vec<_>, Vec<_>) = runs.partition(|d| d.inline);
     let at = |d: &Arc<Def>, e: String| format!("{}: {e}", d.full());
     for d in &inline {
-        writer::Writer::new(&c.defs, 0, &inlines).inline(d).and_then(|f| check::code(&c.defs, &f.code)).map_err(|e| at(d, e))?;
+        writer::Writer::new(&c.defs, 0, &inlines).inline(d).and_then(|f| check::code(&f.code)).map_err(|e| at(d, e))?;
+    }
+    for d in inline.iter().chain(&others) {
+        let roles = crate::sema::roles::applying(&c.defs, d.text);
+        taken(choices::of_def(&c.defs, d, &roles, &inlines)).map_err(|e| at(d, e))?;
     }
     // One expanded in another is checked there.
     let inline = inline.into_iter().rev().filter(|d| !inlines.expanded.borrow().contains(&(Arc::as_ptr(d) as usize)));
     for d in inline.chain(others) {
-        def(&c.defs, d, &inlines).and_then(|code| check::code(&c.defs, &code)).map_err(|e| at(d, e))?;
+        def(&c.defs, d, &inlines).and_then(|code| check::code(&code)).map_err(|e| at(d, e))?;
     }
     Ok(())
 }
@@ -303,7 +309,21 @@ fn verify_defs(c: &super::program::Compiled, defs: impl Iterator<Item = usize>) 
 /// `verify_defs`, then the same of the top-level statements from `from` on after `before`.
 pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = usize>, from: usize, before: &[Left]) -> Result<(), String> {
     verify_defs(c, defs)?;
-    check::tops(&c.defs, &tops(c, from, before, &Inlines::default())?)
+    let (inlines, steps) = (Inlines::default(), choices::Steps::new(c));
+    for t in c.program[from..].iter().filter(|t| t.run) {
+        let module = if t.seq == 0 { c.globals.space.own } else { c.seqs[t.seq - 1] };
+        taken(steps.find(&t.pipe, module, &crate::sema::roles::applying(&c.defs, module), &inlines))?;
+    }
+    check::tops(&tops(c, from, before, &inlines)?)
+}
+
+/// An error where `found` is a site that takes another `@junction` or `@convert` than it is to.
+#[cfg(debug_assertions)]
+fn taken(found: Result<Option<choices::Other>, String>) -> Result<(), String> {
+    match found? {
+        Some(o) => Err(format!("{}{}: {} {} is taken, where {:?} fits", o.at.and_then(|w| w.position()).map_or(String::new(), |p| format!("{p}: ")), o.site, o.role.attr(), o.taken, o.fits.iter().map(|f| f.to_string()).collect::<Vec<_>>())),
+        None => Ok(()),
+    }
 }
 
 #[cfg(debug_assertions)]

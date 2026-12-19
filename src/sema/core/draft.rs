@@ -100,7 +100,7 @@ pub(crate) fn def(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code>
     written(defs, d, inlines, false)
 }
 
-/// The core of the `@inline` function `d`, its calls of such functions left as `Callee::Inline`.
+/// The core of the function `d`, its calls of `@inline` functions left as `Callee::Inline`.
 pub(super) fn layer(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines) -> R<Code> {
     written(defs, d, inlines, true)
 }
@@ -134,6 +134,22 @@ fn written(defs: &[Arc<Def>], d: &Arc<Def>, inlines: &Inlines, layer: bool) -> R
 
 fn typed(vars: &[(Name, u32)], types: &[Ty]) -> impl Iterator<Item = Var> {
     vars.iter().map(|(name, k)| Var { name: *name, ty: types[*k as usize].clone() })
+}
+
+/// The core of the item `i` of `d` alone, written from `text` in the module `module`, its calls of `@inline`
+/// functions left as `Callee::Inline`.
+#[cfg(debug_assertions)]
+pub(super) fn item(defs: &[Arc<Def>], d: &TopDraft, i: usize, text: &Pipe, module: Sym, inlines: &Inlines) -> R<Code> {
+    let mut tr = Writer::new(defs, 0, inlines);
+    tr.vars = typed(&d.vars, &d.types).collect();
+    let item = &d.items[i];
+    let mut f = Finish { needs: &d.needs, wheres: &Vec::new(), text: nodes(text), first: item.first, layer: true, here: None, tr };
+    let mut body = item.stmts.term(&d.types);
+    let mut out = Vec::new();
+    if let Kind::Block(ss, _) = &mut body.kind {
+        std::mem::take(ss).into_iter().try_for_each(|s| f.stmt(s, &mut out))?;
+    }
+    Ok(f.tr.finish(module, Vec::new(), Vec::new(), Ty::Nothing, Term::new(Kind::Block(out, None), Ty::Nothing)))
 }
 
 /// The top-level statements of `c` from `from` on that run, after those that left `before` in each

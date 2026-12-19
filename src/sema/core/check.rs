@@ -1,28 +1,20 @@
-//! The check of the core: each term's type follows from its parts, types are equal or wrong, and
-//! nothing is chosen but the `@junction` and `@convert` of each site once more, on the final types.
+//! The check of the core: each term's type follows from its parts, and types are equal or wrong.
+//! `choices` checks the `@junction` and the `@convert` of each site.
 
 use super::*;
 use crate::interp::eval::{on_new_stack, stack_low};
-use super::pick::{self, Pick};
-use crate::sema::roles;
 use crate::types::Rep;
 use crate::types::patterns::tests;
 use crate::types::traits::{Dict, ImplDef, Trait};
 
 type R<T> = Result<T, String>;
 
-/// Checks `t`, whose program defines `defs`.
-pub(crate) fn tops(defs: &[Arc<Def>], t: &Tops) -> R<()> {
-    checked(defs, &t.code, &t.modules)
+pub(crate) fn tops(t: &Tops) -> R<()> {
+    code(&t.code)
 }
 
-/// Checks `c`, whose program defines `defs`.
-pub(crate) fn code(defs: &[Arc<Def>], c: &Code) -> R<()> {
-    checked(defs, c, &[])
-}
-
-fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
-    let cx = &mut Check { c, roles: roles::applying(defs, c.module), owner: vec![None; c.vars.len()], inside: Vec::new(), fns: 0 };
+pub(crate) fn code(c: &Code) -> R<()> {
+    let cx = &mut Check { c, owner: vec![None; c.vars.len()], inside: Vec::new(), fns: 0 };
     let mut done = crate::types::Mapped::default();
     for v in &c.vars {
         if v.ty.has_vars() && v.ty.map_shared(&mut done, &mut |k| if k < c.tys { Ty::Var(k) } else { UNREACHED }) != v.ty {
@@ -32,18 +24,7 @@ fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
     for p in &c.params {
         cx.own(*p)?;
     }
-    match &c.body.kind {
-        Kind::Block(ss, t) if !modules.is_empty() => {
-            for (i, s) in ss.iter().enumerate() {
-                if let Some((_, m)) = modules.iter().rfind(|(k, _)| *k == i) {
-                    cx.roles = roles::applying(defs, *m);
-                }
-                cx.stmt(s)?;
-            }
-            t.iter().try_for_each(|t| cx.term(t))?;
-        }
-        _ => cx.term(&c.body)?,
-    }
+    cx.term(&c.body)?;
     match c.result {
         Ty::Nothing => Ok(()),
         _ => cx.same(&c.body, &c.result, || "its result".into()),
@@ -52,7 +33,6 @@ fn checked(defs: &[Arc<Def>], c: &Code, modules: &[(usize, Sym)]) -> R<()> {
 
 struct Check<'c> {
     c: &'c Code,
-    roles: Arc<[Arc<Def>]>,
     /// The function value each variable is of, by its number, 0 for none.
     owner: Vec<Option<usize>>,
     /// The function values around, each with its number.
@@ -270,62 +250,16 @@ impl<'c> Check<'c> {
             self.source(d, tr, ty, &mut Met::default()).map_err(|e| format!("{}: {e}", who()))?;
         }
         match &c.callee {
-            Callee::Join(r, _) => self.joins(r, c).map_err(|e| format!("{}: {e}", self.at(t)))?,
-            Callee::Convert(r) => {
+            Callee::Join(..) => joins(c).map_err(|e| format!("{}: {e}", self.at(t)))?,
+            Callee::Convert(_) => {
                 let [x] = &c.args[..] else { return Err(format!("{} takes one value", who())) };
                 if matches!(&x.kind, Kind::Call(c) if matches!(c.callee, Callee::Convert(_))) {
                     return Err(format!("{} converts twice", self.at(t)));
                 }
-                self.converts(r, &x.ty, &t.ty).map_err(|e| format!("{}: {e}", self.at(t)))?;
             }
             _ => {}
         }
         Ok(put(&sig.result, &c.types))
-    }
-
-    /// The `@convert` chosen from `from` to `to` is `r`.
-    fn converts(&self, r: &RoleCall, from: &Ty, to: &Ty) -> R<()> {
-        if unreached(from) || unreached(to) {
-            return Ok(());
-        }
-        match pick::convert(&self.roles, from, to) {
-            Pick::One(d) if d.full() == r.def.full() => Ok(()),
-            p => Err(format!("@convert {} is chosen for {from} to {to}, not {}", picked(p, |d| d.full().to_string()), r.def.full())),
-        }
-    }
-
-    /// The `@junction` chosen for the value and the step of `c` is `r`.
-    fn joins(&self, r: &RoleCall, c: &Call) -> R<()> {
-        let [step, x] = &c.args[..] else { return Err("a junction takes its step and a value".into()) };
-        let Kind::Fn(f) = &step.kind else { return Err("the step of a junction is no function value written out".into()) };
-        let [v] = &f.params[..] else { return Err("the step of a junction takes one value".into()) };
-        // The type the step takes is past the `@convert` it starts with.
-        let convert = match &f.body.kind {
-            Kind::Block(ss, _) => match ss.first() {
-                Some(Stmt::Let(_, t)) => match &t.kind {
-                    Kind::Call(k) if matches!(&k.args[..], [a] if matches!(a.kind, Kind::Var(w) if w == *v)) => match &k.callee {
-                        Callee::Convert(r) => Some((r, &t.ty)),
-                        _ => None,
-                    },
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
-        };
-        let takes = convert.map_or(self.var(*v), |(_, t)| t);
-        let gives = &f.body.ty;
-        if unreached(&x.ty) || unreached(takes) || unreached(gives) || *gives == Ty::Nothing {
-            return Ok(());
-        }
-        let is = |j: &pick::Chosen| j.junction.full() == r.def.full() && j.convert.as_ref().map(|d| d.full()) == convert.map(|(r, _)| r.def.full());
-        match pick::junction(&self.roles, &x.ty, takes, gives) {
-            Pick::One(j) if is(&j) => Ok(()),
-            p => {
-                let name = |j: pick::Chosen| format!("{}{}", j.junction.full(), j.convert.map_or(String::new(), |d| format!(" and @convert {}", d.full())));
-                Err(format!("@junction {} is chosen for {} to {takes}->{gives}, not {}{}", picked(p, name), x.ty, r.def.full(), convert.map_or(String::new(), |(r, _)| format!(" and @convert {}", r.def.full()))))
-            }
-        }
     }
 
     /// `d` is a dictionary of `tr` for `ty`.
@@ -406,14 +340,12 @@ fn needs(t: &Arc<Trait>, imp: Option<&ImplDef>, tr: &Arc<Trait>, ty: &Ty) -> R<V
     }
 }
 
-fn unreached(t: &Ty) -> bool {
-    t.holds_var(1 << 20)
-}
-
-fn picked<T>(p: Pick<T>, name: impl std::ops::Fn(T) -> String) -> String {
-    match p {
-        Pick::One(t) => name(t),
-        Pick::Zero => "none".into(),
-        Pick::Many(ns) => format!("one of {}", ns.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")),
+/// The call `c` of a junction has its step written out, of one value.
+fn joins(c: &Call) -> R<()> {
+    let [step, _] = &c.args[..] else { return Err("a junction takes its step and a value".into()) };
+    let Kind::Fn(f) = &step.kind else { return Err("the step of a junction is no function value written out".into()) };
+    match &f.params[..] {
+        [_] => Ok(()),
+        _ => Err("the step of a junction takes one value".into()),
     }
 }
