@@ -507,7 +507,7 @@ std 的源声明的 Rust 函数和 Rust trait 在 crate `tenon_std` 里，每个
 **trait**
 
 - trait 的 Rust trait 是 `tenon_std::num::Eq`、`Ord`、`Plus`、`Arith`、`Bitwise`、`Zero`、`Power`、`Number`，`tenon_std::io::Show`；std 用 `run_dict!` 为 `RunDict` 实现它们。
-- 收到几个参数的函数的函数，收的是它们的元组上的 `Step` 或 `Cond`：`tenon_std::list::fold<A, B, S: Step<(B, A), B>>`、`sort_by<A: Clone, C: Cond<(A, A)>>`。
+- 收到几个参数的函数的函数，收的是它们的元组上的 `Step` 或 `Cond`：`tenon_std::list::fold<A, B, S: Step<(B, A), B>>`。
 - 结构化的实现在源里标 `@structural`（`num.tn`、`io.tn`），std 的 Rust 不另标。
 
 **运算符**
@@ -598,7 +598,8 @@ l |> (index 1) |> (else 0)       # 2
 (extern @pure (list.min l:[a]) a? where a: ord)
 (extern @pure (list.max l:[a]) a? where a: ord)
 (extern @pure (list.sort l:[a]) [a] where a: ord)
-(extern @pure (list.sort_by before:(a, a)->num l:[a]) [a])
+(extern @pure (list.sort_by key:a->b l:[a]) [a] where b: ord)
+(extern @pure (list.group_by key:a->b l:[a]) [(b, [a])] where b: ord)
 ```
 
 | 函数 | 含义 | 空列表、顺序 |
@@ -630,14 +631,17 @@ l |> (index 1) |> (else 0)       # 2
 | `sum` | 各个元素按顺序加到它们的类型的零（`zero`，第 5 节）上：`zero + x + y + ...`；数回绕，文本和列表接起来 | 零：`0`、`0.0`、`""`、`[]` |
 | `min`、`max` | 照 `<` 最小的、最大的元素里的第一个，给出 `a?`：一个元素只在它在留下的那个之前（`max` 是之后）时才取代它 | 空列表是 none |
 | `sort` | 各个元素照 `<` 排好，稳定：谁也不在谁之前的元素保持原来的顺序 | 空列表给出空列表 |
-| `(sort_by BEFORE)` | 各个元素照 `before` 排好，稳定；`before` 收一对，说出第一个是否在第二个之前 | 空列表给出空列表 |
+| `(sort_by KEY)` | 各个元素照 `key` 给它的键的 `<` 排好，稳定：键谁也不在谁之前的元素保持原来的顺序 | 空列表给出空列表 |
+| `(group_by KEY)` | `key` 给出的各个键，照 `<` 的顺序，每个一次，带上这个键的元素的列表：两个键谁也不在谁之前时是同一个键 | 同一个键的元素保持原来的顺序，键是第一个元素的；空列表给出空列表 |
 
 - `[a, b, c]` 写出一个列表，`[]` 写出空列表：项 `(literal "[_]" list.empty list.push)`（《[词法和语法](syntax_cn.md#literals)》 第 8 节）。
 - `C` 是条件（`a->num`，非 0 为真）。
 - `f` 是函数参数；写在那里的一步读每个元素（《[求值](evaluation_cn.md#operator-reading)》 第 5 节）。
 - `map`、`flat_map`、`filter_map` 是普通的函数；例子那组接点里的 `map`、`each`、`keep_some` 就是用它们写的。
 - `concat` 拿走 `x`，把 `y` 接在它后面，只在别处还持有 `x` 时才复制它；所以在前一个列表的最后一次使用处用 `concat` 加长列表（比如在循环里）时，花费是接上的那部分的长度，而不是整个列表的长度。
-- `sort`、`sort_by` 是归并排序：后一半的元素只在 `before`（或 `<`）照这个顺序对两者成立时才放到前一半的元素前面。所以不管 `before` 说什么，哪怕是任何顺序都不会说的（`a < b`、`b < a` 都成立，或任何两个都不成立），结果都是列表的各个元素、每个一次，运行照常往下走；浮点数里的 NaN 不在谁之前也不在谁之后，归并把它留在哪里就在哪里。花费随 `n log n` 增长。
+- `sort_by`、`group_by` 对每个元素调用一次 `key`，按列表的顺序，在排任何东西之前。要从大到小时，排好后再 `reverse`：`l |> (sort_by KEY) |> reverse`，键相等的元素也跟着反过来。
+- `sort`、`sort_by`、`group_by` 是归并排序：后一半的元素只在 `<` 照这个顺序对两者成立时才放到前一半的元素前面。所以不管类型的 `<` 说什么，哪怕是任何顺序都不会说的（`a < b`、`b < a` 都成立），结果里都有列表的各个元素、每个一次，运行照常往下走。花费随 `n log n` 增长。
+- **NaN** 不在任何浮点数之前，也不在之后。在 `sort` 里，以及作 `sort_by` 的键时，归并把它留在哪里就在哪里，它周围的元素不一定排好：`(sort_by id [2.0, nan, 1.0])` 和原来一样。在 `group_by` 里它和任何键都是同一个：它并进前面的那一组；它是一组的第一个键时，后面的元素都并进来（`(group_by id [1.0, nan, 2.0])` 是 `[(1.0, [1.0, nan]), (2.0, [2.0])]`，`(group_by id [nan, 1.0, 2.0])` 是 `[(nan, [nan, 1.0, 2.0])]`）；所以键里有 NaN 时，各组可能不按顺序，同一个键可能出现两次。键可能是 NaN 时先去掉它们：`(filter (x = id |> x == x))`。
 - 两个值的 `min`、`max`（`num`）和文本的 `reverse`、`take`、`drop`、`slice`、`find`、`contains`、`starts_with`、`ends_with`（`text`）是同名的别的函数：由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节，见下）。
 - 比内存能装的还长的 `range` 会用尽内存，这结束进程（《[求值](evaluation_cn.md#model)》），和任何太大的值一样；这些函数没有别的失败。
 
@@ -650,20 +654,21 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 (print (range 0 4) (sum [1, 2, 3]) (last l) (contains 2 l))   # 写出 [0, 1, 2, 3] 6 2 1
 [3, 1, 2] |> sort |> reverse |> (take 2)       # [3, 2]
 (print (find (id > 1) l) (slice 1 (-1) [1, 2, 3]) (enumerate l))   # 写出 2 [2] [(0, 1), (1, 2)]
+(print ([3, 1, 2] |> (sort_by (-id))) (sort_by (id % 2) [3, 2, 1]) (group_by (id % 2) [3, 2, 1]))   # 写出 [3, 2, 1] [2, 3, 1] [(0, [2]), (1, [3, 1])]
 (print (min [3, 1, 2]) (min 3 1) (zip l ["a", "b"]))   # 写出 1 1 [(1, a), (2, b)]
 ```
 
 <details>
 <summary>细节</summary>
 
-- Rust 代码在 `tenon_std::list`；`fold` 收 `Step<(B, A), B>`，`sort_by` 收 `Cond<(A, A)>`，是函数的两个参数的元组（第 1.2 节）。
+- Rust 代码在 `tenon_std::list`；`fold` 收 `Step<(B, A), B>`，是它的函数的两个参数的元组（第 1.2 节）。
 - `list.min`、`list.max` 有一个参数，`num.min`、`num.max` 有两个，所以 `(min [3, 1])` 是列表的，`(min 3 1)` 是 num 的；列表填缺的参数的 `xs |> min` 也是列表的，因为列表不是一对。参数没写类型的 `def` 里，`(min l)` 报错，要写类型或全名。
 
 **报错**
 
 - `sum: (num, num) has no plus: a tuple has no impls`；`sum: box has no zero: write (impl (zero box) ...)`：有 `+` 没有 `zero` 的类型
 - `sort: num->num has no ord: function values have no impls`
-- `sort_by takes before:(num, num)->num here, for before:(a, a)->num; bad is num->num`：给 `before` 的是一个数的函数
+- `sort_by: num->num has no ord: function values have no impls`：给 `key` 的是比较两个数的函数，而它收一个元素；`group_by: [num] has no ord: ...`：键是列表
 - `min is list.min (l:[a]) a? where a: ord or num.min (x:a y:a) a where a: ord here, and the types do not tell which: write one of them, or l:TYPE`：`(def (least l) (min l))`
 
 </details>

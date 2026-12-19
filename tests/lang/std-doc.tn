@@ -392,3 +392,14 @@ l = [1, 2]
 (print (find (id > 1) l) (slice 1 (-1) [1, 2, 3]) (enumerate l))
 
 # expect stderr: 2 [2] [(0, 1), (1, 2)]
+
+# ---
+# 3. sort_by, group_by, and NaN keys left out.
+(import imports.flow)
+(print ([3, 1, 2] |> (sort_by (-id))) (sort_by (id % 2) [3, 2, 1]) (group_by (id % 2) [3, 2, 1]))
+(print (sort_by id [2.0, nan, 1.0]) (group_by id [1.0, nan, 2.0]) (group_by id [nan, 1.0, 2.0]))
+[2.0, nan, 1.0] |> (filter (x = id |> x == x)) |> (sort_by id) |> reverse
+
+# expect stderr: [3, 2, 1] [2, 3, 1] [(0, [2]), (1, [3, 1])]
+# expect stderr: [2.0, nan, 1.0] [(1.0, [1.0, nan]), (2.0, [2.0])] [(nan, [nan, 1.0, 2.0])]
+# expect value: [2.0, 1.0]

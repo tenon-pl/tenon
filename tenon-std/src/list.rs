@@ -623,8 +623,29 @@ pub fn sort<A, O: Ord<A>>(cx: &Cx, ord: &O, l: List<A>) -> Result<List<A>, Error
 }
 
 #[inline]
-pub fn sort_by<A: Clone, C: Cond<(A, A)>>(cx: &Cx, before: &C, l: List<A>) -> Result<List<A>, Error> {
-    merge_sort(l.0, &mut |x, y| before.holds(cx, &(x.clone(), y.clone()))).map(List)
+pub fn sort_by<A: Clone, B, O: Ord<B>, S: Step<A, B>>(cx: &Cx, ord: &O, key: &S, l: List<A>) -> Result<List<A>, Error> {
+    Ok(by_key(cx, ord, key, l)?.into_iter().map(|(_, x)| x).collect())
+}
+
+/// An element joins the last group where neither its key nor the group's, that of its first
+/// element, comes before the other.
+#[inline]
+pub fn group_by<A: Clone, B, O: Ord<B>, S: Step<A, B>>(cx: &Cx, ord: &O, key: &S, l: List<A>) -> Result<List<(B, List<A>)>, Error> {
+    let mut out: List<(B, List<A>)> = List::default();
+    for (k, x) in by_key(cx, ord, key, l)? {
+        match out.last_mut() {
+            Some((g, xs)) if ord.lt(cx, g, &k)? == 0 && ord.lt(cx, &k, g)? == 0 => xs.push(x),
+            _ => out.push((k, List(vec![x]))),
+        }
+    }
+    Ok(out)
+}
+
+/// The elements with the key of each, sorted by it.
+#[inline]
+fn by_key<A: Clone, B, O: Ord<B>, S: Step<A, B>>(cx: &Cx, ord: &O, key: &S, l: List<A>) -> Result<Vec<(B, A)>, Error> {
+    let keyed = l.into_iter().map(|x| Ok((key.call(cx, x.clone())?, x))).collect::<Result<_, Error>>()?;
+    merge_sort(keyed, &mut |(a, _), (b, _)| Ok(ord.lt(cx, a, b)? != 0))
 }
 
 /// Stable: an element of the right half goes before one of the left only where `before` holds

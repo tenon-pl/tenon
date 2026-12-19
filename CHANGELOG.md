@@ -12,17 +12,19 @@
   `2 & 1` is 0. A program that declares one of `& | ^ << >>` infix or `~` prefix itself is now an error, as for
   `+`: name its operator otherwise.
 - std gains: in `list`, `fold`, `reverse`, `take`, `drop`, `slice` (by the positions of `text.slice`),
-  `enumerate`, `range` (end left out), `zip`, `find` (giving `a?`), `last`, `contains`,
-  `count`, `sum`, `min`, `max`, `sort` and `sort_by` (a stable merge sort that never fails, whatever its
-  function says); in `num`, the traits `zero` (one method without parameters, which `sum` starts from; every
-  type with `+` has it) and `power` (`abs`, `pow x n`, integers wrapping; all ten number types) and `min` and
-  `max` of two values; in `f64`, `sqrt`, `exp` and `ln`, by the package `libm` so that both
-  ways of running give the same bits; in `text`, `upper`, `lower`, `trim`, `starts_with`, `ends_with`,
-  `contains`, `replace`, `lines`, `repeat`, `parse` (giving `num?`), `parse_f64` (giving `f64?`), `reverse`, `take` and `drop`; in `list` also
-  `starts_with` and `ends_with`; in `opt`, `then` and `is_some` (no `map`, which `list.map` would make ambiguous). Names
-  shared between modules (`min`, `max`, `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with`, `ends_with`) are chosen by the types; a program or library that defines
-  one of the new names keeps its own, and where an opened library has one too, the types choose or the full
-  name is written. A `range` or `repeat` longer than memory holds runs out of memory, which ends the process.
+  `enumerate`, `range` (end left out), `zip`, `find` (giving `a?`), `last`, `contains`, `count`, `sum`, `min`,
+  `max`, `sort`, `sort_by` (stable, by the key its function gives for each element) and `group_by` (each key
+  once, in order, with its elements); in `num`, the traits `zero` (one method without parameters, which `sum`
+  starts from; every type with `+` has it) and `power` (`abs`, `pow x n`, integers wrapping; all ten number
+  types) and `min` and `max` of two values; in `f64`, `sqrt`, `exp` and `ln`, by the package `libm` so that
+  both ways of running give the same bits; in `text`, `upper`, `lower`, `trim`, `starts_with`, `ends_with`,
+  `contains`, `replace`, `lines`, `repeat`, `parse` (giving `num?`), `parse_f64` (giving `f64?`), `reverse`,
+  `take` and `drop`; in `list` also `starts_with` and `ends_with`; in `opt`, `then` and `is_some` (no `map`,
+  which `list.map` would make ambiguous). Names shared between modules (`min`, `max`, `reverse`, `take`,
+  `drop`, `slice`, `find`, `contains`, `starts_with`, `ends_with`) are chosen by the types; a program or
+  library that defines one of the new names keeps its own, and where an opened library has one too, the types
+  choose or the full name is written. A `range` or `repeat` longer than memory holds runs out of memory, which
+  ends the process.
 - A typed host function may take a function of several parameters as a `Step` or `Cond` on the tuple of them
   (`Data` is implemented for tuples), and a Rust trait of a trait may have a method without parameters, which
   `RunDict::call` calls with `()`. Code compiled to Rust makes dictionaries of a trait without a role from a

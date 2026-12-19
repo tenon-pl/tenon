@@ -507,7 +507,7 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 **Traits**
 
 - The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Plus`, `Arith`, `Bitwise`, `Zero`, `Power`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
-- A function given a function of several parameters takes a `Step` or `Cond` on the tuple of them: `tenon_std::list::fold<A, B, S: Step<(B, A), B>>`, `sort_by<A: Clone, C: Cond<(A, A)>>`.
+- A function given a function of several parameters takes a `Step` or `Cond` on the tuple of them: `tenon_std::list::fold<A, B, S: Step<(B, A), B>>`.
 - Structural impls are marked `@structural` in the source (`num.tn`, `io.tn`); std's Rust does not mark them again.
 
 **Operators**
@@ -598,7 +598,8 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.min l:[a]) a? where a: ord)
 (extern @pure (list.max l:[a]) a? where a: ord)
 (extern @pure (list.sort l:[a]) [a] where a: ord)
-(extern @pure (list.sort_by before:(a, a)->num l:[a]) [a])
+(extern @pure (list.sort_by key:a->b l:[a]) [a] where b: ord)
+(extern @pure (list.group_by key:a->b l:[a]) [(b, [a])] where b: ord)
 ```
 
 | Function | Meaning | Empty list, order |
@@ -630,14 +631,17 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `sum` | The elements added in order to the zero of their type (`zero`, section 5): `zero + x + y + ...`; numbers wrap, texts and lists are joined | The zero: `0`, `0.0`, `""`, `[]` |
 | `min`, `max` | The first of the least elements, and of the greatest, by `<`, giving `a?`: an element takes the place of the one kept only where it comes before it, or after it for `max` | none for an empty list |
 | `sort` | The elements ordered by `<`, stably: those of which neither comes before the other keep their order | An empty list gives an empty list |
-| `(sort_by BEFORE)` | The elements ordered by `before`, which takes a pair and says whether its first comes before its second, stably | An empty list gives an empty list |
+| `(sort_by KEY)` | The elements ordered by `<` of the key that `key` gives for each, stably: elements of which neither key comes before the other keep their order | An empty list gives an empty list |
+| `(group_by KEY)` | The keys that `key` gives, in order by `<`, each once, with the list of the elements of that key: two keys are the same when neither comes before the other | The elements of a key keep their order, and the key is that of the first; an empty list gives an empty list |
 
 - `[a, b, c]` writes a list and `[]` the empty list: the item `(literal "[_]" list.empty list.push)` ([Lexical structure and syntax](syntax.md#literals) section 8).
 - `C` is a condition (`a->num`, non-0 is true).
 - `f` is a function parameter; the step written there reads each element ([Evaluation](evaluation.md#operator-reading) section 5).
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
 - `concat` takes `x` and appends `y` to it, copying `x` only where something else still holds it; so a list grown by `concat` at the last use of the list before it, as in a loop, costs the length of what is appended, not of the whole list.
-- `sort` and `sort_by` are a merge sort: an element of the later half goes before one of the earlier half only where `before` (or `<`) holds for the two in that order. So whatever `before` says, even what no order says (`a < b` and `b < a` both, or neither for any two), the result is the elements of the list, each once, and the run goes on; a NaN among floats, before or after nothing, stays where the merges leave it. Each takes time in `n log n`.
+- `sort_by` and `group_by` call `key` once for each element, in the order of the list, before they order anything. For the greatest first, sort and then `reverse`: `l |> (sort_by KEY) |> reverse`, which also reverses the elements of equal keys.
+- `sort`, `sort_by` and `group_by` are a merge sort: an element of the later half goes before one of the earlier half only where `<` holds for the two in that order. So whatever the type's `<` says, even what no order says (`a < b` and `b < a` both), the result has the elements of the list, each once, and the run goes on. Each takes time in `n log n`.
+- **NaN** comes neither before nor after any float. In `sort`, and as a key in `sort_by`, it stays where the merges leave it, and the elements around it need not be in order: `(sort_by id [2.0, nan, 1.0])` is as it was. In `group_by` it is the same key as any: it joins the group before it, and as the first key of a group it takes the elements after it (`(group_by id [1.0, nan, 2.0])` is `[(1.0, [1.0, nan]), (2.0, [2.0])]`, `(group_by id [nan, 1.0, 2.0])` `[(nan, [nan, 1.0, 2.0])]`); so with NaN keys groups may be out of order and a key may stand twice. Where keys may be NaN, filter them out first: `(filter (x = id |> x == x))`.
 - `min` and `max` of two values (`num`), and `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts (`text`), are other functions of the same names: the types choose ([Evaluation](evaluation.md#by-types) section 3.7, below).
 - A `range` longer than memory holds runs out of memory, which ends the process ([Evaluation](evaluation.md#model)), as any value too large for memory does; nothing else in these functions fails.
 
@@ -650,20 +654,21 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 (print (range 0 4) (sum [1, 2, 3]) (last l) (contains 2 l))   # writes [0, 1, 2, 3] 6 2 1
 [3, 1, 2] |> sort |> reverse |> (take 2)       # [3, 2]
 (print (find (id > 1) l) (slice 1 (-1) [1, 2, 3]) (enumerate l))   # writes 2 [2] [(0, 1), (1, 2)]
+(print ([3, 1, 2] |> (sort_by (-id))) (sort_by (id % 2) [3, 2, 1]) (group_by (id % 2) [3, 2, 1]))   # writes [3, 2, 1] [2, 3, 1] [(0, [2]), (1, [3, 1])]
 (print (min [3, 1, 2]) (min 3 1) (zip l ["a", "b"]))   # writes 1 1 [(1, a), (2, b)]
 ```
 
 <details>
 <summary>Details</summary>
 
-- The Rust code is in `tenon_std::list`; `fold` takes `Step<(B, A), B>` and `sort_by` `Cond<(A, A)>`, the tuple of the two parameters of the function (section 1.2).
+- The Rust code is in `tenon_std::list`; `fold` takes `Step<(B, A), B>`, the tuple of the two parameters of its function (section 1.2).
 - `list.min` and `list.max` take one parameter and `num.min` and `num.max` two, so `(min [3, 1])` is the list's and `(min 3 1)` num's; `xs |> min`, where the list fills the missing parameters, is the list's too, since a list is no pair. In a `def` whose parameter has no written type, `(min l)` is an error that asks for the type or the full name.
 
 **Errors**
 
 - `sum: (num, num) has no plus: a tuple has no impls`; `sum: box has no zero: write (impl (zero box) ...)`: a type with `+` and no `zero`
 - `sort: num->num has no ord: function values have no impls`
-- `sort_by takes before:(num, num)->num here, for before:(a, a)->num; bad is num->num`: a function of one number given for `before`
+- `sort_by: num->num has no ord: function values have no impls`: a comparison of two numbers given for `key`, which takes one element; `group_by: [num] has no ord: ...`: a key that is a list
 - `min is list.min (l:[a]) a? where a: ord or num.min (x:a y:a) a where a: ord here, and the types do not tell which: write one of them, or l:TYPE`: `(def (least l) (min l))`
 
 </details>

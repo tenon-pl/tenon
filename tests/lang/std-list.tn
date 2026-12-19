@@ -98,22 +98,129 @@
 # expect stderr: [-1.0, 0.0, -0.0, -0.0] [1.0, 2.0, 3.0, nan] [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 # ---
-# sort_by orders by a function that tells whether its first comes before its second; those it
-# puts neither before the other keep their order.
-(def (first_less t:((num, text), (num, text))) (a, b) = t |> (case ((x, _), (y, _)) x < y (a, b)))
-(def (greater t:(num, num)) (a, b) = t |> a > b)
-(print (sort_by first_less [(2, "a"), (1, "b"), (2, "c"), (1, "d")]) (sort_by greater [1, 3, 2]) (sort_by greater (list.take 0 [1])))
+# sort_by orders by the key its function gives, least first; elements of equal keys keep their order.
+(import imports.flow)
+xs = [(2, "a"), (1, "b"), (2, "c"), (1, "d")]
+(def (word t:(num, text)) (_, s) = t |> s)
+(def (first_of t:(num, text)) (n, _) = t |> n)
+(print (sort_by first_of xs) (sort_by word (reverse xs)) (sort_by first_of (list.take 0 xs)) (sort_by first_of [(1, "z")]))
+(print (sort_by (-id) [1, 3, 2]) (sort_by (id % 3) [5, 4, 3, 2, 1, 0]) (sort_by id ["b", "a", "c"]) (sort_by ((id % 2), id) [4, 3, 2, 1]))
+(print (sort_by (0) [3, 1, 2]) (sort_by id [0.0, -0.0, -1.0, -0.0]) (sort_by length [[1, 2], [], [3], [4]]))
+xs |> (sort_by first_of) |> (map word)
 
-# expect stderr: [(1, b), (1, d), (2, a), (2, c)] [3, 2, 1] []
+# expect stderr: [(1, b), (1, d), (2, a), (2, c)] [(2, a), (1, b), (2, c), (1, d)] [] [(1, z)]
+# expect stderr: [3, 2, 1] [3, 0, 4, 1, 5, 2] [a, b, c] [2, 4, 1, 3]
+# expect stderr: [3, 1, 2] [-1.0, 0.0, -0.0, -0.0] [[], [3], [4], [1, 2]]
+# expect value: [b, d, a, c]
 
 # ---
-# A function that says something else on each call still gives the elements, in some order.
-(def (always t:(num, num)) t == t)
-(def (never t:(num, num)) t != t)
-(def (odd t:(num, num)) (a, b) = t |> (a + b) % 2 == 1)
-(print (sort_by always [1, 2, 3, 4, 5]) (sort_by never [1, 2, 3, 4, 5]) (sort_by odd [4, 1, 3, 2, 5, 6]))
+# For the greatest first, sort and then reverse, which also reverses the elements of equal keys.
+(def (first_of t:(num, text)) (n, _) = t |> n)
+(print (reverse (sort_by first_of [(2, "a"), (1, "b"), (2, "c")])))
 
-# expect stderr: [5, 4, 3, 2, 1] [1, 2, 3, 4, 5] [2, 6, 1, 3, 5, 4]
+# expect stderr: [(2, c), (2, a), (1, b)]
+
+# ---
+# The key function is called once for each element, in the order of the list.
+(def (seen n:num) (print "key" n) |> -n)
+(print (sort_by seen [2, 3, 1]))
+(print (group_by seen [2, 3, 2]))
+
+# expect stderr: key 2
+# expect stderr: key 3
+# expect stderr: key 1
+# expect stderr: [3, 2, 1]
+# expect stderr: key 2
+# expect stderr: key 3
+# expect stderr: key 2
+# expect stderr: [(-3, [3]), (-2, [2, 2])]
+
+# ---
+# group_by gives each key once, least first, with the elements of that key in the order of the list.
+(import imports.flow)
+xs = [(2, "a"), (1, "b"), (2, "c"), (1, "d"), (3, "a")]
+(def (word t:(num, text)) (_, s) = t |> s)
+(def (first_of t:(num, text)) (n, _) = t |> n)
+(print (group_by first_of xs))
+(print (group_by word xs))
+(print (group_by first_of (list.take 0 xs)) (group_by first_of [(1, "z")]) (group_by (0) [3, 1, 2]))
+(print (group_by (id % 3) [5, 4, 3, 2, 1, 0]) (group_by ((id % 2), 1) [4, 3, 2, 1]) (group_by id [2, 1, 2]))
+(print (group_by id [0.0, 1.0, -0.0]) (group_by id [-0.0, 1.0, 0.0]) (group_by id [3u8, 1u8, 3u8]))
+xs |> (group_by word) |> (list.map ((w, ts) = id |> (w, (length ts))))
+
+# expect stderr: [(1, [(1, b), (1, d)]), (2, [(2, a), (2, c)]), (3, [(3, a)])]
+# expect stderr: [(a, [(2, a), (3, a)]), (b, [(1, b)]), (c, [(2, c)]), (d, [(1, d)])]
+# expect stderr: [] [(1, [(1, z)])] [(0, [3, 1, 2])]
+# expect stderr: [(0, [3, 0]), (1, [4, 1]), (2, [5, 2])] [((0, 1), [4, 2]), ((1, 1), [3, 1])] [(1, [1]), (2, [2, 2])]
+# expect stderr: [(0.0, [0.0, -0.0]), (1.0, [1.0])] [(-0.0, [-0.0, 0.0]), (1.0, [1.0])] [(1, [1]), (3, [3, 3])]
+# expect value: [(a, 2), (b, 1), (c, 1), (d, 1)]
+
+# ---
+# A type of the program as key, by its derived ord, and as element.
+(type @derive eq @derive ord @derive show size <small | large: num>)
+(def (size_of n:num) (if (n < 10) small (large (n / 100)) 0))
+(print (sort_by size_of [250, 3, 100, 12, 1]))
+(print (group_by size_of [250, 3, 100, 12, 1]))
+(def (same_size s:size) s)
+(print (group_by same_size [(large 2), small, (large 1), (large 2)]))
+
+# expect stderr: [12, 100, 250, 3, 1]
+# expect stderr: [((large 0), [12]), ((large 1), [100]), ((large 2), [250]), (small, [3, 1])]
+# expect stderr: [((large 1), [(large 1)]), ((large 2), [(large 2), (large 2)]), (small, [small])]
+
+# ---
+# A NaN key comes neither before nor after any: it stays where the merges leave it, and the keys
+# around it need not be in order.
+(import imports.flow)
+(print (sort_by id [nan, 2.0, 1.0]) (sort_by id [2.0, nan, 1.0]) (sort_by id [2.0, 1.0, nan]) (sort_by id [nan, nan]))
+(print (sort_by (id / 0.0) [0.0, 1.0, -1.0, 0.0, 2.0]))
+
+# expect stderr: [nan, 1.0, 2.0] [2.0, nan, 1.0] [1.0, 2.0, nan] [nan, nan]
+# expect stderr: [0.0, -1.0, 1.0, 0.0, 2.0]
+
+# ---
+# In group_by it is the same key as any: it joins the group before it, and as the first key of a
+# group it takes every element after it. Each element is in one group, and nothing fails.
+(import imports.flow)
+(print (group_by id [1.0, nan, 2.0]) (group_by id [nan, 1.0, 2.0]) (group_by id [1.0, 2.0, nan]))
+(print (group_by id [nan]) (group_by id [nan, nan]) (group_by id [2.0, nan, 1.0]))
+(print (group_by (id / 0.0) [0.0, 1.0, -1.0, 0.0, 2.0]))
+(def (size_of g:(f64, [f64])) (_, xs) = g |> (length xs))
+(def (all_there xs:[f64]) (sum (list.map size_of (group_by id xs))) == (length xs))
+(print (all_there [nan, 3.0, 1.0, nan, 2.0, 1.0, nan, 0.0, 3.0]))
+
+# expect stderr: [(1.0, [1.0, nan]), (2.0, [2.0])] [(nan, [nan, 1.0, 2.0])] [(1.0, [1.0]), (2.0, [2.0, nan])]
+# expect stderr: [(nan, [nan])] [(nan, [nan, nan])] [(2.0, [2.0, nan]), (1.0, [1.0])]
+# expect stderr: [(nan, [0.0, -1.0, 1.0, 0.0, 2.0])]
+# expect stderr: 1
+
+# ---
+# An ord that puts each value before every other still gives each element once, each in a group.
+(type @derive show odd <odd: num>)
+(impl (ord odd) (def (< x y) 1) (def (<= x y) 1))
+(print (sort_by odd [1, 2, 3, 4, 5]) (group_by odd [1, 1, 2]))
+
+# expect stderr: [5, 4, 3, 2, 1] [((odd 2), [2]), ((odd 1), [1]), ((odd 1), [1])]
+
+# ---
+# A list longer than one merge, its keys repeated.
+(import imports.flow)
+(def (key n:num) n * 7 % 5)
+(def (count_of g:(num, [num])) (k, xs) = g |> (k, (length xs), (else 0 (list.index 0 xs))))
+(print (sort_by key (range 0 20)))
+(print (list.map count_of (group_by key (range 0 1000))))
+
+# expect stderr: [0, 5, 10, 15, 3, 8, 13, 18, 1, 6, 11, 16, 4, 9, 14, 19, 2, 7, 12, 17]
+# expect stderr: [(0, 200, 0), (1, 200, 3), (2, 200, 1), (3, 200, 4), (4, 200, 2)]
+
+# ---
+# Generic definitions take the constraint on the key.
+(def (by f:_->_ l) (sort_by f l))
+(def (groups f:_->_ l) (group_by f l))
+(def (low n:num) n % 2)
+(print (by low [3, 2, 1]) (groups low [3, 2, 1]))
+
+# expect stderr: [2, 3, 1] [(0, [2]), (1, [3, 1])]
 
 # ---
 # The functions as steps: the list is the last parameter.
@@ -143,7 +250,7 @@
 # expect error: 2:17: def (least l): min is list.min (l:[a]) a? where a: ord or num.min (x:a y:a) a where a: ord here, and the types do not tell which: write one of them, or l:TYPE
 
 # ---
-# The elements of sum need plus and zero, those of sort ord, and sort_by's function takes a pair.
+# The elements of sum need plus and zero, those of sort ord, as the keys of sort_by and group_by.
 (sum [(1, 2)])
 
 # expect error: 2:2: sum: (num, num) has no plus: a tuple has no impls
@@ -162,10 +269,34 @@
 # expect error: 2:9: sort: num->num has no ord: function values have no impls
 
 # ---
-(def (bad t:num) t)
-(print (sort_by bad [1, 2]))
+(def (digits n:num) [n])
+(print (sort_by digits [1, 2]))
 
-# expect error: 2:17: sort_by takes before:(num, num)->num here, for before:(a, a)->num; bad is num->num
+# expect error: 2:9: sort_by: [num] has no ord: write (impl (ord [a]) ...)
+
+# ---
+(def (digits n:num) [n])
+(print (group_by digits [1, 2]))
+
+# expect error: 2:9: group_by: [num] has no ord: write (impl (ord [a]) ...)
+
+# ---
+# sort_by takes a key of one element, not a comparison of two.
+(def (less a:num b:num) a < b)
+(print (sort_by less [1, 2]))
+
+# expect error: 3:9: sort_by: num->num has no ord: function values have no impls
+
+# ---
+(def (named s:text) s)
+(print (group_by named [1, 2]))
+
+# expect error: 2:18: group_by takes key:num->a here, for key:a->b; named is text->text
+
+# ---
+(print (group_by id 3))
+
+# expect error: 1:21: group_by takes l:[a]; 3 gives num
 
 # ---
 (print (range 0 "a"))

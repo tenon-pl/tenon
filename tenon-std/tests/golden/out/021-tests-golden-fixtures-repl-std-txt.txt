@@ -77,8 +77,10 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (list.max l:[a]) a? where a: ord)
 # The elements by <, stably: those of which neither comes before the other keep their order.
 (extern @pure (list.sort l:[a]) [a] where a: ord)
-# Stably by before, which says whether its first comes before its second; whatever it says, l reordered.
-(extern @pure (list.sort_by before:(a, a)->num l:[a]) [a])
+# The elements by < of the key that key gives for each, stably; key is called once for each, in order.
+(extern @pure (list.sort_by key:a->b l:[a]) [a] where b: ord)
+# Each key that key gives, by <, with the elements of that key in order; keys neither before the other are one.
+(extern @pure (list.group_by key:a->b l:[a]) [(b, [a])] where b: ord)
 (impl (plus [a]) (extern @pure (+ x:[a] y:[a]) [a]))
 (impl (zero [a]) (extern @pure (zero) [a]))
 > :browse pipe

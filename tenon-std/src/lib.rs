@@ -256,7 +256,8 @@ pub fn library() -> Library {
     l.typed("list.min", named!(list::min::<Value, RunDict>));
     l.typed("list.max", named!(list::max::<Value, RunDict>));
     l.typed("list.sort", named!(list::sort::<Value, RunDict>));
-    l.typed("list.sort_by", named!(list::sort_by::<Value, RunCond<(Value, Value)>>));
+    l.typed("list.sort_by", named!(list::sort_by::<Value, Value, RunDict, RunStep<Value, Value>>));
+    l.typed("list.group_by", named!(list::group_by::<Value, Value, RunDict, RunStep<Value, Value>>));
     l.typed("opt.then", named!(opt::then::<Value, Value, RunStep<Value, Option<Value>>>));
     l.typed("opt.is_some", named!(opt::is_some::<Value>));
     l.typed("pipe.id", named!(pipe::id::<Value>));
