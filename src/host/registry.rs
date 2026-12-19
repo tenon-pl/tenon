@@ -32,6 +32,10 @@ pub struct RustType {
 }
 
 impl RustType {
+    fn copy(&self) -> RustType {
+        RustType { ..*self }
+    }
+
     /// The word that holds the number `n` cut to the type's width, sign-extended where it has a
     /// sign: the value of an integer literal of the type.
     pub(crate) fn in_width(&self, n: u64) -> u64 {
@@ -80,6 +84,17 @@ pub struct Library {
 }
 
 impl Library {
+    fn copy(&self) -> Library {
+        Library {
+            sources: self.sources.clone(),
+            opens: self.opens.clone(),
+            types: self.types.iter().map(RustType::copy).collect(),
+            defs: self.defs.clone(),
+            on_start: self.on_start.clone(),
+            ..*self
+        }
+    }
+
     /// A library named `name`, with nothing registered yet.
     pub fn new(name: &'static str) -> Library {
         Library {
@@ -490,7 +505,7 @@ pub(crate) struct Source {
 /// The libraries installed.
 pub struct Registry {
     names: Vec<&'static str>,
-    sources: Vec<Source>,
+    sources: Vec<Arc<Source>>,
     opened: Vec<Sym>,
     defs: FastMap<Full, Impl>,
     /// The modules of the sources of the libraries registered without code.
@@ -504,14 +519,68 @@ pub struct Registry {
 }
 
 impl Registry {
+    fn empty() -> Registry {
+        Registry {
+            names: Vec::new(),
+            sources: Vec::new(),
+            opened: Vec::new(),
+            defs: FastMap::default(),
+            declared: Vec::new(),
+            hosts: Vec::new(),
+            paths: Paths::default(),
+            starts: Vec::new(),
+            types: Vec::new(),
+            outcome: OnceLock::new(),
+        }
+    }
+
+    /// Adds `libs`, as `registry` makes one of them.
+    fn add(&mut self, libs: Vec<Library>, sources: Vec<Items>, modules: Vec<Sym>) {
+        let (mut sources, mut modules) = (sources.into_iter(), modules.into_iter());
+        for lib in libs {
+            self.names.push(lib.name);
+            self.opened.extend(lib.opens.iter().map(|m| Sym::of_static(m)));
+            for (module, text, about, file) in lib.sources {
+                if lib.declared {
+                    self.declared.push(module);
+                }
+                if lib.host {
+                    self.hosts.push(module);
+                }
+                let items = sources.next().expect("the items of each source");
+                self.sources.push(Arc::new(Source { library: lib.name, module, text, about, file, items }));
+            }
+            self.defs.extend(lib.defs);
+            self.starts.extend(lib.on_start);
+            self.types.extend(lib.types.into_iter().zip(&mut modules).map(|(t, module)| RustType { module, ..t }));
+        }
+    }
+
+    /// It without the libraries of the names `libs` and without the modules `modules`.
+    fn without(&self, libs: &[&str], modules: &[&str]) -> Registry {
+        let gone: Vec<&str> = self.sources().filter(|s| libs.contains(&s.library) || modules.contains(&s.module)).map(|s| s.module).collect();
+        let kept = |m: &str| !gone.contains(&m);
+        Registry {
+            names: self.names.iter().copied().filter(|n| !libs.contains(n)).collect(),
+            sources: self.sources.iter().filter(|s| kept(s.module)).cloned().collect(),
+            opened: self.opened.iter().copied().filter(|m| kept(m)).collect(),
+            defs: self.defs.iter().filter(|(f, _)| kept(&f.module)).map(|(f, i)| (*f, i.clone())).collect(),
+            declared: self.declared.iter().copied().filter(|m| kept(m)).collect(),
+            hosts: self.hosts.iter().copied().filter(|m| kept(m)).collect(),
+            paths: self.paths.clone(),
+            types: self.types.iter().filter(|t| kept(&t.module)).map(RustType::copy).collect(),
+            ..Registry::empty()
+        }
+    }
+
     /// Every `extern` item of the installed sources, by `Builtin::id`.
     pub fn builtins(&self) -> &'static [super::builtins::Builtin] {
-        &super::builtins::BUILTINS
+        super::builtins::builtins()
     }
 
     /// Every registered source, in the order of the libraries and of their registration.
-    pub(crate) fn sources(&self) -> &[Source] {
-        &self.sources
+    pub(crate) fn sources(&self) -> impl Iterator<Item = &Source> {
+        self.sources.iter().map(|s| &**s)
     }
 
     /// The modules every program opens, in the order of the libraries and of their `opens`.
@@ -526,7 +595,7 @@ impl Registry {
 
     /// The registered source of `module`.
     pub(crate) fn source(&self, module: &str) -> Option<&Source> {
-        self.sources.iter().find(|s| s.module == module)
+        self.sources().find(|s| s.module == module)
     }
 
     /// The code registered for the `extern` item of full name `full`.
@@ -590,7 +659,7 @@ impl Registry {
 
     /// The registered source read from the file `file` (canonical).
     pub(crate) fn source_of_file(&self, file: &std::path::Path) -> Option<&Source> {
-        self.sources.iter().find(|s| s.file.as_deref() == Some(file))
+        self.sources().find(|s| s.file.as_deref() == Some(file))
     }
 }
 
@@ -654,20 +723,32 @@ impl<T: Send + Sync + 'static> Table<T> {
     }
 
     /// The table where it has been read.
-    pub(crate) fn read_before(&self) -> Option<&T> {
-        self.cell.get()?.as_ref().ok()
+    #[inline]
+    pub(crate) fn read_before(&'static self) -> Option<&'static T> {
+        let cell = checking().map_or(&self.cell, |c| c.cell(self));
+        cell.get()?.as_ref().ok()
     }
 
-    /// The table, or the error of reading it.
+    /// The table, or the error of reading it: that of the libraries being checked (`check`) where
+    /// some are.
+    #[inline]
     pub(crate) fn get(&'static self) -> &'static Result<T, String> {
-        if let Some(t) = self.cell.get() {
+        match (checking(), self.cell.get()) {
+            (None, Some(t)) => t,
+            (None, None) => self.read_now(&self.cell),
+            (Some(c), _) => self.read_now(c.cell(self)),
+        }
+    }
+
+    fn read_now(&'static self, cell: &'static OnceLock<Result<T, String>>) -> &'static Result<T, String> {
+        if let Some(t) = cell.get() {
             return t;
         }
         let me = self as *const Table<T> as usize;
         if READING.with_borrow(|r| r.contains(&me)) {
             std::panic::resume_unwind(Box::new(Reentered(me)));
         }
-        self.cell.get_or_init(|| {
+        cell.get_or_init(|| {
             READING.with_borrow_mut(|r| r.push(me));
             let read = std::panic::catch_unwind(self.read);
             READING.with_borrow_mut(|r| r.retain(|t| *t != me));
@@ -680,10 +761,53 @@ impl<T: Send + Sync + 'static> Table<T> {
     }
 }
 
+/// The libraries `check` reads on this thread, which stand for those installed there, and the
+/// tables of them, each by the place of its `Table`.
+struct Checking {
+    registry: &'static Registry,
+    tables: std::cell::RefCell<FastMap<usize, &'static dyn Any>>,
+}
+
+thread_local! {
+    static CHECKING: std::cell::Cell<Option<&'static Checking>> = const { std::cell::Cell::new(None) };
+}
+
+#[inline]
+fn checking() -> Option<&'static Checking> {
+    CHECKING.get()
+}
+
+/// Whether the libraries read on this thread are those `check` is given.
+pub(crate) fn is_checking() -> bool {
+    checking().is_some()
+}
+
+impl Checking {
+    /// What holds the table `t` of these libraries.
+    fn cell<T: Send + Sync + 'static>(&'static self, t: &'static Table<T>) -> &'static OnceLock<Result<T, String>> {
+        let mut tables = self.tables.borrow_mut();
+        let cell = *tables.entry(t as *const Table<T> as usize).or_insert_with(|| Box::leak(Box::new(OnceLock::<Result<T, String>>::new())));
+        cell.downcast_ref().expect("the cell of its table")
+    }
+}
+
+/// `f` with the libraries of `registry` read in place of those installed.
+fn checked<R>(registry: Registry, f: impl FnOnce() -> R) -> R {
+    struct Back(Option<&'static Checking>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            CHECKING.set(self.0);
+        }
+    }
+    let c: &'static Checking = Box::leak(Box::new(Checking { registry: Box::leak(Box::new(registry)), tables: Default::default() }));
+    let _back = Back(CHECKING.replace(Some(c)));
+    f()
+}
+
 /// The libraries installed.
 #[inline]
 pub fn installed() -> &'static Registry {
-    match INSTALLED.get() {
+    match installed_now() {
         Some(r) => r,
         None => not_installed(),
     }
@@ -691,20 +815,23 @@ pub fn installed() -> &'static Registry {
 
 /// The libraries installed, where some are.
 pub(crate) fn installed_now() -> Option<&'static Registry> {
-    INSTALLED.get().copied()
+    match checking() {
+        Some(c) => Some(c.registry),
+        None => INSTALLED.get().copied(),
+    }
 }
 
 /// The items of the installed source whose text is `text` (`Items::all`), where `install` split
 /// it into some.
 pub(crate) fn items_of_source(text: &str) -> Option<&'static crate::parse::source::LexedItems<'static>> {
-    let s = INSTALLED.get()?.sources.iter().find(|s| std::ptr::eq(s.text, text))?;
+    let s = installed_now()?.sources.iter().find(|s| std::ptr::eq(s.text, text))?;
     (!s.items.lexed.items.is_empty()).then_some(&s.items.lexed)
 }
 
 /// The tokens `install` lexed of the `impl` item at line `line` of the installed source of
 /// `module`, where `text` is that item's text in the source.
 pub(crate) fn impl_tokens(module: &str, line: usize, text: &str) -> Option<&'static [crate::parse::lexer::Token<'static>]> {
-    let source = INSTALLED.get()?.source(module)?;
+    let source = installed_now()?.source(module)?;
     let items = &source.items;
     let i = items.impls.binary_search_by_key(&line, |(n, ..)| *n).ok()?;
     let read = items.impl_read[i].as_ref()?;
@@ -714,7 +841,7 @@ pub(crate) fn impl_tokens(module: &str, line: usize, text: &str) -> Option<&'sta
 /// What `install` read of the `impl` item it lexed as `toks`, and the text `item` as the installed
 /// sources hold it, for the rest of the process; where they are those.
 pub(crate) fn impl_read(toks: &[crate::parse::lexer::Token<'_>], item: &str) -> Option<(&'static ImplRead, &'static str)> {
-    let r = INSTALLED.get()?;
+    let r = installed_now()?;
     let s = r.sources.iter().find(|s| s.text.as_bytes().as_ptr_range().contains(&item.as_ptr()))?;
     let at = item.as_ptr() as usize - s.text.as_ptr() as usize;
     let i = s.items.impl_spans.binary_search_by_key(&at, |r| r.start).ok()?;
@@ -753,45 +880,15 @@ pub fn install(libs: Vec<Library>) -> Result<(), Error> {
 /// The registry of `libs`, whose sources' items are `sources`, the module of each Rust type
 /// of theirs `modules`, in order.
 fn registry(libs: Vec<Library>, sources: Vec<Items>, paths: Paths, modules: Vec<Sym>) -> Registry {
-    let mut r = Registry {
-        names: libs.iter().map(|l| l.name).collect(),
-        sources: Vec::new(),
-        opened: Vec::new(),
-        defs: FastMap::default(),
-        declared: Vec::new(),
-        hosts: Vec::new(),
-        paths,
-        starts: Vec::new(),
-        types: Vec::new(),
-        outcome: OnceLock::new(),
-    };
-    let mut sources = sources.into_iter();
-    for lib in libs {
-        r.opened.extend(lib.opens.iter().map(|m| Sym::of_static(m)));
-        for (module, text, about, file) in lib.sources {
-            if lib.declared {
-                r.declared.push(module);
-            }
-            if lib.host {
-                r.hosts.push(module);
-            }
-            let items = sources.next().expect("the items of each source");
-            r.sources.push(Source { library: lib.name, module, text, about, file, items });
-        }
-        r.defs.extend(lib.defs);
-        r.starts.extend(lib.on_start);
-        r.types.extend(lib.types);
-    }
-    for (t, m) in r.types.iter_mut().zip(modules) {
-        t.module = m;
-    }
+    let mut r = Registry { paths, ..Registry::empty() };
+    r.add(libs, sources, modules);
     r
 }
 
 /// The language's tables of the installed sources, each read once, the ones a table reads
 /// before it: the foreign types, the aliases, the notations, the traits, the types, the `extern`
 /// items with their code, which is then checked, and the prelude.
-fn build() -> Result<(), String> {
+fn read_tables() -> Result<(), String> {
     crate::types::read_foreign_types()?;
     crate::types::declared::read_installed()?;
     crate::types::notation::read_notations()?;
@@ -799,10 +896,16 @@ fn build() -> Result<(), String> {
     crate::types::sums::read_rust_option().as_ref().map_err(String::clone)?;
     crate::types::notation::check()?;
     super::builtins::read_table()?;
-    for (b, full) in super::builtins::BUILTINS.iter().zip(super::builtins::fulls()) {
-        check_code(&b.sig, *full, &b.imp, &installed().paths)?;
+    let paths = &installed().paths;
+    for (b, full) in super::builtins::builtins().iter().zip(super::builtins::fulls()) {
+        check_code(&b.sig, *full, &b.imp, paths)?;
     }
-    crate::parse::source::read_prelude()?;
+    crate::parse::source::read_prelude()
+}
+
+/// Reads the sources installed (`read_tables`) and the methods of their implementations.
+fn build() -> Result<(), String> {
+    read_tables()?;
     // Reading the methods of std's implementations would lengthen the start of a program by half,
     // so a release build that runs programs leaves them until first asked for.
     if cfg!(debug_assertions) || !installed().declared.is_empty() {
@@ -811,28 +914,21 @@ fn build() -> Result<(), String> {
     Ok(())
 }
 
-/// Checks the libraries `libs` as `install` does without installing them, the declarations of
-/// their `extern` items and methods read with the types and traits of the libraries installed.
+/// Checks the libraries `libs` as `install` does without installing them: beside the libraries
+/// installed, in place of those of their names and modules. Reads every source of theirs, also one
+/// no program opens, as a program that imports it does.
 pub fn check(libs: &[Library]) -> Result<(), Error> {
-    let (sources, paths, _) = check_names(libs).map_err(Error::new)?;
-    let mut items = sources.iter();
-    for lib in libs {
-        let code = |full: Full| match lib.declared {
-            true => &Impl::Declared,
-            false => &lib.defs.iter().find(|(n, _)| *n == full).expect("its code").1,
-        };
-        for (module, text, ..) in &lib.sources {
-            let at = |e: String| Error::new(format!("the source of {module}: {e}"));
-            let (items, module) = (items.next().expect("the items of each source"), Sym::of_static(module));
-            for (sig, full) in super::builtins::sigs_of(items, module).map_err(at)? {
-                check_code(&sig, full, code(full), &paths).map_err(Error::new)?;
-            }
-            let own = crate::types::declared::of_items(items, module).map_err(at)?;
-            let code = |sig: &Sig| check_rust(sig, sig.full_name(), code(sig.full_name()), &paths);
-            crate::types::declared::reading_opens(module, Some(own.into()), items.opens.as_slice().into(), || crate::types::traits::check_impls(items, text, module, code)).map_err(at)?;
-        }
-    }
-    Ok(())
+    let (sources, paths, types) = check_names(libs).map_err(Error::new)?;
+    let names: Vec<&str> = libs.iter().map(|l| l.name).collect();
+    let modules: Vec<&'static str> = libs.iter().flat_map(|l| l.sources.iter().map(|(m, ..)| *m)).collect();
+    let mut r = INSTALLED.get().map_or_else(Registry::empty, |r| r.without(&names, &modules));
+    r.paths.0.extend(paths.0);
+    r.add(libs.iter().map(Library::copy).collect(), sources, types);
+    let read = || {
+        read_tables()?;
+        modules.iter().map(|m| Sym::of_static(m)).filter(|m| !installed().opened().contains(m)).try_for_each(crate::parse::source::read_imported)
+    };
+    checked(r, read).map_err(Error::new)
 }
 
 /// Checks that the modules of the sources of `libs` are distinct, that each library opens only
@@ -1024,8 +1120,8 @@ pub(crate) fn plain_path(p: &str) -> String {
 
 /// The Rust paths the registered sources declare, by module: its `extern` items, each with the
 /// path its `@rust` writes, and the source's `(rust MODULE)`.
-#[derive(Default)]
-pub(crate) struct Paths(FastMap<Sym, ModulePaths>);
+#[derive(Clone, Default)]
+pub(crate) struct Paths(FastMap<Sym, Arc<ModulePaths>>);
 
 #[derive(Default)]
 struct ModulePaths {
@@ -1050,12 +1146,14 @@ impl Paths {
         }
         let m = self.0.get(&full.module)?;
         m.externs.get(&full.name)?.or_else(|| {
-            if let Some(p) = MADE.with_borrow(|t| t.get(&full).copied()) {
+            if let Some(p) = MADE.with_borrow(|t| t.get(&full).copied()).filter(|_| !is_checking()) {
                 return p;
             }
             let name = method_name(&full.name);
             let p = m.module.zip(rust_ident(name).ok().flatten()).map(|(m, n)| Sym::of_fmt(format_args!("{m}::{n}")));
-            MADE.with_borrow_mut(|t| t.insert(full, p));
+            if !is_checking() {
+                MADE.with_borrow_mut(|t| t.insert(full, p));
+            }
             p
         })
     }
@@ -1237,7 +1335,7 @@ fn read_names(
         }
         foreign.push((Full::new(module, f.name), carrier, path));
     }
-    paths.0.insert(module, own);
+    paths.0.insert(module, Arc::new(own));
     Ok(())
 }
 

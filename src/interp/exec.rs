@@ -4,7 +4,7 @@
 //! their code instead of stored. The closures of function arguments run in the frame they are
 //! written in, reading it and binding only its cells; function values copy what they read.
 
-use crate::host::builtins::{BUILTINS, Builtin, Impl, NativeFn};
+use crate::host::builtins::{Builtin, Impl, NativeFn, builtins};
 use crate::host::call::{ArgVal, Call, IrArgs};
 use crate::error::Error;
 use super::eval::{Closure, Fields, Last, Run, Value, no_word_of, scoped};
@@ -2455,7 +2455,7 @@ impl<'f> Cc<'f> {
     fn builtin(&mut self, bc: &'f ir::BuiltinCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let site = self.site.clone();
         let id = bc.callee.id.ok_or_else(|| format!("the built-in {} made while the program was read", bc.callee.name))?;
-        let b: &'static Builtin = &BUILTINS[id];
+        let b: &'static Builtin = &builtins()[id];
         let mut args = Vec::new();
         for (k, a) in bc.args.iter().enumerate() {
             if let Atom::Local(l) = a
@@ -2801,7 +2801,7 @@ impl<'f> Cc<'f> {
     fn conv(&mut self, c: &Conv) -> R<ConvCode> {
         Ok(match c {
             Conv::Fn { f, .. } => ConvCode::Fn(Target::new(*f, self.st)),
-            Conv::Builtin { callee, dicts, .. } => match callee.id.map(|id| &BUILTINS[id]) {
+            Conv::Builtin { callee, dicts, .. } => match callee.id.map(|id| &builtins()[id]) {
                 Some(b) => match &b.imp {
                     Impl::Native(f) => ConvCode::Native(f.clone(), dicts_of(self.st, dicts)?),
                     _ => return Err(format!("the conversion {} runs in place", callee.name)),

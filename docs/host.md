@@ -628,7 +628,9 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 **`check(libs)`**
 
-- Does the same checks without installing: the name checks, then it reads the `extern` declarations of `libs`, methods of `impl`s too, with the types and traits of the **installed** libraries and checks the code.
+- Does the same checks without installing: it judges `libs` as `install` would beside the libraries installed, with the same errors. A library of the name of an installed one, or a source of the module of one, takes its place.
+- It also reads each source of `libs` no program opens as a program that imports it does, its `def`s and `impl`s too, so it gives the errors of such a source that `install` leaves to the import.
+- Names are found in the installed libraries and in all of `libs`, by the rules of any source: an `impl` names the traits and types of its own source before it and of the modules it imports before it.
 
 <details>
 <summary>Details</summary>
@@ -653,6 +655,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 **`check(libs)`**
 
+- It changes nothing a program of the process sees. What it reads (about 1 MB with std) is kept for the rest of the process.
 - The unit tests `install_reports_*` in `src/tests/builtins.rs` use it to check each kind of error report. The one about the foreign type `tally`, which is not an element, is in `tests/host.rs`.
 
 **How shapes match types**

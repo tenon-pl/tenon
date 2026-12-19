@@ -6,7 +6,7 @@
 use super::Ty;
 use crate::sym::{Full, Sym};
 use std::rc::Rc;
-use std::sync::{LazyLock, OnceLock};
+use std::sync::OnceLock;
 
 /// An alias a registered source declares: its full name, its parameters, its
 /// notation, its item, and its type, read where first named.
@@ -36,7 +36,7 @@ pub(crate) fn of_items(items: &crate::host::registry::Items, module: Sym) -> Res
     Ok(out)
 }
 
-static INSTALLED: LazyLock<Result<Vec<Declared>, String>> = LazyLock::new(|| {
+static INSTALLED: crate::host::registry::Table<Vec<Declared>> = crate::host::registry::Table::new("the type definitions", || {
     let mut out = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = s.module;
@@ -47,12 +47,12 @@ static INSTALLED: LazyLock<Result<Vec<Declared>, String>> = LazyLock::new(|| {
 
 /// The aliases of the installed sources, or the error of reading their items.
 pub(crate) fn read_installed() -> Result<(), String> {
-    INSTALLED.as_ref().map(|_| ()).map_err(String::clone)
+    INSTALLED.get().as_ref().map(|_| ()).map_err(String::clone)
 }
 
 fn installed() -> &'static [Declared] {
     match crate::host::registry::installed_now() {
-        Some(_) => INSTALLED.as_ref().map_or(&[], Vec::as_slice),
+        Some(_) => INSTALLED.get().as_ref().map_or(&[], Vec::as_slice),
         None => &[],
     }
 }

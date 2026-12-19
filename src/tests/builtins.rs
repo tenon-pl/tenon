@@ -207,20 +207,20 @@ fn install_reports_a_name_given_twice() {
 
 #[test]
 fn install_checks_the_code_of_an_operator_as_any_other() {
-    const NOT: &str = "(rust crate::tests::builtins)\n(prefix 3 ~)\n# not.\n(extern @prefix @pure @rust crate::tests::builtins::word (~ a:num) num)";
+    const NOT: &str = "(rust crate::tests::builtins)\n(prefix 3 ~~)\n# not.\n(extern @prefix @pure @rust crate::tests::builtins::word (~~ a:num) num)";
     super::install();
     crate::check(&[lib(NOT, |l| {
-        l.typed("@prefix t1.~", typed!(word));
+        l.typed("@prefix t1.~~", typed!(word));
     })])
     .unwrap();
     let e = error(&[lib(NOT, |l| {
-        l.typed("@prefix t1.~", typed!(text_of));
+        l.typed("@prefix t1.~~", typed!(text_of));
     })]);
     assert!(e.ends_with("text_of (fn(&str) -> i64) takes a text as parameter 1"), "{e}");
     let e = error(&[lib(NOT, |l| {
-        l.typed("t1.~", typed!(word));
+        l.typed("t1.~~", typed!(word));
     })]);
-    assert_eq!(e, "library t: the code of t1.~ is registered, and its sources declare no extern t1.~");
+    assert_eq!(e, "library t: the code of t1.~~ is registered, and its sources declare no extern t1.~~");
     let e = error(&[lib("(rust crate::tests::builtins)\n(prefix 3 ~)\n# not.\n(extern @prefix @pure (~ a:num) num)", |l| {
         l.typed("@prefix t1.~", typed!(word));
     })]);

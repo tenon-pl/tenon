@@ -628,7 +628,9 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 **`check(libs)`**
 
-- 做同样的检查但不安装：名字的检查，再用**已装的**库的类型和 trait 读 `libs` 的 `extern` 声明（`impl` 的方法也算）、核对代码。
+- 做同样的检查但不安装：像 `install` 把 `libs` 装在已装的库旁边那样判断，报错相同。和已装的库同名的库、和它的模块同名的源，代替已装的那一个。
+- `libs` 里程序不自动打开的源，它也像导入它的程序那样读，`def` 和 `impl` 都读，所以这种源里 `install` 留到导入时才报的错误它也给出。
+- 名字在已装的库和 `libs` 的全部库里找，规则和任何源一样：`impl` 能写的是自己的源里在它前面的、和它前面导入的模块的 trait 和类型。
 
 <details>
 <summary>细节</summary>
@@ -653,6 +655,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 **`check(libs)`**
 
+- 它不改变进程里的程序看到的任何东西。它读的内容（连 std 约 1 MB）留到进程结束。
 - 单元测试 `src/tests/builtins.rs` 的 `install_reports_*` 用它查每种报错。不是元素的外部类型 `tally` 的一条在 `tests/host.rs`。
 
 **形状和类型的对法**

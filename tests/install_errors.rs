@@ -300,10 +300,9 @@ fn shown(e: &tenon_lang::Error) -> String {
     }
 }
 
-/// Installs std and the library of `c`, each source importing num after its items, which keeps
-/// the lines of its errors; writes the error (`shown`), or the signature of `f` in its program,
-/// after `INSTALL: `.
-fn install(c: &Case) {
+/// The library of `c`, each source importing num after its items, which keeps the lines of its
+/// errors.
+fn library(c: &Case) -> Library {
     let mut l = Library::declared("lib");
     for (m, text) in c.sources {
         l.source(m, format!("{text}\n(import num)\n").leak(), "a test");
@@ -311,6 +310,13 @@ fn install(c: &Case) {
     for m in c.opens {
         l.opens(m);
     }
+    l
+}
+
+/// Installs std and the library of `c`; writes the error (`shown`), or the signature of `f` in its program,
+/// after `INSTALL: `.
+fn install(c: &Case) {
+    let l = library(c);
     let libs = match c.first {
         true => vec![l, tenon_std::library()],
         false => vec![tenon_std::library(), l],
@@ -365,6 +371,11 @@ fn methods_that_do_not_fit_their_trait_are_reported() {
         if opened == "opened" {
             l.opens("w");
         }
+        if opened == "checked" {
+            let r = tenon_lang::install(vec![tenon_std::library()]).and_then(|_| tenon_lang::check(&[l]));
+            println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
+            return;
+        }
         let r = tenon_lang::install(vec![tenon_std::library(), l]).and_then(|_| tenon_lang::Program::new().read("(import w)\n1".to_string()).map(|_| ()));
         println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
         return;
@@ -372,6 +383,7 @@ fn methods_that_do_not_fit_their_trait_are_reported() {
     for (name, _, at, e) in METHOD_CASES {
         let line = at.split(':').next().unwrap();
         assert_eq!(written_by(TEST, &format!("{name} opened")), format!("the source of w: line {line}: {e}"), "{name}");
+        assert_eq!(written_by(TEST, &format!("{name} checked")), format!("the source of w: line {line}: {e}"), "{name}");
         assert_eq!(written_by(TEST, &format!("{name} imported")), format!("lib/w.tn:{at}: {e}"), "{name}");
     }
 }
@@ -401,5 +413,29 @@ fn a_method_with_code_that_does_not_fit_is_reported() {
     }
     for (name, _, e) in cases {
         assert_eq!(written_by(TEST, name), format!("the source of w: line 6: {e}"), "{name}");
+    }
+}
+
+/// `check` reports the libraries `install` reports, by the same errors.
+#[test]
+fn check_reports_what_install_does() {
+    const TEST: &str = "check_reports_what_install_does";
+    if let Ok(name) = std::env::var(CASE) {
+        let c = CASES.iter().find(|c| c.name == name).expect("a case");
+        let r = tenon_lang::install(vec![tenon_std::library()]).and_then(|_| tenon_lang::check(&[library(c)]));
+        println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
+        return;
+    }
+    for c in CASES.iter().filter(|c| !c.first) {
+        // An error of reading the program is at the place `PATH:LINE:COL` of the source.
+        let e = match c.error.strip_prefix("lib/").and_then(|e| e.split_once(".tn:")) {
+            Some((path, rest)) => {
+                let (line, rest) = rest.split_once(':').unwrap();
+                format!("the source of {}: line {line}: {}", path.replace('/', "."), rest.split_once(": ").unwrap().1)
+            }
+            None if c.program.is_empty() => c.error.to_string(),
+            None => "fits".to_string(),
+        };
+        assert_eq!(written_by(TEST, c.name), e, "{}", c.name);
     }
 }

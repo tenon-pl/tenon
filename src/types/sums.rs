@@ -249,8 +249,8 @@ pub fn rust_option() -> Option<&'static OptAlias> {
 
 /// The `@rust Option` alias of the registered sources, or the error of their `@rust` items.
 pub(crate) fn read_rust_option() -> &'static Result<Option<OptAlias>, String> {
-    static P: std::sync::LazyLock<Result<Option<OptAlias>, String>> = std::sync::LazyLock::new(read_rust_option_items);
-    &P
+    static P: crate::host::registry::Table<Option<OptAlias>> = crate::host::registry::Table::new("the @rust Option type", read_rust_option_items);
+    P.get()
 }
 
 fn read_rust_option_items() -> Result<Option<OptAlias>, String> {

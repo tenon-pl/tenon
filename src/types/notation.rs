@@ -3,7 +3,6 @@
 
 use super::{Elem, Ty};
 use crate::sym::{Full, Sym};
-use std::sync::LazyLock;
 
 /// The characters a notation opens and closes with, in pairs.
 pub(crate) const DELIMITERS: [(u8, u8); 2] = [(b'[', b']'), (b'{', b'}')];
@@ -105,15 +104,15 @@ pub(crate) fn shape_of(p: &str, name: &str, params: usize) -> Result<Shape, Stri
 
 /// Every notation of the installed sources, in their order.
 pub fn notations() -> &'static [Notation] {
-    NOTATIONS.as_ref().map_or(&[], Vec::as_slice)
+    NOTATIONS.get().as_ref().map_or(&[], Vec::as_slice)
 }
 
 /// The notations of the installed sources, or the error of reading them.
 pub(crate) fn read_notations() -> Result<(), String> {
-    NOTATIONS.as_ref().map(|_| ()).map_err(String::clone)
+    NOTATIONS.get().as_ref().map(|_| ()).map_err(String::clone)
 }
 
-static NOTATIONS: LazyLock<Result<Vec<Notation>, String>> = LazyLock::new(|| {
+static NOTATIONS: crate::host::registry::Table<Vec<Notation>> = crate::host::registry::Table::new("the notations", || {
     let mut out: Vec<Notation> = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = s.module;

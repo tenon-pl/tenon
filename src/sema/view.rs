@@ -171,7 +171,7 @@ impl Registry {
         let module =
             |s: &Source| Module { name: s.module, about: s.about, opened: opened(s.module) };
         let first = self.opened().iter().filter_map(|m| self.source(m));
-        let rest = self.sources().iter().filter(|s| !opened(s.module));
+        let rest = self.sources().filter(|s| !opened(s.module));
         first.chain(rest).map(module).collect()
     }
 

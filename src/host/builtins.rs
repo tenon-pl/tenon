@@ -11,7 +11,7 @@ use crate::interp::eval::{Last, Value};
 use crate::hash::FastMap;
 use crate::sym::{Full, Sym};
 use crate::types::{OfLiteral, Operator, Param, Rep, Sig, Ty};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 /// The declarations of the module `module` in its source `text`, in order: the items
 /// `(extern [@ATTR ...] (NAME PARAM:TYPE ... LAST:TYPE) RESULT)`, each after a comment line
@@ -309,12 +309,12 @@ pub(crate) fn fulls() -> &'static [Full] {
 
 /// The modules that declare a built-in function `n`.
 pub fn modules_of(n: Sym) -> &'static [Sym] {
-    static MODULES: LazyLock<FastMap<Sym, Vec<Sym>>> = LazyLock::new(|| {
+    static MODULES: super::registry::Table<FastMap<Sym, Vec<Sym>>> = super::registry::Table::new("the modules of each name", || {
         let mut m: FastMap<Sym, Vec<Sym>> = Default::default();
         all().iter().for_each(|s| m.entry(s.name).or_default().push(s.module));
-        m
+        Ok(m)
     });
-    MODULES.get(&n).map_or(&[], Vec::as_slice)
+    MODULES.get().as_ref().ok().and_then(|m| m.get(&n)).map_or(&[], Vec::as_slice)
 }
 
 /// Every built-in function, in the order of the sources.
@@ -596,8 +596,13 @@ impl std::fmt::Debug for Builtin {
 }
 
 /// Every built-in function, in the order of the sources, with its implementation.
-pub static BUILTINS: LazyLock<Vec<Builtin>> = LazyLock::new(|| {
-    let imp = |id: usize| implementation(fulls()[id]).unwrap_or(Impl::Missing);
+pub(crate) fn builtins() -> &'static [Builtin] {
+    BUILTINS.get().as_ref().expect("install reads the declarations")
+}
+
+static BUILTINS: super::registry::Table<Vec<Builtin>> = super::registry::Table::new("the table of built-in functions", || {
+    let (fulls, reg) = (fulls(), super::registry::installed());
+    let imp = |id: usize| reg.implementation(fulls[id]).unwrap_or(Impl::Missing);
     let builtin = |(id, sig): (usize, &'static Sig)| {
         let each = sig.each().map(|_| sig.params.len() - 1);
         let value = |i: usize| sig.param(i).is_some_and(|p| !matches!(p.ty, Ty::Fn(..))) && each.is_none_or(|e| i < e);
@@ -612,13 +617,13 @@ pub static BUILTINS: LazyLock<Vec<Builtin>> = LazyLock::new(|| {
             values: (0..32).filter(|i| value(*i)).fold(0, |m, i| m | 1 << i),
         }
     };
-    all().iter().enumerate().map(builtin).collect()
+    Ok(all().iter().enumerate().map(builtin).collect())
 });
 
 /// The built-in function `name` (`get`).
 pub fn builtin(name: Full) -> Option<BuiltinRef> {
     match index(name) {
-        Some(i) => Some(BuiltinRef::of(&BUILTINS[i])),
+        Some(i) => Some(BuiltinRef::of(&builtins()[i])),
         None => crate::types::sums::ctor_of(name).or_else(|| crate::types::traits::method(name)),
     }
 }
@@ -751,8 +756,8 @@ pub(crate) fn implementation(full: Full) -> Option<Impl> {
 
 /// Whether the built-in of full name `f` converts literals (`Sig::converts_literals`).
 pub(crate) fn converts_literals(f: Full) -> bool {
-    static CONVERTERS: LazyLock<Vec<Full>> = LazyLock::new(|| BUILTINS.iter().filter(|b| b.sig.converts_literals()).map(|b| b.sig.full_name()).collect());
-    CONVERTERS.contains(&f)
+    static CONVERTERS: super::registry::Table<Vec<Full>> = super::registry::Table::new("the functions that convert literals", || Ok(builtins().iter().filter(|b| b.sig.converts_literals()).map(|b| b.sig.full_name()).collect()));
+    CONVERTERS.get().as_ref().is_ok_and(|c| c.contains(&f))
 }
 
 /// The step a built-in function `name` called without arguments is.

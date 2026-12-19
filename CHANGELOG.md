@@ -112,8 +112,11 @@
 - An `extern` method of a library's `impl` that does not fit its trait (its parameters, result, `@pure`, attributes
   or code) is an error at its place in the source, whether or not the program uses the impl, of every command of
   `tenonc` and of a program that imports the library; before, `tenonc` ended with a Rust panic. `install` gives its
-  line, and `check` checks the methods of impls too. In a release build whose libraries all have code, such a
+  line. In a release build whose libraries all have code, such a
   method in a source every program opens fails when a program calls it, where it panicked.
+- `check` judges libraries as `install` would beside those installed: it finds types and traits in all the libraries
+  it is given, where it knew only the installed ones and refused a constraint on a trait of the library itself, and
+  reads every source whole, its `impl`s and `def`s too, as a program that imports it.
 
 ## 0.1.0
 

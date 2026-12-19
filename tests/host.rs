@@ -421,28 +421,129 @@ fn install_checks_the_rust_paths_the_sources_declare() {
     assert_eq!(bad, "library t: the source of t1: line 1: a Rust path is written with ::, not .: host.f");
 }
 
+/// What `check` reports on the libraries declared by `libs`: each a name and its sources.
+fn checked_libs(libs: &[(&'static str, &[(&'static str, &str)])]) -> String {
+    install();
+    let libs: Vec<Library> = libs
+        .iter()
+        .map(|(name, sources)| {
+            let mut l = Library::declared(name);
+            for (module, text) in *sources {
+                l.source(module, format!("(import num)\n(import io)\n{text}\n").leak(), "a test");
+            }
+            l
+        })
+        .collect();
+    tenon_lang::check(&libs).err().map_or_else(|| "fits".into(), |e| e.to_string())
+}
+
+/// A source with a trait, a foreign type and a sum type, each with an impl.
+const OWN: &str = "# Weighed.
+(trait @rust a::W (weighed a) @pure (weigh x:a) num)
+# A thing.
+(foreign @rust a::Thing thing obj)
+# A light.
+(type light <red | held: thing>)
+(impl (weighed num) (extern @rust a::b @pure (weigh x:num) num))
+(impl (weighed thing) (extern @rust a::b @pure (weigh x:thing) num))
+(impl (eq light) (extern @rust a::b @pure (== x:light y:light) num))";
+
 #[test]
-fn check_reads_the_methods_of_impls() {
-    let declared = |methods: &str| {
+fn check_finds_the_names_of_its_source() {
+    let one = |items: &str| checked_libs(&[("t", &[("t1", &format!("{OWN}\n{items}"))])]);
+    for items in [
+        "",
+        "# f.\n(extern @rust a::f (f t:thing l:light xs:[a]) thing where a: weighed)",
+        "# f.\n(extern @rust a::f (f t:t1.thing l:t1.light xs:[a]) [t1.thing] where a: t1.weighed)",
+        "(impl (t1.weighed t1.light) (extern @rust a::b @pure (weigh x:t1.light) num))",
+        "# A box.\n(foreign @rust a::Box<$a> (box a) obj)\n(impl (eq (box a)) (extern @rust a::b @pure (== x:(box a) y:(box a)) num where a: weighed))",
+        "# Cuts.\n(trait (cut a) (cut x:a t:thing) light)\n(impl (cut num) (extern @rust a::b (cut x:num t:thing) light))",
+    ] {
+        assert_eq!(one(items), "fits", "{items}");
+    }
+    for (items, e) in [
+        ("# f.\n(extern @rust a::f (f xs:[a]) num where a: nosuch)", "the source of t1: line 13: f: unknown trait nosuch"),
+        ("# f.\n(extern @rust a::f (f t:t1.nosuch) num)", "the source of t1: line 13: f: unknown type t1.nosuch; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text thing light, X?, [X], {X ^ Y}, X!, (A, B) and A->B, in t:t1.nosuch"),
+        ("(impl (weighted light) (extern @rust a::b @pure (weigh x:light) num))", "the source of t1: line 12: unknown trait weighted; did you mean weighed?"),
+        ("(impl (weighed nosuch) (extern @rust a::b @pure (weigh x:nosuch) num))", "the source of t1: line 12: the type of an impl is a type with distinct names as its parameters, as in (opt a); found nosuch"),
+        ("(impl (weighed light) (extern @rust a::b @pure (weigh x:thing) num))", "the source of t1: line 12: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed light) is declared (weigh x:light) num"),
+        ("(impl (eq thing)\n  (extern @rust a::b @pure (== x:thing) num))", "the source of t1: line 13: (extern @rust a::b @pure (== x:thing) num): the method == of (eq thing) is declared (== x:thing y:thing) num"),
+        ("(impl (eq thing))", "the source of t1: line 12: (impl (eq thing)) has no ==: write (def (== x y) ...)"),
+        ("(impl (eq num) (extern @rust a::b @pure (== x:num y:num) num))", "the source of t1: line 12: (impl (eq num)) is written in module t1; an impl is written in the module of eq (num) or of num (num)"),
+        ("# Plain.\n(trait (plain a) (m x:a) num)\n# f.\n(extern @rust a::f (f xs:[a]) num where a: plain)", "(extern (t1.f xs:[a]) num where a: t1.plain): trait t1.plain declares no Rust trait: write (trait @rust PATH (plain a) ...) in its source"),
+    ] {
+        assert_eq!(one(items), e, "{items}");
+    }
+}
+
+#[test]
+fn check_finds_the_names_of_the_other_sources_it_is_given() {
+    let uses = "# f.\n(extern @rust a::f (f t:thing xs:[a]) light where a: weighed)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:u) num))";
+    let full = "# f.\n(extern @rust a::f (f t:t1.thing xs:[a]) t1.light where a: t1.weighed)\n# A u.\n(foreign @rust a::U u obj)\n(impl (t1.weighed u) (extern @rust a::b @pure (weigh x:u) num))";
+    let wrong = "(import t1)\n# A u.\n(foreign @rust a::U u obj)\n(impl (weighed u) (extern @rust a::b @pure (weigh x:thing) num))";
+    let misfit = "the source of t2: line 6: (extern @rust a::b @pure (weigh x:thing) num): the method weigh of (weighed u) is declared (weigh x:u) num";
+    for (t2, e) in [
+        (format!("(import t1)\n{uses}"), "fits"),
+        (format!("(import @qualified t1)\n{full}"), "fits"),
+        (uses.to_string(), "the source of t2: line 4: f: unknown trait weighed"),
+        (format!("(import @qualified t1)\n{uses}"), "the source of t2: line 5: f: unknown trait weighed"),
+        (full.to_string(), "the source of t2: line 7: no module t1"),
+        (wrong.to_string(), misfit),
+    ] {
+        assert_eq!(checked_libs(&[("t", &[("t1", OWN), ("t2", &t2)])]), e, "one library: {t2}");
+        assert_eq!(checked_libs(&[("t", &[("t2", &t2), ("t1", OWN)])]), e, "one library, the other order: {t2}");
+        assert_eq!(checked_libs(&[("t", &[("t1", OWN)]), ("u", &[("t2", &t2)])]), e, "two libraries: {t2}");
+        assert_eq!(checked_libs(&[("u", &[("t2", &t2)]), ("t", &[("t1", OWN)])]), e, "two libraries, the other order: {t2}");
+    }
+    assert_eq!(checked_libs(&[("u", &[("t2", &format!("(import t1)\n{uses}"))])]), "library u: the source of t2: line 3: import t1: no source is registered as t1; a registered source imports only registered sources");
+}
+
+/// A library installed is checked in place of the one installed, with the other libraries of the
+/// call and those installed that use it.
+#[test]
+fn check_reads_an_installed_library_again() {
+    install();
+    tenon_lang::check(&[toy::library()]).unwrap();
+    tenon_lang::check(&[toy::library(), tenon_std::library()]).unwrap();
+    assert_eq!(checked_libs(&[("toy", &[("sym", "# A sym of another kind.\n(foreign @rust a::S (sym a) obj)\n(impl (eq (sym a)) (extern @rust a::b @pure (== x:(sym a) y:(sym a)) num))")])]), "fits");
+    assert_eq!(
+        checked_libs(&[("toy", &[("sym", "# A sym.\n(foreign @rust a::S sym obj)")]), ("t", &[("t1", "(import sym)\n# f.\n(extern (tally_of s:sym) toy.tally)")])]),
+        "the source of t1: line 5: tally_of: unknown type toy.tally; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text sym, X?, [X], (A, B) and A->B"
+    );
+    let program = || tenon_lang::run("(def (f x:sym) x)", &tenon_lang::Options::default()).map(|_| ());
+    program().unwrap();
+}
+
+#[test]
+fn check_reads_code_on_the_types_it_is_given() {
+    struct Thing;
+    impl tenon_lang::Foreign for Thing {
+        const NAME: &'static str = "thing";
+        fn same(&self, _: &Thing) -> bool {
+            true
+        }
+        fn show(&self) -> String {
+            "thing".into()
+        }
+    }
+    fn weigh(_: &Thing) -> i64 {
+        1
+    }
+    const SOURCE: &str = "(import num)\n(import io)\n(rust host)\n# A thing.\n(foreign @rust crate::Thing thing obj)\n# f.\n(extern @rust host::weigh (f t:thing) num)\n";
+    let show = "(impl (show thing) (extern @pure @rust host::shown (show t:thing) text))";
+    let of = |code: fn(&mut Library)| {
         install();
-        let mut l = Library::declared("t");
-        l.source("t1", format!("# Before.\n(impl (eq sym)\n  {methods}){OPENS}").leak(), "a test");
+        let mut l = Library::new("t");
+        l.source("t1", format!("{SOURCE}{show}").leak(), "a test").foreign::<Thing>(tenon_lang::rust_path!(Thing)).typed("t1.f", typed!(weigh));
+        code(&mut l);
         tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
     };
-    assert_eq!(declared("(extern @rust a::b @pure (== x:sym y:sym) num)"), "fits");
-    for (methods, e) in [
-        ("(extern @rust a::b @pure (== x:sym y:num) num)", "line 3: (extern @rust a::b @pure (== x:sym y:num) num): the method == of (eq sym) is declared (== x:sym y:sym) num"),
-        ("(extern @rust a::b @pure (== x:sym) num)", "line 3: (extern @rust a::b @pure (== x:sym) num): the method == of (eq sym) is declared (== x:sym y:sym) num"),
-        ("(extern @rust a::b @pure (== x:sym y:sym) text)", "line 3: (extern @rust a::b @pure (== x:sym y:sym) text): the method == of (eq sym) is declared (== x:sym y:sym) num"),
-        ("(extern @rust a::b (== x:sym y:sym) num)", "line 3: (impl (eq sym)): == is @pure in eq, and its extern is not"),
-        ("(extern @rust a::b @pure (same x:sym) num)", "line 2: same is no method of eq; its methods: =="),
-        ("", "line 2: (impl (eq sym)) has no ==: write (def (== x y) ...)"),
-    ] {
-        assert_eq!(declared(methods), format!("the source of t1: {e}"));
+    fn shown(_: &Thing) -> String {
+        String::new()
     }
-    let show = "(rust host)\n(impl (show sym) (extern @pure @rust host::sized (show x:sym) text))";
-    let e = checked(show, |l| { l.typed("t1.(show sym).show", typed!(sized)); });
-    assert!(e.starts_with("the source of t1: line 2: (extern @pure (t1.(show sym).show x:sym) text): host::sized (") && e.ends_with(") gives a word"), "{e}");
+    assert_eq!(of(|l| { l.typed("t1.(show thing).show", typed!(shown)); }), "fits");
+    let e = of(|l| { l.typed("t1.(show thing).show", typed!(weigh)); });
+    assert!(e.starts_with("the source of t1: line 8: (extern @pure (t1.(show thing).show t:thing) text): host::weigh (") && e.ends_with(") gives a word"), "{e}");
 }
 
 #[test]
@@ -852,11 +953,6 @@ fn an_extern_takes_at_most_twenty_parameters() {
     assert_eq!(declared(decl(20, "")), "fits");
     assert_eq!(declared(decl(21, "")), "the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21");
     assert_eq!(declared(decl(20, " where a: eq")), "the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21");
-    assert_eq!(
-        declared("# Weighed.\n(trait (weighed a) (w x:a) num)\n# f.\n(extern @pure (f l:[a]) [a] where a: weighed)"),
-        "the source of t1: line 4: f: unknown trait weighed",
-        "check reads the declarations with the traits installed"
-    );
 }
 
 #[test]

@@ -238,7 +238,7 @@ pub(crate) fn head_params(name: &str, params: &[Sym], places: &[crate::parse::so
 
 /// Every foreign type, in the order of the sources.
 pub fn foreign_types() -> &'static [ForeignType] {
-    FOREIGN.as_ref().expect("install reads the foreign types")
+    FOREIGN.get().as_ref().expect("install reads the foreign types")
 }
 
 /// Whether `w` names a foreign type where it is read (`foreign_named`), one or several.
@@ -246,28 +246,28 @@ pub(crate) fn is_foreign_name(w: &str) -> bool {
     !matches!(foreign_named(w), Ok(None))
 }
 
+/// `foreign_types`; none before install reads them.
+fn types_read() -> &'static [ForeignType] {
+    FOREIGN.read_before().map_or(&[], Vec::as_slice)
+}
+
 /// The foreign types of the modules seen where a name is read that are named `n`.
 fn seen_named(n: &str) -> impl Iterator<Item = Elem> + '_ {
-    let all = match crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() {
-        true => foreign_types(),
-        false => &[],
-    };
-    all.iter().enumerate().filter(move |(_, t)| t.name == n && crate::parse::names::names_type_of(t.module, t.name)).map(|(i, _)| Elem(i as u8))
+    types_read().iter().enumerate().filter(move |(_, t)| t.name == n && crate::parse::names::names_type_of(t.module, t.name)).map(|(i, _)| Elem(i as u8))
 }
 
 /// Whether the module `m` has a foreign type named `n`; none before install reads them.
 pub(crate) fn has_foreign(m: Sym, n: Sym) -> bool {
-    crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() && Elem::of(m, n).is_some()
+    types_read().iter().any(|t| t.module == m && t.name == n)
 }
-
 
 /// The foreign type the name `w` names where it is read: `M.NAME` the one of module `M`, read
 /// in there, and `NAME` the one of a module seen there, an error where several are; none before
 /// install reads them.
 pub(crate) fn foreign_named(w: &str) -> Result<Option<Elem>, String> {
     if let Some((m, n)) = crate::parse::names::qualified(w) {
-        let read = crate::host::registry::installed_now().is_some() && FOREIGN.is_ok() && crate::parse::names::reads_module(Sym::of(m));
-        return Ok(Elem::of(Sym::of(m), Sym::of(n)).filter(|_| read));
+        let (m, n) = (Sym::of(m), Sym::of(n));
+        return Ok(Elem::among(types_read(), m, n).filter(|_| crate::parse::names::reads_module(m)));
     }
     let mut found = seen_named(w);
     match (found.next(), found.next()) {
@@ -284,7 +284,10 @@ pub(crate) fn foreign_named(w: &str) -> Result<Option<Elem>, String> {
 impl Elem {
     /// The foreign type `name` of the module `module`.
     pub fn of(module: Sym, name: Sym) -> Option<Elem> {
-        let all = foreign_types();
+        Elem::among(foreign_types(), module, name)
+    }
+
+    fn among(all: &[ForeignType], module: Sym, name: Sym) -> Option<Elem> {
         all.iter().position(|t| t.module == module && t.name == name).map(|i| Elem(i as u8))
     }
 
@@ -306,10 +309,10 @@ impl Elem {
 
 /// The foreign types of the installed sources, or the error of reading them.
 pub(crate) fn read_foreign_types() -> Result<(), String> {
-    FOREIGN.as_ref().map(|_| ()).map_err(String::clone)
+    FOREIGN.get().as_ref().map(|_| ()).map_err(String::clone)
 }
 
-static FOREIGN: LazyLock<Result<Vec<ForeignType>, String>> = LazyLock::new(|| {
+static FOREIGN: crate::host::registry::Table<Vec<ForeignType>> = crate::host::registry::Table::new("the foreign types", || {
     let mut out: Vec<ForeignType> = Vec::new();
     for s in crate::host::registry::installed().sources() {
         let module = Sym::of_static(s.module);

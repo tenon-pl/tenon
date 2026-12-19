@@ -554,7 +554,7 @@ impl Compiled {
             return Ok(());
         }
         let own = super::names::own();
-        let library = own_text && {
+        let library = own_text && !crate::host::registry::is_checking() && {
             let (pre, pre_defs) = prelude_read();
             self.program.len() == pre.program.len() && self.defs.len() == pre.defs.len() && defs.len() == pre_defs.len() && PARSED.with(|g| g.borrow().as_ref().is_none_or(|g| g.vars.len() == pre.globals.vars.len() && g.space.starts(&pre.globals.space)))
         };
@@ -747,7 +747,7 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
     let (mut passes, mut defs, mut lets) = (Compiled::default(), Defs::default(), Lets::default());
     let mut globals = Parsed::default();
     let r = crate::host::registry::installed();
-    let opened = r.sources().iter().filter(|s| r.opened().iter().any(|m| *m == s.module));
+    let opened = r.sources().filter(|s| r.opened().iter().any(|m| *m == s.module));
     parsing(&mut globals, || {
         for s in opened {
             let key = source_key(s);
@@ -764,6 +764,17 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
     (p.default_globals, p.default_defs) = (globals.vars.len(), passes.defs.len());
     (p.program, p.globals, p.defs, p.def_at, p.seqs) = (passes.program, globals, passes.defs, passes.def_at, passes.seqs);
     Ok((p, defs))
+}
+
+/// Reads the registered source of `module` as a program that imports it, its error as `install`
+/// writes one.
+pub(crate) fn read_imported(module: Sym) -> Result<(), String> {
+    let Err(e) = crate::Program::new().read(format!("(import @qualified {module})")) else { return Ok(()) };
+    let source = e.position().and_then(|at| crate::host::registry::installed().sources().find(|s| registered_text(s).name() == at.path()).map(|s| (s.module, at.line())));
+    Err(match source {
+        Some((m, line)) => format!("the source of {m}: line {line}: {}", e.message()),
+        None => format!("the source of {module}: {}", e.message()),
+    })
 }
 
 /// The error `e` of the registered source of `module`, as `install` writes it: with its line.
