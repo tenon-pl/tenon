@@ -132,13 +132,13 @@ empty == empty
 (import toy)
 (new_tally 3) == (new_tally 3)
 
-# expect error: 2:1: (new_tally 3) == (new_tally 3): tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:1: (new_tally 3) == (new_tally 3): tally has no eq
 
 # ---
 (import toy)
 (new_tally 3) |> (union id id) |> distinct
 
-# expect error: 2:35: distinct: tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:35: distinct: tally has no eq
 
 # ---
 (import toy)
@@ -158,7 +158,7 @@ empty == empty
 (import toy)
 (type @derive eq budget <b: tally>)
 
-# expect error: 2:15: cannot derive eq for budget: tally has no eq: write (impl (eq tally) ...)
+# expect error: 2:15: cannot derive eq for budget: tally has no eq
 
 # ---
 (type @derive eq @derive eq (maybe a) <nothing | just: a>)

@@ -113,7 +113,7 @@ fn stdin_that_is_no_utf8_is_an_err() {
 #[test]
 fn an_unhandled_result_is_an_error_or_a_warning() {
     let d = Dir::new("unhandled");
-    let no_show = |at: &str, call: &str, of: &str| format!("<-e>:{at}: the program writes its value {call}: (result {of} text) has no show: write (impl (show (result a b)) ...)\n");
+    let no_show = |at: &str, call: &str, of: &str| format!("<-e>:{at}: the program writes its value {call}: (result {of} text) has no show: take the value apart with case\n");
     assert_eq!(d.ran("(write \"a\" \"b\")"), gives(1, "", &no_show("2:1", "(write \"a\" \"b\")", "num")));
     assert_eq!(d.ran("(write \"a\" \"b\")\n(print \"x\")"), gives(1, "", &no_show("2:1", "(write \"a\" \"b\")", "num")));
     assert!(!d.0.join("a").exists(), "the check comes before the run");

@@ -25,7 +25,11 @@ impl<'a> Faults<'_, 'a> {
                 // A message that names an argument is about it.
                 let e = missing(&ob).err()?.moved(part.as_ref());
                 let e = match i.and_then(|i| self.part_has(i, &ob)) {
-                    Some(hint) => e.map(|e| format!("{}{hint}", e.split(": write ").next().unwrap_or_default())),
+                    // In place of what `missing` says to do after `has no TRAIT`.
+                    Some(hint) => e.map(|e| {
+                        let (what, lacks) = e.rsplit_once(" has no ").unwrap_or((&e, ""));
+                        format!("{what} has no {}{hint}", lacks.split(':').next().unwrap_or_default())
+                    }),
                     None => e,
                 };
                 let e = match self.j.own.get(k) {

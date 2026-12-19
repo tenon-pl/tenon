@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `Error::message` and `Display` of an error of a library function run in process are its text alone, as in a compiled
+  program; `Error::function` gives the function, and `report` writes `PATH:LINE:COL: M.NAME: MESSAGE` as before.
+- The error of a type without a trait says to write an `impl` only where that module may: `text has no arith`, and
+  `(result num text) has no show: take the value apart with case`.
 - A release build starts faster: the declarations of a library's source that no program opens, as std's `std.text`,
   `std.dict`, `std.f64` and `std.sys`, are read by the first import that reaches it, not by `install`. Programs and their
   errors are the same. An error in such a source is given by the import there; a debug build and `check` still read every

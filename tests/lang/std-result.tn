@@ -47,19 +47,19 @@ r:(result num why) = (err late)
 # A result has no show and no eq.
 (print (ok 1))
 
-# expect error: 2:8: print writes (ok 1): (result num a) has no show: write (impl (show (result a b)) ...)
+# expect error: 2:8: print writes (ok 1): (result num a) has no show: take the value apart with case
 
 # ---
 (def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))
 (print ((half 1) == (half 1)))
 
-# expect error: 2:9: (half 1) == (half 1): (result num text) has no eq: write (impl (eq (result a b)) ...)
+# expect error: 2:9: (half 1) == (half 1): (result num text) has no eq: take the value apart with case
 
 # ---
 (def (half n:num) (if (n % 2 == 0) (ok n / 2) (err "odd") 0))
 (half 1)
 
-# expect error: 2:1: the program writes its value (half 1): (result num text) has no show: write (impl (show (result a b)) ...)
+# expect error: 2:1: the program writes its value (half 1): (result num text) has no show: take the value apart with case
 
 # ---
 # The program's own names.

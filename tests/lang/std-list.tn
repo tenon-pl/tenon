@@ -330,13 +330,13 @@ ms = (list.map mark [-1, 3, 0, 1, -2, 3, 2])
 (def (digits n:num) [n])
 (print (sort_by digits [1, 2]))
 
-# expect error: 2:9: sort_by: [num] has no ord: write (impl (ord [a]) ...)
+# expect error: 2:9: sort_by: [num] has no ord
 
 # ---
 (def (digits n:num) [n])
 (print (group_by digits [1, 2]))
 
-# expect error: 2:9: group_by: [num] has no ord: write (impl (ord [a]) ...)
+# expect error: 2:9: group_by: [num] has no ord
 
 # ---
 # sort_by takes a key of one element, not a comparison of two.

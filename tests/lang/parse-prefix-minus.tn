@@ -114,4 +114,4 @@ a = 3
 # The prefix - is a method of arith: a type without arith has none.
 (print (-"a"))
 
-# expect error: 2:8: -"a": text has no arith: write (impl (arith text) ...)
+# expect error: 2:8: -"a": text has no arith

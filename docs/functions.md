@@ -321,7 +321,7 @@ A parameter with no written type gets its kind from its type, which the check in
 (ap sq 4)                    # 16
 (both 1 "a")                 # (1, a)
 (add2 "a" "b")               # "ab": texts have plus
-(sub2 "a" "b")               # error: sub2: text has no arith: write (impl (arith text) ...)
+(sub2 "a" "b")               # error: sub2: text has no arith
 ```
 
 </details>

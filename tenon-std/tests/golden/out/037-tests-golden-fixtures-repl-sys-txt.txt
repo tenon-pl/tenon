@@ -27,6 +27,6 @@ read is a built-in function of module std.sys
 > (print args)
 ==== stderr
 <repl>:1:2: unknown name read; read is sys.read, which this program does not import: (import std.sys)
-<repl>:1:1: the session writes its value: (result text text) has no show: write (impl (show (result a b)) ...)
+<repl>:1:1: the session writes its value: (result text text) has no show: take the value apart with case
 <repl>:1:1: cannot read tests/golden/no-such.txt: not found
 []

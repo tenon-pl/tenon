@@ -140,22 +140,22 @@ x = 5
 # ---
 (print (1.5 & 1.0))
 
-# expect error: 1:9: 1.5 & 1.0: f64 has no bitwise: write (impl (bitwise f64) ...)
+# expect error: 1:9: 1.5 & 1.0: f64 has no bitwise
 
 # ---
 (print (~1.5))
 
-# expect error: 1:8: ~1.5: f64 has no bitwise: write (impl (bitwise f64) ...)
+# expect error: 1:8: ~1.5: f64 has no bitwise
 
 # ---
 (print (1.5_f32 << 1.0_f32))
 
-# expect error: 1:9: 1.5_f32 << 1.0_f32: f32 has no bitwise: write (impl (bitwise f32) ...)
+# expect error: 1:9: 1.5_f32 << 1.0_f32: f32 has no bitwise
 
 # ---
 (print ("a" | "b"))
 
-# expect error: 1:9: "a" | "b": text has no bitwise: write (impl (bitwise text) ...)
+# expect error: 1:9: "a" | "b": text has no bitwise
 
 # ---
 (print ([1] ^ [2]))
@@ -165,7 +165,7 @@ x = 5
 # ---
 (def (mask x:f64) x >> x)
 
-# expect error: 1:19: def (mask x): x >> x: f64 has no bitwise: write (impl (bitwise f64) ...)
+# expect error: 1:19: def (mask x): x >> x: f64 has no bitwise
 
 # ---
 # Both sides have one type, the count of a shift too.

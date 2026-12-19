@@ -1379,6 +1379,8 @@ fn find_for(t: &Arc<Trait>, ty: &Ty, who: &(impl std::fmt::Display + ?Sized)) ->
     Err(match ty {
         Ty::Fn(..) => format!("{who}: {shown} has no {tn}: function values have no impls"),
         Ty::Tuple(_) => format!("{who}: {shown} has no {tn}: a tuple has no impls"),
+        Ty::Foreign(e, _) if ![e.full().module, t.module].contains(&crate::parse::names::own()) => format!("{who}: {shown} has no {tn}"),
+        Ty::Sum(s) | Ty::Rec(s) if ![s.def.module, t.module].contains(&crate::parse::names::own()) => format!("{who}: {shown} has no {tn}: take the value apart with case"),
         _ => format!("{who}: {shown} has no {tn}: write (impl ({tn} {}) ...)", pattern(ty)),
     })
 }

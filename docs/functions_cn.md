@@ -322,7 +322,7 @@ xs |> (filter (sq <= 20))    # [3]：sq 读 filter 检验的每个元素
 (ap sq 4)                    # 16
 (both 1 "a")                 # (1, a)
 (add2 "a" "b")               # "ab"：文本有 plus
-(sub2 "a" "b")               # 错误：sub2: text has no arith: write (impl (arith text) ...)
+(sub2 "a" "b")               # 错误：sub2: text has no arith
 ```
 
 </details>

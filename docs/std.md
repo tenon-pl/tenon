@@ -962,7 +962,7 @@ l |> (id != 1)                                   # [0, 1]
 
 **Errors**
 
-- `1.5 & 1.0: f64 has no bitwise: write (impl (bitwise f64) ...)`
+- `1.5 & 1.0: f64 has no bitwise`
 - `1u8 << 1 has operands of two types: u8 and num; write 1u8`
 - `^ is declared infix twice here: num (infix left 5) and program (infix left 5)`: a program with its own `(infix left 5 ^)`
 - `1 + 1.5 has operands of two types: num and f64` (a check error)
@@ -973,7 +973,7 @@ l |> (id != 1)                                   # [0, 1]
 - `9223372036854775808: number too large; num literals are at most 9223372036854775807`
 - `1.0e39_f32: number too large; f32 literals are at most 3.4028235e38`
 - `u8_literal converts literals; a program does not call it`
-- `abs: text has no power: write (impl (power text) ...)`
+- `abs: text has no power`
 - `pow takes n:num here, for n:a; 0.5 gives f64, not a num: write a value of type num`: `(pow 2 0.5)`
 
 </details>
@@ -1264,7 +1264,7 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 **Errors**
 
 - `unknown name of; of is dict.of, which this program does not import: (import std.dict)`: `of` written with neither import
-- `of: [num] has no ord: write (impl (ord [a]) ...)`: `(of [([1], 2)])`, a key that is a list
+- `of: [num] has no ord`: `(of [([1], 2)])`, a key that is a list
 - `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`: `(print (of []))`; `m:(dict num text) = (of [])` tells it
 - `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`: `(get "a" (of [(1, 2)]))`
 - `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import std.dict)`
@@ -1365,7 +1365,7 @@ sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
 
 - `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`: the host leaves it out
 - `unknown name read; read is sys.read, which this program does not import: (import std.sys)`: `read` written with no import
-- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`: a `result` nothing takes apart
+- `the program writes its value (read "a"): (result text text) has no show: take the value apart with case`: a `result` nothing takes apart
 
 </details>
 

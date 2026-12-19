@@ -251,5 +251,5 @@ fn impls_for_types_with_parameters() {
     assert_eq!(value(sized), Ok("7".into()));
     assert_eq!(value("(def (twice t) (weight t) * 2)
 (new_table) |> (put 5 1) |> twice"), Ok("10".into()));
-    assert_eq!(error("(new_table) |> (put \"a\" 1) |> weight"), "weight: text has no weighted: write (impl (weighted text) ...)");
+    assert_eq!(error("(new_table) |> (put \"a\" 1) |> weight"), "weight: text has no weighted");
 }

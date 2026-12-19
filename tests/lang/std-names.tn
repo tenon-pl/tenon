@@ -167,7 +167,7 @@ up:num->num = (max 2)
 (def (g n:num) n |> (min 5))
 (print x (up 1) (up 3) (g 7))
 
-# expect error: 4:22: def (f a b): list.min: a? has no ord: write (impl (ord a?) ...)
+# expect error: 4:22: def (f a b): list.min: a? has no ord: take the value apart with case
 
 # ---
 (import imports.flow)

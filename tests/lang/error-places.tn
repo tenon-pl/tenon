@@ -290,18 +290,18 @@ type = 3
 # an operator expression where its first operand starts.
 (num "3")
 
-# expect error: 3:2: num: text has no number: write (impl (number text) ...)
+# expect error: 3:2: num: text has no number
 
 # ---
 (def (sub2 x y) x - y)
 (sub2 "a" "b")
 
-# expect error: 2:2: sub2: text has no arith: write (impl (arith text) ...)
+# expect error: 2:2: sub2: text has no arith
 
 # ---
 ("a" - "b")
 
-# expect error: 1:2: "a" - "b": text has no arith: write (impl (arith text) ...)
+# expect error: 1:2: "a" - "b": text has no arith
 
 # ---
 # A tag given too few fields, or fields it has not: the tag.

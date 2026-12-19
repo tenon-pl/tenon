@@ -48,7 +48,7 @@
 (def (f x:t y:imports.td_t.t) y)
 (print ((f (q 1) (imports.td_t.tq 2)) == (imports.td_t.tq 2)))
 
-# expect error: 5:9: (f (q 1) (td_t.tq 2)) == (td_t.tq 2): td_t.t has no eq: write (impl (eq td_t.t) ...)
+# expect error: 5:9: (f (q 1) (td_t.tq 2)) == (td_t.tq 2): td_t.t has no eq: take the value apart with case
 
 # ---
 # A module's t that the source does not open is no type there: t stays a type variable.

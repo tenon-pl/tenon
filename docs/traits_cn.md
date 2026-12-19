@@ -536,7 +536,7 @@ l |> show                  # 错误：show gets [num] by @junction apply and @ju
 - `"x" == 3 compares text and num`；`o == 3 compares num? and num: write (else D o)`；`(some (some 1)) == (some 1)` 报两边的类型不同
 - `show gets [num] by @junction apply and @junction map alike: write (show X), X the whole [num]`（`[num] |> show`）
 - `(impl (ord money)) has no <=: write (def (<= x y) ...)`
-- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`（`>`、`<=`、`>=` 同样）；`"a" - "b": text has no arith: write (impl (arith text) ...)`
+- `(a 1) < (a 1): t has no ord: write (impl (ord t) ...)`（`>`、`<=`、`>=` 同样）；`"a" - "b": text has no arith`
 - `o < 3 has operands of two types: num? and num: write (else D o)`（`(o < 3)`）；`(l |> inc) < 3 has operands of two types: [num] and num: write (inc X), X one num of [num]`（`((l |> inc) < 3)`）
 - `print writes inc: num->num has no show: function values have no impls`（`(print inc)`）；`print writes (inc, 1): num->num has no show: function values have no impls`（`(print (inc, 1))`）
 - `the program writes its value, and inc is num->num (the program starts with no previous output): function values have no show`（最后一步给出 `inc` 的程序）
