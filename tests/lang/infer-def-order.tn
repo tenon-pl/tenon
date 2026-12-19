@@ -253,3 +253,111 @@ x = (f 1)
 # expect signature r: (none)
 # expect signature s: (none)
 # expect error: 5:20: def (s g): nothing tells whether h takes a value or a function, and rewrite is read in another way for each: write p:TYPE in def @inline (h p)
+
+# ---
+# A name that the pattern of a case branch binds is local to the branch, so it is no use of a global
+# variable defined later.
+(type box <box: num | pair: (num, num)>)
+(def (size x:box) (case (box a) a (pair (a, n)) a + n x))
+(print (size (box 1)) (size (pair (1, 2))))
+n = 5
+(print n)
+
+# expect stderr: 1 3
+# expect stderr: 5
+
+# ---
+# The same for patterns in patterns, fields taken by name, a function variable, a branch in a branch and
+# an @inline function.
+(type box <box: num | pair: (num, num)>)
+(type two <two: (a: num, b: num)>)
+(def (inner x:box) (case (some (pair (n, k))) (case (box n) n (pair (k, m)) k * 10 + m (pair (k, n))) _ 0 (some x)))
+(def (fields x:two) (case (two (n = .b, (m) = .a)) n - m x))
+(def (call1 x) (case (some f:num->num) (f 1) none 0 x))
+(def @inline (put x) (case (pair (k, n)) k + n _ 0 x))
+(def (inc q) q + 1)
+(print (inner (pair (1, 2))) (fields (two (1, 5))) (call1 (some inc)) (put (pair (3, 4))))
+n = 5
+m = 6
+k = 7
+f = 8
+
+# expect stderr: 21 4 2 7
+
+# ---
+# A parameter of a method is no use of one either.
+(type box <box: num>)
+(impl (eq box) (def (== n m) (case (box k) (case (box j) j == k m) n)))
+(print ((box 1) == (box 1)))
+n = 5
+m = 6
+k = 7
+
+# expect stderr: 1
+
+# ---
+# The name read in another branch is the global variable,
+(type box <box: num | pair: (num, num)>)
+(def (size x:box) (case (box a) a + n (pair (a, n)) a + n x))
+(print (size (box 1)))
+n = 5
+
+# expect error: 4:1: this item uses the item at <test>:3:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# and so it is after the case,
+(type box <box: num | pair: (num, num)>)
+(def (size x:box) (case (box a) a (pair (a, n)) a + n x) + n)
+(print (size (box 1)))
+n = 5
+
+# expect error: 4:1: this item uses the item at <test>:3:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# in what the case takes apart,
+(def (size x) (case (some n) n none 0 (if (x > n) (some x) none)))
+(print (size 1))
+n = 5
+
+# expect error: 3:1: this item uses the item at <test>:2:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# and in a branch around the one that binds it.
+(def (size x) (case (some a) (case (some n) n none 0 (some a)) + n none 0 (some x)))
+(print (size 1))
+n = 5
+
+# expect error: 3:1: this item uses the item at <test>:2:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# An assignment of the name of a global variable assigns that variable, so it uses it.
+(def (put x) n = x |> x)
+(print (put 1))
+n = 5
+
+# expect error: 3:1: this item uses the item at <test>:2:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+(def (put x) n = x |> n)
+n = 5
+(print (put 1) n)
+
+# expect stderr: 1 5
+
+# ---
+# So does a tuple binding, which is an error.
+(def (put x) (a, n) = (x, 2) |> a)
+n = 5
+(print (put 1))
+
+# expect error: 2:18: n is a global variable; (a, n) = ... binds local variables
+
+# ---
+# Global variables that a method uses beside its own names are defined before it.
+(type box <box: num | pair: (num, num)>)
+(impl (eq box) (def (== a b) (case (box k) (case (box j) j + m == k + n _ 0 b) _ 0 a)))
+n = 5
+m = 5
+(print ((box 1) == (box 1)))
+
+# expect stderr: 1

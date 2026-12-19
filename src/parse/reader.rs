@@ -811,6 +811,14 @@ pub(crate) fn head_at(toks: &[Token<'_>], item: &str) -> Option<(Head, usize)> {
     Some((h, r.at))
 }
 
+/// The parameters of the `def` `toks` hold, lexed from `src`, and its body, none where it has none or does
+/// not read.
+pub(crate) fn params_and_body<'t>(toks: &'t [Token<'t>], src: &'t str) -> Option<(Vec<Sym>, Pipeline<'t>)> {
+    let mut r = Reader::new(toks, src);
+    let h = r.head(src, false).ok()?;
+    Some((h.params, r.pipeline().ok()?))
+}
+
 /// The `type` item `toks` hold, `(type NAME STRUCT)` or `(type (NAME PARAM ...) STRUCT)`, lexed
 /// from `src`: the alias's name, its parameters and the type it names, as written.
 pub(crate) fn type_item<'t>(toks: &'t [Token<'t>], src: &'t str) -> Result<TypeItem<'t>, CheckError> {

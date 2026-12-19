@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A name that the pattern of a `case` branch binds, or a parameter of a method of an `impl`, is no use of a
+  global variable of that name defined later in the text, which was reported as items that use each other.
 - Among functions of one name of several opened modules, a written argument that reads no value, a variable or a
   call with all its arguments, is tried by what it gives, also where one of them takes a function there: inside a
   `def` as at the top level, `(filter (wrap n))` is `list.filter` where `wrap` gives a `num`.

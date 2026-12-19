@@ -644,6 +644,10 @@ Function names belong to modules; one source text defines a name once, and a `de
 - `def @inline` in a later source text can redefine an existing `@inline` function, with another signature too: items after it use the new definition, and those before it the earlier one, also where they call each other.
 - Definitions with and without `@inline` cannot replace each other.
 
+**Global variables a body uses**
+
+- An item is read after the global variables of its text that its body uses: reads, or assigns. A parameter, and in its branch a name that the pattern of a `case` binds, is a local name and no use of a global variable defined later: after `(def (total p) (case (a, n) a + n p))`, `(print (total (1, 2)))` and then `n = 5` is no cycle.
+
 **A `def` without `@inline` is global by full name and takes its definition at call time**
 
 - A later `def` of the same name is in another source text: that of a program, redefining a function of a module it imports, or a later item of a session. The calls it replaces include those in other functions' bodies, in imported modules, and in function parameters passed to builtin functions.

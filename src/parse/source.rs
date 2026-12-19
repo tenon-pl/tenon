@@ -1549,6 +1549,23 @@ enum Defines {
     Other,
 }
 
+/// The names `f` finds among those the bodies of the item `toks`, a `def` or an `impl`, use and do not bind
+/// themselves; none where a body does not read.
+fn used_in(item: &str, toks: &[Token<'_>], f: &dyn Fn(&str) -> Option<Full>) -> Option<FastMap<Full, ()>> {
+    let parts = match item_word(item) {
+        Some(ItemWord::Impl) => crate::types::traits::inner_token_ranges(toks, 1).0,
+        _ => std::iter::once(0..toks.len()).collect(),
+    };
+    let mut out = FastMap::default();
+    for p in parts {
+        let (params, body) = super::reader::params_and_body(&toks[p], item)?;
+        let mut own = crate::sema::scope::Values::default();
+        params.into_iter().for_each(|n| own.push(n));
+        body.names_used(&mut own, &mut |n| out.extend(f(&n).map(|f| (f, ()))));
+    }
+    Some(out)
+}
+
 /// The order the items of a source text are read in, as groups: each item after the items it
 /// uses, and for each group whether it is `def` items that call each other (through `@inline`
 /// ones too), which are read together; and the full names of the functions the items define anew, in the
@@ -1736,6 +1753,15 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
             Defines::Inline(f) => deps.items.extend(mentioned.get(f).into_iter().flatten().filter(|j| **j < k)),
             _ => {}
         }
+        let used = std::cell::OnceCell::new();
+        let uses = |m: &Full| {
+            let used = used.get_or_init(|| {
+                let toks = lexed[k].as_deref().unwrap_or(&[]);
+                let names = kinds[k] == Defines::Impl || toks[starts[k].min(toks.len())..].iter().any(|t| matches!(t.tok, Tok::Name("case") | Tok::Colon));
+                if names { used_in(items[k].1, toks, &defined) } else { None }
+            });
+            used.as_ref().is_none_or(|u| u.contains_key(m))
+        };
         for m in &mentions[k] {
             if let Some(&j) = functions.get(m)
                 && defs.get_full(*m).is_none()
@@ -1763,7 +1789,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs) -> Result<(L
                 }
                 _ => {}
             }
-            if body && let Some(&j) = globals.get(m) {
+            if body && let Some(&j) = globals.get(m).filter(|_| uses(m)) {
                 deps.push(j);
             }
         }
