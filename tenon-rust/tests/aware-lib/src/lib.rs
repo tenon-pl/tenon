@@ -304,3 +304,199 @@ pub mod copied {
         Both(x, y)
     }
 }
+
+/// Functions whose declarations misspell a type or leave out `@tail` or write it where none is:
+/// `tests/plain/unfit_vars.tn`, `unfit_tail.tn`.
+pub mod misread {
+    use super::Coin;
+    use tenon_lang::{Cx, Error, Step, Tail, TailParam};
+
+    /// A count, held in an `Rc`.
+    pub struct Tally(pub i64);
+
+    pub fn tally(n: i64) -> Tally {
+        Tally(n)
+    }
+
+    pub fn count(t: &Tally) -> i64 {
+        t.0
+    }
+
+    pub fn count_cx(_: &Cx, t: &Tally) -> i64 {
+        t.0
+    }
+
+    pub fn taken(t: Tally) -> i64 {
+        t.0
+    }
+
+    pub fn cents(c: &Coin) -> i64 {
+        c.0
+    }
+
+    pub fn length(s: &str) -> i64 {
+        s.len() as i64
+    }
+
+    pub fn length_cx(_: &Cx, s: &str) -> i64 {
+        s.len() as i64
+    }
+
+    pub fn sum(ts: &[Tally]) -> i64 {
+        ts.iter().map(|t| t.0).sum()
+    }
+
+    pub fn sum_cx(_: &Cx, ts: Vec<&Tally>) -> i64 {
+        ts.iter().map(|t| t.0).sum()
+    }
+
+    pub fn perhaps(t: Option<&Tally>) -> i64 {
+        t.map_or(0, |t| t.0)
+    }
+
+    pub fn perhaps_cx(_: &Cx, t: Option<&Tally>) -> i64 {
+        t.map_or(0, |t| t.0)
+    }
+
+    pub fn paired(t: (i64, &Tally)) -> i64 {
+        t.0 + t.1.0
+    }
+
+    pub fn paired_cx(_: &Cx, t: (i64, &Tally)) -> i64 {
+        t.0 + t.1.0
+    }
+
+    pub fn grow(t: &mut Tally) {
+        t.0 += 1;
+    }
+
+    pub fn grow_cx(_: &Cx, t: &mut Tally) -> i64 {
+        t.0 += 1;
+        t.0
+    }
+
+    pub fn tallies(n: i64) -> Vec<Tally> {
+        (0..n).map(Tally).collect()
+    }
+
+    pub fn some(_: &Cx, n: i64) -> Option<Tally> {
+        Some(Tally(n))
+    }
+
+    pub fn both(n: i64) -> (i64, Tally) {
+        (n, Tally(n))
+    }
+
+    pub fn tally_cx(_: &Cx, n: i64) -> Tally {
+        Tally(n)
+    }
+
+    pub fn calls(f: impl Fn(&Tally) -> i64, n: i64) -> i64 {
+        f(&Tally(n))
+    }
+
+    pub fn makes(f: impl Fn(i64) -> Tally, n: i64) -> i64 {
+        f(n).0
+    }
+
+    pub fn steps<S: Step<Coin, i64>>(cx: &Cx, f: &S, n: i64) -> Result<i64, Error> {
+        f.call(cx, Coin(n))
+    }
+
+    pub fn gives<S: Step<i64, Coin>>(cx: &Cx, f: &S, n: i64) -> Result<i64, Error> {
+        f.call(cx, n).map(|c| c.0)
+    }
+
+    pub fn many(fs: &[&dyn Step<Coin, i64>], n: i64) -> i64 {
+        fs.len() as i64 * n
+    }
+
+    pub fn either(p: TailParam<Coin>, q: TailParam<Coin>, c: Coin) -> Tail<Coin> {
+        if c.0 > 0 { p.on(c) } else { q.on(c) }
+    }
+
+    pub fn pick(_: &Cx, k: i64, p: TailParam<i64>, q: TailParam<i64>, x: i64) -> Tail<i64> {
+        if k > 0 { p.on(x) } else { q.on(x) }
+    }
+
+    pub fn only(p: TailParam<i64>, x: i64) -> Tail<i64> {
+        p.on(x)
+    }
+
+    pub fn mixed<S: Step<i64, i64>>(cx: &Cx, f: &S, p: TailParam<i64>, x: i64) -> Result<Tail<i64>, Error> {
+        Ok(p.on(f.call(cx, x)?))
+    }
+
+    pub fn plain<S: Step<i64, i64>>(cx: &Cx, f: &S, x: i64) -> Result<i64, Error> {
+        f.call(cx, x)
+    }
+
+    pub fn plain_two<S: Step<i64, i64>, T: Step<i64, i64>>(_: &S, _: &T, x: i64) -> i64 {
+        x
+    }
+
+    pub fn closed(f: impl Fn(i64) -> i64, x: i64) -> i64 {
+        f(x)
+    }
+
+    pub fn added(a: i64, b: i64) -> i64 {
+        a + b
+    }
+
+    pub fn joined(t: (Coin, (Tally, i64))) -> i64 {
+        t.0.0 + t.1.0.0 + t.1.1
+    }
+
+    pub fn joined_cx(_: &Cx, k: i64, t: (Coin, (Tally, i64)), u: i64) -> i64 {
+        k + t.0.0 + t.1.0.0 + t.1.1 + u
+    }
+
+    pub fn named(n: i64, t: &Tally) -> i64 {
+        n + t.0
+    }
+
+    pub fn richest(ts: &[Coin]) -> &Coin {
+        &ts[0]
+    }
+
+    pub fn halve(n: &mut i64) {
+        *n /= 2;
+    }
+
+    pub fn word(f: impl Fn(i64) -> String, n: i64) -> i64 {
+        f(n).len() as i64
+    }
+
+    pub fn same_counts(a: &super::Twin<i64>, b: &super::Twin<i64>) -> i64 {
+        (a.0 == b.0) as i64
+    }
+
+    pub fn twice<T: Clone>(x: &T) -> (T, T) {
+        (x.clone(), x.clone())
+    }
+
+    pub fn twice_cx<T: Clone>(_: &Cx, x: &T) -> i64 {
+        let _ = x.clone();
+        2
+    }
+
+    pub fn pair<T: Clone>(x: T) -> Vec<T> {
+        vec![x.clone(), x]
+    }
+
+    pub fn counted<T>(x: T, n: usize) -> (T, i64) {
+        (x, n as i64)
+    }
+
+    pub fn read(_: &Cx, s: String) -> i64 {
+        s.len() as i64
+    }
+
+    pub fn debugged(_: &Cx, n: i64, p: &dyn std::fmt::Debug) -> i64 {
+        n + format!("{p:?}").len() as i64
+    }
+
+    pub fn one(_: &Cx, n: i64) -> i64 {
+        n
+    }
+}

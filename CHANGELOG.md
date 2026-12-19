@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+- A name in an `extern` that names no type, such as a misspelled one, is named where the Rust function does not fit it,
+  at its place and with the type it may be meant for: `` ... takes `&Tally` for tallly, and no type of that name is
+  known here, so it is a type variable (tenonc.md 3.1); did you mean tally? ``. `tenonc tenon` and `python` say the same of
+  a type variable that does not run in process. Before, the error wrote rustc's types.
+- `@tail` left out before a parameter that takes a `TailParam`, or written before one that takes none, is an error that
+  says so, each parameter named. A function whose `TailParam` is called on another type than declared is an error of
+  `tenonc tenon` and `python` too; it ran on a value of the wrong type.
 - A name that names no type in the result of a function that converts literals is an error of `install`; a literal of it
   ended the check with a panic.
+- The errors of `tenonc` name the parameter at fault also where the function takes the run's context: one that takes
+  no `&mut`, no `&str` of a literal, another type than its `@rust`, or no function.
 - An unclosed parenthesis or string and a `)` too many are errors at their place, `PATH:LINE:COL`, in every command
   and file: in a library source `tenonc` and `install` named no line. The place of an unclosed parenthesis is the
   first one left open, not the start of its item, and only its line is written.

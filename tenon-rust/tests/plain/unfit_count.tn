@@ -20,3 +20,5 @@
 (extern @rust aware_lib::context::depth (depth a:num) num)
 # None of one.
 (extern @rust aware_lib::context::mark (mark a:num))
+# One more before those it takes.
+(extern @rust aware_lib::misread::added (more s:text a:num b:num) num)

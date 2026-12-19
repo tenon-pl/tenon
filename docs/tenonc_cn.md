@@ -153,6 +153,7 @@ r = (compile "a+b")
 | `@literal s`，字面量的文本（《[词法和语法](syntax_cn.md#literals)》 第 8 节） | `&str`；结果同别的函数的一样收（第 3.2 节） |
 | 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md)》 第 3 节） |
 | `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
+| 类型变量 `a`：源里看不见同名类型的名字，怎么拼都算（《[词法和语法](syntax_cn.md#types)》 第 4 节） | 类型参数 `A`，按值收，就是编译后的代码存这个值的类型（列表是 std 的 `List<T>`，存在 `Rc` 里的库类型是 `Rc`）；在 `[a]`、`a?` 和函数收、给的值里，是它在这次调用里代表的类型 |
 
 <details>
 <summary>细节</summary>
@@ -216,6 +217,7 @@ r = (compile "a+b")
 | `[X]` | Rust 能迭代的值（`IntoIterator`），各项是 `X` 可以给出的类型：`Vec`、切片、`impl Iterator<Item = ..>`、`BTreeSet`…… |
 | `X?` | `X` 可以给出的类型的 `Option` |
 | `X?` 以外的和类型 | 参数定下的泛型 Rust 函数的类型参数（`fn last<T: Clone>(xs: &[T]) -> Option<T>`） |
+| 带类型变量的类型 | 编译后的代码存的类型：`a` 是 `A`，`a?` 是 `Option<A>`，`[a]` 是 `tenon_std::List<A>`；不做转换 |
 | 元组 | 元组，每个位置照上表 |
 | 不声明结果 | `()` |
 
@@ -277,6 +279,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
   ```
 
   它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型或写到类型变量的每个 `extern` 的（调用可能用这个类型代入类型变量，如 `list.sort_by`）；后者在类型接上以后再报。
+- 不是类型名的名字是类型变量，所以拼错的类型名本身不是错误：Rust 函数接不上这个变量，或库要在进程里运行时（第 [7](#unsupported) 节）才报错。错误给出它的位置，和可能想写的类型。
 - 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
 
 <details>
@@ -303,6 +306,11 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | 给出 trait 对象，结果没声明成这种库的类型 |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | 收闭包，参数没写 `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `i64`, not a Rust closure `` | 参数是 `@closure`，函数在那里不收闭包 |
+| `` its parameter for p:num->num is a tail function (`TailParam`): write @tail before it `` | 收 `TailParam`，参数没写 `@tail`；写了 `@closure` 的是 `` write @tail in place of @closure `` |
+| `` its parameter for f:num->num is @tail, and the Rust function takes no tail function (`TailParam`) but one it calls itself: leave out @tail `` | 参数是 `@tail`，函数在那里收 `Step` 或 `Cond`；收 Rust 闭包的是 `` write @closure in place of @tail ``，收 `Step` 的切片的是 `` write ... after the type `` |
+| `` its parameter for f:num->num is @tail, and the Rust function takes `i64`, not a function `` | 参数是 `@tail`，函数在那里不收函数 |
+| `` its parameter for p:text->text is `TailParam<i64>`, and the value it is called on is held as `Arc<str>` `` | 函数调用 `@tail` 参数时给的是别的类型 |
+| `` its parameter for f:num->num is a function, and the Rust function takes `i64` `` | 参数是函数，函数在那里不收函数 |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | 收可能留着的闭包（`impl Fn(..) + 'static`） |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | 闭包的参数类型按第 3.2 节取不成声明的那个 |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | 闭包给出的类型是声明的结果交不成的（第 3.1 节） |
@@ -316,6 +324,9 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同，运行的上下文不计；这个函数只报这一个错误 |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | 第 3.1 节的表以外的参数 |
 | `` its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1) ``, `` it gives `bool`, which is not taken as num (tenonc.md 3.2) `` | 数不是它的类型的那个 Rust 类型，在列表、option、元组、`@mut` 的副本或闭包里也是（第 3.1 节） |
+| `` unfit/unfit.tn:12:16: ... its parameter for t:tallly takes `&Tally` for tallly, and no type of that name is known here, so it is a type variable, whose values go by value (tenonc.md 3.1); did you mean tally? `` | 声明写了源里看不见的类型名，也可以在列表、可选值、元组或函数类型里，而函数在那里收或给的类型不是这个变量代表的；这一行以这个名字的位置开头 |
+| `` its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1) `` | 泛型函数，收类型变量的值的引用 |
+| `` it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2) `` | 给出的带类型变量的类型不是编译后的代码存的类型 |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | 第 3.2 节的表以外的结果；写出的 Rust 类型是接不上的那一部分 |
 | rustc 的消息 | 别的 |
 
@@ -467,7 +478,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 把程序编成一个 crate 并构建它。
 
 - 找出 `FILE` 导入的库的源（经它导入的文件导入的也算），每个按它的路径名装成一个只有声明的库（同所有 import 一样从 `FILE` 的目录数起），和 std 一起装上，再读、查程序。
-- 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo build --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
+- 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo rustc --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
 - `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
 - 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写到 stderr、退出码 1，成功时和 `assert` 失败时同 `tenon`（`prog.tn:6:16: MESSAGE`，那个 `assert` 在给 `tenonc` 的文件里的位置）；库自己的失败只写它的消息（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。流关闭了或写不进去时也这样（《[程序](program_cn.md#command)》第 4 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#tenonc)》 第 10.1 节）。
@@ -540,7 +551,7 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 **报错**
 
 - `FILE ... declare and import no library source (a file with (crate ...) or (rust ...))`：一个库都没有
-- `... does not run in process`
+- `... does not run in process`；类型变量的是 `point/point.tn:9:18: point.norm: a value of type pont does not run in process: no type named pont is known here, so it is a type variable; did you mean point?`
 - `import regex: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`：没有装库的 `tenon`、Python 的模块导入库的源
 - `module lib.regex is read from regex.tn, which is module regex`：`tenonc tenon lib/prog.tn lib/regex.tn`，一个库作为 `FILE` 给出，又被它所在目录里的程序导入
 - `lib/my-regex.tn: a module's name is names joined by '.', and my-regex has '-'`；`../regex.tn: a file outside the current directory has no module name`：`FILE` 的路径不是模块名
@@ -559,7 +570,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - 库、登记的代码、进程里的调用同 `tenonc tenon`（第 6.2 节）。
 - 模块和 crate 叫 `NAME`，省略时 `tenon`。同一个 virtualenv 里已经装了模块 `tenon` 时，要写 `--name`。
-- 用 `cargo build --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。
+- 用 `cargo rustc --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。
 - 构建好的库复制成 `DIR/NAME.pyd`（Windows）或 `DIR/NAME.abi3.so`，路径写到 stdout。把 `DIR` 放进 `sys.path` 就能 `import NAME`。
 
 <details>

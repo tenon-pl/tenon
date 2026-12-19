@@ -410,6 +410,7 @@ fn another_number_of_parameters_is_one_error() {
         line("alike", "tenon_lang::rt::eq", "a:num) num", 1, 2),
         line("depth", "aware_lib::context::depth", "a:num) num", 1, 0),
         line("mark", "aware_lib::context::mark", "a:num)", 1, 0),
+        line("more", "aware_lib::misread::added", "s:text a:num b:num) num", 3, 2),
     ];
     for command in ["build", "tenon"] {
         let found = tenonc_errors(command, "tests/plain/unfit_count_prog.tn", &format!("unfit-count-{command}"));
@@ -417,6 +418,96 @@ fn another_number_of_parameters_is_one_error() {
         for (f, e) in found.iter().zip(&errors) {
             assert_eq!(f.replace("(expected a tuple with 2 elements, found one with 3 elements)", "(it takes 2)"), *e);
         }
+    }
+}
+
+/// A name in a declaration that names no type its source sees is a type variable, which the error of a function
+/// it does not fit says, at its place, with the type it may be meant for; a type variable that fits is named by
+/// no error.
+#[test]
+fn a_misspelled_type_in_a_declaration_is_named() {
+    const BY_VALUE: &str = ", whose values go by value";
+    let unfit = |name: &str, path: &str, sig: &str, why: &str| format!("unfit_vars.{name}: the Rust function aware_lib::{path} does not fit the declaration {sig}: {why}");
+    let misread = |at: &str, name: &str, path: &str, sig: &str, takes: &str, value: &str, near: &str| {
+        let near = if near.is_empty() { String::new() } else { format!("; did you mean {near}?") };
+        format!("unfit_vars/unfit_vars.tn:{at}: {}", unfit(name, path, sig, &format!("{takes}, and no type of that name is known here, so it is a type variable{value} (tenonc.md 3.1){near}")))
+    };
+    assert_eq!(
+        tenonc_errors("build", "tests/plain/unfit_vars_prog.tn", "unfit_vars_prog"),
+        [
+            misread("19:18", "count", "misread::count", "(count t:tallly) num", "its parameter for t:tallly takes `&Tally` for tallly", BY_VALUE, "tally"),
+            misread("21:21", "count_cx", "misread::count_cx", "(count_cx t:nope) num", "its parameter for t:nope takes `&Tally` for nope", BY_VALUE, ""),
+            misread("23:18", "taken", "misread::taken", "(taken t:nope) num", "its parameter for t:nope takes `Tally` for nope", "", ""),
+            misread("25:18", "cents", "misread::cents", "(cents c:coim) num", "its parameter for c:coim takes `&Coin` for coim", BY_VALUE, "coin"),
+            misread("27:19", "length", "misread::length", "(length s:txt) num", "its parameter for s:txt takes `&str` for txt", BY_VALUE, "text"),
+            misread("29:22", "length_cx", "misread::length_cx", "(length_cx s:txt) num", "its parameter for s:txt takes `&str` for txt", BY_VALUE, "text"),
+            misread("31:18", "sum", "misread::sum", "(sum ts:[nope]) num", "its parameter for ts:[nope] takes `Tally` for nope", "", ""),
+            misread("33:21", "sum_cx", "misread::sum_cx", "(sum_cx ts:[nope]) num", "its parameter for ts:[nope] takes `&Tally` for nope", BY_VALUE, ""),
+            misread("35:20", "perhaps", "misread::perhaps", "(perhaps t:nope?) num", "its parameter for t:nope? takes `&Tally` for nope", BY_VALUE, ""),
+            misread("37:23", "perhaps_cx", "misread::perhaps_cx", "(perhaps_cx t:nope?) num", "its parameter for t:nope? takes `&Tally` for nope", BY_VALUE, ""),
+            misread("39:25", "paired", "misread::paired", "(paired t:(num, nope)) num", "its parameter for t:(num, nope) takes `&Tally` for nope", BY_VALUE, ""),
+            misread("41:28", "paired_cx", "misread::paired_cx", "(paired_cx t:(num, nope)) num", "its parameter for t:(num, nope) takes `&Tally` for nope", BY_VALUE, ""),
+            misread("47:86", "count_as", "misread::count", "(count_as @rust &aware_lib::misread::Tally t:nope) num", "its parameter for t:nope takes `&Tally` for nope", BY_VALUE, ""),
+            misread("49:26", "tallies", "misread::tallies", "(tallies n:num) [nope]", "it gives `Tally` for nope", "", ""),
+            misread("51:52", "one", "misread::some", "(one n:num) nope?", "it gives `Tally` for nope", "", ""),
+            misread("53:28", "both", "misread::both", "(both n:num) (num, nope)", "it gives `Tally` for nope", "", ""),
+            misread("55:54", "make", "misread::tally", "(make n:num) nope", "it gives `Tally` for nope", "", ""),
+            misread("57:26", "tally_cx", "misread::tally_cx", "(tally_cx n:num) nope", "it gives `Tally` for nope", "", ""),
+            misread("59:27", "calls", "misread::calls", "(calls @closure f:nope->num n:num) num", "its parameter for f:nope->num is a Rust closure taking `&Tally` for nope", "", ""),
+            misread("71:27", "joined", "misread::joined", "(joined t:(nope, (gone, num))) num", "its parameter for t:(nope, (gone, num)) takes `Tally` for gone", "", ""),
+            misread("73:36", "joined_cx", "misread::joined_cx", "(joined_cx k:num t:(nope, (gone, num)) u:num) num", "its parameter for t:(nope, (gone, num)) takes `Tally` for gone", "", ""),
+            misread("75:61", "nope", "misread::named", "(nope gone:num nope:nope) num", "its parameter for nope:nope takes `&Tally` for nope", BY_VALUE, ""),
+            misread("77:23", "halve", "misread::halve", "(halve @mut n:nope) nope", "its parameter for n:nope takes `i64` for nope", "", ""),
+            misread("79:31", "word", "misread::word", "(word @closure f:num->nope n:num) num", "its parameter for f:num->nope is a Rust closure giving `String` for nope", "", ""),
+            misread("83:41", "total", "total", "(total d:dict) num", "its parameter for d:dict takes `&Dict<Arc<str>, i64>` for dict", BY_VALUE, "dict.dict"),
+            misread("81:29", "richest", "misread::richest", "(richest cs:[coin]) coim", "it gives `&Coin` for coim", BY_VALUE, "coin"),
+            misread("89:88", "(eq (twin nope)).==", "misread::same_counts", "(== x:(twin nope) y:(twin nope)) num", "its parameter for x:(twin nope) takes `i64` for nope", "", ""),
+            misread("89:88", "(eq (twin nope)).==", "misread::same_counts", "(== x:(twin nope) y:(twin nope)) num", "its parameter for y:(twin nope) takes `i64` for nope", "", ""),
+            unfit("twice", "misread::twice", "(twice x:a) (a, a)", "its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1)"),
+            unfit("twice_cx", "misread::twice_cx", "(twice_cx x:a) num", "its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1)"),
+            unfit("pair", "misread::pair", "(pair x:a) [a]", "it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2)"),
+            unfit("counted", "misread::counted", "(counted x:a n:num) (a, num)", "its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1)"),
+        ]
+    );
+}
+
+/// `@tail` left out where the Rust function takes a `TailParam` and written where it takes none, each
+/// parameter named, compiled and in process.
+#[test]
+fn a_tail_parameter_that_does_not_fit_is_named() {
+    const MARK: &str = "is a tail function (`TailParam`): write @tail before it";
+    const LEAVE: &str = "is @tail, and the Rust function takes no tail function (`TailParam`) but one it calls itself: leave out @tail";
+    let errors = [
+        ("only", "misread::only", "(only p:num->num x:num) num", "p:num->num", MARK),
+        ("pick", "misread::pick", "(pick k:num p:num->num q:num->num x:num) num", "p:num->num", MARK),
+        ("pick", "misread::pick", "(pick k:num p:num->num q:num->num x:num) num", "q:num->num", MARK),
+        ("pick_first", "misread::pick", "(pick_first k:num @tail p:num->num q:num->num x:num) num", "q:num->num", MARK),
+        ("either_last", "either", "(either_last k:num p:num->num @tail q:num->num x:num) num", "p:num->num", MARK),
+        ("neither", "either", "(neither k:num p:num->num q:num->num x:num) num", "p:num->num", MARK),
+        ("neither", "either", "(neither k:num p:num->num q:num->num x:num) num", "q:num->num", MARK),
+        ("mixed", "misread::mixed", "(mixed f:num->num p:num->num x:num) num", "p:num->num", MARK),
+        ("mixed_both", "misread::mixed", "(mixed_both @tail f:num->num @tail p:num->num x:num) num", "f:num->num", LEAVE),
+        ("only_closure", "misread::only", "(only_closure @closure p:num->num x:num) num", "p:num->num", "is a tail function (`TailParam`): write @tail in place of @closure"),
+        ("plain", "misread::plain", "(plain @tail f:num->num x:num) num", "f:num->num", LEAVE),
+        ("plain_two", "misread::plain_two", "(plain_two @tail f:num->num @tail g:num->num x:num) num", "f:num->num", LEAVE),
+        ("plain_two", "misread::plain_two", "(plain_two @tail f:num->num @tail g:num->num x:num) num", "g:num->num", LEAVE),
+        ("plain_second", "misread::plain_two", "(plain_second f:num->num @tail g:num->num x:num) num", "g:num->num", LEAVE),
+        ("closed", "misread::closed", "(closed @tail f:num->num x:num) num", "f:num->num", "is @tail, and the Rust function takes a Rust closure (`impl Fn`): write @closure in place of @tail"),
+        ("added", "misread::added", "(added @tail f:num->num x:num) num", "f:num->num", "is @tail, and the Rust function takes `i64`, not a function"),
+        ("timed", "times", "(timed @tail f:num->num x:num) num", "f:num->num", "is @tail, and the Rust function takes `&[&dyn Step<i64, i64>]`, functions it calls itself: leave out @tail and write ... after the type"),
+        ("pick_text", "misread::pick", "(pick_text k:text p:num->num q:num->num x:num) num", "p:num->num", MARK),
+        ("pick_text", "misread::pick", "(pick_text k:text p:num->num q:num->num x:num) num", "q:num->num", MARK),
+        ("only_text", "misread::only", "(only_text @tail p:text->text x:text) text", "p:text->text", "is `TailParam<i64>`, and the value it is called on is held as `Arc<str>`"),
+        ("only_text", "misread::only", "(only_text @tail p:text->text x:text) text", "x:text", "is `i64`, which the value is not passed as (tenonc.md 3.1)"),
+        ("added_cx", "context::added", "(added_cx f:num->num x:num) num", "f:num->num", "is a function, and the Rust function takes `i64`"),
+        ("one_mut", "misread::one", "(one_mut @mut n:num) (num, num)", "n:num", "is @mut, and the Rust function takes `i64`, not `&mut`"),
+        ("read", "misread::read", "(read @rust &str s:text) num", "s:text", "is `String`, and it is written @rust &str (tenonc.md 3.1)"),
+        ("debugged", "misread::debugged", "(debugged n:num p:(text, num)) num", "p:(text, num)", "is `&dyn Debug`, which the value is not passed as (tenonc.md 3.1)"),
+        ("read_literal", "misread::read", "(read_literal @literal s) num", "@literal s", "is `String`, and the text of a literal is `&str` (tenonc.md 3.1)"),
+    ];
+    let errors = errors.map(|(name, path, sig, param, why)| format!("unfit_tail.{name}: the Rust function aware_lib::{path} does not fit the declaration {sig}: its parameter for {param} {why}"));
+    for command in ["build", "tenon"] {
+        assert_eq!(tenonc_errors(command, "tests/plain/unfit_tail_prog.tn", &format!("unfit-tail-{command}")), errors);
     }
 }
 
@@ -499,9 +590,10 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
         ("no_type_path", "(crate \"plain-lib\" \"0.1\")\n# A count.\n(foreign tally obj)\n", "the foreign type no_type_path.tally declares no Rust path"),
         ("no_path", "(crate \"plain-lib\" \"0.1\")\n# a + b.\n(extern (add a:num b:num) num)\n", "no_path.add declares no Rust path"),
         ("wheres", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num where a: show)\n", "wheres.count: a function with constraints does not run in process"),
-        ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var.count: a value of type [a] does not run in process"),
-        ("vars", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:key xs:[(v, key)]) num)\n", "vars.count: a value of type key does not run in process"),
-        ("vars_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:num xs:[(v, key)]) num)\n", "vars_list.count: a value of type [(v, key)] does not run in process"),
+        ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var/var.tn:3:20: var.count: a value of type [a] does not run in process: no type named a is known here, so it is a type variable"),
+        ("vars", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:key xs:[(v, key)]) num)\n", "vars/vars.tn:3:18: vars.count: a value of type key does not run in process: no type named key is known here, so it is a type variable"),
+        ("vars_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:num xs:[(v, key)]) num)\n", "vars_list/vars_list.tn:3:27: vars_list.count: a value of type [(v, key)] does not run in process: no type named v is known here, so it is a type variable"),
+        ("near", "(import num)\n(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) nun)\n", "near/near.tn:4:26: near.count: a value of type nun does not run in process: no type named nun is known here, so it is a type variable; did you mean num?"),
         ("fn_opt", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num->num)?]) num)\n", "fn_opt.count: a value of type [(num->num)?] does not run in process"),
         ("fn_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[[num->num]]) num)\n", "fn_list.count: a value of type [[num->num]] does not run in process"),
         ("fn_tuple", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num, num->num)]) num)\n", "fn_tuple.count: a value of type [(num, num->num)] does not run in process"),

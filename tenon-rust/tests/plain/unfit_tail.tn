@@ -1,0 +1,52 @@
+# Functions of aware-lib (tests/aware-lib) declared without the @tail their parameters need, or with
+# one on a parameter that takes a function it calls; and other parameters that do not fit a function
+# taking the run's context.
+
+(import num)
+(import io)
+(import list)
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::misread)
+(literal integer s3 unfit_tail.read_literal)
+# No @tail on the one parameter.
+(extern (only p:num->num x:num) num)
+# No @tail on either, the context taken.
+(extern (pick k:num p:num->num q:num->num x:num) num)
+# No @tail on the second, the context taken.
+(extern @rust aware_lib::misread::pick (pick_first k:num @tail p:num->num q:num->num x:num) num)
+# No @tail on the first.
+(extern @rust aware_lib::either (either_last k:num p:num->num @tail q:num->num x:num) num)
+# No @tail on either.
+(extern @rust aware_lib::either (neither k:num p:num->num q:num->num x:num) num)
+# No @tail beside a function that is called.
+(extern (mixed f:num->num p:num->num x:num) num)
+# @tail on both, one a function that is called.
+(extern @rust aware_lib::misread::mixed (mixed_both @tail f:num->num @tail p:num->num x:num) num)
+# @closure for @tail.
+(extern @rust aware_lib::misread::only (only_closure @closure p:num->num x:num) num)
+# @tail on a function that is called, the context taken.
+(extern (plain @tail f:num->num x:num) num)
+# @tail on both functions, which are called.
+(extern (plain_two @tail f:num->num @tail g:num->num x:num) num)
+# @tail on one function of two that are called.
+(extern @rust aware_lib::misread::plain_two (plain_second f:num->num @tail g:num->num x:num) num)
+# @tail for @closure.
+(extern (closed @tail f:num->num x:num) num)
+# @tail on a number.
+(extern (added @tail f:num->num x:num) num)
+# @tail on functions written once, where a slice of them is taken.
+(extern @rust aware_lib::times (timed @tail f:num->num x:num) num)
+# A text written with a number and no @tail.
+(extern @rust aware_lib::misread::pick (pick_text k:text p:num->num q:num->num x:num) num)
+# @tail called on a text where the function calls it on a number.
+(extern @rust aware_lib::misread::only (only_text @tail p:text->text x:text) text)
+# A function where a number is taken, the context taken.
+(extern @rust aware_lib::context::added (added_cx f:num->num x:num) num)
+# @mut where the function takes the value, the context taken.
+(extern @rust aware_lib::misread::one (one_mut @mut n:num) (num, num))
+# @rust of another type than the function's, the context taken.
+(extern (read @rust &str s:text) num)
+# A tuple where Debug is asked of it, the context taken.
+(extern (debugged n:num p:(text, num)) num)
+# The text of a literal as a String, the context taken.
+(extern @pure @rust aware_lib::misread::read (read_literal @literal s) num)

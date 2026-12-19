@@ -1325,6 +1325,11 @@ impl Sig {
         self == o && types(self).iter().zip(&types(o)).all(|(a, b)| alike.same(a, b))
     }
 
+    /// The name this declaration writes its type variable `k` with.
+    pub(crate) fn type_var(&self, k: u32) -> Option<Sym> {
+        self.names.0.as_ref()?.get(k as usize).copied()
+    }
+
     /// The type `t` of this declaration as its source writes it: its type variables by their names
     /// there, its types by the names the source sees.
     pub fn type_text(&self, t: &Ty) -> String {

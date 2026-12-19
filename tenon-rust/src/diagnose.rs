@@ -1,7 +1,8 @@
 //! The errors of building a crate `tenonc` wrote, read from Cargo's `--message-format=json`: an
 //! error inside the call of a library's Rust function (`rt::wrap(..).ok("M.NAME")`, or `.named`) is written as
 //! the `extern` item whose Rust function does not fit its declaration and why, once per item and
-//! reason, without the errors that follow from one already written; an error in the check of a
+//! reason, without the errors that follow from one already written, at the place of a name that is a
+//! type variable where that is the reason; an error in the check of a
 //! foreign type (`generate::CHECK`) as the `foreign` item whose Rust type does not fit and the
 //! first reason, without the errors the type causes elsewhere in the generated code; any other
 //! message as the Rust compiler renders it.
@@ -10,8 +11,11 @@ use std::path::Path;
 
 use serde_json::Value;
 use crate::generate::CHECK;
-use tenon_lang::ir::{DeclaredType, ParamRep, Ty, declared_type, extern_decl, extern_path};
-use tenon_lang::{Carrier, Full};
+use tenon_lang::ir::{DeclaredType, ParamRep, Ty, declared_type, extern_decl, extern_path, type_var};
+use tenon_lang::{Carrier, Full, OfLiteral, Param, Position, Sig};
+
+mod rust_type;
+use rust_type::RustType;
 
 /// What to write to stderr for the messages of `json` (Cargo's output, a JSON value per line) on
 /// the target whose source is the file `src` holding `text`, and the number of errors written.
@@ -31,42 +35,49 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     let mut out = String::new();
     let mut seen: Vec<String> = Vec::new();
     let mut named: Vec<&str> = Vec::new();
+    let call_at = |at: usize| calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0);
+    let label = |m: &Value| primary(m).and_then(|s| s["label"].as_str().map(String::from)).unwrap_or_default();
+    let counts = |whys: &[String]| whys.iter().any(|w| w.contains(COUNT));
     // With another number of parameters each is taken for the next one's.
-    let mut miscounted: Vec<&str> = Vec::new();
+    let miscounted = |m: &Value| {
+        let (at, c) = place(m, true).and_then(|at| Some((at, call_at(at)?)))?;
+        counts(&explained(c, at, m, &label(m)).0).then_some(&*c.name)
+    };
+    let miscounted: Vec<&str> = messages.iter().filter(|v| ours(v)).filter_map(|v| miscounted(&v["message"])).collect();
     let mut errors = 0;
     for v in &messages {
         let m = &v["message"];
         let error = m["level"] == "error";
         let at = place(m, true).filter(|_| ours(v));
         let check = at.and_then(|at| checks.iter().find(|c| c.within(at)));
-        let call = at.and_then(|at| calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0));
-        let text = match (check, call) {
+        let call = at.and_then(call_at);
+        let texts = match (check, call) {
             (Some(c), _) => match (unfit.iter().find(|(f, _)| *f == c.full), place(m, false).and_then(|at| checks.iter().find(|c| c.within(at)))) {
-                (Some((_, why)), _) => format!("{why}\n"),
-                (None, Some(first)) => format!("{}\n", one_type(first, c)),
-                (None, None) => m["rendered"].as_str().unwrap_or_default().to_string(),
+                (Some((_, why)), _) => vec![format!("{why}\n")],
+                (None, Some(first)) => vec![format!("{}\n", one_type(first, c))],
+                (None, None) => vec![m["rendered"].as_str().unwrap_or_default().to_string()],
             },
             (None, Some(c)) if unfit.iter().any(|(f, _)| names_type(c.sig, *f)) => continue,
-            (None, Some(c)) => {
-                let label = primary(m).and_then(|s| s["label"].as_str()).unwrap_or_default();
-                let (why, follows) = explained(c, at.unwrap_or(0), m, label);
-                if follows && named.contains(&c.name.as_str()) || miscounted.contains(&c.name.as_str()) {
+            (None, Some(c)) if at.is_some_and(|at| at > c.end) && named.contains(&&*c.name) => continue,
+            (None, Some(c)) if at.is_none_or(|at| at <= c.end) => {
+                let (whys, follows) = explained(c, at.unwrap_or(0), m, &label(m));
+                let first = !named.contains(&&*c.name);
+                if follows && !first || miscounted.contains(&&*c.name) && !(first && counts(&whys)) {
                     continue;
                 }
                 named.push(&c.name);
-                if why.contains(COUNT) {
-                    miscounted.push(&c.name);
-                }
-                format!("{why}\n")
+                whys.into_iter().map(|w| w + "\n").collect()
             }
             _ if ours(v) && !unfit.is_empty() => continue,
             _ if error && m["spans"].as_array().is_some_and(|s| s.is_empty()) => continue,
-            _ => m["rendered"].as_str().unwrap_or_default().to_string(),
+            _ => vec![m["rendered"].as_str().unwrap_or_default().to_string()],
         };
-        if !seen.contains(&text) {
-            errors += error as usize;
-            out += &text;
-            seen.push(text);
+        for text in texts {
+            if !seen.contains(&text) {
+                errors += error as usize;
+                out += &text;
+                seen.push(text);
+            }
         }
     }
     (out, errors)
@@ -158,7 +169,7 @@ fn written_type(t: &DeclaredType) -> String {
 
 /// Whether a type of the declaration `sig` is or holds one of the foreign type `full`, or a type
 /// variable, which a call may put it for.
-fn names_type(sig: &tenon_lang::Sig, full: Full) -> bool {
+fn names_type(sig: &Sig, full: Full) -> bool {
     let holds = |t: &Ty| t.holds(false, &mut |t| (matches!(t, Ty::Var(_)) || matches!(t, Ty::Foreign(e, _) if e.full() == full)).then_some(true));
     sig.params.iter().chain(&sig.last).any(|p| holds(&p.ty)) || holds(&sig.result)
 }
@@ -174,11 +185,14 @@ fn canonical(p: &Path) -> std::path::PathBuf {
 
 /// A call of a library's Rust function in the generated text: its bytes (with the block declaring
 /// the copies of its `@mut` arguments), its `extern`'s full name, declaration and Rust path, and
-/// the bytes of each argument the Rust function is given.
-struct Call {
+/// the bytes of each argument the Rust function is given; of one with `@tail` parameters `span` goes to the end
+/// of the `match` that calls the one chosen, where the errors follow from others of the call, which ends at `end`.
+struct Call<'a> {
+    text: &'a str,
     span: (usize, usize),
+    end: usize,
     name: String,
-    sig: &'static tenon_lang::Sig,
+    sig: &'static Sig,
     path: tenon_lang::Sym,
     args: Vec<(usize, usize)>,
 }
@@ -186,7 +200,7 @@ struct Call {
 /// Every `rt::wrap(F(ARGS)).ok("M.NAME")` and `rt::wrap(rt::host(cx, F, (ARGS))).ok("M.NAME")` (also with the
 /// number of `ARGS`, `rt::host::<_, (_,), _>`), or `.named`, of `text`, string literals skipped, and every `rt::back_of("M.NAME", ..)`, which makes the
 /// result of such a call, without arguments.
-fn calls(text: &str) -> Vec<Call> {
+fn calls(text: &str) -> Vec<Call<'_>> {
     let b = text.as_bytes();
     let (mut open, mut close) = (Vec::new(), vec![usize::MAX; b.len()]);
     let mut i = 0;
@@ -235,14 +249,16 @@ fn calls(text: &str) -> Vec<Call> {
         };
         let from = text[..start].rfind("{ let mut mut_arg").filter(|&o| close_brace(b, o) > start).unwrap_or(start);
         let Some((sig, path)) = declared(&name) else { continue };
-        out.push(Call { span: (from, end), name, sig, path, args });
+        let tail = text[..start].strip_suffix("rt::tail_parts(").and_then(|t| t.rfind('{'));
+        let span = tail.map_or((from, end), |o| (o, close_brace(b, o)));
+        out.push(Call { text, span, end, name, sig, path, args });
     }
     for (start, _) in text.match_indices("rt::back_of(\"") {
         let o = start + "rt::back_of".len();
         let rest = &text[o + 2..];
         let Some(n) = rest.find('"') else { continue };
         let Some((sig, path)) = declared(&rest[..n]) else { continue };
-        out.push(Call { span: (start, close[o]), name: rest[..n].to_string(), sig, path, args: Vec::new() });
+        out.push(Call { text, span: (start, close[o]), end: close[o], name: rest[..n].to_string(), sig, path, args: Vec::new() });
     }
     out
 }
@@ -331,7 +347,7 @@ fn turbofish_end(b: &[u8], from: usize, to: usize) -> usize {
 
 /// The installed declaration of the `extern` item `name` (`M.NAME`), a method of an
 /// implementation too, and the Rust path it declares.
-fn declared(name: &str) -> Option<(&'static tenon_lang::Sig, tenon_lang::Sym)> {
+fn declared(name: &str) -> Option<(&'static Sig, tenon_lang::Sym)> {
     let full = tenon_lang::Full::find(name)?;
     let item = tenon_lang::installed().builtins().iter().map(|b| &b.sig).find(|s| s.full_name() == full);
     Some((item.or_else(|| extern_decl(full))?, extern_path(full)?))
@@ -339,9 +355,9 @@ fn declared(name: &str) -> Option<(&'static tenon_lang::Sig, tenon_lang::Sym)> {
 
 /// The parameter a Rust argument at position `k` is for: the dictionaries of the constraints
 /// first, the parameters of many arguments given as one slice.
-fn param_of(sig: &tenon_lang::Sig, k: usize) -> Option<&tenon_lang::Param> {
+fn param_of(sig: &Sig, k: usize) -> Option<&Param> {
     let dicts = sig.wheres.iter().filter(|(v, _)| Some(*v) != sig.each()).count();
-    let mut params: Vec<&tenon_lang::Param> = Vec::new();
+    let mut params: Vec<&Param> = Vec::new();
     for p in sig.params.iter().chain(&sig.last) {
         if p.rep == ParamRep::Many && params.last().is_some_and(|q| q.rep == ParamRep::Many) {
             continue;
@@ -352,13 +368,13 @@ fn param_of(sig: &tenon_lang::Sig, k: usize) -> Option<&tenon_lang::Param> {
 }
 
 /// `(NAME PARAM:TYPE ...) RESULT`.
-fn written(sig: &tenon_lang::Sig) -> String {
+fn written(sig: &Sig) -> String {
     let params: Vec<String> = sig
         .params
         .iter()
         .chain(&sig.last)
         .map(|p| {
-            if p.literal == Some(tenon_lang::OfLiteral::Text) {
+            if p.literal == Some(OfLiteral::Text) {
                 return format!("@literal {}", p.name);
             }
             let at = if p.tail { "@tail " } else if p.closure { "@closure " } else if p.mutable { "@mut " } else { "" };
@@ -372,68 +388,182 @@ fn written(sig: &tenon_lang::Sig) -> String {
     let name = name.rsplit_once(").").map_or(name, |(_, m)| m);
     let head = std::iter::once(name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
     match sig.result {
-        tenon_lang::Ty::Nothing => format!("{at}({head})"),
+        Ty::Nothing => format!("{at}({head})"),
         ref r => format!("{at}({head}) {}", sig.type_text(r)),
     }
 }
 
 const COUNT: &str = "the number of its parameters is not the declaration's";
 
-/// How many parameters after the run's context the Rust function takes that the message `msg` says
-/// `rt::host` cannot call: `the trait bound `fn(&Cx<'b>, _) -> _ {PATH}: Host<..>` is not satisfied`.
-fn taken(msg: &str) -> Option<usize> {
-    let (sig, _) = msg.strip_prefix("the trait bound `")?.split_once("}: Host<").or_else(|| msg.strip_prefix("the trait bound `")?.split_once("}: tenon_lang::rt::Host<"))?;
-    let from = sig.find("fn(")? + "fn(".len();
-    let b = sig.as_bytes();
-    let (mut depth, mut params, mut start) = (0, Vec::new(), from);
-    for i in from..b.len() {
-        match b[i] {
-            b'(' | b'[' | b'<' => depth += 1,
-            b'>' if b[i - 1] == b'-' => {}
-            b')' if depth == 0 => {
-                params.push(sig[start..i].trim());
-                break;
-            }
-            b')' | b']' | b'>' => depth -= 1,
-            b',' if depth == 0 => {
-                params.push(sig[start..i].trim());
-                start = i + 1;
-            }
-            _ => {}
+/// Of the message `msg` that `rt::host` cannot call a Rust function, what the function takes after the run's
+/// context and what it is given: `the trait bound `fn(&Cx<'b>, A) -> R {PATH}: Host<'_, '_, _, (B,)>` is not satisfied`.
+fn hosted(msg: &str) -> Option<(Vec<RustType>, Vec<RustType>)> {
+    let msg = msg.strip_prefix("the trait bound `")?.strip_suffix("` is not satisfied")?;
+    let (f, host) = msg.split_once("}: Host<").or_else(|| msg.split_once("}: tenon_lang::rt::Host<"))?;
+    let mut takes = RustType::params(f)?;
+    if takes.first().is_some_and(context) {
+        takes.remove(0);
+    }
+    let given = RustType::parse(&format!("Host<{host}")).and_then(|mut h| h.args.pop()).filter(|t| t.head == "()");
+    Some((takes, given.map(|t| t.args).unwrap_or_default()))
+}
+
+/// Whether `t` is the run's context.
+fn context(t: &RustType) -> bool {
+    t.head == "&" && t.args[0].head == "Cx"
+}
+
+/// The part of the type `ty` whose argument's part the byte `at` is in, the argument written
+/// `text[from..to]`: a tuple is written by position.
+fn part_at<'t>(ty: &'t Ty, text: &str, (from, to): (usize, usize), at: usize) -> &'t Ty {
+    if let Ty::Tuple(ts) = ty
+        && text[from..to].starts_with('(')
+    {
+        let parts = split(text, from + 1, to - 1);
+        if parts.len() == ts.len()
+            && let Some(k) = parts.iter().position(|&(s, e)| s <= at && at < e)
+        {
+            return part_at(&ts[k], text, parts[k], at);
         }
     }
-    params.retain(|p| !p.is_empty());
-    let context = params.first().is_some_and(|p| p.starts_with('&') && p.contains("Cx<"));
-    Some(params.len() - context as usize)
+    ty
+}
+
+/// Why a declaration does not fit its Rust function, and the place in it that is at fault where that is known.
+struct Why(Option<Position>, String);
+
+impl From<String> for Why {
+    fn from(s: String) -> Why {
+        Why(None, s)
+    }
+}
+
+/// Whether the declared type `t` holds a type variable.
+fn has_variable(t: &Ty) -> bool {
+    t.holds(true, &mut |t| matches!(t, Ty::Var(_)).then_some(true))
+}
+
+/// Why the type `rust`, which the Rust function of `sig` has for the types `tys` of the declaration, or for a
+/// part of one, does not fit the type variable it stands for: none where no variable is at fault. `given` is the
+/// type of the value at that place, `does` what the function does with it (`its parameter for x:a takes`, `it gives`).
+fn variable_at_fault(sig: &Sig, tys: &[&Ty], rust: &RustType, given: Option<&RustType>, does: &str) -> Option<Why> {
+    let (mut vars, mut values) = (Vec::new(), Vec::new());
+    for t in tys {
+        let mut of_t = Vec::new();
+        if rust.fits(t, &mut of_t) && !of_t.is_empty() {
+            vars = of_t;
+            if let Some(g) = given
+                && !g.fits(t, &mut values)
+            {
+                values.clear();
+            }
+            break;
+        }
+    }
+    // `rust` may be the type of a part, which no other part of the declaration has.
+    if vars.is_empty() {
+        let mut all: Vec<u32> = Vec::new();
+        let mut other = false;
+        for t in tys {
+            t.holds(true, &mut |t| {
+                match t {
+                    Ty::Var(k) if !all.contains(k) => all.push(*k),
+                    Ty::Foreign(_, ts) if ts.is_empty() => other |= rust.fits(t, &mut Vec::new()),
+                    _ => {}
+                }
+                None
+            });
+        }
+        match all[..] {
+            [k] if !other => vars.push((k, rust)),
+            _ => return None,
+        }
+    }
+    let misfit = |i: usize| values.get(i).is_none_or(|(_, g)| !vars[i].1.may_be(g));
+    let (k, r) = (0..vars.len()).filter(|i| misfit(*i)).map(|i| vars[i]).min_by_key(|(_, r)| r.open())?;
+    let v = type_var(sig, k)?;
+    if r.open() {
+        return (r.head == "&").then(|| format!("{does} `{}` for {}, a type variable, whose values go by value (tenonc.md 3.1)", r.text, v.name).into());
+    }
+    let value = if r.head == "&" && !does.contains("closure") { ", whose values go by value" } else { "" };
+    let near = v.near.map(|n| format!("; did you mean {n}?")).unwrap_or_default();
+    Some(Why(v.at, format!("{does} `{}` for {}, and no type of that name is known here, so it is a type variable{value} (tenonc.md 3.1){near}", r.text, v.name)))
+}
+
+/// Why the parameter `p` of `sig`, written `param`, does not fit the type `takes` the Rust function has for it, or
+/// for the part `ty` of its type, `given` the type of the argument.
+fn parameter_at_fault(sig: &Sig, p: &Param, ty: &Ty, param: &str, takes: &RustType, given: Option<&RustType>) -> Option<Why> {
+    let t = &takes.text;
+    if let Ty::Fn(..) = ty {
+        let tail = takes.head == "TailParam";
+        let steps = takes.head == "&" && takes.args[0].head == "[]";
+        let why = match (p.tail, tail) {
+            (true, true) if given.is_some_and(|g| !takes.may_be(g)) => Some(format!("{param} is `{t}`, and the value it is called on is held as `{}`", given?.args.first()?.text)),
+            (true, true) => None,
+            (false, true) if p.closure => Some(format!("{param} is a tail function (`TailParam`): write @tail in place of @closure")),
+            (false, true) if p.rep == ParamRep::Many => Some(format!("{param} is one tail function (`TailParam`): write @tail before it, without the ...")),
+            (false, true) => Some(format!("{param} is a tail function (`TailParam`): write @tail before it")),
+            (true, false) if takes.head == "_" => None,
+            (true, false) if steps => Some(format!("{param} is @tail, and the Rust function takes `{t}`, functions it calls itself: leave out @tail and write ... after the type")),
+            (true, false) if takes.open() => Some(format!("{param} is @tail, and the Rust function takes no tail function (`TailParam`) but one it calls itself: leave out @tail")),
+            (true, false) => Some(format!("{param} is @tail, and the Rust function takes `{t}`, not a function")),
+            (false, false) if p.closure || takes.may_be(given?) => None,
+            (false, false) if steps => Some(format!("{param} is one function, and the Rust function takes `{t}`: write ... after the type")),
+            (false, false) => Some(format!("{param} is a function, and the Rust function takes `{t}`")),
+        };
+        return why.map(Why::from);
+    }
+    if given.is_some_and(|g| takes.may_be(g)) {
+        return None;
+    }
+    if p.literal == Some(OfLiteral::Text) {
+        return Some(format!("{param} is `{t}`, and the text of a literal is `&str` (tenonc.md 3.1)").into());
+    }
+    if p.mutable && takes.head != "&mut" && given.is_some_and(|g| g.head == "&mut") {
+        return Some(format!("{param} is @mut, and the Rust function takes `{t}`, not `&mut`").into());
+    }
+    if let Some(r) = p.rust
+        && given.is_some_and(|g| RustType::parse(&r).is_some_and(|r| r.may_be(if p.mutable && g.head == "&mut" { &g.args[0] } else { g })))
+    {
+        return Some(format!("{param} is `{t}`, and it is written @rust {r} (tenonc.md 3.1)").into());
+    }
+    let known = || given.map(|_| format!("{param} is `{t}`, which the value is not passed as (tenonc.md 3.1)").into());
+    variable_at_fault(sig, &[ty], takes, given, &format!("{param} takes")).or_else(known)
 }
 
 /// The message of the compiler's error `m` at byte `at` inside the call `c`, `label` what it says
 /// there, and whether it follows from another error of the call: a copy of a `@mut` argument
 /// inferred as `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds
-/// and no function gives.
-fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
+/// and no function gives; or the result of a function whose `@tail` parameters are not those declared.
+fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<String>, bool) {
+    let (whys, follows) = reasons(c, at, m, label);
+    let head = format!("{}: the Rust function {} does not fit the declaration {}", c.name, c.path, written(c.sig));
+    (whys.into_iter().map(|Why(at, why)| format!("{}{head}: {why}", at.map(|at| format!("{at}: ")).unwrap_or_default())).collect(), follows)
+}
+
+/// The reasons `explained` writes.
+fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<Why>, bool) {
     let sig = c.sig;
-    let head = format!("{}: the Rust function {} does not fit the declaration {}", c.name, c.path, written(sig));
     let msg = m["message"].as_str().unwrap_or_default();
     let code = m["code"]["code"].as_str().unwrap_or_default();
     let arg = c.args.iter().position(|&(s, e)| s <= at && at < e);
-    let literal = |p: &tenon_lang::Param| p.literal == Some(tenon_lang::OfLiteral::Text);
-    let shown = |p: &tenon_lang::Param| match literal(p) {
+    let literal = |p: &Param| p.literal == Some(OfLiteral::Text);
+    let shown = |p: &Param| match literal(p) {
         true => format!("its parameter for @literal {}", p.name),
         false => format!("its parameter for {}:{}", p.name, sig.type_text(&p.ty)),
     };
     let at_param = arg.and_then(|k| param_of(sig, k));
     let params = || sig.params.iter().chain(&sig.last);
-    let closures: Vec<&tenon_lang::Param> = params().filter(|p| p.closure).collect();
+    let closures: Vec<&Param> = params().filter(|p| p.closure).collect();
     let at_param = match (at_param, &closures[..]) {
         (None, [p]) if matches!(code, "E0373" | "E0521" | "E0597" | "E0716") => Some(*p),
         (p, _) => p,
     };
     let closure = at_param.is_some_and(|p| p.closure);
     let mutable = at_param.is_some_and(|p| p.mutable);
-    let mutated: Vec<&tenon_lang::Param> = params().filter(|p| p.mutable).collect();
+    let mutated: Vec<&Param> = params().filter(|p| p.mutable).collect();
     let param = at_param.map(shown);
-    let fns: Vec<&tenon_lang::Param> = params().filter(|p| matches!(p.ty, tenon_lang::Ty::Fn(..))).collect();
+    let fns: Vec<&Param> = params().filter(|p| matches!(p.ty, Ty::Fn(..))).collect();
     let callback = match (&param, &fns[..]) {
         (None, [p]) => shown(p),
         (Some(p), _) => p.clone(),
@@ -455,28 +585,62 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
     let owned = || bound("Owned").or_else(|| bound("FormOwned"));
     let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<").or_else(|| r.split_once(": FormOut<"))).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
-    let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
-    let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
+    let found_ty = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
+    let found = found_ty.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
     let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
     let expected = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found closure")).map(|(t, _)| t);
-    let not_mut = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `&mut ")).map(|(t, _)| t);
     let not_unit = label.strip_prefix("expected `()`, found `").and_then(|l| l.strip_suffix('`'));
     let named = at_param.and_then(|p| Some((p.rust?, sig.type_text(&p.ty))));
     let expected_ty = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `")).map(|(t, _)| t);
     let missing = matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412");
-    let context = |t: &str| t.starts_with('&') && t.contains("Cx<");
-    let why = if passed().or(expected_ty).is_some_and(context) {
+    let is_context = |t: &str| RustType::parse(t).is_some_and(|t| context(&t));
+    let expected_any = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found ")).and_then(|(t, _)| RustType::parse(t));
+    let found_any = found_ty.and_then(RustType::parse);
+    if let Some((takes, given)) = hosted(msg).filter(|(t, _)| t.len() == c.args.len()) {
+        let of = |(k, t): (usize, &RustType)| param_of(sig, k).and_then(|p| parameter_at_fault(sig, p, &p.ty, &shown(p), t, given.get(k)));
+        let whys: Vec<Why> = takes.iter().enumerate().filter_map(of).collect();
+        if !whys.is_empty() {
+            return (whys, false);
+        }
+    }
+    let of_context = passed().or(expected_ty).is_some_and(is_context);
+    let tail_closure = msg.contains("closure, found `") && found_any.as_ref().is_some_and(|t| t.head == "TailParam");
+    let mut of_copy = false;
+    let fault = if of_context || missing {
+        None
+    } else if let ("E0308", Some(k), Some(t)) = (code, arg, &expected_any) {
+        at_param.and_then(|p| parameter_at_fault(sig, p, part_at(&p.ty, c.text, c.args[k], at), param, t, found_any.as_ref()))
+    } else if let ("E0308", None, Some(e), Some(f), true) = (code, arg, &expected_any, &found_any, has_variable(&sig.result)) {
+        let kept = || format!("it gives `{}`, and a result with a type variable is taken only as compiled code holds it, `{}` (tenonc.md 3.2)", f.text, e.text);
+        variable_at_fault(sig, &[&sig.result], f, Some(e), "it gives").or_else(|| (!matches!(&*e.head, "Tail" | "()")).then(|| kept().into()))
+    } else if let Some(p) = at_param.filter(|p| has_variable(&p.ty)) {
+        let part = match &p.ty {
+            Ty::Fn(ps, _) if given_out.is_some() => given_out.map(|t| (ps.iter().collect(), t, "is a Rust closure taking")),
+            Ty::Fn(_, r) => passed().map(|t| (vec![&**r], t, "is a Rust closure giving")),
+            t => passed().or_else(owned).filter(|t| mutable || !t.starts_with("&mut ")).map(|ty| (vec![t], ty, "takes")),
+        };
+        part.and_then(|(tys, rust, does)| variable_at_fault(sig, &tys, &RustType::parse(rust)?, None, &format!("{param} {does}")))
+    } else if let (None, Some(t), true) = (arg, given_out, has_variable(&sig.result)) {
+        of_copy = !mutated.is_empty();
+        RustType::parse(t).and_then(|t| variable_at_fault(sig, &[&sig.result], &t, None, "it gives"))
+    } else {
+        None
+    };
+    if let Some(why) = fault {
+        return (vec![why], of_copy);
+    }
+    let why = if of_context {
         format!("{COUNT} {} (it takes {})", params().count(), params().count() - 1)
     } else if let (Some((t, _)), true) = (&named, missing) {
         format!("{param} is written @rust {t}, and there is no such Rust type ({msg})")
-    } else if let (Some((t, _)), "E0308", Some(ty)) = (&named, code, expected_ty) {
-        format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
-    } else if let (true, "E0308", Some(ty)) = (at_param.is_some_and(literal), code, expected_ty) {
-        format!("{param} is `{ty}`, and the text of a literal is `&str` (tenonc.md 3.1)")
+    } else if tail_closure {
+        let tails: Vec<String> = params().filter(|p| p.tail).map(shown).collect();
+        let param = if let [p] = &tails[..] { p } else { "a parameter" };
+        format!("{param} is @tail, and the Rust function takes a Rust closure (`impl Fn`): write @closure in place of @tail")
+    } else if let (None, Some("Tail"), Some(ty)) = (arg, expected_any.as_ref().map(|t| &*t.head), found_ty) {
+        format!("it gives `{ty}`, and a function with a @tail parameter gives a `Tail` (tenonc.md 3.1)")
     } else if let (Some((t, tenon)), Some(_)) = (&named, passed().or_else(owned)) {
         format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
-    } else if let (true, Some(ty)) = (mutable, not_mut) {
-        format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
     } else if let ([p], Some(ty), None) = (&mutated[..], not_unit, arg) {
         format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, sig.type_text(&p.ty))
     } else if let ([_, _, ..], Some(ty), None) = (&mutated[..], not_unit, arg) {
@@ -510,7 +674,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         let n = params().count();
         let what = if code == "E0061" { msg } else { label };
         format!("{COUNT} {n} ({what})")
-    } else if let Some(n) = taken(msg).filter(|n| *n != c.args.len()) {
+    } else if let Some(n) = hosted(msg).map(|(t, _)| t.len()).filter(|n| *n != c.args.len()) {
         format!("{COUNT} {} (it takes {n})", params().count())
     } else if msg.contains("closure, found `StepFn") || msg.contains("closure, found `&StepFn") {
         format!("{callback} is a Rust closure (`impl Fn`): write @closure before it")
@@ -530,7 +694,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         }
     } else if let (true, Some(_)) = (matches!(code, "E0282" | "E0283" | "E0284"), at_param) {
         format!("it is generic, and rustc cannot infer the Rust type of {param}: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)")
-    } else if matches!(code, "E0282" | "E0283" | "E0284") && params().any(|p| p.rust.is_none() && !matches!(p.ty, tenon_lang::Ty::Fn(..))) {
+    } else if matches!(code, "E0282" | "E0283" | "E0284") && params().any(|p| p.rust.is_none() && !matches!(p.ty, Ty::Fn(..))) {
         String::from("it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1)")
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
         String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`)")
@@ -541,6 +705,6 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     };
     let unsized_ty = |t: &str| t == "str" || t.starts_with('[');
     let given = why.strip_prefix("it gives `").and_then(|w| w.split_once('`')).map(|(t, _)| t);
-    let follows = (code == "E0277" && msg.starts_with("the size for values of type")) || (code == "E0599" && msg.contains(" exists for struct `Formed<")) || given.is_some_and(unsized_ty);
-    (format!("{head}: {why}"), follows)
+    let follows = (code == "E0277" && msg.starts_with("the size for values of type")) || (code == "E0599" && msg.contains(" exists for struct `Formed<")) || given.is_some_and(|t| unsized_ty(t) || t.starts_with("tenon_lang::Tail<") || t.starts_with("Tail<")) || why.contains("gives a `Tail`");
+    (vec![why.into()], follows)
 }

@@ -1267,7 +1267,7 @@ fn past() -> bool {
 - `generate` 为程序用到的、只有声明的库的每个外部类型写同样的检查，没有上面这两项。
 - 每个包装函数先收这次运行的上下文，同编译后的代码一样经 `rt::host` 调用 Rust 函数，所以函数按自己的签名收或不收 `&Cx`；有 `@closure` 参数的直接调用，不收上下文（第 10.6 节）。不在任何运行里时（上面 `Held` 的 `show` 和 `==`）上下文是新的，状态栈是空的。
 - 函数参数收 `&RunStep<Value, Value>`（`...` 的收它们的切片）：包装函数交一个经 `rt::Conv` 转换的 `rt::StepFn`（`...`：`&dyn Step` 的切片），`@closure` 的照编译后的代码那样交 Rust 闭包（下面）。
-- `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as(p)`，作它自己的 `TailParam`，位置相同；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
+- `@tail` 参数收 `TailParam<Value>`，交给库函数 `rt::tail_as::<_, T>(p)`，作它自己的 `TailParam<T>`，位置相同，`T` 是声明里调用它的值的编译类型；包装函数给出 `Tail<Value>`，即函数的 `Tail`，值换过（`rt::tail_value`）。
 - `@literal` 参数收字面量的文本 `&str`，原样交出。
 - `X?` 以外的和类型是编译后的代码按它的形状写的 `enum`（第 10.3 节），在包装函数前写一次，带 `rt::Conv`；包装函数读上面那段 `(import @qualified M)` 的程序编译成的 IR，所以写出的 Rust 类型和编译后的代码相同。
 - 载体不是 `obj` 的外部类型、带类型参数又没有 `@clone` 的 `obj` 类型、类型变量、有约束、带函数或存在 `Rc` 里的外部值的和类型（它的 `enum` 没有 `rt::Conv`）是错误（下面）。
@@ -1289,7 +1289,7 @@ fn past() -> bool {
 
 **报错**
 
-- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a value of type T does not run in process`（类型变量、函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
+- `... does not run in process`：`registration` 遇到它登记不了的外部类型或 `extern`（见上）：`M.f: a function with constraints does not run in process`、`M.f: a value of type T does not run in process`（类型变量，错误以它的位置开头，并说明没有这个名字的类型；函数类型，或带函数或存在 `Rc` 里的外部值的和类型）。
 - `the foreign type M.T runs in process only as an obj type without parameters`：别的载体的外部类型，或带类型参数又没有 `@clone` 的 `obj` 类型。
 - `the foreign type M.T declares no Rust path`、`M.f declares no Rust path`：源里没有 `(rust MODULE)`，项也没写 `@rust`。
 - `FILE is a library source (it has (crate ...) or (rust ...)), which a program imports, not a program`：对库的源调用 `file_libraries`，所以 `tenonc FILE`、`tenonc build FILE` 也是。

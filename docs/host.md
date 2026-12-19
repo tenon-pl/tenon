@@ -1267,7 +1267,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - `generate` writes the same check, without those two, for each foreign type of a declaration-only library the program uses.
 - Each wrapper takes the run's context first and calls the Rust function through `rt::host`, as compiled code does, so the function takes `&Cx` or not by its own signature; one with a `@closure` parameter is called directly and takes none (section 10.6). Outside any run (`show` and `==` of `Held`, above) the context is a new one, with an empty state stack.
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them): the wrapper passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
-- A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
+- A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as::<_, T>(p)`, the same position as its own `TailParam<T>`, `T` the compiled type of what the declaration calls it on; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
 - A `@literal` parameter takes the literal's text, `&str`, and passes it as it is.
 - A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified M)` above compiled to the IR, so they write the same Rust types as compiled code.
 - Foreign types of carriers other than `obj`, `obj` types with type parameters and without `@clone`, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
@@ -1289,7 +1289,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **Errors**
 
-- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a value of type T does not run in process` (a type variable, a function type, or a sum holding a function or a foreign value held in an `Rc`).
+- `... does not run in process`: `registration` meets a foreign type or `extern` it cannot register (see above): `M.f: a function with constraints does not run in process`, `M.f: a value of type T does not run in process` (a type variable, whose error starts with its place and says that no type of that name is known; a function type, or a sum holding a function or a foreign value held in an `Rc`).
 - `the foreign type M.T runs in process only as an obj type without parameters`: a foreign type of another carrier, or an `obj` type with type parameters and without `@clone`.
 - `the foreign type M.T declares no Rust path`, `M.f declares no Rust path`: an item without `@rust`, in a source without `(rust MODULE)`.
 - `FILE is a library source (it has (crate ...) or (rust ...)), which a program imports, not a program`: `file_libraries` of a library source, and so `tenonc FILE` and `tenonc build FILE`.

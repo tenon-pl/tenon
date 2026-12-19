@@ -1,0 +1,97 @@
+# Functions of aware-lib (tests/aware-lib) whose declarations misspell the name of a type, which is
+# a type variable then.
+
+(import num)
+(import io)
+(import list)
+(import @qualified dict)
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::misread)
+# A count.
+(foreign @rust aware_lib::misread::Tally tally obj)
+# A coin.
+(foreign @clone @rust aware_lib::Coin coin obj)
+# A count of n.
+(extern (tally n:num) tally)
+# A coin of n cents.
+(extern @rust aware_lib::coin (coin n:num) coin)
+# A parameter.
+(extern (count t:tallly) num)
+# A parameter, the context taken.
+(extern (count_cx t:nope) num)
+# A parameter that takes the value.
+(extern (taken t:nope) num)
+# A type copied by Clone.
+(extern (cents c:coim) num)
+# A text.
+(extern (length s:txt) num)
+# A text, the context taken.
+(extern (length_cx s:txt) num)
+# In a list.
+(extern (sum ts:[nope]) num)
+# In a list, the context taken.
+(extern (sum_cx ts:[nope]) num)
+# In an option.
+(extern (perhaps t:nope?) num)
+# In an option, the context taken.
+(extern (perhaps_cx t:nope?) num)
+# In a tuple.
+(extern (paired t:(num, nope)) num)
+# In a tuple, the context taken.
+(extern (paired_cx t:(num, nope)) num)
+# With @mut.
+(extern (grow @mut t:nope) nope)
+# With @mut, the context taken.
+(extern (grow_cx @mut t:nope) (num, nope))
+# With @rust.
+(extern @rust aware_lib::misread::count (count_as @rust &aware_lib::misread::Tally t:nope) num)
+# In a list given.
+(extern (tallies n:num) [nope])
+# In an option given.
+(extern @rust aware_lib::misread::some (one n:num) nope?)
+# In a tuple given.
+(extern (both n:num) (num, nope))
+# The result.
+(extern @rust aware_lib::misread::tally (make n:num) nope)
+# The result, the context taken.
+(extern (tally_cx n:num) nope)
+# What a closure takes.
+(extern (calls @closure f:nope->num n:num) num)
+# What a closure gives.
+(extern (makes @closure f:num->nope n:num) num)
+# What a function takes.
+(extern (steps f:nope->num n:num) num)
+# What a function gives.
+(extern (gives f:num->nope n:num) num)
+# What functions take.
+(extern (many fs:nope->num... n:num) num)
+# What a function called last takes.
+(extern (either @tail p:nope->nope @tail q:nope->nope c:nope) nope)
+# Each of two in nested tuples.
+(extern (joined t:(nope, (gone, num))) num)
+# Two in nested tuples, the context taken, between others.
+(extern (joined_cx k:num t:(nope, (gone, num)) u:num) num)
+# The name of a function and of a parameter too.
+(extern @rust aware_lib::misread::named (nope gone:num nope:nope) num)
+# With @mut, a number declared.
+(extern (halve @mut n:nope) nope)
+# What a closure gives, a text.
+(extern (word @closure f:num->nope n:num) num)
+# A reference given.
+(extern (richest cs:[coin]) coim)
+# A type of a module this one does not open.
+(extern @rust aware_lib::total (total d:dict) num)
+# A value twice.
+(foreign @clone @rust aware_lib::Twin<$a> (twin a) obj)
+# x twice.
+(extern @rust aware_lib::twin_of (twin_of x:a) (twin a))
+# The method of an impl.
+(impl (eq (twin nope)) (extern @rust aware_lib::misread::same_counts @pure (== x:(twin nope) y:(twin nope)) num))
+# A type variable whose value the function takes by reference.
+(extern (twice x:a) (a, a))
+# The same, the context taken.
+(extern (twice_cx x:a) num)
+# A type variable in a list that is no list of Tenon.
+(extern (pair x:a) [a])
+# A type variable that fits beside a number that does not.
+(extern (counted x:a n:num) (a, num))

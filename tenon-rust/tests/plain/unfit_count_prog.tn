@@ -3,3 +3,4 @@
 (def (inc k:num) k + 1)
 (print (each inc 1 2) (times inc 1 2) (added 1) (turned [1] 2) (alike 1) (depth 1))
 (mark 1)
+(print (more "a" 1 2))

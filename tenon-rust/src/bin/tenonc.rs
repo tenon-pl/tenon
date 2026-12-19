@@ -1,14 +1,14 @@
 //! `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]`: the Rust module of a program (`tenon_rust::compile`),
 //! to stdout or `OUT.rs`; `--ir` writes its IR instead, `--main` a crate's `main.rs` that runs it.
 //! `tenonc build FILE.tn [-o DIR] [--debug]`: the crate of the program in `DIR` (default `./NAME`,
-//! `NAME` the file's name without `.tn`), built by `cargo build --release` (`--debug` without
+//! `NAME` the file's name without `.tn`), built by `cargo rustc --release` (`--debug` without
 //! `--release`); the path of its executable to stdout. The program uses std and the sources of
 //! libraries it imports (files with `(crate ...)` or `(rust ...)`), each declared by its source.
 //! `tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`: the crate `NAME` (default
 //! `tenon`) in `DIR` (default `./NAME`), built the same way: `tenon` with std and the libraries
 //! the files are or import installed, their code registered by `tenon_rust::registration`.
 //! `tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`: the same libraries in the Python
-//! module `NAME` (default `tenon`; `tenon_py::module`), a crate in `DIR` built by `cargo build`;
+//! module `NAME` (default `tenon`; `tenon_py::module`), a crate in `DIR` built by `cargo rustc`;
 //! the module file, copied into `DIR` under the name Python imports, to stdout.
 //! A build's compiler errors in a call of a library's Rust function are written as the `extern`
 //! item it does not fit and why (`tenon_rust::diagnose`).
@@ -221,10 +221,12 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
     }
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let mut cmd = std::process::Command::new(&cargo);
-    cmd.args(["build", "--message-format=json"]).current_dir(&dir).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    cmd.args(["rustc", "--message-format=json"]).current_dir(&dir).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     if release {
         cmd.arg("--release");
     }
+    // `diagnose` reads whole types, which rustc cuts to the width of its messages.
+    cmd.args(["--", "--diagnostic-width=4000"]);
     let mut child = cmd.spawn().map_err(|e| Error::new(format!("cannot run {cargo}: {}", e.kind())))?;
     // Cargo's count of the compiler's errors is not the count of those written below.
     let progress = child.stderr.take().map(|err| {

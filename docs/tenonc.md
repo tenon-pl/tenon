@@ -153,6 +153,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `@literal s`, the text of a literal ([Lexical structure and syntax](syntax.md#literals) section 8) | `&str`; the result is taken as any function's (section 3.2) |
 | function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md) section 3) |
 | a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
+| a type variable `a`: a name that names no type the source sees, however it is spelled ([Lexical structure and syntax](syntax.md#types) section 4) | a type parameter `A`, by value, as compiled code holds the value (std's `List<T>` for a list, an `Rc` for a library type held in one); in `[a]`, `a?` and what a function takes or gives, as the type it stands for in the call |
 
 <details>
 <summary>Details</summary>
@@ -216,6 +217,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `[X]` | anything Rust iterates over (`IntoIterator`) whose items are what `X` is given as: a `Vec`, a slice, an `impl Iterator<Item = ..>`, a `BTreeSet`, ... |
 | `X?` | an `Option` of what `X` is given as |
 | a sum other than `X?` | the type parameter of a generic Rust function that the parameters fix (`fn last<T: Clone>(xs: &[T]) -> Option<T>`) |
+| a type with a type variable | what compiled code holds: `A` for `a`, `Option<A>` for `a?`, `tenon_std::List<A>` for `[a]`; nothing is converted |
 | tuple | a tuple, each position as in this table |
 | no declared result | `()` |
 
@@ -277,6 +279,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
   ```
 
   The errors it causes elsewhere are not written: those of the generated code, and those of every `extern` whose declaration names the type or a type variable (a call may put the type for it, as in `list.sort_by`), which are written once the type fits.
+- A name that names no type is a type variable, so a misspelled one is no error by itself: it is one where the Rust function does not fit the variable, or where the library runs in process (section [7](#unsupported)). The error names its place, and the type it may be meant for.
 - Errors elsewhere (the library's own crate does not compile, and so on) are written as rustc gives them.
 
 <details>
@@ -303,6 +306,11 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` it gives `Box<dyn Figure>`, which is not taken as text; a trait object is given in a `Box<dyn ...>` declared as a library type (tenonc.md 4) `` | gives a trait object, and the result is not declared as such a library type |
 | `` its parameter for f:num->num is a Rust closure (`impl Fn`): write @closure before it `` | takes a closure, and the parameter is not `@closure` |
 | `` its parameter for f:num->num is @closure, and the Rust function takes `i64`, not a Rust closure `` | the parameter is `@closure`, and the function takes no closure there |
+| `` its parameter for p:num->num is a tail function (`TailParam`): write @tail before it `` | takes a `TailParam`, and the parameter is not `@tail`; for one written `@closure`, `` write @tail in place of @closure `` |
+| `` its parameter for f:num->num is @tail, and the Rust function takes no tail function (`TailParam`) but one it calls itself: leave out @tail `` | takes a `Step` or `Cond` where the parameter is `@tail`; for a Rust closure, `` write @closure in place of @tail ``; for a slice of `Step`s, `` write ... after the type `` |
+| `` its parameter for f:num->num is @tail, and the Rust function takes `i64`, not a function `` | takes no function where the parameter is `@tail` |
+| `` its parameter for p:text->text is `TailParam<i64>`, and the value it is called on is held as `Arc<str>` `` | calls the `@tail` parameter on another type |
+| `` its parameter for f:num->num is a function, and the Rust function takes `i64` `` | takes no function where the parameter is one |
 | `` its parameter for f:num->num is a Rust closure the function may keep after the call ('static), which is not supported `` | takes a closure it may keep (`impl Fn(..) + 'static`) |
 | `` its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2) `` | takes a closure of another parameter type than section 3.2 takes as the declared one |
 | `` its parameter for f:num->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1) `` | takes a closure giving a type the declared result is not passed as (section 3.1) |
@@ -316,6 +324,9 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters, the run's context not counted; the function's only error |
 | `` its parameter for s:num is `&str`, which the value is not passed as (tenonc.md 3.1) `` | a parameter outside the table of section 3.1 |
 | `` its parameter for n:num is `usize`, which the value is not passed as (tenonc.md 3.1) ``, `` it gives `bool`, which is not taken as num (tenonc.md 3.2) `` | a number of another Rust type than its type's, also inside a list, an option, a tuple, a `@mut` copy or a closure (section 3.1) |
+| `` unfit/unfit.tn:12:16: ... its parameter for t:tallly takes `&Tally` for tallly, and no type of that name is known here, so it is a type variable, whose values go by value (tenonc.md 3.1); did you mean tally? `` | the declaration names a type that its source does not see, also in a list, an option, a tuple or a function, and the function takes or gives a type there that the variable does not stand for; the line starts with the place of the name |
+| `` its parameter for x:a takes `&_` for a, a type variable, whose values go by value (tenonc.md 3.1) `` | generic, and takes a reference to the value of a type variable |
+| `` it gives `Vec<i64>`, and a result with a type variable is taken only as compiled code holds it, `List<i64>` (tenonc.md 3.2) `` | gives a type with a type variable as another than compiled code holds |
 | `` it gives `i64`, which is not taken as [(text, text)] (tenonc.md 3.2) `` | a result outside the table of section 3.2; the Rust type named is the part that does not fit |
 | rustc's message | anything else |
 
@@ -467,7 +478,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 It compiles the program into a crate and builds it.
 
 - It finds the library sources that `FILE` imports (including those imported through the files it imports), installs each as a library with declarations only under its path name, counted from the directory of `FILE` as every import is, together with std, then reads and checks the program.
-- It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo build --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
+- It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo rustc --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
 - The executable runs the program, writes values to stdout by their `show`, and writes errors to stderr with exit code 1, as `tenon` does where it succeeds and where an `assert` fails (`prog.tn:6:16: MESSAGE`, the place of the `assert` in the file `tenonc` was given); a library's own failure is its message alone ([Checks and warnings](errors.md#runtime) section 2). So it does also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
@@ -540,7 +551,7 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 **Errors**
 
 - `FILE ... declare and import no library source (a file with (crate ...) or (rust ...))`: there are no libraries
-- `... does not run in process`
+- `... does not run in process`; of a type variable: `point/point.tn:9:18: point.norm: a value of type pont does not run in process: no type named pont is known here, so it is a type variable; did you mean point?`
 - `import regex: it declares a Rust library ((crate ...) or (rust ...)); only a program compiled by tenonc build, or run by the tenon tenonc tenon builds with it, imports it`: a `tenon` without the library, or the Python module, imports a library source
 - `module lib.regex is read from regex.tn, which is module regex`: `tenonc tenon lib/prog.tn lib/regex.tn`, a library given as a `FILE` and imported by a program in its directory
 - `lib/my-regex.tn: a module's name is names joined by '.', and my-regex has '-'`; `../regex.tn: a file outside the current directory has no module name`: a `FILE` whose path is no module's name
@@ -559,7 +570,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 - The libraries, the registration code and the in-process calls are as for `tenonc tenon` (section 6.2).
 - The module and the crate are named `NAME`, `tenon` when left out. When the module `tenon` is already installed in the same virtualenv, write `--name`.
-- It builds with `cargo build --release` (without `--release` under `--debug`), and needs no maturin.
+- It builds with `cargo rustc --release` (without `--release` under `--debug`), and needs no maturin.
 - The built library is copied to `DIR/NAME.pyd` (Windows) or `DIR/NAME.abi3.so`, and its path is written to stdout. Put `DIR` in `sys.path` to `import NAME`.
 
 <details>

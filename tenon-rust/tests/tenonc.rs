@@ -177,7 +177,7 @@ fn build_writes_a_crate_and_gives_its_executable() {
     let d = dir("build", &[("my_prog.tn", "(import lib2)\n(import lib)\n(add (sub 2 1) 2)\n"), ("lib.tn", LIB), ("lib2.tn", LIB2)]);
     let exe = std::env::consts::EXE_SUFFIX;
     assert_eq!(made(&d, &["build", "my_prog.tn"], &[]), format!("DIR/my_prog/target/release/my_prog{exe}\n"), "the directory is named as the file");
-    assert_eq!(read(d.join("my_prog/args")), "build --message-format=json --release");
+    assert_eq!(read(d.join("my_prog/args")), "rustc --message-format=json --release -- --diagnostic-width=4000");
     assert_eq!(
         read(d.join("my_prog/Cargo.toml")),
         format!(
@@ -188,7 +188,7 @@ fn build_writes_a_crate_and_gives_its_executable() {
     );
     assert_eq!(read(d.join("my_prog/src/main.rs")), made(&d, &["my_prog.tn", "--main"], &[]));
     assert_eq!(made(&d, &["build", "my_prog.tn", "-o", "out", "--debug"], &[]), format!("DIR/out/target/debug/my_prog{exe}\n"));
-    assert_eq!(read(d.join("out/args")), "build --message-format=json");
+    assert_eq!(read(d.join("out/args")), "rustc --message-format=json -- --diagnostic-width=4000");
     let target = d.join("elsewhere");
     assert_eq!(made(&d, &["build", "my_prog.tn"], &[("CARGO_TARGET_DIR", &target.to_string_lossy())]), format!("DIR/elsewhere/release/my_prog{exe}\n"));
 }
@@ -235,7 +235,7 @@ fn python_writes_an_extension_module() {
     assert_eq!(made(&d, &["python", "lib.tn"], &[]), format!("DIR/tenon/{}\n", file("tenon")));
     assert_eq!(made(&d, &["python", "lib.tn", "--name", "libs"], &[]), format!("DIR/libs/{}\n", file("libs")));
     assert_eq!(read(d.join("libs").join(file("libs"))), "a library", "the library built, copied");
-    assert_eq!(read(d.join("libs/args")), "build --message-format=json --release");
+    assert_eq!(read(d.join("libs/args")), "rustc --message-format=json --release -- --diagnostic-width=4000");
     assert_eq!(
         read(d.join("libs/Cargo.toml")),
         format!(

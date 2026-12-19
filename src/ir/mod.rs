@@ -18,6 +18,7 @@ pub(crate) mod own;
 mod reuse;
 mod take;
 mod text;
+mod vars;
 pub mod walk;
 
 pub use crate::host::rep::Shape;
@@ -27,6 +28,7 @@ pub use crate::types::KeptAt;
 pub use crate::types::sums::{Place, Places};
 pub use dump::{dump, dump_with, ty_text};
 pub use lint::lint;
+pub use vars::{TypeVar, type_var};
 pub(crate) use crate::sema::core::Left;
 pub(crate) use lower::{Lowered, State, pure_trait};
 pub(crate) use mono::InstKey;

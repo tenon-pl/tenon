@@ -1,0 +1,7 @@
+(import unfit_tail)
+(def @junction (apply step x) (step x))
+(def (inc n:num) n + 1)
+(print (only inc 1) (pick 1 inc inc 1) (pick_first 1 inc inc 1) (either_last 1 inc inc 1) (neither 1 inc inc 1) (mixed inc inc 1) (mixed_both inc inc 1) (only_closure inc 1))
+(print (plain inc 1) (plain_two inc inc 1) (plain_second inc inc 1) (closed inc 1) (added inc 1) (timed inc 1) (pick_text "a" inc inc 1))
+(def (same s:text) s)
+(print (only_text same "a") (added_cx inc 1) (one_mut 1) (read "a") (debugged 1 ("a", 1)) 1s3)

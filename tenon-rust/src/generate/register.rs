@@ -109,7 +109,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
     let tails = params.iter().any(|p| p.tail);
-    let rust_type = |g: &mut Gen, t: &Ty| rust_type(g, sig, t).map_err(|e| format!("{full}: {e}"));
+    let rust_type = |g: &mut Gen, t: &Ty| rust_type(g, full, sig, t);
     let taken = |g: &mut Gen, ps: &[Ty]| -> R<String> {
         let ts: Vec<String> = ps.iter().map(|t| rust_type(g, t)).collect::<R<_>>()?;
         Ok(match ts.len() {
@@ -208,14 +208,27 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     Ok(format!("fn w{n}({}) -> Result<{result}, tenon_lang::Error> {{\n{body}{end}\n}}\n", head.join(", ")))
 }
 
-/// The Rust type compiled code holds a value of type `t` of the declaration `sig` as, which `rt::Conv` converts: not of a
+/// The Rust type compiled code holds a value of type `t` of the declaration `sig` of `full` as, which `rt::Conv` converts: not of a
 /// type variable, nor holding a function or a sum whose `enum` has no `Conv` (one holding a
 /// function or a value held in an `Rc`).
-fn rust_type(g: &mut Gen, sig: &tenon_lang::Sig, t: &Ty) -> R<String> {
-    if has_vars(t) || !converts(g, t)? {
-        return Err(format!("a value of type {} does not run in process", sig.type_text(t)));
+fn rust_type(g: &mut Gen, full: Full, sig: &tenon_lang::Sig, t: &Ty) -> R<String> {
+    let error = || format!("{full}: a value of type {} does not run in process", sig.type_text(t));
+    let mut var = None;
+    t.holds(true, &mut |t| {
+        if let Ty::Var(k) = t {
+            var = Some(*k);
+        }
+        var.map(|_| true)
+    });
+    if let Some(v) = var.and_then(|k| type_var(sig, k)) {
+        let at = v.at.map(|at| format!("{at}: ")).unwrap_or_default();
+        let near = v.near.map(|n| format!("; did you mean {n}?")).unwrap_or_default();
+        return Err(format!("{at}{}: no type named {} is known here, so it is a type variable{near}", error(), v.name));
     }
-    g.rty(t)
+    if has_vars(t) || !converts(g, t)? {
+        return Err(error());
+    }
+    g.rty(t).map_err(|e| format!("{full}: {e}"))
 }
 
 /// Whether `rt::Conv` converts the Rust type of `t`.
