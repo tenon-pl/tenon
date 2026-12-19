@@ -1,0 +1,11 @@
+(import unfit_size)
+
+(def (pair n) (new_path, (sum n 1) + 1))
+(p, x) = (pair 1)
+(def (one k) (new_path))
+(def (many n) (list.map one [n]))
+(print x (sum 1 2) (bump 3) (length (many (sum 1 1))))
+w = (new_path_word)
+f = (new_path_float)
+t = (new_path_text)
+(print (sum 4 5))

@@ -272,13 +272,13 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 ```
 
 - 同一项同一原因只写一次，rustc 自己的消息不再写出。由这一项别的错误引起的错误（rustc 从 `&mut [T]` 或 `&mut str` 参数把 `@mut` 副本推成 `[T]` 或 `str`，没有变量放得下、没有函数给得出）不写出。
-- Rust 类型接不上的外部类型也这样报，写成一行，给出第一个原因：
+- Rust 类型接不上的外部类型也这样报，写成一行，给出第一个原因，大小未知的先于别的：
 
   ```text
   M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): 原因
   ```
 
-  它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型或写到类型变量的每个 `extern` 的（调用可能用这个类型代入类型变量，如 `list.sort_by`）；后者在类型接上以后再报。
+  它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型或写到类型变量的每个 `extern` 的（调用可能用这个类型代入类型变量，如 `list.sort_by`）；后者在类型接上以后再报。别的 `extern` 的错误，凡是它的 Rust 函数自己的类型说明不了的，也在那以后再报：函数的结果装着大小未知的类型时，rustc 对其中任何一个调用都说大小未知。
 - 不是类型名的名字是类型变量，所以拼错的类型名本身不是错误：Rust 函数接不上这个变量，或库要在进程里运行时（第 [7](#unsupported) 节）才报错。错误给出它的位置，和可能想写的类型。
 - 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
 

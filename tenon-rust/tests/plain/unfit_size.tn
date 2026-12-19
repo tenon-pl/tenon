@@ -1,0 +1,28 @@
+# Types of no size known when they are compiled, by each carrier, among functions that do not name them.
+
+(import num)
+(import io)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::kinds)
+
+# A path, neither Foreign nor Clone either.
+(foreign @clone @rust std::path::Path path obj)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_path) path)
+# A path, no word.
+(foreign @rust std::path::Path path_word word)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_path_word) path_word)
+# A path, no float.
+(foreign @rust std::path::Path path_float float)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_path_float) path_float)
+# A path, no text.
+(foreign @rust std::path::Path path_text str)
+# One.
+(extern @rust plain_lib::kinds::new::<u64> (new_path_text) path_text)
+# a + b.
+(extern @rust plain_lib::add (sum a:num b:num) num)
+# n + 1, which the Rust function writes to n.
+(extern @rust plain_lib::muts::bump (bump n:num) num)

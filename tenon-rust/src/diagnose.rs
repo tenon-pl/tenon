@@ -4,7 +4,7 @@
 //! reason, without the errors that follow from one already written, at the place of a name that is a
 //! type variable where that is the reason; an error in the check of a
 //! foreign type (`generate::CHECK`) as the `foreign` item whose Rust type does not fit and the
-//! first reason, without the errors the type causes elsewhere in the generated code; any other
+//! first reason, without the errors the type may cause elsewhere in the generated code; any other
 //! message as the Rust compiler renders it.
 
 use std::path::Path;
@@ -26,10 +26,12 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     let ours = |v: &Value| v["message"]["level"] == "error" && v["target"]["src_path"].as_str().is_some_and(|p| canonical(Path::new(p)) == src);
     let mut unfit: Vec<(Full, String)> = Vec::new();
     for v in messages.iter().filter(|v| ours(v)) {
-        if let Some((full, why)) = place(&v["message"], true).and_then(|at| unfit_type(&checks, at, &v["message"]))
-            && unfit.iter().all(|(f, _)| *f != full)
-        {
-            unfit.push((full, why));
+        let Some((full, why)) = place(&v["message"], true).and_then(|at| unfit_type(&checks, at, &v["message"])) else { continue };
+        match unfit.iter_mut().find(|(f, _)| *f == full) {
+            // A type without a size can implement nothing the others ask for.
+            Some((_, w)) if no_size(&v["message"]) => *w = why,
+            Some(_) => {}
+            None => unfit.push((full, why)),
         }
     }
     let mut out = String::new();
@@ -37,11 +39,11 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
     let mut named: Vec<&str> = Vec::new();
     let call_at = |at: usize| calls.iter().filter(|c| c.span.0 <= at && at <= c.span.1).min_by_key(|c| c.span.1 - c.span.0);
     let label = |m: &Value| primary(m).and_then(|s| s["label"].as_str().map(String::from)).unwrap_or_default();
-    let counts = |whys: &[String]| whys.iter().any(|w| w.contains(COUNT));
+    let counts = |r: &Reasons<String>| r.whys.iter().any(|w| w.contains(COUNT));
     // With another number of parameters each is taken for the next one's.
     let miscounted = |m: &Value| {
         let (at, c) = place(m, true).and_then(|at| Some((at, call_at(at)?)))?;
-        counts(&explained(c, at, m, &label(m)).0).then_some(&*c.name)
+        counts(&explained(c, at, m, &label(m))).then_some(&*c.name)
     };
     let miscounted: Vec<&str> = messages.iter().filter(|v| ours(v)).filter_map(|v| miscounted(&v["message"])).collect();
     let mut errors = 0;
@@ -60,13 +62,13 @@ pub fn diagnose(json: &str, src: &Path, text: &str) -> (String, usize) {
             (None, Some(c)) if unfit.iter().any(|(f, _)| names_type(c.sig, *f)) => continue,
             (None, Some(c)) if at.is_some_and(|at| at > c.end) && named.contains(&&*c.name) => continue,
             (None, Some(c)) if at.is_none_or(|at| at <= c.end) => {
-                let (whys, follows) = explained(c, at.unwrap_or(0), m, &label(m));
+                let r = explained(c, at.unwrap_or(0), m, &label(m));
                 let first = !named.contains(&&*c.name);
-                if follows && !first || miscounted.contains(&&*c.name) && !(first && counts(&whys)) {
+                if r.follows && !first || miscounted.contains(&&*c.name) && !(first && counts(&r)) || !r.told && !unfit.is_empty() {
                     continue;
                 }
                 named.push(&c.name);
-                whys.into_iter().map(|w| w + "\n").collect()
+                r.whys.into_iter().map(|w| w + "\n").collect()
             }
             _ if ours(v) && !unfit.is_empty() => continue,
             _ if error && m["spans"].as_array().is_some_and(|s| s.is_empty()) => continue,
@@ -147,7 +149,7 @@ fn unfit_type(checks: &[Check], at: usize, m: &Value) -> Option<(Full, String)> 
         "E0106" | "E0107" | "E0261" => format!("its type arguments or lifetimes are not those it takes ({msg})"),
         "E0573" => format!("it is no type ({msg})"),
         "E0782" => format!("it is a trait, whose objects are declared as a `Box<dyn ...>` ({msg})"),
-        "E0277" if msg.starts_with("the size for values of type") => format!("its size is not known when it is compiled, so it is declared as a `Box<...>` of it ({msg})"),
+        _ if no_size(m) => format!("its size is not known when it is compiled, so it is declared as a `Box<...>` of it ({msg})"),
         "E0080" => format!("its values are named `{}` (`Foreign::NAME`)", msg.rsplit_once(": ").map_or(msg, |(_, n)| n)),
         _ => msg.to_string(),
     };
@@ -157,6 +159,11 @@ fn unfit_type(checks: &[Check], at: usize, m: &Value) -> Option<(Full, String)> 
 /// The error that the foreign type `c` checks has the Rust type of `first`.
 fn one_type(first: &Check, c: &Check) -> String {
     format!("{}: its Rust type {} is that of {}, {}, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used", c.full, c.path, first.full, first.path)
+}
+
+/// Whether the compiler's error `m` is that a type has no size known when it is compiled.
+fn no_size(m: &Value) -> bool {
+    m["code"]["code"] == "E0277" && m["message"].as_str().is_some_and(|m| m.starts_with("the size for values of type"))
 }
 
 /// `(foreign [@clone] NAME CARRIER)`.
@@ -531,18 +538,27 @@ fn parameter_at_fault(sig: &Sig, p: &Param, ty: &Ty, param: &str, takes: &RustTy
     variable_at_fault(sig, &[ty], takes, given, &format!("{param} takes")).or_else(known)
 }
 
-/// The message of the compiler's error `m` at byte `at` inside the call `c`, `label` what it says
-/// there, and whether it follows from another error of the call: a copy of a `@mut` argument
-/// inferred as `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds
-/// and no function gives; or the result of a function whose `@tail` parameters are not those declared.
-fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<String>, bool) {
-    let (whys, follows) = reasons(c, at, m, label);
+/// The reasons an error of a call gives, and whether it may follow from another error.
+struct Reasons<T> {
+    whys: Vec<T>,
+    /// It follows from another error of the call: a copy of a `@mut` argument inferred as `[T]` or `str` from
+    /// a `&mut [T]` or `&mut str` parameter, which no variable holds and no function gives; or the result of a
+    /// function whose `@tail` parameters are not those declared.
+    follows: bool,
+    /// The reasons are told by the types of the Rust function itself. Others, in the compiler's words or of what
+    /// it cannot infer, may come from the types around the call, such as a library type that does not fit.
+    told: bool,
+}
+
+/// The messages of the compiler's error `m` at byte `at` inside the call `c`, `label` what it says there.
+fn explained(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<String> {
+    let Reasons { whys, follows, told } = reasons(c, at, m, label);
     let head = format!("{}: the Rust function {} does not fit the declaration {}", c.name, c.path, written(c.sig));
-    (whys.into_iter().map(|Why(at, why)| format!("{}{head}: {why}", at.map(|at| format!("{at}: ")).unwrap_or_default())).collect(), follows)
+    Reasons { whys: whys.into_iter().map(|Why(at, why)| format!("{}{head}: {why}", at.map(|at| format!("{at}: ")).unwrap_or_default())).collect(), follows, told }
 }
 
 /// The reasons `explained` writes.
-fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<Why>, bool) {
+fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> Reasons<Why> {
     let sig = c.sig;
     let msg = m["message"].as_str().unwrap_or_default();
     let code = m["code"]["code"].as_str().unwrap_or_default();
@@ -600,7 +616,7 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<Why>, bool) {
         let of = |(k, t): (usize, &RustType)| param_of(sig, k).and_then(|p| parameter_at_fault(sig, p, &p.ty, &shown(p), t, given.get(k)));
         let whys: Vec<Why> = takes.iter().enumerate().filter_map(of).collect();
         if !whys.is_empty() {
-            return (whys, false);
+            return Reasons { whys, follows: false, told: true };
         }
     }
     let of_context = passed().or(expected_ty).is_some_and(is_context);
@@ -627,8 +643,9 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<Why>, bool) {
         None
     };
     if let Some(why) = fault {
-        return (vec![why], of_copy);
+        return Reasons { whys: vec![why], follows: of_copy, told: true };
     }
+    let mut told = true;
     let why = if of_context {
         format!("{COUNT} {} (it takes {})", params().count(), params().count() - 1)
     } else if let (Some((t, _)), true) = (&named, missing) {
@@ -693,18 +710,22 @@ fn reasons(c: &Call, at: usize, m: &Value, label: &str) -> (Vec<Why>, bool) {
             not_taken(ty)
         }
     } else if let (true, Some(_)) = (matches!(code, "E0282" | "E0283" | "E0284"), at_param) {
+        told = false;
         format!("it is generic, and rustc cannot infer the Rust type of {param}: write @rust TYPE before the parameter, or its type arguments on the path (`@rust PATH::<T>`) (tenonc.md 3.1)")
     } else if matches!(code, "E0282" | "E0283" | "E0284") && params().any(|p| p.rust.is_none() && !matches!(p.ty, Ty::Fn(..))) {
+        told = false;
         String::from("it is generic, and rustc cannot infer its type arguments: write them on the path (`@rust PATH::<T>`), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1)")
     } else if matches!(code, "E0282" | "E0283" | "E0284") {
+        told = false;
         String::from("it is generic: write its type arguments on the path (`@rust PATH::<T>`)")
     } else if matches!(code, "E0515" | "E0597" | "E0716" | "E0505" | "E0499" | "E0502") {
         format!("its result borrows a parameter, which is not supported ({msg})")
     } else {
+        told = false;
         format!("{msg}{}", if label.is_empty() { String::new() } else { format!(": {label}") })
     };
     let unsized_ty = |t: &str| t == "str" || t.starts_with('[');
     let given = why.strip_prefix("it gives `").and_then(|w| w.split_once('`')).map(|(t, _)| t);
-    let follows = (code == "E0277" && msg.starts_with("the size for values of type")) || (code == "E0599" && msg.contains(" exists for struct `Formed<")) || given.is_some_and(|t| unsized_ty(t) || t.starts_with("tenon_lang::Tail<") || t.starts_with("Tail<")) || why.contains("gives a `Tail`");
-    (vec![why.into()], follows)
+    let follows = no_size(m) || (code == "E0599" && msg.contains(" exists for struct `Formed<")) || given.is_some_and(|t| unsized_ty(t) || t.starts_with("tenon_lang::Tail<") || t.starts_with("Tail<")) || why.contains("gives a `Tail`");
+    Reasons { whys: vec![why.into()], follows, told }
 }

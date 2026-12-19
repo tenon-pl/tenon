@@ -561,6 +561,19 @@ fn a_rust_type_that_does_not_fit_its_declaration_is_named() {
     );
 }
 
+/// The compiler says of every call of a function whose result holds the type that its size is not known.
+#[test]
+fn a_rust_type_without_a_size_is_the_one_error_of_it() {
+    let unfit = |name: &str, written: &str| format!("unfit_size.{name}: the Rust type std::path::Path does not fit the declaration (foreign {written}): its size is not known when it is compiled, so it is declared as a `Box<...>` of it (the size for values of type `[u8]` cannot be known at compilation time)");
+    let types = [unfit("path", "@clone path obj"), unfit("path_word", "path_word word"), unfit("path_float", "path_float float"), unfit("path_text", "path_text str")];
+    let bump = "unfit_size.bump: the Rust function plain_lib::muts::bump does not fit the declaration (bump n:num) num: its parameter for n:num is `&mut i64`: write @mut before it (tenonc.md 3.1)".to_string();
+    let mut errors = tenonc_errors("build", "tests/plain/unfit_size_prog.tn", "unfit_size_prog");
+    errors.sort();
+    let mut all: Vec<String> = types.into_iter().chain([bump]).collect();
+    all.sort();
+    assert_eq!(errors, all);
+}
+
 #[test]
 fn library_types_of_one_rust_type_do_not_run_in_process() {
     let same = |name: &str, path: &str, first: &str, first_path: &str| format!("same.{name}: its Rust type {path} is that of {first}, {first_path}, and in process a Rust type holds the values of one library type (tenonc.md 4): declare it once, and import that source where it is used");

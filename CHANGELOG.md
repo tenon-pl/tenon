@@ -10,6 +10,8 @@
   `extern`, a trait written twice at an `extern` that names it. A function declared twice, a name that needs
   `@rust PATH`, a trait without one and code that does not fit its declaration had no place. `Error::message` no longer
   holds the source and the line; `Error::position` does.
+- `tenonc` leaves out the errors of calls that a library type without a size causes (`@clone @rust std::path::Path`),
+  and says of such a type that its size is not known, whatever its carrier.
 - A tag or a field written twice, a field without a name among named ones, a sum type written in a type, and the arguments
   of an unknown type are errors at that word, not after it.
 - A name in an `extern` that names no type, such as a misspelled one, is named where the Rust function does not fit it,

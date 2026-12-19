@@ -272,13 +272,13 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 ```
 
 - It is written once per item per reason, and rustc's own message is not written again. Errors that follow from another of the item (a `@mut` copy rustc takes for `[T]` or `str` from a `&mut [T]` or `&mut str` parameter, which no variable holds and no function gives) are not written.
-- A foreign type whose Rust type does not fit is written the same way, as one line with the first reason:
+- A foreign type whose Rust type does not fit is written the same way, as one line with the first reason, that its size is not known before any other:
 
   ```text
   M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): REASON
   ```
 
-  The errors it causes elsewhere are not written: those of the generated code, and those of every `extern` whose declaration names the type or a type variable (a call may put the type for it, as in `list.sort_by`), which are written once the type fits.
+  The errors it causes elsewhere are not written: those of the generated code, and those of every `extern` whose declaration names the type or a type variable (a call may put the type for it, as in `list.sort_by`), which are written once the type fits. So is, of any other `extern`, an error that its Rust function's own types do not explain: rustc says of any call in a function whose result holds a type without a size that the size is not known.
 - A name that names no type is a type variable, so a misspelled one is no error by itself: it is one where the Rust function does not fit the variable, or where the library runs in process (section [7](#unsupported)). The error names its place, and the type it may be meant for.
 - Errors elsewhere (the library's own crate does not compile, and so on) are written as rustc gives them.
 
