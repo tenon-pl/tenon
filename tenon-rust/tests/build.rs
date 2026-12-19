@@ -521,7 +521,7 @@ fn types_of_each_carrier_are_passed_and_given_in_every_place() {
         ([ab, ab], (0.5, ab), 3) abab 0.5 3 (Tick(4), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, [Tick(4)]) 19 [(, 0), (n, 1), (nn, 2)]\n{a: Tick(4)} 5\n\
         Tick(5) Tick(4) (3, 4.5) (AB, one two!) (Tick(0), [Tick(0), Tick(1), Tick(4)]) [Tick(2), Tick(1), Tick(0)] ([(Tick(4), one two)], none) 2\n\
         [Tick(1), Tick(2)] Tick(12) 2 2.0 [Tick(5)] [Tick(5), Tick(4)] [] Tick(5) Tick(1)\n\
-        Tick(12) [Tick(3), Tick(4), Tick(5)] [Tick(1), Tick(2)] (box Tick(4)) (box [Tick(4)]) 1 1 Tick(2)\n8 8 4 6\n[6, 7]\n[80, none] 4464\n";
+        Tick(12) [Tick(3), Tick(4), Tick(5)] [Tick(1), Tick(2)] (box Tick(4)) (box [Tick(4)]) 1 1 Tick(2)\n8 8 4 6\n[6, 7]\n[80, none] 4464 (b, a) [c]\n";
     let (_, exe) = build("carried_prog");
     assert_eq!(failing(&exe, &[]), format!("{CARRIED}-1 is below 0\n"));
     let carried = "the Rust function aware_lib::carried";

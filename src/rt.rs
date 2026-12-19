@@ -886,7 +886,7 @@ impl<'a, T> Given<'a, Option<Rc<T>>> for Option<T> {
 
 /// A Rust value made of the compiled value `x`, owned, which a Rust library function borrows as
 /// `&mut` (`@mut`) and `Out` makes a compiled value again after the call: a number as it is,
-/// a text as `String` or `PathBuf`, a foreign value held in an `Rc`
+/// a text as `Arc<str>`, `String` or `PathBuf`, a foreign value held in an `Rc`
 /// taken out (the error `NAME takes ...` where it is shared), one stored directly as it is, and
 /// the options and tuples of those; a library type implements it for its own types (std's
 /// lists).
@@ -916,6 +916,7 @@ owned! {
     i32 => i32, |x| x;
     f32 => f32, |x| x;
     f64 => f64, |x| x;
+    Arc<str> => Arc<str>, |x| x;
     Arc<str> => String, |x| x.to_string();
     Arc<str> => std::path::PathBuf, |x| std::path::PathBuf::from(&*x);
 }

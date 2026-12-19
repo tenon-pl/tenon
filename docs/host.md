@@ -1652,7 +1652,7 @@ let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **`@mut` parameters**
 
 - The argument is taken (the ownership pass treats a `@mut` parameter of a declaration-only library as taken, whatever its type), and made a Rust value inside the argument itself: `{ mut_argJ = rt::Owned::owned(x, "M.NAME")?; &mut mut_argJ }` for the `J`th `@mut` parameter (from 0), so rustc reads the type of `mut_argJ` from the function's parameter and the build's errors name the parameter.
-- `rt::Owned` makes a number one of the Rust number types `Pass` makes, a text a `String` or `PathBuf`, a foreign value held in an `Rc` its `T` by `Rc::try_unwrap` (the error of section 4 where shared), one stored directly as it is, and the options and tuples of those; std makes a list a `Vec` of such elements.
+- `rt::Owned` makes a number one of the Rust number types `Pass` makes, a text an `Arc<str>`, `String` or `PathBuf`, a foreign value held in an `Rc` its `T` by `Rc::try_unwrap` (the error of section 4 where shared), one stored directly as it is, and the options and tuples of those; std makes a list a `Vec` of such elements.
 - The call is a block declaring each `mut_argJ` (`let mut mut_arg0; let mut mut_arg1;`); after the call `rt::Out` makes the compiled value of each: the block gives them where the declared result is only those values (`let _: () = CALL;`; the one value itself where there is one), else the tuple of the function's result and them.
 
 **Results**

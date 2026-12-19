@@ -148,6 +148,14 @@
 # The height of l.
 (extern (height l:level) num)
 
+# A name, a text held as compiled code holds a text.
+(foreign @rust std::sync::Arc<str> name str)
+(impl (show name) (extern @rust tenon_lang::rt::display @pure (show n:name) text))
+# The name s.
+(extern @rust aware_lib::carried::name (name_of s:text) name)
+# s, and n as a text: each takes the other's place.
+(extern (rename @mut n:name @mut @rust std::sync::Arc<str> s:text) (name, text))
+
 # A port, a u16 by another name.
 (foreign @rust aware_lib::carried::Port port word)
 (impl (show port) (extern @rust tenon_lang::rt::display @pure (show p:port) text))

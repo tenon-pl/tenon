@@ -1652,7 +1652,7 @@ let l7: tenon_std::List<i64> = rt::wrap(rt::host(cx, tenon_std::list::distinct, 
 **`@mut` 参数**
 
 - 实参被拿走（所有权那一遍把只有声明的库的 `@mut` 参数当作拿走，不论类型），在实参本身里做成 Rust 值：第 `J` 个 `@mut` 参数（从 0 数）是 `{ mut_argJ = rt::Owned::owned(x, "M.NAME")?; &mut mut_argJ }`，所以 rustc 从函数的参数读出 `mut_argJ` 的类型，构建的错误也指得出是哪个参数。
-- `rt::Owned` 把数做成 `Pass` 做的某种 Rust 数类型，文本做成 `String` 或 `PathBuf`，存在 `Rc` 里的外部值经 `Rc::try_unwrap` 做成它的 `T`（共享着时是第 4 节的错误），直接存的照原样，以及它们的 option 和元组；std 把列表做成这种元素的 `Vec`。
+- `rt::Owned` 把数做成 `Pass` 做的某种 Rust 数类型，文本做成 `Arc<str>`、`String` 或 `PathBuf`，存在 `Rc` 里的外部值经 `Rc::try_unwrap` 做成它的 `T`（共享着时是第 4 节的错误），直接存的照原样，以及它们的 option 和元组；std 把列表做成这种元素的 `Vec`。
 - 调用是一个声明各个 `mut_argJ` 的块（`let mut mut_arg0; let mut mut_arg1;`）；调用之后 `rt::Out` 把每个做成编译后的值：声明的结果只有这些值时块给出它们（`let _: () = CALL;`；只有一个时就是那个值），否则给出函数的结果和它们的元组。
 
 **结果**

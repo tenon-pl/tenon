@@ -299,3 +299,11 @@ pub fn refs(ts: Vec<&Tick>) -> i64 {
 pub fn written(t: &dyn std::fmt::Debug) -> String {
     format!("{t:?}")
 }
+
+pub fn name(s: &str) -> Arc<str> {
+    s.into()
+}
+
+pub fn rename(n: &mut Arc<str>, t: &mut Arc<str>) {
+    std::mem::swap(n, t);
+}
