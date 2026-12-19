@@ -631,6 +631,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - A host's entry point calls it first and panics on failure.
 - Calling `install` again with the same set of libraries (compared by library names in order) does nothing and gives the first call's result; another set is an error.
 - When an item in a source is misread (`extern` declarations, `foreign` items, `trait` items, ...) or the source of an opened module has a check error, `install` returns an error.
+- A release build whose libraries all have code does not read the sources no program needs: an error of such a source is given where a program imports it. A host tests its libraries in a debug build or with `check`, which read every source (below).
 
 **`check(libs)`**
 
@@ -646,17 +647,33 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - What it does, in order:
   1. checks names, imports, the Rust types and their paths (the errors that start with `library NAME:` in the table under **Errors** below);
   2. builds the registry (leaked as `&'static`);
-  3. reads the sources in dependency order: foreign types, type definitions, notations, traits, types, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude. A table asked for while it is read, which would wait for itself, is an `install` error instead: `the prelude is needed while it is read`.
+  3. reads the sources in dependency order: foreign types, type definitions, notations, types, traits, `extern` declarations together with their code (checking each way the code must match the declaration), the prelude. A table asked for while it is read, which would wait for itself, is an `install` error instead: `the prelude is needed while it is read`.
 - Who installs what: the language-file tests of `tenon-lang` and `tests/host.rs` install `[std, toy]`; the unit tests install `[std, table]`; `tests/bare.rs` installs only one library without std (section 5.1).
 - `installed()` gives the registry `Registry`; when nothing is installed it panics.
 - The registry is set before code is checked; when the check fails, the registry stays and `install` returns an error.
+
+**When a source is read**
+
+- A debug build, and any build where a library is registered without code (`Library::declared`), reads the declarations of every source at `install`.
+- A release build whose libraries all have code reads at `install` only:
+  - the sources every program opens;
+  - those that declare something that holds in every program, whether it imports them or not: a notation (`@written`), the type `@rust Option`, a trait `@equality`, `@order` or `@display`;
+  - those that one of these needs: it imports them, or writes the whole name of their module before a name (`std.num.num`).
+- Every other source is only searched for these attributes. The first import that reaches it reads it, after the sources it needs: the import of a program, of a file, of a session or of another source that is read. It is read once for the process; several threads may import at the same time.
+- Programs mean the same, print the same and give the same errors either way. An error that names what a program could import also knows the functions and types of the sources not read: it looks in their texts.
+- `Registry::builtins`, `Registry::module_listing` and `ir::module_externs` first read the sources they tell about.
+- Where the errors of a source not read at `install` are given:
+  - an error in one source (an item misread, an import of no registered source, an `extern` without code or with code that does not fit, a foreign type without its Rust type) is given by each import that reaches the source, at its place in the source; one without a place there is at the import. An import of other sources does not give it;
+  - an error about two sources (an import cycle, a Rust type registered for a name both declare) is given by the import that reads the second. Two notations that clash, two types `@rust Option` and two traits of one role are always errors of `install`;
+  - code registered for `SOURCE.NAME` that the source does not declare is an error of the import that reads `SOURCE`; a Rust type or code that fits no source of the library is one of the import that reads the last source of the library;
+  - the names of modules and what `opens` names are always checked by `install`.
 
 **When the methods of an `impl` are read**
 
 - A method of an `impl` that does not fit its trait is an error of the library's source, whether or not a program uses the `impl`: its parameters, result, `@pure`, attributes, `where`, code and Rust path are checked with it.
 - `install` reads the `impl`s of the sources every program opens (an error is `lib/w.tn:5:16: ...`). Those of any other source are read where a program imports it.
 - A release build whose libraries all have code starts faster: of an `impl` whose methods are all `extern`, in a source every program opens, `install` reads the head, the names and number of the methods, and each `extern`'s name, `@rust` path and `where`. The rest is read when a method of it is first used, with the names as they were when the `impl` was read.
-- There, a method that does not fit fails when a program calls it, with the error `install` gives in a debug build. `ir::lower`, `ir::compile` and `check` read every method first, and give the error. A host tests its libraries in a debug build or with `check`.
+- There, a method that does not fit fails when a program calls it, with the error `install` gives in a debug build. `ir::lower`, `ir::compile` and `check` read every method first, and give the error.
 - Things that list method declarations by name or module (`ir::extern_methods`, `ir::module_externs`, `:browse` of `tenon repl`) read them all first, in the order the `impl`s were read.
 
 **`check(libs)`**
@@ -1172,7 +1189,7 @@ A host looks at function bodies and lists modules only through views; it does no
 
 - Names are written the way the program sees them ([Names and modules](modules.md#printing-names) section 6).
 - A session's `show()` (section 6) writes the program so far, one item per line.
-- `Registry::builtins()` is all builtin functions, sorted by `Builtin::id` (`Builtin`'s `name`, `module` (`Sym`), `sig`, `id`, `typed()`).
+- `Registry::builtins()` is all builtin functions, sorted by `Builtin::id`, their place in the order the sources were read, which stays the same for the process; a source not read yet is read first, and one with an error is left out (`Builtin`'s `name`, `module` (`Sym`), `sig`, `id`, `typed()`).
 
 </details>
 

@@ -440,7 +440,7 @@ impl Space {
     /// The modules whose `@export` definitions count at the sites of `m`: those its own text opens by an
     /// import, and those every program opens unless `m` is a registered source, which opens only what it imports.
     pub(crate) fn opened_by(&self, m: Sym) -> Vec<Sym> {
-        let opens = crate::host::registry::installed().source(m.as_str()).is_none();
+        let opens = crate::host::registry::installed().source(m).is_none();
         let all = core().iter().copied().filter(|_| opens);
         all.chain(self.opened_at.iter().filter(|(by, ..)| *by == m).map(|(_, o, _)| *o)).collect()
     }
@@ -599,7 +599,7 @@ impl Space {
 
     /// Whether the module `m` has the name `n`: a built-in declared there, or a definition.
     pub fn has(&self, m: Sym, n: Sym) -> bool {
-        self.defines(m, n) || self.is_loaded(m) && crate::host::builtins::modules_of(n).contains(&m)
+        self.defines(m, n) || self.is_loaded(m) && crate::host::builtins::index(Full::new(m, n)).is_some()
     }
 
     /// Whether this is the space of a program that has imported, defined and declared nothing yet,
@@ -840,7 +840,7 @@ impl Space {
 
     /// The names of the module `m`, built in or defined, in the order of their texts.
     fn members(&self, m: Sym) -> Vec<Sym> {
-        let mut out: Vec<Sym> = crate::host::builtins::all().iter().filter(|s| m == s.module.as_str() && !s.is_op()).map(|s| s.name).collect();
+        let mut out: Vec<Sym> = crate::host::builtins::all().filter(|s| m == s.module && !s.is_op()).map(|s| s.name).collect();
         out.extend(self.defined.iter().filter(|(n, ms)| ms.contains(&m) && !self.holds(m, **n)).map(|(n, _)| *n));
         out.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         out
@@ -911,9 +911,9 @@ impl Space {
             return Some(format!("{s} is not opened: write {}", self.shown_full(Full::new(m, s))));
         }
         let s = Sym::find(n)?;
-        let declared = crate::host::builtins::modules_of(s).iter().copied().find(|m| !self.is_loaded(*m));
-        let defined = || crate::host::registry::installed().sources().filter(|r| r.items.defines(&s)).map(|r| Sym::of(r.module)).find(|m| !self.is_loaded(*m));
-        let m = declared.or_else(defined)?;
+        let unread = || crate::host::registry::installed().sources().filter(|r| !self.is_loaded(r.module));
+        let with = |has: &dyn Fn(&crate::host::registry::Items) -> bool| unread().find(|r| r.items_if_read().is_some_and(has)).map(|r| r.module);
+        let m = with(&|i| i.declares_extern(s)).or_else(|| with(&|i| i.defines(&s)))?;
         Some(format!("{s} is {}, which this program does not import: (import {m})", self.shown_full(Full::new(m, s))))
     }
 }
@@ -950,7 +950,7 @@ pub(crate) fn not_imported(w: &str, known: &[Sym]) -> Option<String> {
 
 /// The registered module written `w` that `read` tells is not read in, where there is one.
 pub(crate) fn unread(w: &str, read: impl Fn(Sym) -> bool) -> Option<Sym> {
-    let all: Vec<Sym> = crate::host::registry::installed().sources().map(|s| Sym::of_static(s.module)).filter(|m| !read(*m)).collect();
+    let all: Vec<Sym> = crate::host::registry::installed().sources().map(|s| s.module).filter(|m| !read(*m)).collect();
     by_tail(w, Sym::EMPTY, all, |_| true).first().copied()
 }
 
@@ -1083,7 +1083,7 @@ pub(crate) fn types_at_here(m: Sym, n: Sym) -> Vec<Sym> {
     }
     let found = |s: &Space| s.at(m, |o| s.has_kind(o, n, false));
     let installed = || {
-        let all = crate::host::registry::installed_now().map_or_else(Vec::new, |r| r.sources().map(|s| Sym::of_static(s.module)).collect());
+        let all = crate::host::registry::installed_now().map_or_else(Vec::new, |r| r.sources().map(|s| s.module).collect());
         by_tail(&m, Sym::EMPTY, all, |o| crate::types::has_foreign(o, n))
     };
     PARSED.with(|p| match p.try_borrow().as_deref() {

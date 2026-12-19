@@ -27,9 +27,10 @@ pub fn parse(text: &'static str, module: &'static str) -> Result<Vec<Sig>, Strin
         if let Some((k, e)) = items.read.iter().enumerate().find(|(k, e)| items.read[..*k].iter().any(|d| d.name == e.name)) {
             return Err(CheckError::from(format!("line {}: {} is declared twice", items.externs[k].line, e.name)));
         }
-        let source: &'static Source = Box::leak(Box::new(Source { library: "", name: module, module, text, about: "", file: None, items }));
+        let module = Sym::of_static(module);
+        let source: &'static Source = Box::leak(Box::new(Source::alone(module, text, items)));
         let own = crate::types::declared::of_source(source)?;
-        crate::types::declared::reading_opens(Sym::of_static(module), Some(own.into()), source.items.opens.as_slice().into(), || sigs_read(source))
+        crate::types::declared::reading_opens(module, Some(own.into()), source.items()?.opens.as_slice().into(), || sigs_read(source))
     };
     let line = |e: CheckError| match e.place().and_then(|w| w.position()) {
         Some(at) => format!("line {}: {}", at.line(), e.message()),
@@ -41,7 +42,7 @@ pub fn parse(text: &'static str, module: &'static str) -> Result<Vec<Sig>, Strin
 /// The declarations of the `extern` items of the source `s` (`parse`), each with its full name; `install`
 /// checks that no name is declared twice.
 fn sigs_read(s: &Source) -> Result<Vec<(Sig, Full)>, CheckError> {
-    let (items, module) = (&s.items, Sym::of_static(s.module));
+    let (items, module) = (s.items()?, s.module);
     let mut out: Vec<(Sig, Full)> = Vec::with_capacity(items.read.len());
     let mut types = FastMap::with_capacity_and_hasher(items.read.len(), Default::default());
     for (item, decl) in items.externs.iter().zip(&items.read) {
@@ -317,58 +318,51 @@ pub(crate) fn operator(name: &str, n: usize, module: Sym, declared: impl Fn(bool
     }
 }
 
-/// Every declaration, in the order of the sources, and the position of each by its full name,
-/// and by its name in no module where no other module declares it.
-type Table = (Vec<Sig>, Vec<Full>, FastMap<Full, usize>);
+/// The built-in functions the sources read declare, each at the place of its `Builtin::id`.
+static BUILTINS: super::registry::List<Builtin> = super::registry::List::new();
 
-static TABLE: super::registry::Table<Table> = super::registry::Table::new("the table of declarations", || {
-    let mut sigs = Vec::new();
-    let mut fulls = Vec::new();
-    for s in super::registry::installed().sources() {
-        for (sig, full) in crate::types::declared::reading(Sym::of_static(s.module), None, || sigs_read(s))? {
-            sigs.push(sig);
-            fulls.push(full);
+/// The functions of the sources read together.
+struct Named {
+    /// The place of each by its full name.
+    at: FastMap<Full, usize>,
+    /// For each name, the modules that declare a function of it, those of the sources read before too.
+    modules: FastMap<Sym, Vec<Sym>>,
+}
+
+static NAMED: super::registry::List<Named> = super::registry::List::new();
+
+/// The built-in functions the sources `new` declare, each with the code registered for it, to be added
+/// (`add_declared`).
+pub(crate) fn read_declared(new: &[&'static Source]) -> Result<Vec<Builtin>, CheckError> {
+    let (reg, from) = (super::registry::installed(), BUILTINS.len());
+    let mut out: Vec<Builtin> = Vec::new();
+    for s in new {
+        for (sig, full) in crate::types::declared::reading(s.module, None, || sigs_read(s))? {
+            out.push(Builtin::declared(sig, from + out.len(), reg.implementation(full).unwrap_or(Impl::Missing)));
         }
     }
-    let mut index: FastMap<Full, usize> = FastMap::default();
-    index.extend(sigs.iter().enumerate().map(|(i, s)| (s.full_name(), i)));
-    let mut count: FastMap<Sym, usize> = Default::default();
-    sigs.iter().for_each(|s| *count.entry(s.name).or_default() += 1);
-    for (i, s) in sigs.iter().enumerate() {
-        if count[&s.name] == 1 {
-            index.insert(Full::new(Sym::EMPTY, s.name), i);
-        }
+    Ok(out)
+}
+
+/// Adds the functions `new` after those of the sources read before.
+pub(crate) fn add_declared(new: Vec<Builtin>) {
+    let mut modules: FastMap<Sym, Vec<Sym>> = FastMap::default();
+    for b in &new {
+        modules.entry(b.name).or_insert_with(|| modules_of(b.name).to_vec()).push(b.module);
     }
-    Ok((sigs, fulls, index))
-});
-
-/// The declarations of the installed sources, or the error of reading them.
-pub(crate) fn read_table() -> Result<(), CheckError> {
-    TABLE.get().as_ref().map(|_| ()).map_err(CheckError::clone)
+    let named = Named { at: new.iter().map(|b| (b.sig.full_name(), b.id)).collect(), modules };
+    BUILTINS.add(new);
+    NAMED.add(vec![named]);
 }
 
-fn table() -> &'static Table {
-    TABLE.get().as_ref().expect("install reads the declarations")
-}
-
-/// The full name of each of `all`.
-pub(crate) fn fulls() -> &'static [Full] {
-    &table().1
-}
-
-/// The modules that declare a built-in function `n`.
+/// The modules read that declare a built-in function `n`.
 pub fn modules_of(n: Sym) -> &'static [Sym] {
-    static MODULES: super::registry::Table<FastMap<Sym, Vec<Sym>>> = super::registry::Table::new("the modules of each name", || {
-        let mut m: FastMap<Sym, Vec<Sym>> = Default::default();
-        all().iter().for_each(|s| m.entry(s.name).or_default().push(s.module));
-        Ok(m)
-    });
-    MODULES.get().as_ref().ok().and_then(|m| m.get(&n)).map_or(&[], Vec::as_slice)
+    NAMED.iter().filter_map(|b| b.modules.get(&n)).last().map_or(&[], Vec::as_slice)
 }
 
-/// Every built-in function, in the order of the sources.
-pub fn all() -> &'static [Sig] {
-    &table().0
+/// The declaration of every built-in function of the sources read, in the order read.
+pub fn all() -> impl Iterator<Item = &'static Sig> {
+    builtins().map(|b| &b.sig)
 }
 
 /// The built-in function of the full name `name`, or of the name where only one module
@@ -396,12 +390,19 @@ impl std::ops::Deref for SigOf {
 
 /// The position of the built-in function `name` (`get`) in `all`.
 pub fn index(name: Full) -> Option<usize> {
-    table().2.get(&name).copied()
+    #[cfg(test)]
+    if name.module.is_empty() {
+        let [m] = modules_of(name.name) else { return None };
+        return index(Full::new(*m, name.name));
+    }
+    NAMED.iter().find_map(|b| b.at.get(&name).copied())
 }
 
-/// The names of the built-in functions a call writes by name, for error messages.
+/// The names of the functions the installed sources declare `extern` that a call writes by name, also of sources
+/// no program read, for error messages.
 pub fn names() -> impl Iterator<Item = &'static str> {
-    all().iter().filter(|s| !s.is_op()).map(|s| s.name.as_str())
+    let read = super::registry::installed().sources().filter_map(Source::items_if_read).flat_map(|i| &i.read);
+    read.map(|e| e.name.as_str()).filter(|n| !crate::parse::lexer::is_operator_name(n))
 }
 
 /// How a built-in function runs.
@@ -574,7 +575,7 @@ pub struct Builtin {
     pub name: Sym,
     pub module: Sym,
     pub sig: Sig,
-    /// Its position in `BUILTINS`, for tables a library keeps beside it.
+    /// Its place among those of the sources read, which it keeps, for tables a library keeps beside them.
     pub id: usize,
     pub(crate) imp: Impl,
     /// Its signature has constraints, so a call passes dictionaries.
@@ -591,6 +592,22 @@ pub struct Builtin {
 }
 
 impl Builtin {
+    /// The built-in of the number `id` that the `extern` item declared `sig` is, run by `imp`.
+    fn declared(sig: Sig, id: usize, imp: Impl) -> Builtin {
+        let each = sig.each().map(|_| sig.params.len() - 1);
+        let value = |i: usize| sig.param(i).is_some_and(|p| !matches!(p.ty, Ty::Fn(..))) && each.is_none_or(|e| i < e);
+        Builtin {
+            name: sig.name,
+            module: sig.module,
+            id,
+            imp,
+            constrained: !sig.wheres.is_empty(),
+            last_at: (sig.last.is_some() && sig.params.iter().all(|p| p.rep == Rep::One)).then_some(sig.params.len()),
+            values: (0..32).filter(|i| value(*i)).fold(0, |m, i| m | 1 << i),
+            sig,
+        }
+    }
+
     /// What code that calls it without making values needs of the plain Rust function it runs,
     /// where it was made from one (`NativeFn::of`).
     pub fn typed(&self) -> Option<&Typed> {
@@ -644,35 +661,20 @@ impl std::fmt::Debug for Builtin {
     }
 }
 
-/// Every built-in function, in the order of the sources, with its implementation.
-pub(crate) fn builtins() -> &'static [Builtin] {
-    BUILTINS.get().as_ref().expect("install reads the declarations")
+/// Every built-in function of the sources read, in the order read, with its implementation.
+pub(crate) fn builtins() -> impl Iterator<Item = &'static Builtin> {
+    BUILTINS.iter()
 }
 
-static BUILTINS: super::registry::Table<Vec<Builtin>> = super::registry::Table::new("the table of built-in functions", || {
-    let (fulls, reg) = (fulls(), super::registry::installed());
-    let imp = |id: usize| reg.implementation(fulls[id]).unwrap_or(Impl::Missing);
-    let builtin = |(id, sig): (usize, &'static Sig)| {
-        let each = sig.each().map(|_| sig.params.len() - 1);
-        let value = |i: usize| sig.param(i).is_some_and(|p| !matches!(p.ty, Ty::Fn(..))) && each.is_none_or(|e| i < e);
-        Builtin {
-            name: sig.name,
-            module: sig.module,
-            sig: sig.clone(),
-            id,
-            imp: imp(id),
-            constrained: !sig.wheres.is_empty(),
-            last_at: (sig.last.is_some() && sig.params.iter().all(|p| p.rep == crate::types::Rep::One)).then_some(sig.params.len()),
-            values: (0..32).filter(|i| value(*i)).fold(0, |m, i| m | 1 << i),
-        }
-    };
-    Ok(all().iter().enumerate().map(builtin).collect())
-});
+/// The built-in function of the number `id` (`Builtin::id`).
+pub(crate) fn by_id(id: usize) -> Option<&'static Builtin> {
+    BUILTINS.get(id)
+}
 
 /// The built-in function `name` (`get`).
 pub fn builtin(name: Full) -> Option<BuiltinRef> {
     match index(name) {
-        Some(i) => Some(BuiltinRef::of(&builtins()[i])),
+        Some(i) => by_id(i).map(BuiltinRef::of),
         None => crate::types::sums::ctor_of(name).or_else(|| crate::types::traits::method(name)),
     }
 }
@@ -805,8 +807,7 @@ pub(crate) fn implementation(full: Full) -> Option<Impl> {
 
 /// Whether the built-in of full name `f` converts literals (`Sig::converts_literals`).
 pub(crate) fn converts_literals(f: Full) -> bool {
-    static CONVERTERS: super::registry::Table<Vec<Full>> = super::registry::Table::new("the functions that convert literals", || Ok(builtins().iter().filter(|b| b.sig.converts_literals()).map(|b| b.sig.full_name()).collect()));
-    CONVERTERS.get().as_ref().is_ok_and(|c| c.contains(&f))
+    index(f).and_then(by_id).is_some_and(|b| b.sig.converts_literals())
 }
 
 /// The step a built-in function `name` called without arguments is.

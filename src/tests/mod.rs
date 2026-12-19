@@ -11,6 +11,7 @@ mod session;
 mod shell;
 mod syntax;
 pub(crate) mod table;
+mod unread;
 
 /// Installs the language's library and `table`; again does nothing.
 pub(crate) fn install() {

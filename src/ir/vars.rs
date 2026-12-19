@@ -24,8 +24,8 @@ pub fn type_var(sig: &Sig, k: u32) -> Option<TypeVar> {
 
 /// Where the declaration of full name `full` first writes the type variable `name`.
 fn place(full: Full, name: Sym) -> Option<Position> {
-    let s = crate::host::registry::installed().source(full.module.as_str())?;
-    let items = &s.items;
+    let s = crate::host::registry::installed().source(full.module)?;
+    let items = s.items_if_read()?;
     let at = match items.read.iter().position(|e| e.name == full.name) {
         Some(k) => {
             let span = items.externs.get(k)?.span.clone();

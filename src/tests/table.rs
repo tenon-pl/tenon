@@ -187,7 +187,7 @@ fn declarations_with_parameters() {
     super::install();
     let get = crate::host::builtins::get(crate::sym::Full::of_text("table.get")).unwrap();
     assert_eq!(get.decl(), "(extern @pure (get k:a t:(table a b)) b? where a: eq)");
-    let t = crate::types::foreign_types().iter().find(|t| t.name == "table").unwrap();
+    let t = crate::types::foreign_types().find(|t| t.name == "table").unwrap();
     assert_eq!((t.decl(), t.module.as_str()), ("(foreign (table k v) obj)".to_string(), "table"));
     assert_eq!(crate::types::Elem::named("std.io.text").unwrap().ty().decl(), "(foreign text str)");
 }

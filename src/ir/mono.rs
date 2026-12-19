@@ -291,7 +291,7 @@ impl Insts {
     /// arguments of the types `given` and `last`: those of its constraints, then of each argument
     /// of a parameter whose arguments each have a type of their own.
     fn builtin_needs(&mut self, src: &mut dyn Polys, callee: &Callee, types: &[Ty], dicts: &[DictExpr], mut given: Vec<Ty>, last: Option<Ty>) -> Result<(), CheckError> {
-        let Some(sig) = callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig) else { return Ok(()) };
+        let Some(sig) = callee.id.and_then(crate::host::builtins::by_id).map(|b| &b.sig) else { return Ok(()) };
         if sig.last.is_none() {
             given.extend(last);
         }

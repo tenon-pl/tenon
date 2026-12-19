@@ -88,7 +88,7 @@ impl Program {
     /// The file of the module `module` taken as not imported yet, so that an import of it reads
     /// it again; a registered source stays read.
     pub(crate) fn forget_module(&mut self, module: Sym) {
-        let file = crate::host::registry::installed().source(module.as_str()).is_none();
+        let file = crate::host::registry::installed().source(module).is_none();
         let keys: Vec<String> = self.passes.globals.space.loaded.iter().filter(|(m, ..)| file && *m == module).map(|(_, k, _)| k.clone()).collect();
         self.state.imported.retain(|k| !keys.contains(k));
     }
@@ -325,7 +325,7 @@ impl Compiled {
             .iter()
             .map(|&(line, s)| match registered {
                 true if declared_only(s) => Ok(std::borrow::Cow::Borrowed(&[][..])),
-                true if let Some(t) = matches!(item_word(s), Some(ItemWord::Impl)).then_some(()).and_then(|_| crate::host::registry::impl_tokens(&own, line, s)) => Ok(std::borrow::Cow::Borrowed(t)),
+                true if let Some(t) = matches!(item_word(s), Some(ItemWord::Impl)).then_some(()).and_then(|_| crate::host::registry::impl_tokens(own, line, s)) => Ok(std::borrow::Cow::Borrowed(t)),
                 _ if let Some(t) = source.and_then(|l| l.at(s.as_ptr() as usize - text.as_ptr() as usize)) => Ok(std::borrow::Cow::Borrowed(t)),
                 _ => lex(s).map(std::borrow::Cow::Owned),
             })
@@ -640,6 +640,9 @@ impl Compiled {
     pub(crate) fn import(&mut self, module: Sym, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let in_registered = lets.registered();
         let (key, text, registered) = source_of(module, lets.root.as_deref(), in_registered)?;
+        if registered {
+            crate::host::registry::installed().read(module)?;
+        }
         let from = match registered {
             true => module.to_string(),
             false => module_path(module.as_str()),
@@ -896,19 +899,22 @@ pub(crate) fn libraries_kept() -> usize {
 
 /// What the prelude (the sources of the modules the installed libraries open, in their order)
 /// defines, which every program starts with: its variables, and the names of its functions.
-static PRELUDE: crate::host::registry::Table<(Compiled, Defs)> = crate::host::registry::Table::new("the prelude", || crate::types::declared::outside(read_prelude_sources));
+static PRELUDE: crate::host::registry::Table<(Compiled, Defs)> = crate::host::registry::Table::new("the prelude", || {
+    crate::host::registry::read_first()?;
+    crate::types::declared::outside(read_prelude_sources)
+});
 
 /// What the prelude defines: the sources the installed libraries open, read in their order.
 fn read_prelude_sources() -> Result<(Compiled, Defs), CheckError> {
     let (mut passes, mut defs, mut lets) = (Compiled::default(), Defs::default(), Lets::default());
     let mut globals = Parsed::default();
     let r = crate::host::registry::installed();
-    let opened = r.sources().filter(|s| r.opened().iter().any(|m| *m == s.module));
+    let opened = r.sources().filter(|s| r.opened().contains(&s.module));
     parsing(&mut globals, || {
         for s in opened {
             let key = source_key(s);
             if !lets.imported.contains(&key) {
-                let m = Sym::of_static(s.module);
+                let m = s.module;
                 let r = passes.read_module(m, key, &registered_text(s), m.to_string(), true, true, &mut defs, &mut lets);
                 r.map_err(|e| in_source(m, e))?;
             }
@@ -948,7 +954,7 @@ pub(crate) fn placing<T>(text: impl FnOnce() -> Text, part: Option<&str>, mut re
     read().map_err(|e| again(text(), part, e, &mut read))
 }
 
-/// The prelude, or the error of reading the sources the installed libraries open.
+/// Reads the prelude, or gives the error of reading the sources the installed libraries open.
 pub(crate) fn read_prelude() -> Result<(), CheckError> {
     PRELUDE.get().as_ref().map(|_| ()).map_err(CheckError::clone)
 }
@@ -968,7 +974,7 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
     let r = crate::host::registry::installed();
     let path = module_path(module.as_str());
     let found = (!in_registered).then(|| module_file(root, &path)).flatten();
-    Ok(match (r.source(module.as_str()), found) {
+    Ok(match (r.source(module), found) {
         (Some(s), Some(f)) if s.file.as_deref() != Some(&f) => {
             return Err(format!("import {module}: the source registered as {module} and the file {path} are both module {module}").into());
         }
@@ -1000,7 +1006,7 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
 /// The text of the registered source `s`, wherever it was read from; its positions are written with the path its
 /// module would have as a file, `std/list.tn` for `std.list`.
 pub(crate) fn registered_text(s: &crate::host::registry::Source) -> Text {
-    Text::from(s.text).named(module_path(s.module))
+    Text::from(s.text).named(module_path(&s.module))
 }
 
 /// The key a registered source is imported by: its file where it was read from one, else its
@@ -1889,7 +1895,7 @@ impl Unread<'_> {
             Some(defs) => defs.get_role(Full::new(m, n)).is_some(),
             None => super::names::with(|s| s.has(m, n)),
         };
-        let built = |m: Sym| roles.is_none() && crate::host::builtins::modules_of(n).contains(&m);
+        let built = |m: Sym| roles.is_none() && crate::host::registry::installed().items_of(m).is_some_and(|i| i.declares_extern(n));
         let gives = |m: Sym| read(m) || built(m) || unread.iter().any(|u| u.module == m && gives_name(&u.text, n, roles.is_some()));
         let all = reached.iter().copied().chain(unread.iter().filter(|u| u.import < k && (u.direct || u.module == m)).map(|u| u.module));
         let found = match super::names::by_tail(&m, own, all, gives) {
@@ -2834,33 +2840,33 @@ impl UnseenBy {
 
 /// Lists of numbers kept one after another in one list, so that making one allocates nothing:
 /// list `k` is `items[starts[k]..starts[k + 1]]`.
-struct Lists {
+pub(crate) struct Lists {
     items: Vec<usize>,
     starts: Vec<usize>,
 }
 
 impl Lists {
-    fn with_capacity(lists: usize, items: usize) -> Lists {
+    pub(crate) fn with_capacity(lists: usize, items: usize) -> Lists {
         let mut starts = Vec::with_capacity(lists + 1);
         starts.push(0);
         Lists { items: Vec::with_capacity(items), starts }
     }
 
     /// Adds `x` to the list being made.
-    fn push(&mut self, x: usize) {
+    pub(crate) fn push(&mut self, x: usize) {
         self.items.push(x);
     }
 
     /// Ends the list being made.
-    fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         self.starts.push(self.items.len());
     }
 
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.starts.len() - 1
     }
 
-    fn get(&self, k: usize) -> &[usize] {
+    pub(crate) fn get(&self, k: usize) -> &[usize] {
         &self.items[self.starts[k]..self.starts[k + 1]]
     }
 }
@@ -2874,7 +2880,7 @@ thread_local! {
 /// The strongly connected components of the graph whose node `k` uses the nodes `deps.get(k)`,
 /// each sorted, in an order where a component comes after those it uses and else by its
 /// first node.
-fn components(deps: &Lists) -> Lists {
+pub(crate) fn components(deps: &Lists) -> Lists {
     #[cfg(test)]
     ORDERED.set(ORDERED.get() + deps.items.len());
     struct Tarjan<'d> {

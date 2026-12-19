@@ -228,53 +228,50 @@ pub struct OptAlias {
     pub value_at: usize,
 }
 
-/// The alias marked `@rust Option`, where a registered source declares one.
+/// The alias marked `@rust Option`, where a registered source declares one, which is read at the start.
 pub fn rust_option() -> Option<&'static OptAlias> {
-    read_rust_option().as_ref().ok().and_then(Option::as_ref)
+    OPTION.get(0)
 }
 
-/// The `@rust Option` alias of the registered sources, or the error of their `@rust` items.
-pub(crate) fn read_rust_option() -> &'static Result<Option<OptAlias>, CheckError> {
-    static P: crate::host::registry::Table<Option<OptAlias>> = crate::host::registry::Table::new("the @rust Option type", read_rust_option_items);
-    P.get()
-}
+static OPTION: crate::host::registry::List<OptAlias> = crate::host::registry::List::new();
 
-fn read_rust_option_items() -> Result<Option<OptAlias>, CheckError> {
+/// Reads the `@rust` attributes of the aliases of the sources `new`.
+pub(crate) fn read_rust_option(new: &[&'static crate::host::registry::Source]) -> Result<(), CheckError> {
     let marked = |t: &crate::parse::reader::TypeItem| match t.rust {
         None => Ok(false),
         Some(p) if p == "Option" => Ok(true),
         Some(p) => Err(format!("{}: @rust on a type names Option, which holds the values of a sum of two tags; found {p}", t.name)),
     };
     let mut found: Option<OptAlias> = None;
-    for s in crate::host::registry::installed().sources() {
-        let module = s.module;
-        for item in &s.items.types {
+    for s in new {
+        for item in &s.items()?.types {
             let read = s.read_item(item, |toks, src| {
                 let t = crate::parse::reader::type_item(toks, src)?;
                 let about = |e: String| CheckError::about(t.at.rust.as_ref(), e);
                 if !marked(&t).map_err(about)? {
                     return Ok(None);
                 }
-                if let Some(o) = &found {
+                if let Some(o) = rust_option().or(found.as_ref()) {
                     return Err(about(format!("@rust Option is declared on {} and on {}: one type has it", o.alias.name, t.name)));
                 }
-                opt_alias(&t, module).map(Some).map_err(about)
+                opt_alias(&t, s.module).map(Some).map_err(about)
             })?;
             found = read.or(found);
         }
     }
-    Ok(found)
+    OPTION.add(found.into_iter().collect());
+    Ok(())
 }
 
 /// The `OptAlias` of the item `t` of the module `module`: an alias of one parameter naming a
 /// sum of two tags, one carrying that parameter and one carrying nothing.
-fn opt_alias(t: &crate::parse::reader::TypeItem, module: &str) -> Result<OptAlias, String> {
+fn opt_alias(t: &crate::parse::reader::TypeItem, module: Sym) -> Result<OptAlias, String> {
     let name = t.name;
     let bad = || format!("{name}: @rust Option is on a type of one parameter naming two tags, one carrying the parameter and one nothing, as in ({name} a) <none | some: a>");
     if t.params.len() != 1 {
         return Err(bad());
     }
-    let alias = Full::new(Sym::of(module), name);
+    let alias = Full::new(module, name);
     let ty = crate::types::declared::ty_of(alias).map_err(CheckError::into_message)?;
     let Ty::Sum(sum) = &ty else { return Err(bad()) };
     let tags = &sum.tags;

@@ -32,9 +32,9 @@ fn declarations() {
     assert!(get("assert").unwrap().gives_nothing());
     assert!(get("load").is_none() && get("main").is_none());
     assert!(get(&crate::parse::lexer::prefix_sym(crate::sym::Sym::of("!"))).unwrap().is_op() && get("!").is_none() && get("&&").is_none());
-    assert_eq!(all().iter().filter(|s| s.is_op()).map(|s| s.to_string()).collect::<Vec<_>>(), ["@prefix (! a:num) num"]);
+    assert_eq!(all().filter(|s| s.is_op()).map(|s| s.to_string()).collect::<Vec<_>>(), ["@prefix (! a:num) num"]);
     assert_eq!(get("std.num.==").unwrap().to_string(), "(== x:a y:a) num where a: eq");
-    assert!(all().iter().all(|s| !s.doc.is_empty()));
+    assert!(all().all(|s| !s.doc.is_empty()));
     let ok = "# The input.\n(extern (x g:[text]) [text])\n\n# Two lines\n# The second describes it.\n(extern (y n:text\n  t:text) text?)";
     let sigs = parse(ok, "").unwrap();
     assert_eq!(&*sigs[1].doc, "The second describes it.");
@@ -399,7 +399,7 @@ fn foreign_declarations_and_literals() {
     ] {
         assert_eq!(read(item, &[]).unwrap_err(), msg, "{item}");
     }
-    assert_eq!(foreign_types().iter().find(|t| t.name == "array").map(|t| t.decl()).as_deref(), Some("(foreign @written \"[_]\" (array a) obj)"));
+    assert_eq!(foreign_types().find(|t| t.name == "array").map(|t| t.decl()).as_deref(), Some("(foreign @written \"[_]\" (array a) obj)"));
     assert_eq!(read("(foreign @written \"{_ * _}\" @clone (vec a b) obj)", &[]).unwrap().decl(), "(foreign (vec a b) obj)");
     assert!(read("(foreign @clone t obj)", &[]).unwrap().cloned);
     assert_eq!((Ty::parse("[num]").unwrap(), Ty::parse("[num]").unwrap().to_string()), (Ty::parse("(array num)").unwrap(), "[num]".to_string()));
@@ -441,7 +441,7 @@ fn sample(s: &crate::types::Sig) -> String {
 #[test]
 fn every_builtin_parses_to_its_application() {
     super::install();
-    for s in all().iter().filter(|s| !s.converts_literals()) {
+    for s in all().filter(|s| !s.converts_literals()) {
         let def = sample(s);
         let c = super::syntax::compiled(&def).unwrap_or_else(|e| panic!("{def}: {e}"));
         let d = c.defs.iter().rev().find(|d| d.is_full(crate::sym::Full::of_text("program.probe"))).unwrap();

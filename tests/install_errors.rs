@@ -509,6 +509,47 @@ fn a_method_with_code_that_does_not_fit_is_reported() {
     }
 }
 
+/// Of a library with code whose source no program opens, a debug build reports it at `install`, a release build
+/// where a program imports the source, at its place; `check` reports it in both. One that says something for
+/// every program is read at the start in both.
+#[test]
+fn a_source_no_program_opens_that_does_not_fit_is_reported() {
+    const TEST: &str = "a_source_no_program_opens_that_does_not_fit_is_reported";
+    let cases = [
+        ("type", "# f.\n(extern @pure (shown_w n:nosuch.t) text)\n", "lib/w.tn:5:26: shown_w: unknown type nosuch.t; known: num f64 u8 u16 u32 u64 i8 i16 i32 f32 text, X?, [X], (A, B) and A->B, in n:nosuch.t"),
+        ("code", "# f.\n(extern @pure (shown_w n:text) text)\n", "lib/w.tn:5:1: (extern @pure (lib.w.shown_w n:text) text): install_errors::shown_w (fn(i64) -> alloc::string::String) takes a word as parameter 1"),
+        ("none", "", "library lib: the code of lib.w.shown_w is registered, and its sources declare no extern lib.w.shown_w"),
+        ("import", "(import lib.nosuch)\n# f.\n(extern @pure (shown_w n:num) text)\n", "lib/w.tn:4:9: import lib.nosuch: no source is registered as lib.nosuch; a registered source imports only registered sources"),
+        ("notation", "# R.\n(foreign @written \"[_]\" (row a) obj)\n# f.\n(extern @pure (shown_w n:num) text)\n", "library lib: the foreign type lib.w.row has no Rust type: register it (Library::foreign)"),
+        ("fits", "# f.\n(extern @pure (shown_w n:num) text)\n", "fits"),
+    ];
+    if let Ok(name) = std::env::var(CASE) {
+        let (name, how) = name.split_once(' ').unwrap();
+        let (_, items, _) = cases.iter().find(|c| c.0 == name).expect("a case");
+        let mut l = Library::new("lib");
+        l.source("w", format!("(import std.num)\n(import std.io)\n(rust install_errors)\n{items}").leak(), "a test");
+        l.typed("w.shown_w", tenon_lang::typed!(shown_w));
+        let run = |p: &str| tenon_lang::run(p.to_string(), &tenon_lang::Options::default()).map(|_| ());
+        let r = match how {
+            "checked" => tenon_lang::install(vec![tenon_std::library()]).and_then(|_| tenon_lang::check(&[l])),
+            _ => {
+                let installed = tenon_lang::install(vec![tenon_std::library(), l]);
+                let at_start = cfg!(debug_assertions) || name == "notation";
+                assert_eq!(installed.is_err(), at_start && name != "fits", "{installed:?}");
+                installed.and_then(|_| run("1")).and_then(|_| run("(import lib.w)\n1"))
+            }
+        };
+        println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
+        return;
+    }
+    for (name, _, e) in cases {
+        assert_eq!(written_by(TEST, &format!("{name} checked")), e, "{name} checked");
+        // An error with no place of its own is at the import.
+        let place = if cfg!(debug_assertions) || name != "none" { "" } else { "<source>:1:9: " };
+        assert_eq!(written_by(TEST, &format!("{name} installed")), format!("{place}{e}"), "{name} installed");
+    }
+}
+
 /// `check` reports the libraries `install` reports, by the same errors.
 #[test]
 fn check_reports_what_install_does() {

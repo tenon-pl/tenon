@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A release build starts faster: the declarations of a library's source that no program opens, as std's `std.text`,
+  `std.dict`, `std.f64` and `std.sys`, are read by the first import that reaches it, not by `install`. Programs and their
+  errors are the same. An error in such a source is given by the import there; a debug build and `check` still read every
+  source. `Registry::builtins` gives `&'static [&'static Builtin]` and reads the sources not read yet.
 - The name of each module of a library starts with the library's name: std's are `std.list`, `std.num`, `std.text`, and so
   on. An import writes the whole name, `(import std.text)`; the rest of a program may leave `std.` out, as the next item
   says. `(import text)` reads only a file `text.tn`, which a program may now have beside `std.text`. A library registers

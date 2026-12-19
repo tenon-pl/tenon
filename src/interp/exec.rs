@@ -4,7 +4,7 @@
 //! their code instead of stored. The closures of function arguments run in the frame they are
 //! written in, reading it and binding only its cells; function values copy what they read.
 
-use crate::host::builtins::{Builtin, Impl, NativeFn, builtins};
+use crate::host::builtins::{Builtin, Impl, NativeFn, by_id};
 use crate::host::call::{ArgVal, Call, IrArgs};
 use crate::error::Error;
 use super::eval::{Closure, Fields, Last, Run, Value, no_word_of, scoped};
@@ -1572,7 +1572,7 @@ impl<'f> Cc<'f> {
             }
         }, &mut |_, _| {});
         let held = kept_in_place(f, held, &moves);
-        let library = crate::host::registry::installed().source(f.span.module.as_str()).map(|s| s.text);
+        let library = crate::host::registry::installed().source(f.span.module).map(|s| s.text);
         let lendable: Vec<bool> = f.locals.iter().map(|l| !naive && matches!(l.kind, LocalKind::Param | LocalKind::Input | LocalKind::Temp | LocalKind::ClosureParam) && !l.shared && l.ty.carrier() != Some(crate::host::rep::Carrier::Word)).collect();
         Cc { f, poly, st, uses, moves, cells, byref: false, bound: Vec::new(), slot: vec![None; n], sizes: Vec::new(), fnp: vec![None; n], statics: vec![None; n], branches: vec![None; n], inline: vec![None; n], bodies: std::cell::OnceCell::new(), blk: vec![u32::MAX; n], blocks: 0, depth: 0, nest: vec![0; n], fused_reads: vec![None; n], fusing: vec![false; n], moving: Moving::default(), pinned: vec![false; n], lendable, lent: vec![None; n], held, closures: std::cell::OnceCell::new(), takes_field: false, taking: false, site: None, library, spare: FastMap::default(), spares: FastMap::default(), naive }
     }
@@ -1744,7 +1744,7 @@ impl<'f> Cc<'f> {
             let mut fused = pending.split_off(pending.len() - k);
             let mut nest = fused.iter().map(|(l, _)| self.nest[*l as usize]).max().map_or(1, |n| n + 1);
             // An error of an argument that is nowhere (`failure_site`) must not be at the `@at` call it is for.
-            let placed = matches!(&st.kind, StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) if self.library.is_some() && c.callee.id.is_some_and(|i| builtins()[i].sig.at));
+            let placed = matches!(&st.kind, StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) if self.library.is_some() && c.callee.id.and_then(by_id).is_some_and(|b| b.sig.at));
             if nest >= NEST || placed {
                 pending.append(&mut fused);
                 self.store(&mut pending, &mut out)?;
@@ -2466,7 +2466,7 @@ impl<'f> Cc<'f> {
 
     fn builtin(&mut self, bc: &'f ir::BuiltinCall, fused: &mut Vec<(LocalId, Opd)>, here: Here) -> R<Ex> {
         let id = bc.callee.id.ok_or_else(|| format!("the built-in {} made while the program was read", bc.callee.name))?;
-        let b: &'static Builtin = &builtins()[id];
+        let b: &'static Builtin = by_id(id).expect("a built-in function read");
         let site = self.failure_site(b.sig.at);
         let mut args = Vec::new();
         for (k, a) in bc.args.iter().enumerate() {
@@ -2813,7 +2813,7 @@ impl<'f> Cc<'f> {
     fn conv(&mut self, c: &Conv) -> R<ConvCode> {
         Ok(match c {
             Conv::Fn { f, .. } => ConvCode::Fn(Target::new(*f, self.st)),
-            Conv::Builtin { callee, dicts, .. } => match callee.id.map(|id| &builtins()[id]) {
+            Conv::Builtin { callee, dicts, .. } => match callee.id.and_then(by_id) {
                 Some(b) => match &b.imp {
                     Impl::Native(f) => ConvCode::Native(f.clone(), dicts_of(self.st, dicts)?),
                     _ => return Err(format!("the conversion {} runs in place", callee.name)),

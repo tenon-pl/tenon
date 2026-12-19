@@ -1209,7 +1209,7 @@ impl Moves<'_> {
 /// The declared parameter of argument `k` of the built-in call `c`, the last one where `k` is
 /// past the others.
 fn declared_param(c: &BuiltinCall, k: usize) -> Option<&'static crate::types::Param> {
-    let sig = &crate::host::registry::installed().builtins().get(c.callee.id?)?.sig;
+    let sig = &crate::host::builtins::by_id(c.callee.id?)?.sig;
     let p = match (k >= c.args.len(), &sig.last) {
         (true, Some(l)) => l,
         _ => sig.param(k)?,

@@ -171,23 +171,24 @@ impl Registry {
     pub fn modules(&self) -> Vec<Module> {
         let opened = |m: &str| self.opened().iter().any(|o| *o == m);
         let module =
-            |s: &Source| Module { name: s.module, about: s.about, opened: opened(s.module) };
-        let first = self.opened().iter().filter_map(|m| self.source(m));
-        let rest = self.sources().filter(|s| !opened(s.module));
+            |s: &Source| Module { name: s.module.as_str(), about: s.about, opened: opened(&s.module) };
+        let first = self.opened().iter().filter_map(|m| self.source(*m));
+        let rest = self.sources().filter(|s| !opened(&s.module));
         first.chain(rest).map(module).collect()
     }
 
     /// The declarations of the module `m`, each after its description, in the order of its
     /// source, the foreign types first, then the functions `c` defines in it.
-    pub fn module_listing(&self, m: &str, c: &Compiled) -> String {
+    pub fn module_listing(&'static self, m: &str, c: &Compiled) -> String {
+        let _ = crate::sym::Sym::find(m).map(|m| self.read(m));
         let mut out = String::new();
-        for t in crate::types::foreign_types().iter().filter(|t| t.module == m) {
+        for t in crate::types::foreign_types().filter(|t| t.module == m) {
             out += &format!("# {}\n{}\n", t.doc, t.decl());
         }
         for d in c.in_names(|| crate::parse::names::with(|s| crate::sym::Sym::find(m).map_or_else(Vec::new, |m| s.declarations_of(m)))) {
             out += &format!("{d}\n");
         }
-        for s in crate::host::builtins::all().iter().filter(|s| s.module == m) {
+        for s in crate::host::builtins::all().filter(|s| s.module == m) {
             out += &c.in_names(|| format!("# {}\n{}\n", s.doc, s.decl_here()));
         }
         let items = || {

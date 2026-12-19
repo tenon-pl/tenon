@@ -22,16 +22,16 @@ pub(crate) struct Declared {
 
 /// The aliases the source `s` declares, in their order.
 pub(crate) fn of_source(s: &'static Source) -> Result<Vec<Declared>, CheckError> {
-    let module = Sym::of_static(s.module);
-    let mut out: Vec<Declared> = Vec::with_capacity(s.items.types.len());
-    for item in &s.items.types {
+    let (module, items) = (s.module, s.items()?);
+    let mut out: Vec<Declared> = Vec::with_capacity(items.types.len());
+    for item in &items.types {
         let read = s.read_item(item, |toks, src| {
             let t = crate::parse::reader::type_item(toks, src)?;
             if let Some(d) = out.iter().find(|d| d.full.name == t.name) {
                 return Err(s.defined_at(d.item.1, t.name));
             }
             crate::types::head_params(&t.name, &t.params, t.at.names.get(1..).unwrap_or_default())?;
-            if crate::host::registry::installed_now().is_some() && crate::types::read_foreign_types().is_ok() && crate::types::Elem::of(module, t.name).is_some() {
+            if crate::types::Elem::of(module, t.name).is_some() {
                 return Err(CheckError::about(t.at.names.first(), format!("type {} is a foreign type of module {module}", t.name)));
             }
             Ok(Declared { full: Full::new(module, t.name), params: t.params, written: t.written, item: (s, item), ty: OnceLock::new() })
@@ -41,29 +41,26 @@ pub(crate) fn of_source(s: &'static Source) -> Result<Vec<Declared>, CheckError>
     Ok(out)
 }
 
-static INSTALLED: crate::host::registry::Table<Vec<Declared>> = crate::host::registry::Table::new("the type definitions", || {
+static INSTALLED: crate::host::registry::List<Declared> = crate::host::registry::List::new();
+
+/// Adds the aliases the sources `new` declare.
+pub(crate) fn read_items(new: &[&'static Source]) -> Result<(), CheckError> {
     let mut out = Vec::new();
-    for s in crate::host::registry::installed().sources() {
+    for s in new {
         out.extend(of_source(s)?);
     }
-    Ok(out)
-});
-
-/// The aliases of the installed sources, or the error of reading their items.
-pub(crate) fn read_installed() -> Result<(), CheckError> {
-    INSTALLED.get().as_ref().map(|_| ()).map_err(CheckError::clone)
+    INSTALLED.add(out);
+    Ok(())
 }
 
-/// Reads the type of every alias of the installed sources: the first error of one.
-pub(crate) fn read_types() -> Result<(), CheckError> {
-    installed().iter().try_for_each(|d| ty(d, &(d.full.module, None, installed_opens(d.full.module))).map(|_| ()))
+/// Reads the type of every alias of the sources `new`: the first error of one.
+pub(crate) fn read_types(new: &[&'static Source]) -> Result<(), CheckError> {
+    let of_new = installed().filter(|d| new.iter().any(|s| s.module == d.full.module));
+    of_new.into_iter().try_for_each(|d| ty(d, &(d.full.module, None, installed_opens(d.full.module))).map(|_| ()))
 }
 
-fn installed() -> &'static [Declared] {
-    match crate::host::registry::installed_now() {
-        Some(_) => INSTALLED.get().as_ref().map_or(&[], Vec::as_slice),
-        None => &[],
-    }
+fn installed() -> impl Iterator<Item = &'static Declared> + Clone {
+    INSTALLED.iter()
 }
 
 /// The module whose declarations are read, the aliases of its items where they are not those of
@@ -119,7 +116,7 @@ fn scope() -> Option<Scope> {
 fn find(f: Full, (module, own, _): &Scope) -> Option<&Declared> {
     match own {
         Some(own) if f.module == *module => own.iter().find(|d| d.full == f),
-        _ => installed().iter().find(|d| d.full == f),
+        _ => installed().find(|d| d.full == f),
     }
 }
 
@@ -246,7 +243,9 @@ pub(crate) fn seen() -> Option<Vec<String>> {
     let s = scope()?;
     let modules: Vec<Sym> = visible(&s).collect();
     let own = s.1.as_deref().unwrap_or(&[]);
-    let all = own.iter().chain(installed().iter().filter(|d| s.1.is_none() || d.full.module != s.0));
+    let mut others: Vec<&Declared> = installed().filter(|d| s.1.is_none() || d.full.module != s.0).collect();
+    others.sort_by_cached_key(|d| crate::host::registry::installed().order(d.full.module));
+    let all = own.iter().chain(others);
     let shown = |d: &Declared| match d.params.is_empty() {
         true => d.full.name.to_string(),
         false => format!("({} {})", d.full.name, d.params.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(" ")),

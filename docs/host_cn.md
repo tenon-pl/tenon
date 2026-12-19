@@ -631,6 +631,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 - 宿主的入口先调它，失败时 panic。
 - 同一组库（按库名的顺序比较）再 `install` 一次什么也不做，给出第一次的结果；另一组是错误。
 - 源里的项读错（`extern` 的声明、`foreign` 项、`trait` 项……）或打开的模块的源检查出错，`install` 返回错误。
+- release 构建里，装的库都有代码时，不读没有程序用到的源：这种源的错误在程序导入它时给出。宿主用 debug 构建或 `check` 测试它的库，它们读每个源（见下）。
 
 **`check(libs)`**
 
@@ -646,17 +647,33 @@ pub fn scopes(cx: &Cx) -> i64 {
 - 它依次做：
   1. 核对名字、import、Rust 类型和它们的路径（下面**报错**的表里以 `library NAME:` 开头的错误）；
   2. 建好登记表（泄漏成 `&'static`）；
-  3. 按依赖的顺序读各个源：外部类型、类型定义、写法、trait、类型、`extern` 声明连同代码（核对代码合声明的各条）、序言。一张表在读它的时候又被要用（那会等它自己），改为 `install` 的错误：`the prelude is needed while it is read`。
+  3. 按依赖的顺序读各个源：外部类型、类型定义、写法、类型、trait、`extern` 声明连同代码（核对代码合声明的各条）、序言。一张表在读它的时候又被要用（那会等它自己），改为 `install` 的错误：`the prelude is needed while it is read`。
 - 谁装什么：`tenon-lang` 的语言文件的测试和 `tests/host.rs` 装 `[std, toy]`；单元测试装 `[std, table]`；`tests/bare.rs` 只装一个不含 std 的库（第 5.1 节）。
 - `installed()` 给出登记表 `Registry`；没装时 panic。
 - 登记表在核对代码之前就设好了，核对失败时表留着，`install` 返回错误。
+
+**源什么时候读**
+
+- debug 构建，和有库不带代码登记（`Library::declared`）的任何构建，在 `install` 时读每个源的声明。
+- release 构建里，装的库都有代码时，`install` 只读：
+  - 每个程序都打开的源；
+  - 声明了在每个程序里都成立的东西的源，不管程序导入它没有：写法（`@written`）、类型 `@rust Option`、trait `@equality`、`@order` 或 `@display`；
+  - 这些源需要的源：它导入的，或它在名字前写了模块全名的（`std.num.num`）。
+- 其他的源只在文本里找这几个属性。第一个到达它的 import 读它，它需要的源先读：程序的、文件的、会话的 import，或另一个被读的源的 import。每个进程只读一次；几个线程可以同时导入。
+- 两种情形下程序的意思、打印的内容和报错都相同。报错里说到程序可以导入什么时，也知道没读的源里的函数和类型：它在那些源的文本里找。
+- `Registry::builtins`、`Registry::module_listing` 和 `ir::module_externs` 先读它们要说的源。
+- `install` 时没读的源，错误在哪里给出：
+  - 一个源里的错误（项读错、导入没有登记的源、`extern` 没有代码或代码不合、外部类型没有 Rust 类型）由每个到达这个源的 import 给出，位置是它在源里的位置；在源里没有位置的，位置是那个 import。导入别的源不给出它；
+  - 关于两个源的错误（导入成环、一个 Rust 类型登记的名字两个源都声明）由读第二个源的 import 给出。两个写法冲突、两个 `@rust Option` 类型、两个 trait 有同一个角色，总是 `install` 的错误；
+  - 为 `SOURCE.NAME` 登记的代码，那个源没有声明，是读 `SOURCE` 的 import 的错误；和库的哪个源都对不上的 Rust 类型或代码，是读这个库最后一个源的 import 的错误；
+  - 模块的名字和 `opens` 写的名字总是由 `install` 核对。
 
 **`impl` 的方法什么时候读**
 
 - `impl` 的方法和 trait 对不上，是库的源的错误，程序用没用到这个 `impl` 都一样：参数、结果、`@pure`、属性、`where`、代码和 Rust 路径一起核对。
 - 每个程序都打开的源，`install` 读它的 `impl`（错误是 `lib/w.tn:5:16: ...`）。别的源在程序导入它时读。
 - release 构建里，装的库都有代码时，启动更快：每个程序都打开的源里方法全是 `extern` 的 `impl`，`install` 只读它的头、方法的名字和个数，以及每个 `extern` 的名字、`@rust` 的路径和 `where`。其余的在第一次用到它的某个方法时才读，用读 `impl` 那一刻的名字读。
-- 这时对不上的方法在程序调用它时失败，报的是 debug 构建里 `install` 报的错误。`ir::lower`、`ir::compile` 和 `check` 先读全部方法，给出这个错误。宿主用 debug 构建或 `check` 测试它的库。
+- 这时对不上的方法在程序调用它时失败，报的是 debug 构建里 `install` 报的错误。`ir::lower`、`ir::compile` 和 `check` 先读全部方法，给出这个错误。
 - 按名字或模块列出方法声明的（`ir::extern_methods`、`ir::module_externs`、`tenon repl` 的 `:browse`）先全读，次序照 `impl` 读入的次序。
 
 **`check(libs)`**
@@ -1172,7 +1189,7 @@ fn past() -> bool {
 
 - 名字照程序看得见的写法写出（《[名字和模块](modules_cn.md#printing-names)》 第 6 节）。
 - 会话的 `show()`（第 6 节）一项一行写出到此为止的程序。
-- `Registry::builtins()` 是全部内置函数，按 `Builtin::id` 排（`Builtin` 的 `name`、`module`（`Sym`）、`sig`、`id`、`typed()`）。
+- `Registry::builtins()` 是全部内置函数，按 `Builtin::id` 排，它是函数在源读入的次序里的位置，在进程里不变；还没读的源先读，有错误的源不在内（`Builtin` 的 `name`、`module`（`Sym`）、`sig`、`id`、`typed()`）。
 
 </details>
 

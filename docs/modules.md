@@ -140,7 +140,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 - A name no source is registered as and no file has is an error. Where a registered module's name ends so, the error names it whole.
 - A path is spelled as the file system holds it, upper and lower case included, also where the file system ignores case: `(import Dir.io)` does not find `dir/io.tn`.
-- A registered source imports registered sources only; files are not looked up for it. Installing a library checks this, and that registered sources import each other in no cycle, whether or not a program imports them.
+- A registered source imports registered sources only; files are not looked up for it. This, and that registered sources import each other in no cycle, is checked where the source is read: when the library is installed, or by the first import that reaches the source ([How a host registers](host.md#install) section 5).
 - The top-level statements of the imported file run as a sequence of their own (section 3.1).
 - std's modules, and the modules the host registers as open in every program, need no `import` in a program: every program opens them. A registered source imports the ones it uses.
 
@@ -165,7 +165,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 - So `none` and `some` are visible in every program: a `none` the program defines itself (`(def (none) 3)`) is a second one, which `none` without a module then names (section 4); std's is `opt.none`.
 - To use the modules an imported file opens, import them yourself; the same file is read only once.
 - A registered source opens only the modules it imports, never those every program opens or another library opens: std's own sources import `num` where they use it. So a host that opens a module declaring `a`, as a foreign type, a type definition or a trait, leaves std's `a` a type variable.
-- The registry reads the declarations of a registered source (`extern`, `foreign`, `type`, `trait`, `impl`) before any program, with every module its imports open; its other items are read in order, and see a module from its import on.
+- The declarations of a registered source (`extern`, `foreign`, `type`, `trait`, `impl`) are read before its other items, with every module its imports open; the other items are read in order, and see a module from its import on.
 - Registered sources cannot import each other in a cycle, as files cannot.
 
 **Which junctions and conversions count in a module**

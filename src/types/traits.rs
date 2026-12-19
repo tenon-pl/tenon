@@ -71,6 +71,11 @@ impl Core {
         Ok(out)
     }
 
+    /// Whether the attribute `a` gives a trait a role.
+    pub(crate) fn is_attribute(a: &str) -> bool {
+        Core::NAMES.iter().any(|(_, n)| a == *n)
+    }
+
     fn name(self) -> &'static str {
         Core::NAMES.iter().find(|(c, _)| *c == self).map(|(_, n)| *n).unwrap()
     }
@@ -1587,7 +1592,7 @@ pub(crate) fn trait_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::s
     if crate::parse::names::with(|s| s.aliases.contains_key(&full)) {
         return Err(CheckError::about(name_at, format!("{name} is defined in module {own} as a type and as a trait")));
     }
-    let known = registered.then(|| registered_trait(full)).flatten();
+    let known = registered.then(|| registered_trait(full).cloned()).flatten();
     let sigs = match known {
         Some(_) => Vec::new(),
         None => method_sigs(&name, own, param, &methods, item, &|sym, prefix| crate::parse::names::with(|s| s.declares(own, Sym::of(sym), prefix)))?,
@@ -1724,21 +1729,24 @@ fn made(name: Sym, module: Sym, param: Sym, sigs: Vec<Sig>, item: &str, core: Op
 
 /// The traits the sources the language and the host register declare, made once, before their
 /// `extern` declarations are read, which name them in `where`.
-static REGISTERED: crate::host::registry::Table<Vec<Arc<Trait>>> = crate::host::registry::Table::new("the traits", || {
-    let mut out = Vec::new();
-    for s in crate::host::registry::installed().sources() {
-        let module = s.module;
+static REGISTERED: crate::host::registry::List<Arc<Trait>> = crate::host::registry::List::new();
+
+/// Adds the traits the sources `new` declare.
+pub(crate) fn read_registered(new: &[&'static crate::host::registry::Source]) -> Result<(), CheckError> {
+    let mut out: Vec<Arc<Trait>> = Vec::new();
+    for s in new {
+        let (module, items) = (s.module, s.items()?);
         let before = out.len();
-        for item in &s.items.traits {
+        for item in &items.traits {
             let read = |toks: &[Token<'static>], src: &'static str| -> Result<Arc<Trait>, CheckError> {
                 let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods, name_at, .. } = crate::parse::reader::trait_item_static(toks, src)?;
                 let attr = |c: Core| crate::parse::reader::attr_at(toks, src, c.name());
                 let item_text = crate::host::registry::one_line(src);
                 if let Some(k) = out[before..].iter().position(|t: &Arc<Trait>| t.name == name) {
-                    return Err(s.defined_at(&s.items.traits[k], name));
+                    return Err(s.defined_at(&items.traits[k], name));
                 }
-                let param = param_of(&name, Sym::of_static(module), &params).map_err(|e| e.at(Some(&name_at)))?;
-                let sigs = method_sigs(&name, Sym::of_static(module), param, &methods, &item_text, &|sym, prefix| s.items.declares(sym, prefix, item.line))?;
+                let param = param_of(&name, module, &params).map_err(|e| e.at(Some(&name_at)))?;
+                let sigs = method_sigs(&name, module, param, &methods, &item_text, &|sym, prefix| items.declares(sym, prefix, item.line))?;
                 let rust = match rust {
                     Some(path) => {
                         let mut names = Vec::new();
@@ -1766,35 +1774,32 @@ static REGISTERED: crate::host::registry::Table<Vec<Arc<Trait>>> = crate::host::
                 if let Some(c) = core.filter(|c| !c.fits(&sigs)) {
                     return Err(CheckError::about(attr(c).as_ref(), format!("trait {name}: @{} is on a trait whose methods are (== x:a y:a), or (< x:a y:a) and (<= x:a y:a), giving a type carried as word, or (show x:a) giving one carried as str", c.name())));
                 }
-                if let Some(t) = out.iter().find(|t: &&Arc<Trait>| t.core.is_some() && t.core == core) {
+                let same = |t: &&Arc<Trait>| t.core.is_some() && t.core == core;
+                if let Some(t) = registered().find(same).or_else(|| out.iter().find(same)) {
                     let c = core.expect("the role of both");
                     return Err(CheckError::about(attr(c).as_ref(), format!("@{} is declared on {} and on {name}: one trait has it", c.name(), t.name)));
                 }
-                Ok(made(name, Sym::of_static(module), param, sigs, &item_text.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
+                Ok(made(name, module, param, sigs, &item_text.split_whitespace().collect::<Vec<_>>().join(" "), core, rust))
             };
-            out.push(s.read_item(item, |toks, src| crate::types::declared::reading(Sym::of_static(module), None, || read(toks, src)))?);
+            out.push(s.read_item(item, |toks, src| crate::types::declared::reading(module, None, || read(toks, src)))?);
         }
     }
-    Ok(out)
-});
+    REGISTERED.add(out);
+    Ok(())
+}
 
 fn is_rust_name(n: &str) -> bool {
     n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
-/// The traits of the installed sources, or the error of reading them.
-pub(crate) fn read_registered() -> Result<(), CheckError> {
-    REGISTERED.get().as_ref().map(|_| ()).map_err(CheckError::clone)
+/// The traits the registered sources read declare.
+pub(crate) fn registered() -> impl Iterator<Item = &'static Arc<Trait>> {
+    REGISTERED.iter()
 }
 
-/// The traits the registered sources declare.
-pub(crate) fn registered() -> &'static [Arc<Trait>] {
-    REGISTERED.get().as_ref().expect("install reads the traits")
-}
-
-/// The trait of full name `full` a registered source declares.
-fn registered_trait(full: Full) -> Option<Arc<Trait>> {
-    registered().iter().find(|t| t.full_name() == full).cloned()
+/// The trait of full name `full` a registered source read declares.
+pub(crate) fn registered_trait(full: Full) -> Option<&'static Arc<Trait>> {
+    registered().find(|t| t.full_name() == full)
 }
 
 /// The trait a `where` of a declaration read (`declared::reading`) names `w`: by its full name,
@@ -1803,9 +1808,9 @@ pub(crate) fn registered_named(w: &str) -> Result<Option<Arc<Trait>>, String> {
     let mut seen: Vec<&Arc<Trait>> = match crate::parse::names::split_sym(Sym::of(w)) {
         Some((m, n)) => {
             let all = crate::types::declared::at(m, |o| registered_trait(Full::new(o, n)).is_some()).unwrap_or_default();
-            registered().iter().filter(|t| t.name == n && all.contains(&t.module)).collect()
+            registered().filter(|t| t.name == n && all.contains(&t.module)).collect()
         }
-        None => registered().iter().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect(),
+        None => registered().filter(|t| t.name == w && crate::types::declared::sees(t.module) == Some(true)).collect(),
     };
     if let Some(own) = crate::types::declared::own()
         && seen.iter().any(|t| t.module == own)
@@ -1815,13 +1820,16 @@ pub(crate) fn registered_named(w: &str) -> Result<Option<Arc<Trait>>, String> {
     match seen[..] {
         [] => Ok(None),
         [t] => Ok(Some(t.clone())),
-        _ => Err(crate::types::ambiguous_type(w, seen.iter().map(|t| t.full_name()))),
+        _ => {
+            seen.sort_by_cached_key(|t| crate::host::registry::installed().order(t.module));
+            Err(crate::types::ambiguous_type(w, seen.iter().map(|t| t.full_name())))
+        }
     }
 }
 
-/// The trait of the role `c`, where an installed source declares one.
+/// The trait of the role `c`, where an installed source declares one, which is read at the start.
 pub(crate) fn core(c: Core) -> Option<Arc<Trait>> {
-    registered().iter().find(|t| t.core == Some(c)).cloned()
+    registered().find(|t| t.core == Some(c)).cloned()
 }
 
 /// The trait of the role `c`, else the error that `what` needs one.
@@ -2241,7 +2249,7 @@ fn extern_method<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, t
         let got = extern_sig(&sub, toks, src, trait_sig, head_ty, letters, tr, head, own)?;
         let full = got.full_name();
         let imp = crate::host::builtins::implementation(full).ok_or_else(|| format!("{}: no implementation", got.full()))?;
-        crate::host::registry::check_rust(&got, full, &imp, crate::host::registry::installed().paths())?;
+        crate::host::registry::check_rust(&got, full, &imp)?;
         Ok(Method::Extern { sig: registered_sig(got, full.name, at), imp })
     };
     read().map_err(|e: CheckError| e.at(Some(&crate::parse::source::written(sub()))))

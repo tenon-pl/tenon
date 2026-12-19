@@ -304,7 +304,7 @@ impl Session {
         let space = &self.prog.passes.globals.space;
         let about = comment_lines(&header(&self.source_text(m)));
         let is = if m == *name { format!("{name} is a module") } else { format!("{name} is the module {m}") };
-        let from = match crate::host::registry::installed().source(m.as_str()) {
+        let from = match crate::host::registry::installed().source(m) {
             _ if m == space.own => return format!("{is}\n{about}# the program's own module\n"),
             Some(s) if s.about.is_empty() => format!("the registered source {m}"),
             Some(s) => format!("the registered source {m}: {}", s.about),
@@ -351,7 +351,7 @@ impl Session {
             // The commands `history` writes between the items are no items.
             return self.history.lines().map(|l| if l.starts_with(':') { "" } else { l }).collect::<Vec<_>>().join("\n");
         }
-        if let Some(s) = crate::host::registry::installed().source(m.as_str()) {
+        if let Some(s) = crate::host::registry::installed().source(m) {
             return s.text.to_string();
         }
         let file = space.loaded.iter().rev().find(|(l, ..)| *l == m).map(|(_, key, _)| key);

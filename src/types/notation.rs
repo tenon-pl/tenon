@@ -103,49 +103,54 @@ pub(crate) fn shape_of(p: &str, name: &str, params: usize) -> Result<Shape, Stri
     }
 }
 
-/// Every notation of the installed sources, in their order.
-pub fn notations() -> &'static [Notation] {
-    NOTATIONS.get().as_ref().map_or(&[], Vec::as_slice)
+/// Every notation of the installed sources: a source that declares one is read at the start.
+pub fn notations() -> impl Iterator<Item = &'static Notation> + Clone {
+    NOTATIONS.iter()
 }
 
-/// The notations of the installed sources, or the error of reading them.
-pub(crate) fn read_notations() -> Result<(), CheckError> {
-    NOTATIONS.get().as_ref().map(|_| ()).map_err(CheckError::clone)
-}
+static NOTATIONS: crate::host::registry::List<Notation> = crate::host::registry::List::new();
 
-static NOTATIONS: crate::host::registry::Table<Vec<Notation>> = crate::host::registry::Table::new("the notations", || {
+/// Adds the notations the sources `new` declare; whether there are some.
+pub(crate) fn read_notations(new: &[&'static crate::host::registry::Source]) -> Result<bool, CheckError> {
     let mut out: Vec<Notation> = Vec::new();
-    for s in crate::host::registry::installed().sources() {
-        let module = s.module;
-        for item in &s.items.foreign {
+    for s in new {
+        let (module, items) = (s.module, s.items()?);
+        for item in &items.foreign {
             s.read_item(item, |toks, src| {
                 let f = crate::parse::reader::foreign_item_static(toks, src)?;
                 let Some(p) = f.written else { return Ok(()) };
-                let target = Target::Foreign(Elem::of(Sym::of_static(module), f.name).expect("a foreign type read"));
+                let target = Target::Foreign(Elem::of(module, f.name).expect("a foreign type read"));
                 read(&mut out, p, f.name, f.params.len(), target).map_err(|e| CheckError::about(crate::parse::reader::attr_at(toks, src, "written").as_ref(), e))
             })?;
         }
-        for item in &s.items.types {
+        for item in &items.types {
             s.read_item(item, |toks, src| {
                 let t = crate::parse::reader::type_item(toks, src)?;
                 let Some(p) = t.written else { return Ok(()) };
-                let target = Target::Alias(Full::new(Sym::of(module), t.name));
+                let target = Target::Alias(Full::new(module, t.name));
                 read(&mut out, p, t.name, t.params.len(), target).map_err(|e| CheckError::about(t.at.written.as_ref(), e))
             })?;
         }
     }
-    Ok(out)
-});
-
-/// Adds to the notations `all` the pattern `p` of the type `name` of `params` parameters.
-fn read(all: &mut Vec<Notation>, p: String, name: Sym, params: usize, target: Target) -> Result<(), String> {
-    let shape = shape_of(&p, &name, params)?;
-    add(all, Notation { pattern: p, shape, target, name, params })
+    let some = !out.is_empty();
+    NOTATIONS.add(out);
+    Ok(some)
 }
 
-/// Adds `n` to the notations `all`: an error where it reads as one of them does.
-fn add(all: &mut Vec<Notation>, n: Notation) -> Result<(), String> {
-    for o in all.iter() {
+/// Adds to the notations `new`, read beside those of `notations`, the pattern `p` of the type `name` of `params`
+/// parameters.
+fn read(new: &mut Vec<Notation>, p: String, name: Sym, params: usize, target: Target) -> Result<(), String> {
+    let shape = shape_of(&p, &name, params)?;
+    let n = Notation { pattern: p, shape, target, name, params };
+    beside(notations(), &n)?;
+    beside(new.iter(), &n)?;
+    new.push(n);
+    Ok(())
+}
+
+/// An error where `n` reads as one of the notations `all` does.
+fn beside<'a>(all: impl Iterator<Item = &'a Notation>, n: &Notation) -> Result<(), String> {
+    for o in all {
         if o.shape == n.shape {
             return Err(format!("@written \"{}\" is declared on {} and on {}: one type has it", n.pattern, o.name, n.name));
         }
@@ -153,7 +158,6 @@ fn add(all: &mut Vec<Notation>, n: Notation) -> Result<(), String> {
             return Err(format!("the notations \"{}\" of {} and \"{}\" of {} start alike: {a} is read where {b} is written", o.pattern, o.name, n.pattern, n.name));
         }
     }
-    all.push(n);
     Ok(())
 }
 
@@ -172,12 +176,12 @@ fn clash(p: &Shape, q: &Shape) -> Option<(String, String)> {
 
 /// The notation of the foreign type `e`.
 pub fn of_foreign(e: Elem) -> Option<&'static Notation> {
-    notations().iter().find(|n| n.target == Target::Foreign(e))
+    notations().find(|n| n.target == Target::Foreign(e))
 }
 
 /// The notation of the alias of full name `f`.
 pub fn of_alias(f: Full) -> Option<&'static Notation> {
-    notations().iter().find(|n| n.target == Target::Alias(f))
+    notations().find(|n| n.target == Target::Alias(f))
 }
 
 /// The notation of a type: of its foreign type, or of its type definition; with the
@@ -192,12 +196,12 @@ pub fn of(t: &Ty) -> Option<(&'static Notation, &[Ty])> {
 
 /// The closed notation that opens with `open` and reads `parts`.
 pub(crate) fn closed(open: u8, parts: &[Part]) -> Option<&'static Notation> {
-    notations().iter().find(|n| matches!(&n.shape, Shape::Closed { open: o, parts: ps } if *o == open && ps == parts))
+    notations().find(|n| matches!(&n.shape, Shape::Closed { open: o, parts: ps } if *o == open && ps == parts))
 }
 
 /// The postfix notation the symbol run `s` starts with, not where `->` is split.
 pub(crate) fn postfix_at(s: &str) -> Option<&'static Notation> {
-    notations().iter().find(|n| matches!(&n.shape, Shape::Postfix(p) if s.starts_with(p.as_str()) && !(p.ends_with('-') && s[p.len()..].starts_with('>'))))
+    notations().find(|n| matches!(&n.shape, Shape::Postfix(p) if s.starts_with(p.as_str()) && !(p.ends_with('-') && s[p.len()..].starts_with('>'))))
 }
 
 /// The closing delimiter of `open`.
@@ -240,12 +244,12 @@ impl Notation {
 pub(crate) fn check() -> Result<(), CheckError> {
     let all = notations();
     let vars = |n: usize| (0..n as u32).map(Ty::Var).collect::<Vec<_>>();
-    let most = all.iter().map(|n| n.params).max().unwrap_or(0);
+    let most = all.clone().map(|n| n.params).max().unwrap_or(0);
     let mut fills: Vec<Vec<Ty>> = Vec::new();
-    for n in all {
+    for n in all.clone() {
         fills.push(vars(n.params));
         fills.push((0..n.params as u32).map(|i| Ty::func(Ty::Var(2 * i), Ty::Var(2 * i + 1))).collect());
-        for o in all {
+        for o in all.clone() {
             let inner = o.instance(vars(o.params))?;
             fills.push(vec![inner; n.params]);
         }
@@ -275,7 +279,9 @@ mod tests {
         for (i, (p, params)) in ps.iter().enumerate() {
             let name = Sym::of(&format!("t{i}"));
             let shape = shape_of(p, &name, *params)?;
-            add(&mut all, Notation { pattern: p.to_string(), shape, target: Target::Foreign(Elem(i as u8)), name, params: *params })?;
+            let n = Notation { pattern: p.to_string(), shape, target: Target::Foreign(Elem(i as u8)), name, params: *params };
+            beside(all.iter(), &n)?;
+            all.push(n);
         }
         Ok(())
     }

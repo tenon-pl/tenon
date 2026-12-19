@@ -131,16 +131,29 @@ pub(crate) fn parsed_defines(f: Full) -> bool {
 
 /// `f` with what `globals` holds defined, as a parse that defines it sees it; `f` may add more.
 pub(crate) fn parsing<R>(globals: &mut Parsed, f: impl FnOnce() -> R) -> R {
+    let mut parse = Some(std::mem::take(globals));
+    let r = in_parse(&mut parse, f);
+    *globals = parse.unwrap_or_default();
+    r
+}
+
+/// `f` as outside any parse.
+pub(crate) fn outside_parse<R>(f: impl FnOnce() -> R) -> R {
+    crate::parse::names::hiding(Default::default(), || in_parse(&mut None, f))
+}
+
+/// `f` with `parse` as the parse under way, which is what `f` left of it after.
+fn in_parse<R>(parse: &mut Option<Parsed>, f: impl FnOnce() -> R) -> R {
     crate::parse::names::forget_all();
-    struct Back<'a>(&'a mut Parsed, Option<Parsed>);
+    struct Back<'a>(&'a mut Option<Parsed>, Option<Parsed>);
     impl Drop for Back<'_> {
         fn drop(&mut self) {
             crate::parse::names::forget_all();
-            *self.0 = PARSED.with(|p| p.replace(self.1.take())).unwrap_or_default();
+            *self.0 = PARSED.with(|p| p.replace(self.1.take()));
         }
     }
-    let outer = PARSED.with(|p| p.replace(Some(std::mem::take(globals))));
-    let _back = Back(globals, outer);
+    let outer = PARSED.with(|p| p.replace(parse.take()));
+    let _back = Back(parse, outer);
     f()
 }
 

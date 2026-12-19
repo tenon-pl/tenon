@@ -730,7 +730,7 @@ fn full_name(b: &crate::host::builtins::Builtin) -> Full {
 /// `args` (`std::collections::BTreeSet<$a>` with `u64` is `std::collections::BTreeSet<u64>`).
 pub fn foreign_path(t: &Ty, args: &[String]) -> Option<String> {
     let Ty::Foreign(e, _) = t else { return None };
-    let path = crate::host::registry::installed().paths().foreign(e.full())?;
+    let path = crate::host::registry::installed().foreign_path(e.full())?;
     let params = &e.ty().params;
     if params.len() != args.len() {
         return None;
@@ -757,8 +757,8 @@ fn with_args(path: &str, params: &[Sym], args: &[String]) -> String {
 /// too, each with its full name and the Rust path it declares: what code registering the
 /// library in process is written for.
 pub fn module_externs(module: Sym) -> Vec<(Full, &'static crate::types::Sig, Option<Sym>)> {
-    let reg = crate::host::registry::installed();
-    let items = reg.builtins().iter().filter(|b| b.module == module).map(|b| &b.sig);
+    let _ = crate::host::registry::installed().read(module);
+    let items = crate::host::builtins::all().filter(|s| s.module == module);
     let methods = crate::types::traits::method_sigs_of(module);
     items.chain(methods).map(|s| (s.full_name(), s, extern_path(s.full_name()))).collect()
 }
@@ -782,8 +782,9 @@ pub fn declared_type(full: Full) -> Option<DeclaredType> {
 
 /// The foreign types the registered source of `module` declares.
 pub fn module_types(module: Sym) -> Vec<DeclaredType> {
-    let paths = crate::host::registry::installed().paths();
-    crate::types::foreign_types().iter().filter(|t| t.module == module).map(|t| DeclaredType { name: t.name, carrier: t.carrier, cloned: t.cloned, params: &t.params, path: paths.foreign(Full::new(t.module, t.name)) }).collect()
+    let reg = crate::host::registry::installed();
+    let _ = reg.read(module);
+    crate::types::foreign_types().filter(|t| t.module == module).map(|t| DeclaredType { name: t.name, carrier: t.carrier, cloned: t.cloned, params: &t.params, path: reg.foreign_path(Full::new(t.module, t.name)) }).collect()
 }
 
 /// Whether compiled code holds the values of the foreign type `t` in an `Rc`: carried as `obj`
@@ -801,23 +802,18 @@ pub fn holds_rc(t: &Ty) -> bool {
 /// The Rust path the `extern` item of full name `full` declares, a method of an implementation
 /// too.
 pub fn extern_path(full: Full) -> Option<Sym> {
-    crate::host::registry::installed().paths().named(full)
-}
-
-/// The registered trait of full name `full`.
-fn registered_trait(full: Full) -> Option<&'static Arc<crate::types::traits::Trait>> {
-    crate::types::traits::registered().iter().find(|t| t.full_name() == full)
+    crate::host::registry::installed().path_of(full)
 }
 
 /// Whether every method of the registered trait of full name `full` is `@pure`.
 pub(crate) fn pure_trait(full: Full) -> bool {
-    registered_trait(full).is_some_and(|t| t.methods.iter().all(|m| m.sig.pure))
+    crate::types::traits::registered_trait(full).is_some_and(|t| t.methods.iter().all(|m| m.sig.pure))
 }
 
 /// The Rust trait the registered trait of full name `full` declares (`@rust PATH`), with each
 /// method's Rust name and its parameter and result types in the trait's variable 0.
 pub fn rust_trait(full: Full) -> Option<RustTrait> {
-    let t = registered_trait(full)?;
+    let t = crate::types::traits::registered_trait(full)?;
     let r = t.rust.as_ref()?;
     let methods = t.methods.iter().zip(&r.methods).map(|(b, name)| RustMethod { name: *name, params: b.sig.params.iter().chain(&b.sig.last).map(|p| p.ty.clone()).collect(), result: b.sig.result.clone() });
     Some(RustTrait { path: r.path, methods: methods.collect() })
@@ -833,12 +829,12 @@ fn role(t: &crate::types::traits::Trait) -> Option<Role> {
 
 /// The role of the registered trait of full name `full`.
 pub fn role_of(full: Full) -> Option<Role> {
-    role(registered_trait(full)?)
+    role(crate::types::traits::registered_trait(full)?)
 }
 
 /// The full name of the registered trait of the role `r`.
 pub fn role_trait(r: Role) -> Option<Full> {
-    crate::types::traits::registered().iter().find(|t| role(t) == Some(r)).map(|t| t.full_name())
+    crate::types::traits::registered().find(|t| role(t) == Some(r)).map(|t| t.full_name())
 }
 
 /// The declaration of the `extern` method of an implementation of full name `full`.
@@ -850,7 +846,7 @@ pub fn extern_decl(full: Full) -> Option<&'static crate::types::Sig> {
 /// read: each one's full name and the type of its first parameter, or its result where it has
 /// none, the implementation's head in its letters; only those of its method at place `m`.
 pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
-    let Some(t) = registered_trait(full) else { return Vec::new() };
+    let Some(t) = crate::types::traits::registered_trait(full) else { return Vec::new() };
     let Some(name) = t.methods.get(m).map(|b| b.name) else { return Vec::new() };
     let of = |s: &crate::types::Sig| s.name.rsplit_once(").").is_some_and(|(_, n)| name == n);
     crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).map(|s| (s.full_name(), s.params.first().or(s.last.as_ref()).map_or(&s.result, |p| &p.ty).clone())).collect()
@@ -942,10 +938,10 @@ pub fn callee(b: &crate::host::builtins::Builtin) -> Callee {
     };
     let host = match b.typed() {
         Some(t) => Some(HostFn {
-            path: crate::host::registry::installed().paths().of(&b.sig).unwrap_or_else(|| Sym::of(&crate::host::registry::plain_path(t.path))),
+            path: crate::host::registry::installed().path_of(b.sig.full_name()).unwrap_or_else(|| Sym::of(&crate::host::registry::plain_path(t.path))),
             sig: Some(host_sig(t)),
         }),
-        None => crate::host::registry::installed().paths().of(&b.sig).map(|path| HostFn { path, sig: None }),
+        None => crate::host::registry::installed().path_of(b.sig.full_name()).map(|path| HostFn { path, sig: None }),
     };
     Callee(Arc::new(CalleeInfo { name: full_name(b), id: (b.id != usize::MAX).then_some(b.id), kind, host }))
 }
@@ -1050,7 +1046,7 @@ fn branches_in(b: &Block, reads: &[u32], out: &mut [bool]) {
     let mut tail: Vec<LocalId> = Vec::new();
     for s in &b.stmts {
         if let StmtKind::Let(_, Rhs::Builtin(c)) | StmtKind::Do(Rhs::Builtin(c)) = &s.kind
-            && let Some(sig) = c.callee.id.and_then(|id| crate::host::registry::installed().builtins().get(id)).map(|b| &b.sig)
+            && let Some(sig) = c.callee.id.and_then(crate::host::builtins::by_id).map(|b| &b.sig)
         {
             for (k, a) in c.args.iter().enumerate() {
                 if let Atom::Local(l) = a
