@@ -561,30 +561,33 @@ pub struct RustMethod {
 }
 
 /// A dictionary of a trait.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum DictExpr {
     /// An implementation, with the dictionaries of its context.
-    Impl { tr: Full, imp: ImplId, subs: Vec<DictExpr> },
+    Impl { tr: Full, imp: ImplId, subs: Dicts },
     /// The language's own implementation for tuples, by position.
-    Tuple { tr: Full, subs: Vec<DictExpr> },
+    Tuple { tr: Full, subs: Dicts },
     /// The dictionary the function it is in is given for its constraint `k`.
     Param(u32),
 }
 
-impl Clone for DictExpr {
-    fn clone(&self) -> DictExpr {
-        crate::interp::eval::deep(|| match self {
-            DictExpr::Impl { tr, imp, subs } => DictExpr::Impl { tr: *tr, imp: *imp, subs: subs.clone() },
-            DictExpr::Tuple { tr, subs } => DictExpr::Tuple { tr: *tr, subs: subs.clone() },
-            DictExpr::Param(k) => DictExpr::Param(*k),
-        })
+/// The dictionaries of a context or of the positions of a tuple, each list of them kept once where several
+/// dictionaries have it.
+pub type Dicts = std::sync::Arc<[DictExpr]>;
+
+/// The lists of dictionaries met, by their places: a walk goes into each once.
+pub type DictsMet = rustc_hash::FxHashSet<usize>;
+
+impl PartialEq for DictExpr {
+    fn eq(&self, o: &DictExpr) -> bool {
+        self.same(o, &mut Default::default())
     }
 }
 
 impl Drop for DictExpr {
     fn drop(&mut self) {
         if let DictExpr::Impl { subs, .. } | DictExpr::Tuple { subs, .. } = self {
-            crate::interp::eval::drop_deep(subs, Vec::new);
+            crate::interp::eval::drop_deep(subs, Default::default);
         }
     }
 }
@@ -598,6 +601,26 @@ impl std::ops::Deref for Callee {
 }
 
 impl DictExpr {
+    /// `==`, the pairs of places in `met` found the same before.
+    fn same(&self, o: &DictExpr, met: &mut rustc_hash::FxHashSet<(usize, usize)>) -> bool {
+        let (a, b) = match (self, o) {
+            (DictExpr::Param(j), DictExpr::Param(k)) => return j == k,
+            (DictExpr::Impl { imp: i, subs: a, .. }, DictExpr::Impl { imp: j, subs: b, .. }) if i == j => (a, b),
+            (DictExpr::Tuple { tr: s, subs: a }, DictExpr::Tuple { tr: t, subs: b }) if s == t => (a, b),
+            _ => return false,
+        };
+        a.len() == b.len()
+            && (a.is_empty() || std::sync::Arc::ptr_eq(a, b) || !met.insert((a.as_ptr() as usize, b.as_ptr() as usize)) || crate::interp::eval::deep(|| a.iter().zip(&**b).all(|(x, y)| x.same(y, met))))
+    }
+
+    /// The dictionaries it is made of where they are met for the first time, none else.
+    pub fn parts(&self, met: &mut DictsMet) -> &[DictExpr] {
+        match self {
+            DictExpr::Impl { subs, .. } | DictExpr::Tuple { subs, .. } if !subs.is_empty() && met.insert(subs.as_ptr() as usize) => subs,
+            _ => &[],
+        }
+    }
+
     /// The trait it is of; none for a parameter.
     pub(crate) fn tr(&self) -> Option<Full> {
         match self {

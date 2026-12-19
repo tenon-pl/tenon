@@ -281,27 +281,23 @@ fn fns_of(p: &Program, r: &Rhs, f: &mut dyn FnMut(FnId)) {
     match r {
         Rhs::Call(c) => f(c.f),
         Rhs::Convert(Conv::Fn { f: g, .. }, _) => f(*g),
-        Rhs::Method(m) => dict_fns(p, &m.dict, f),
-        Rhs::Builtin(b) => b.dicts.iter().for_each(|d| dict_fns(p, d, f)),
+        Rhs::Method(m) => dict_fns(p, &m.dict, &mut Default::default(), f),
+        Rhs::Builtin(b) => b.dicts.iter().for_each(|d| dict_fns(p, d, &mut Default::default(), f)),
         _ => {}
     }
 }
 
-fn dict_fns(p: &Program, d: &DictExpr, f: &mut dyn FnMut(FnId)) {
-    match d {
-        DictExpr::Impl { imp, subs, .. } => {
-            for m in &p.impls[*imp as usize].methods {
-                match m {
-                    MethodImpl::Def { f: g, .. } => f(*g),
-                    MethodImpl::Instances(fs) => fs.iter().for_each(|g| f(*g)),
-                    _ => {}
-                }
+fn dict_fns(p: &Program, d: &DictExpr, met: &mut DictsMet, f: &mut dyn FnMut(FnId)) {
+    if let DictExpr::Impl { imp, .. } = d {
+        for m in &p.impls[*imp as usize].methods {
+            match m {
+                MethodImpl::Def { f: g, .. } => f(*g),
+                MethodImpl::Instances(fs) => fs.iter().for_each(|g| f(*g)),
+                _ => {}
             }
-            subs.iter().for_each(|s| dict_fns(p, s, f));
         }
-        DictExpr::Tuple { subs, .. } => subs.iter().for_each(|s| dict_fns(p, s, f)),
-        DictExpr::Param(_) => {}
     }
+    d.parts(met).iter().for_each(|s| dict_fns(p, s, met, f));
 }
 
 /// The strongly connected components of the graph `calls` (node `n` the top level), callees

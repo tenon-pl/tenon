@@ -3,6 +3,7 @@
 //! is read (`solve`), and the dictionaries a run passes to the functions with constraints.
 
 use crate::error::CheckError;
+use crate::hash::FastMap;
 use crate::sema::ast::Cell;
 use crate::host::builtins::Impl;
 use crate::error::Error;
@@ -417,7 +418,7 @@ impl ImplDef {
     pub(crate) fn carries_unstructural(self: &Arc<ImplDef>) -> Option<(Sym, Ty)> {
         let tags = &self.head.sum()?.tags;
         tags.iter().filter_map(|(n, _)| Some((*n, self.head.carried(*n)?))).find(|(_, t)| {
-            !src(&self.tr, t, &self.context(), "").is_ok_and(|d| d.structural_with(&mut vec![self.clone()]))
+            !src(&self.tr, t, &self.context(), &mut Made::default(), "").is_ok_and(|d| d.structural_with(&mut Structural { impls: vec![self.clone()], ..Structural::default() }))
         })
     }
 
@@ -429,7 +430,7 @@ impl ImplDef {
     /// Of one made by `@derive`, the implementations it takes for what the tags carry, but those for the types
     /// its letters stand for.
     pub(crate) fn carried(&self) -> Vec<Arc<ImplDef>> {
-        let (mut met, mut out) = (Vec::new(), Vec::new());
+        let (mut met, mut out) = (Met::default(), Vec::new());
         for m in self.methods() {
             if let Method::Derived { tags, .. } = m {
                 tags.iter().filter_map(|t| t.carries.as_ref()).for_each(|t| used(&self.tr, t, &mut met, &mut out));
@@ -484,7 +485,7 @@ impl ImplDef {
 
     /// The context the methods need now, as far as their constraints are settled.
     fn needs(&self) -> Result<Wheres, CheckError> {
-        let mut out = Vec::new();
+        let mut out = Needed::default();
         if let Some(l) = &self.lazy {
             for &(_, e) in &l.picks {
                 for (v, ts) in &l.externs[e].wheres {
@@ -492,47 +493,47 @@ impl ImplDef {
                         let (Some(k), Ok(Some(t))) = (self.letters.iter().position(|c| c == v), lookup(*t)) else {
                             return Err(self.read_lazy(l).err().unwrap_or_else(|| format!("where {v}: {t} names no type variable or no trait").into()));
                         };
-                        out.push((k as u32, t));
+                        out.set.push((k as u32, t));
                     }
                 }
             }
-            return Ok(sorted(out));
+            return Ok(sorted(out.set));
         }
         for m in self.methods() {
             match m {
-                Method::Def { def, vars, .. } => out.extend(def.wheres.get().into_iter().map(|(k, t)| (vars[k as usize], t))),
-                Method::Extern { sig, .. } => out.extend(sig.wheres.iter().cloned()),
+                Method::Def { def, vars, .. } => out.set.extend(def.wheres.get().into_iter().map(|(k, t)| (vars[k as usize], t))),
+                Method::Extern { sig, .. } => out.set.extend(sig.wheres.iter().cloned()),
                 Method::Derived { tags, .. } => {
                     let who = Deriving(&self.tr, &self.head);
                     tags.iter().filter_map(|t| t.carries.as_ref()).try_for_each(|c| need(&self.tr, c, &mut out, &who))?;
                 }
             }
         }
-        Ok(sorted(out))
+        Ok(sorted(out.set))
     }
 
     /// Whether its method does what `Value::same` or `builtins::shown` does where the
     /// implementations for its letters do: one its source writes `@structural`, or one `@derive`
     /// makes whose tags carry such types, none written by its fields.
     pub fn structural(self: &Arc<ImplDef>) -> bool {
-        let mut seen = Vec::new();
+        let mut seen = Structural::default();
         let b = self.structural_with(&mut seen);
         if b {
-            seen.iter().for_each(|i| _ = i.structural.set(true));
+            seen.impls.iter().for_each(|i| _ = i.structural.set(true));
         }
         b
     }
 
-    /// `structural`, the implementations of `seen` taken as structural: a derived one may carry
+    /// `structural`, the implementations met before taken as structural: a derived one may carry
     /// itself. Where the walk from the first gives true, every one it met is structural.
-    fn structural_with(self: &Arc<ImplDef>, seen: &mut Vec<Arc<ImplDef>>) -> bool {
+    fn structural_with(self: &Arc<ImplDef>, seen: &mut Structural) -> bool {
         if let Some(b) = self.structural.get() {
             return *b;
         }
-        if seen.iter().any(|i| Arc::ptr_eq(i, self)) {
+        if seen.impls.iter().any(|i| Arc::ptr_eq(i, self)) {
             return true;
         }
-        seen.push(self.clone());
+        seen.impls.push(self.clone());
         if self.methods.get().is_none() && self.lazy.is_some() {
             let b = self.marked && self.tr.methods.len() == 1;
             let _ = self.structural.set(b);
@@ -571,7 +572,16 @@ struct DictBody {
     tr: Arc<Trait>,
     imp: ImplRef,
     subs: Arc<[Dict]>,
+    hash: u64,
     structural: OnceLock<bool>,
+    ty: OnceLock<Ty>,
+}
+
+/// What a walk for `structural` met before: implementations, and dictionaries by their place.
+#[derive(Default)]
+struct Structural {
+    impls: Vec<Arc<ImplDef>>,
+    dicts: rustc_hash::FxHashSet<usize>,
 }
 
 impl Drop for DictBody {
@@ -582,7 +592,12 @@ impl Drop for DictBody {
 
 impl Dict {
     fn of(tr: Arc<Trait>, imp: ImplRef, subs: Arc<[Dict]>) -> Dict {
-        Dict(Arc::new(DictBody { tr, imp, subs, structural: OnceLock::new() }))
+        use std::hash::{BuildHasher, Hash, Hasher};
+        let mut h = rustc_hash::FxBuildHasher.build_hasher();
+        Arc::as_ptr(&tr).hash(&mut h);
+        imp.0.as_ref().map(std::sync::Weak::as_ptr).hash(&mut h);
+        subs.iter().for_each(|d| h.write_u64(d.0.hash));
+        Dict(Arc::new(DictBody { tr, imp, subs, hash: h.finish(), structural: OnceLock::new(), ty: OnceLock::new() }))
     }
 
     /// Whether `Value::same` compares as its `==` does, or `builtins::shown` writes as its `show`
@@ -591,9 +606,12 @@ impl Dict {
         *self.0.structural.get_or_init(|| crate::interp::eval::deep(|| self.0.imp.get().as_ref().is_none_or(ImplDef::structural) && self.0.subs.iter().all(Dict::structural)))
     }
 
-    fn structural_with(&self, seen: &mut Vec<Arc<ImplDef>>) -> bool {
+    fn structural_with(&self, seen: &mut Structural) -> bool {
         if let Some(b) = self.0.structural.get() {
             return *b;
+        }
+        if !self.0.subs.is_empty() && !seen.dicts.insert(Arc::as_ptr(&self.0) as usize) {
+            return true;
         }
         crate::interp::eval::deep(|| self.0.imp.get().is_none_or(|i| i.structural_with(seen)) && self.0.subs.iter().all(|d| d.structural_with(seen)))
     }
@@ -776,14 +794,19 @@ impl Dict {
 pub enum DictSrc {
     Built(Dict),
     Slot(u32),
-    Impl(Arc<Trait>, ImplRef, Box<[DictSrc]>),
+    Impl(Arc<DictOf>),
 }
 
-impl Drop for DictSrc {
+/// The trait, the implementation and the dictionaries of its context.
+pub struct DictOf {
+    pub(crate) tr: Arc<Trait>,
+    pub(crate) imp: ImplRef,
+    pub(crate) subs: Box<[DictSrc]>,
+}
+
+impl Drop for DictOf {
     fn drop(&mut self) {
-        if let DictSrc::Impl(_, _, subs) = self {
-            crate::interp::eval::drop_deep(subs, Default::default);
-        }
+        crate::interp::eval::drop_deep(&mut self.subs, Default::default);
     }
 }
 
@@ -824,13 +847,14 @@ impl Dict {
     /// The type it is a dictionary for, as far as its implementations and theirs tell: a letter
     /// of an implementation no constraint of its context names is `Nothing`.
     pub(crate) fn ty(&self) -> Ty {
-        crate::interp::eval::deep(|| match self.0.imp.get() {
+        let ty = || match self.0.imp.get() {
             Some(i) => {
                 let ls = i.letter_tys(&self.0.subs);
                 i.head.map_vars(&mut |k| ls.get(k as usize).cloned().unwrap_or(Ty::Nothing))
             }
             None => Ty::Tuple(self.0.subs.iter().map(Dict::ty).collect()),
-        })
+        };
+        self.0.ty.get_or_init(|| crate::interp::eval::deep(ty)).clone()
     }
 
     /// The types the variables of the method `m` stand for where it is a `def` of its
@@ -845,7 +869,7 @@ impl Dict {
 
 impl PartialEq for Dict {
     fn eq(&self, other: &Dict) -> bool {
-        Arc::ptr_eq(&self.0, &other.0) || (Arc::ptr_eq(&self.0.tr, &other.0.tr) && self.0.imp.same(&other.0.imp) && self.0.subs == other.0.subs)
+        self.same(other, &mut Default::default())
     }
 }
 
@@ -853,9 +877,21 @@ impl Eq for Dict {}
 
 impl std::hash::Hash for Dict {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
-        Arc::as_ptr(&self.0.tr).hash(h);
-        self.0.imp.0.as_ref().map(std::sync::Weak::as_ptr).hash(h);
-        self.0.subs.hash(h);
+        h.write_u64(self.0.hash);
+    }
+}
+
+impl Dict {
+    /// `==`, the pairs of places in `met` found the same before.
+    fn same(&self, other: &Dict, met: &mut rustc_hash::FxHashSet<(usize, usize)>) -> bool {
+        let (a, b) = (&self.0, &other.0);
+        if Arc::ptr_eq(a, b) {
+            return true;
+        }
+        if a.hash != b.hash || !Arc::ptr_eq(&a.tr, &b.tr) || !a.imp.same(&b.imp) || a.subs.len() != b.subs.len() {
+            return false;
+        }
+        a.subs.is_empty() || !met.insert((Arc::as_ptr(a) as usize, Arc::as_ptr(b) as usize)) || crate::interp::eval::deep(|| a.subs.iter().zip(&*b.subs).all(|(x, y)| x.same(y, met)))
     }
 }
 
@@ -883,45 +919,62 @@ impl ImplRef {
 impl DictSrc {
     /// The dictionary, `run` the dictionaries of the run the call is in.
     pub fn get(&self, run: Option<&[Dict]>) -> Dict {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.get(run));
-        }
+        self.get_in(run, &mut FastMap::default())
+    }
+
+    /// `get`, `made` the dictionaries made before, by the places of what gives them.
+    fn get_in(&self, run: Option<&[Dict]>, made: &mut FastMap<usize, Dict>) -> Dict {
         match self {
             DictSrc::Built(d) => d.clone(),
             DictSrc::Slot(i) => run.expect("the dictionaries of the run")[*i as usize].clone(),
-            DictSrc::Impl(t, i, subs) => Dict::of(t.clone(), i.clone(), subs.iter().map(|s| s.get(run)).collect()),
+            DictSrc::Impl(m) => crate::interp::eval::deep(|| m.mapped(made, |made| Dict::of(m.tr.clone(), m.imp.clone(), m.subs.iter().map(|s| s.get_in(run, made)).collect()))),
         }
     }
 
     /// The dictionary in a place where those of the run are `run`.
     pub(crate) fn with(&self, run: &[DictSrc]) -> DictSrc {
+        self.with_in(run, &mut FastMap::default())
+    }
+
+    fn with_in(&self, run: &[DictSrc], made: &mut FastMap<usize, DictSrc>) -> DictSrc {
         match self {
             DictSrc::Slot(i) => run[*i as usize].clone(),
-            DictSrc::Impl(t, i, subs) => DictSrc::Impl(t.clone(), i.clone(), subs.iter().map(|s| s.with(run)).collect()),
+            DictSrc::Impl(m) => crate::interp::eval::deep(|| {
+                m.mapped(made, |made| {
+                    let subs = m.subs.iter().map(|s| s.with_in(run, made)).collect();
+                    DictSrc::Impl(Arc::new(DictOf { tr: m.tr.clone(), imp: m.imp.clone(), subs }))
+                })
+            }),
             DictSrc::Built(_) => self.clone(),
         }
     }
 
-    /// Whether it reads the run's dictionaries.
-    pub fn reads_run(&self) -> bool {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.reads_run());
-        }
-        match self {
-            DictSrc::Built(_) => false,
-            DictSrc::Slot(_) => true,
-            DictSrc::Impl(_, _, subs) => subs.iter().any(DictSrc::reads_run),
-        }
-    }
-
     /// Whether the dictionary it gives is structural where those of the run's constraints are,
-    /// the implementations of `seen` taken as structural.
-    fn structural_with(&self, seen: &mut Vec<Arc<ImplDef>>) -> bool {
-        crate::interp::eval::deep(|| match self {
+    /// what was met before taken as structural.
+    fn structural_with(&self, seen: &mut Structural) -> bool {
+        match self {
             DictSrc::Slot(_) => true,
             DictSrc::Built(d) => d.structural_with(seen),
-            DictSrc::Impl(_, i, subs) => i.get().is_none_or(|i| i.structural_with(seen)) && subs.iter().all(|s| s.structural_with(seen)),
-        })
+            DictSrc::Impl(m) => {
+                if !seen.dicts.insert(Arc::as_ptr(m) as usize) {
+                    return true;
+                }
+                crate::interp::eval::deep(|| m.imp.get().is_none_or(|i| i.structural_with(seen)) && m.subs.iter().all(|s| s.structural_with(seen)))
+            }
+        }
+    }
+}
+
+impl DictOf {
+    /// What `f` makes of it, once for each place: `made` holds what was made before.
+    pub(crate) fn mapped<T: Clone>(self: &Arc<DictOf>, made: &mut FastMap<usize, T>, f: impl FnOnce(&mut FastMap<usize, T>) -> T) -> T {
+        let at = Arc::as_ptr(self) as usize;
+        if let Some(d) = made.get(&at) {
+            return d.clone();
+        }
+        let d = f(made);
+        made.insert(at, d.clone());
+        d
     }
 }
 
@@ -1025,10 +1078,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Chec
             }
         }
         for o in owners {
-            let mut set = Vec::new();
-            for ob in &o.obs {
-                needs(ob, &mut set).map_err(|e| at(o, e))?;
-            }
+            let mut set = needed(&o.obs).map_err(|e| at(o, e))?;
             // A definition again keeps the constraints of the one it replaces, which its callers pass.
             if let Some((before, ..)) = &o.before {
                 set.extend(before.get());
@@ -1045,10 +1095,7 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Chec
     }
     for o in owners {
         if let Some((before, old, new, old_at)) = &o.before {
-            let mut now = Vec::new();
-            for ob in &o.obs {
-                needs(ob, &mut now).map_err(|e| at(o, e))?;
-            }
+            let now = needed(&o.obs).map_err(|e| at(o, e))?;
             let (was, now) = (before.get(), sorted(now));
             if now.iter().any(|w| !was.contains(w)) {
                 let new = Sig { wheres: now, ..new.clone() };
@@ -1067,8 +1114,8 @@ pub(crate) fn solve(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Chec
                     }
                 }
                 Method::Derived { tags, recipes } => {
-                    let who = Deriving(&i.tr, &i.head);
-                    let made = tags.iter().map(|t| t.carries.as_ref().map(|c| src(&i.tr, c, &i.context(), &who)).transpose()).collect::<Result<Vec<_>, _>>().map_err(|e| CheckError::about(Some(i.written()), e))?;
+                    let (who, context, mut made) = (Deriving(&i.tr, &i.head), i.context(), Made::default());
+                    let made = tags.iter().map(|t| t.carries.as_ref().map(|c| src(&i.tr, c, &context, &mut made, &who)).transpose()).collect::<Result<Vec<_>, _>>().map_err(|e| CheckError::about(Some(i.written()), e))?;
                     let _ = recipes.set(SyncArc::new(made));
                 }
                 _ => {}
@@ -1095,11 +1142,11 @@ pub(crate) fn settle(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Che
             }
         }
         for o in owners {
-            let mut set = Vec::new();
+            let mut found = Needed::default();
             for ob in &o.obs {
-                let _ = needs(ob, &mut set);
+                let _ = needs(ob, &mut found);
             }
-            changed |= grow(&o.wheres, set);
+            changed |= grow(&o.wheres, found.set);
         }
         if !changed {
             break;
@@ -1114,6 +1161,18 @@ pub(crate) fn settle(owners: &[Owner], impls: &[Arc<ImplDef>]) -> Result<(), Che
     Ok(())
 }
 
+/// Counts a step of a walk over the traits a type needs or their dictionaries, for the tests.
+#[inline(always)]
+pub(crate) fn walked() {
+    #[cfg(test)]
+    WALKED.with(|w| w.set(w.get() + 1));
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static WALKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 fn at(o: &Owner, e: impl Into<CheckError>) -> CheckError {
     let e = match o.what.is_empty() {
         true => e.into(),
@@ -1122,24 +1181,28 @@ fn at(o: &Owner, e: impl Into<CheckError>) -> CheckError {
     e.at(o.at.as_ref())
 }
 
-/// The dictionaries of each call of `obs`, the run's constraints `wheres`.
 /// The dictionaries a call of `who` that needs `want` of the types `args` passes in a run with the
 /// constraints `wheres`; none for a comparison by structure.
 pub(crate) fn sources(want: &Want, args: &[Ty], who: &impl std::fmt::Display, wheres: &Wheres) -> Result<Vec<DictSrc>, String> {
+    let mut made = Made::default();
     Ok(match want {
-        Want::Trait(t) => vec![src(t, &args[0], wheres, who)?],
-        Want::Compare => match src(&core_for(Core::Eq, who)?, &args[0], wheres, who)? {
+        Want::Trait(t) => vec![src(t, &args[0], wheres, &mut made, who)?],
+        Want::Compare => match src(&core_for(Core::Eq, who)?, &args[0], wheres, &mut made, who)? {
             DictSrc::Built(ref d) if d.structural() => Vec::new(),
             s => vec![s],
         },
-        Want::Def(w) => w.get().iter().map(|(k, t)| src(t, &args[*k as usize], wheres, who)).collect::<Result<_, _>>()?,
+        Want::Def(w) => w.get().iter().map(|(k, t)| src(t, &args[*k as usize], wheres, &mut made, who)).collect::<Result<_, _>>()?,
     })
 }
 
-/// How a call in a run with the constraints `wheres` gets the dictionary of `t` for `ty`.
-fn src(t: &Arc<Trait>, ty: &Ty, wheres: &Wheres, who: &(impl std::fmt::Display + ?Sized)) -> Result<DictSrc, String> {
+/// The dictionaries found, each of one trait for one type.
+type Made = FastMap<(Full, Ty), DictSrc>;
+
+/// How a call in a run with the constraints `wheres` gets the dictionary of `t` for `ty`; `made`, those
+/// found before in the same run.
+fn src(t: &Arc<Trait>, ty: &Ty, wheres: &Wheres, made: &mut Made, who: &(impl std::fmt::Display + ?Sized)) -> Result<DictSrc, String> {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| src(t, ty, wheres, who));
+        return crate::interp::eval::on_new_stack(|| src(t, ty, wheres, made, who));
     }
     if let Ty::Var(k) = ty {
         debug_assert!(wheres.is_sorted_by_key(|(j, _)| *j));
@@ -1147,68 +1210,114 @@ fn src(t: &Arc<Trait>, ty: &Ty, wheres: &Wheres, who: &(impl std::fmt::Display +
         let i = wheres[first..].iter().take_while(|(j, _)| j == k).position(|(_, s)| s == t);
         return i.map(|i| DictSrc::Slot((first + i) as u32)).ok_or_else(|| ambiguous(t, who));
     }
+    let key = nested(ty).then(|| (t.full_name(), ty.clone()));
+    if let Some(d) = key.as_ref().and_then(|k| made.get(k)) {
+        return Ok(d.clone());
+    }
+    walked();
     let (imp, subs) = match ty {
-        Ty::Tuple(ts) if t.core.is_some() => (None, ts.iter().map(|u| src(t, u, wheres, who)).collect::<Result<Vec<_>, _>>()?),
+        Ty::Tuple(ts) if t.core.is_some() => (None, ts.iter().map(|u| src(t, u, wheres, made, who)).collect::<Result<Box<[_]>, _>>()?),
         _ => {
             let (imp, args) = find_for(t, ty, who)?;
-            let subs = imp.context().iter().map(|(j, s)| src(s, letter(&args, *j, s, who)?, wheres, who)).collect::<Result<Vec<_>, _>>()?;
+            let subs = imp.context().iter().map(|(j, s)| src(s, letter(&args, *j, s, who)?, wheres, made, who)).collect::<Result<_, _>>()?;
             (Some(imp), subs)
         }
     };
-    let made = DictSrc::Impl(t.clone(), ImplRef::of(imp.as_ref()), subs.into());
-    Ok(match made.reads_run() {
-        true => made,
-        false => DictSrc::Built(made.get(None)),
-    })
+    let built = |d: &DictSrc| if let DictSrc::Built(d) = d { Some(d.clone()) } else { None };
+    let imp = ImplRef::of(imp.as_ref());
+    let d = match subs.iter().map(built).collect::<Option<Arc<[Dict]>>>() {
+        Some(subs) => DictSrc::Built(Dict::of(t.clone(), imp, subs)),
+        None => DictSrc::Impl(Arc::new(DictOf { tr: t.clone(), imp, subs })),
+    };
+    if let Some(k) = key {
+        made.insert(k, d.clone());
+    }
+    Ok(d)
 }
 
-/// Adds to `set` the constraints on the signature's variables the obligation `ob` needs.
-fn needs(ob: &Ob, set: &mut Wheres) -> Result<(), CheckError> {
+/// Whether a walk keeps `ty` to look at it once: some type in it holds others in turn. The walk over any other
+/// type ends at the types in it.
+fn nested(ty: &Ty) -> bool {
+    fn parts(ty: &Ty) -> &[Ty] {
+        match ty {
+            Ty::Foreign(_, ts) | Ty::Tuple(ts) => ts,
+            Ty::Sum(s) | Ty::Rec(s) => &s.args,
+            _ => &[],
+        }
+    }
+    parts(ty).iter().any(|t| !parts(t).is_empty())
+}
+
+/// The traits and types looked at.
+type Met = FastMap<(Full, Ty), ()>;
+
+/// Whether `t` for `ty` is to be looked at: not where `met` has it from before.
+fn first(met: &mut Met, t: &Trait, ty: &Ty) -> bool {
+    !nested(ty) || met.insert((t.full_name(), ty.clone()), ()).is_none()
+}
+
+/// The constraints found on the variables of a signature, and what was looked at for them.
+#[derive(Default)]
+struct Needed {
+    set: Wheres,
+    met: Met,
+}
+
+/// Adds to `to` the constraints on the signature's variables the obligation `ob` needs.
+fn needs(ob: &Ob, to: &mut Needed) -> Result<(), CheckError> {
     let r = match &ob.want {
-        Want::Trait(t) => need(t, &ob.args[0], set, &ob.who),
-        Want::Compare => need(&core_for(Core::Eq, &ob.who)?, &ob.args[0], set, &ob.who),
-        Want::Def(w) => w.get().iter().try_for_each(|(k, t)| need(t, &ob.args[*k as usize], set, &ob.who)),
+        Want::Trait(t) => need(t, &ob.args[0], to, &ob.who),
+        Want::Compare => need(&core_for(Core::Eq, &ob.who)?, &ob.args[0], to, &ob.who),
+        Want::Def(w) => w.get().iter().try_for_each(|(k, t)| need(t, &ob.args[*k as usize], to, &ob.who)),
     };
     r.map_err(|e| CheckError::about(ob.at.as_ref(), e))
 }
 
+fn needed(obs: &[Ob]) -> Result<Wheres, CheckError> {
+    let mut to = Needed::default();
+    obs.iter().try_for_each(|ob| needs(ob, &mut to))?;
+    Ok(to.set)
+}
+
 /// The constraints on the signature's variables the obligations `obs` need.
 pub(crate) fn wheres(obs: &[Ob]) -> Result<Wheres, CheckError> {
-    let mut set = Vec::new();
-    obs.iter().try_for_each(|ob| needs(ob, &mut set))?;
-    Ok(sorted(set))
+    needed(obs).map(sorted)
 }
 
 /// The error where `ob`, of the top level or of a checked function, needs what no implementation has.
 pub(crate) fn missing(ob: &Ob) -> Result<(), CheckError> {
-    needs(ob, &mut Vec::new())
+    needs(ob, &mut Needed::default())
 }
 
-fn need(t: &Arc<Trait>, ty: &Ty, set: &mut Wheres, who: &(impl std::fmt::Display + ?Sized)) -> Result<(), String> {
+fn need(t: &Arc<Trait>, ty: &Ty, to: &mut Needed, who: &(impl std::fmt::Display + ?Sized)) -> Result<(), String> {
     if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| need(t, ty, set, who));
+        return crate::interp::eval::on_new_stack(|| need(t, ty, to, who));
     }
     if let Ty::Var(k) = ty {
         if *k >= FREE {
             return Err(ambiguous(t, who));
         }
-        set.push((*k, t.clone()));
+        to.set.push((*k, t.clone()));
         return Ok(());
     }
+    if !first(&mut to.met, t, ty) {
+        return Ok(());
+    }
+    walked();
     if let (Ty::Tuple(ts), Some(_)) = (ty, t.core) {
-        return ts.iter().try_for_each(|u| need(t, u, set, who));
+        return ts.iter().try_for_each(|u| need(t, u, to, who));
     }
     let (imp, args) = match find(t, ty) {
         Some(f) => f,
         None if Con::of(ty).is_some_and(|c| writes(t, c)) => return Ok(()),
         None => find_for(t, ty, who)?,
     };
-    imp.context().iter().try_for_each(|(j, s)| need(s, letter(&args, *j, s, who)?, set, who))
+    imp.context().iter().try_for_each(|(j, s)| need(s, letter(&args, *j, s, who)?, to, who))
 }
 
 /// Adds to `out` the implementations `ob` takes, but those its caller gives it.
 pub(crate) fn used_by(ob: &Ob, out: &mut Vec<Arc<ImplDef>>) {
-    let mut met = Vec::new();
+    let mut met = Met::default();
     match &ob.want {
         Want::Trait(t) => used(t, &ob.args[0], &mut met, out),
         Want::Compare => core(Core::Eq).iter().for_each(|t| used(t, &ob.args[0], &mut met, out)),
@@ -1216,21 +1325,18 @@ pub(crate) fn used_by(ob: &Ob, out: &mut Vec<Arc<ImplDef>>) {
     }
 }
 
-/// `used_by` for an implementation of `t` for `ty`; `met`, the types with parameters looked at before.
-fn used(t: &Arc<Trait>, ty: &Ty, met: &mut Vec<(Arc<Trait>, Ty)>, out: &mut Vec<Arc<ImplDef>>) {
+/// `used_by` for an implementation of `t` for `ty`; `met`, those looked at before.
+fn used(t: &Arc<Trait>, ty: &Ty, met: &mut Met, out: &mut Vec<Arc<ImplDef>>) {
+    if !first(met, t, ty) {
+        return;
+    }
+    walked();
     crate::interp::eval::deep(|| {
         if let (Ty::Tuple(ts), Some(_)) = (ty, t.core) {
             return ts.iter().for_each(|u| used(t, u, met, out));
         }
         let Some((imp, args)) = find(t, ty) else { return };
-        let context = imp.context();
-        if !context.is_empty() {
-            if met.iter().any(|(s, u)| s == t && u == ty) {
-                return;
-            }
-            met.push((t.clone(), ty.clone()));
-        }
-        context.iter().filter_map(|(j, s)| Some((s, args[*j as usize].as_ref()?))).for_each(|(s, u)| used(s, u, met, out));
+        imp.context().iter().filter_map(|(j, s)| Some((s, args[*j as usize].as_ref()?))).for_each(|(s, u)| used(s, u, met, out));
         out.push(imp);
     })
 }
@@ -1242,7 +1348,7 @@ fn letter<'t>(args: &'t [Option<Ty>], j: u32, t: &Trait, who: &(impl std::fmt::D
 
 /// Whether a value of type `ty` has an implementation of `t`.
 pub(crate) fn has(t: &Arc<Trait>, ty: &Ty) -> bool {
-    need(t, ty, &mut Vec::new(), "").is_ok()
+    need(t, ty, &mut Needed::default(), "").is_ok()
 }
 
 /// The trait `0` derived for the type `1`, as the errors of deriving it write it.
@@ -1304,20 +1410,24 @@ fn context_in(t: &Arc<Trait>, con: Con, under: &mut Vec<Arc<ImplDef>>) -> Option
                 return Some(w.clone());
             }
             under.push(i.clone());
-            let mut out = Vec::new();
+            let mut out = Needed::default();
             if let Some(Method::Derived { tags, .. }) = i.methods().first() {
                 tags.iter().filter_map(|t| t.carries.as_ref()).for_each(|c| letters_in(t, c, &mut out, under));
             }
             under.pop();
-            i.derives.get_or_init(|| sorted(out)).clone()
+            i.derives.get_or_init(|| sorted(out.set)).clone()
         }
     })
 }
 
 /// Adds to `out` what an implementation of `t` for `ty` needs of the variables in `ty`.
-fn letters_in(t: &Arc<Trait>, ty: &Ty, out: &mut Wheres, under: &mut Vec<Arc<ImplDef>>) {
+fn letters_in(t: &Arc<Trait>, ty: &Ty, out: &mut Needed, under: &mut Vec<Arc<ImplDef>>) {
+    if !first(&mut out.met, t, ty) {
+        return;
+    }
+    walked();
     crate::interp::eval::deep(|| match (ty, Con::of(ty)) {
-        (Ty::Var(k), _) => out.push((*k, t.clone())),
+        (Ty::Var(k), _) => out.set.push((*k, t.clone())),
         (Ty::Tuple(ts), _) if t.core.is_some() => ts.iter().for_each(|u| letters_in(t, u, out, under)),
         (Ty::Foreign(_, args), Some(c)) => carried(t, c, args, out, under),
         (Ty::Sum(s) | Ty::Rec(s), Some(c)) => carried(t, c, &s.args, out, under),
@@ -1325,7 +1435,7 @@ fn letters_in(t: &Arc<Trait>, ty: &Ty, out: &mut Wheres, under: &mut Vec<Arc<Imp
     })
 }
 
-fn carried(t: &Arc<Trait>, con: Con, args: &[Ty], out: &mut Wheres, under: &mut Vec<Arc<ImplDef>>) {
+fn carried(t: &Arc<Trait>, con: Con, args: &[Ty], out: &mut Needed, under: &mut Vec<Arc<ImplDef>>) {
     for (k, s) in context_in(t, con, under).unwrap_or_default() {
         if let Some(u) = args.get(k as usize) {
             letters_in(&s, u, out, under);

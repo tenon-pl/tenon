@@ -661,13 +661,31 @@ impl<'c> Lowering<'c> {
     }
 
     fn dict(&mut self, d: &crate::types::traits::Dict) -> DictExpr {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.dict(d));
-        }
+        self.dict_in(d, &mut FastMap::default())
+    }
+
+    /// `dict`, `made` those made before, by the places of what gives them.
+    fn dict_in(&mut self, d: &crate::types::traits::Dict, made: &mut FastMap<usize, DictExpr>) -> DictExpr {
         let (t, imp, subs) = d.parts();
+        let at = std::ptr::from_ref(t) as usize;
+        if let Some(d) = made.get(&at).filter(|_| !subs.is_empty()) {
+            return d.clone();
+        }
+        crate::types::traits::walked();
+        let made_of = match subs.is_empty() {
+            true => super::Dicts::default(),
+            false => crate::interp::eval::deep(|| subs.iter().map(|s| self.dict_in(s, made)).collect()),
+        };
+        let d = self.dict_of(t, imp, made_of);
+        if !subs.is_empty() {
+            made.insert(at, d.clone());
+        }
+        d
+    }
+
+    fn dict_of(&mut self, t: &Arc<crate::types::traits::Trait>, imp: Option<Arc<crate::types::traits::ImplDef>>, subs: super::Dicts) -> DictExpr {
         let tr = t.full_name();
         self.st.traits.entry(tr).or_insert_with(|| t.clone());
-        let subs = subs.iter().map(|s| self.dict(s)).collect();
         match imp {
             Some(i) => DictExpr::Impl { tr, imp: self.impl_id(&i), subs },
             None => DictExpr::Tuple { tr, subs },
@@ -675,22 +693,21 @@ impl<'c> Lowering<'c> {
     }
 
     pub(super) fn dict_src(&mut self, s: &crate::types::traits::DictSrc) -> DictExpr {
-        if crate::interp::eval::stack_low() {
-            return crate::interp::eval::on_new_stack(|| self.dict_src(s));
-        }
+        self.dict_src_in(s, &mut FastMap::default())
+    }
+
+    fn dict_src_in(&mut self, s: &crate::types::traits::DictSrc, made: &mut FastMap<usize, DictExpr>) -> DictExpr {
         use crate::types::traits::DictSrc;
         match s {
-            DictSrc::Built(d) => self.dict(d),
+            DictSrc::Built(d) => self.dict_in(d, made),
             DictSrc::Slot(k) => DictExpr::Param(*k),
-            DictSrc::Impl(t, imp, subs) => {
-                let tr = t.full_name();
-                self.st.traits.entry(tr).or_insert_with(|| t.clone());
-                let subs = subs.iter().map(|s| self.dict_src(s)).collect();
-                match imp.imp() {
-                    Some(i) => DictExpr::Impl { tr, imp: self.impl_id(&i), subs },
-                    None => DictExpr::Tuple { tr, subs },
-                }
-            }
+            DictSrc::Impl(m) => crate::interp::eval::deep(|| {
+                m.mapped(made, |made| {
+                    crate::types::traits::walked();
+                    let subs = m.subs.iter().map(|s| self.dict_src_in(s, made)).collect();
+                    self.dict_of(&m.tr, m.imp.imp(), subs)
+                })
+            }),
         }
     }
 

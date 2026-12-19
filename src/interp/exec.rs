@@ -2814,10 +2814,23 @@ impl<'f> Cc<'f> {
 
 /// The dictionary `d` of an instance.
 fn dict(st: &ir::State, d: &DictExpr) -> R<Dict> {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| dict(st, d));
-    }
-    let subs = |ss: &[DictExpr]| ss.iter().map(|s| dict(st, s)).collect::<R<_>>();
+    dict_in(st, d, &mut FastMap::default())
+}
+
+/// `dict`, `made` the lists of dictionaries made before, by the places of what gives them.
+fn dict_in(st: &ir::State, d: &DictExpr, made: &mut FastMap<usize, Arc<[Dict]>>) -> R<Dict> {
+    let mut subs = |ss: &ir::Dicts| -> R<Arc<[Dict]>> {
+        let at = ss.as_ptr() as usize;
+        if let Some(ds) = made.get(&at).filter(|_| !ss.is_empty()) {
+            return Ok(ds.clone());
+        }
+        crate::types::traits::walked();
+        let ds: Arc<[Dict]> = crate::interp::eval::deep(|| ss.iter().map(|s| dict_in(st, s, made)).collect::<R<_>>())?;
+        if !ss.is_empty() {
+            made.insert(at, ds.clone());
+        }
+        Ok(ds)
+    };
     Ok(match d {
         DictExpr::Param(k) => return Err(format!("the dictionary parameter {k} in an instance")),
         DictExpr::Impl { imp, subs: ss, .. } => {

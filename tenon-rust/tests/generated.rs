@@ -208,6 +208,19 @@ fn the_text_of_a_tuple_grows_with_its_length() {
 }
 
 #[test]
+fn implementations_that_need_each_other_s_traits_are_written_once_for_each_type() {
+    let traits = "(type (box a) <box: a>)\n(trait (t a) (m x:a) num)\n(trait (u a) (n x:a) num)\n(impl (t num) (def (m x) x))\n(impl (u num) (def (n x) x))\n(impl (t (box a)) (def (m b) (case (box x) (m x) || (n x) b)))\n(impl (u (box a)) (def (n b) (case (box x) (n x) || (m x) b)))\n";
+    let core = "(type (box a) <box: a>)\n(impl (ord (box a)) (def (< p q) (case ((box x), (box y)) (x < y) * (x == y) (p, q))) (def (<= p q) (case ((box x), (box y)) (x <= y) * (x == y) (p, q))))\n(impl (eq (box a)) (def (== p q) (case ((box x), (box y)) (x < y) * (x == y) (p, q))))\n";
+    let nest = |n: usize| format!("{}1{}", "(box ".repeat(n), ")".repeat(n));
+    let called = |n: usize| module(&format!("{traits}(print (m {}))", nest(n))).lines().count();
+    let given = |n: usize| module(&format!("{core}(print (length (distinct [{0}, {0}])))", nest(n))).lines().count();
+    for lines in [&called as &dyn Fn(usize) -> usize, &given] {
+        let [a, b, c] = [4, 8, 12].map(lines);
+        assert_eq!(c - b, b - a, "{a}, {b} and {c} lines for types nested 4, 8 and 12 deep");
+    }
+}
+
+#[test]
 fn the_text_of_a_show_grows_with_the_fields() {
     let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<Vec<_>>().join(", ");
     let program = |n: usize| module(&format!("(type @derive show wide <wide: ({})>)\n(wide ({}))", each(n, &|k| format!("f{k}x: num")), each(n, &|k| k.to_string()))).len();

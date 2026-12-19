@@ -267,7 +267,7 @@ impl<'c> Check<'c> {
             return Err(format!("{}: {} dictionaries for {} constraints", who(), c.dicts.len(), dicts.len()));
         }
         for ((tr, ty), d) in dicts.iter().zip(c.dicts.iter()) {
-            self.source(d, tr, ty).map_err(|e| format!("{}: {e}", who()))?;
+            self.source(d, tr, ty, &mut Met::default()).map_err(|e| format!("{}: {e}", who()))?;
         }
         match &c.callee {
             Callee::Join(r, _) => self.joins(r, c).map_err(|e| format!("{}: {e}", self.at(t)))?,
@@ -329,19 +329,22 @@ impl<'c> Check<'c> {
     }
 
     /// `d` is a dictionary of `tr` for `ty`.
-    fn source(&self, d: &DictSrc, tr: &Arc<Trait>, ty: &Ty) -> R<()> {
+    fn source(&self, d: &DictSrc, tr: &Arc<Trait>, ty: &Ty, met: &mut Met) -> R<()> {
         if stack_low() {
-            return on_new_stack(|| self.source(d, tr, ty));
+            return on_new_stack(|| self.source(d, tr, ty, met));
         }
         match d {
-            DictSrc::Built(d) => dict(d, tr, ty),
+            DictSrc::Built(d) => dict(d, tr, ty, met),
             DictSrc::Slot(k) => match self.c.wheres.get(*k as usize) {
                 Some((v, t)) if *ty == Ty::Var(*v) && t.full_name() == tr.full_name() => Ok(()),
                 w => Err(format!("the constraint {k} is {}, where {} of {ty} is needed", w.map_or("none".into(), |(v, t)| format!("{} of {}", t.full_name(), Ty::Var(*v))), tr.full_name())),
             },
-            DictSrc::Impl(t, imp, subs) => {
-                let needs = needs(t, imp.imp().as_deref(), tr, ty)?;
-                each(&needs, subs, |d, t, ty| self.source(d, t, ty))
+            DictSrc::Impl(m) => {
+                if !met.insert((Arc::as_ptr(m) as usize, ty.clone())) {
+                    return Ok(());
+                }
+                let needs = needs(&m.tr, m.imp.imp().as_deref(), tr, ty)?;
+                each(&needs, &m.subs, |d, t, ty| self.source(d, t, ty, met))
             }
         }
     }
@@ -364,15 +367,22 @@ fn takes(t: &Ty, s: &Shape) -> R<()> {
     })
 }
 
-fn dict(d: &Dict, tr: &Arc<Trait>, ty: &Ty) -> R<()> {
+/// The dictionaries checked, by their places, each for the type it is taken for.
+type Met = rustc_hash::FxHashSet<(usize, Ty)>;
+
+fn dict(d: &Dict, tr: &Arc<Trait>, ty: &Ty, met: &mut Met) -> R<()> {
     if stack_low() {
-        return on_new_stack(|| dict(d, tr, ty));
+        return on_new_stack(|| dict(d, tr, ty, met));
     }
     let (t, imp, subs) = d.parts();
-    each(&needs(t, imp.as_deref(), tr, ty)?, subs, dict)
+    let needs = needs(t, imp.as_deref(), tr, ty)?;
+    if !met.insert((std::ptr::from_ref(t) as usize, ty.clone())) {
+        return Ok(());
+    }
+    each(&needs, subs, |d, t, ty| dict(d, t, ty, met))
 }
 
-fn each<D>(needs: &[(Arc<Trait>, Ty)], subs: &[D], f: impl std::ops::Fn(&D, &Arc<Trait>, &Ty) -> R<()>) -> R<()> {
+fn each<D>(needs: &[(Arc<Trait>, Ty)], subs: &[D], mut f: impl FnMut(&D, &Arc<Trait>, &Ty) -> R<()>) -> R<()> {
     match needs.len() == subs.len() {
         true => needs.iter().zip(subs).try_for_each(|((t, ty), d)| f(d, t, ty)),
         false => Err(format!("{} dictionaries for the {} constraints of an implementation", subs.len(), needs.len())),

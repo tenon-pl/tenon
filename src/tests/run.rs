@@ -152,6 +152,68 @@ fn nesting_is_read_and_checked_in_time_linear_in_its_depth() {
     }
 }
 
+/// Traits `t0`, `t1`, ... with implementations for a number and for `TYPE`, `PATTERN` of which gives an `x` in it;
+/// each of the latter needs every one of the traits of the type of `x`.
+fn needing_each_other(traits: usize, ty: &str, pattern: &str) -> String {
+    let all = (0..traits).map(|k| format!("(m{k} x)")).collect::<Vec<_>>().join(" || ");
+    let traits_of = (0..traits).map(|k| format!("(trait (t{k} a) (m{k} x:a) num)\n"));
+    let impls = (0..traits).map(|k| format!("(impl (t{k} num) (def (m{k} x) x))\n(impl (t{k} {ty}) (def (m{k} b) (case {pattern} {all} b)))\n"));
+    traits_of.chain(impls).collect()
+}
+
+#[test]
+fn what_a_type_needs_is_found_once_for_each_trait_and_type() {
+    super::install();
+    let boxed = "(type (box a) <box: a>)\n";
+    let core = format!(
+        "{boxed}(impl (ord (box a)) (def (< p q) (case ((box x), (box y)) (x < y) * (x == y) (p, q))) (def (<= p q) (case ((box x), (box y)) (x <= y) * (x == y) (p, q))))\n\
+         (impl (eq (box a)) (def (== p q) (case ((box x), (box y)) (x < y) * (x == y) (p, q))))\nno = 0\n"
+    );
+    let nest = |open: &str, of: &str, close: &str, n: usize| format!("{}{of}{}", open.repeat(n), close.repeat(n));
+    let a_box = |n| nest("(box ", "1", ")", n);
+    type Source<'a> = Box<dyn Fn(usize) -> String + 'a>;
+    let with = |traits: usize, code: fn(String) -> String| -> Source<'_> {
+        let defined = format!("{boxed}{}", needing_each_other(traits, "(box a)", "(box x)"));
+        Box::new(move |n| format!("{defined}{}", code(a_box(n))))
+    };
+    let pairs = format!("(type (pair a b) <pair: (a, b)>)\n{}", needing_each_other(2, "(pair a b)", "(pair (x, y))").replace("|| (m1 x)", "|| (m1 y)"));
+    let tree = format!("(type (tree a) <leaf | node: ((tree a), a)>)\n{}", needing_each_other(2, "(tree a)", "(node (l, x))").replace(" b)))", " leaf 0 b)))"));
+    let twice = |n: usize| (1..=n).map(|k| format!("(def (g{k} x) (g{} (pair (x, x))))\n", k - 1)).collect::<String>();
+    let sources: Vec<(&str, Source<'_>, Result<&str, &str>)> = vec![
+        ("two traits", with(2, |b| format!("(m0 {b})")), Ok("1")),
+        ("three traits", with(3, |b| format!("(m0 {b})")), Ok("1")),
+        ("four traits", with(4, |b| format!("(m0 {b})")), Ok("1")),
+        ("a constraint", with(2, |b| format!("(def (f x) (m0 x) || (m1 x))\n(f {b})")), Ok("1")),
+        ("a body", with(2, |b| format!("(def (f x) (m0 {}))\n(f 1)", b.replace('1', "x"))), Ok("1")),
+        ("a macro", with(2, |b| format!("(def @inline (f x) (m0 {}))\n(f 1)", b.replace('1', "x"))), Ok("1")),
+        ("none", with(2, |b| format!("(m0 {})", b.replace('1', "\"a\""))), Err("m0: text has no t0: write (impl (t0 text) ...)")),
+        ("none last", with(2, |b| format!("(trait (u a) (needs_u x:a) num)\n(type (two a b) <two: (a, b)>)\n(impl (u (two a b)) (def (needs_u t) (case (two (x, y)) (m0 x) || (needs_u y) t)))\n(needs_u (two ({b}, 1)))")), Err("needs_u: num has no u: write (impl (u num) ...)")),
+        ("one part twice", Box::new(move |n| format!("{pairs}(def (g0 x) (m0 x))\n{}(g{n} 1)", twice(n))), Ok("1")),
+        ("a recursive type", Box::new(move |n| format!("{tree}(m0 {})", nest("(node (leaf, ", "1", "))", n))), Ok("1")),
+        ("eq and ord", Box::new(|n| format!("{core}(no && ({0} < {0}))", a_box(n))), Ok("0")),
+        ("a tuple in each", Box::new(|n| format!("{core}(def (f x) (no && (x < x)))\n(f {})", nest("(box (2, ", "1", "))", n))), Ok("0")),
+        ("a function of the host", Box::new(|n| format!("{core}(length (distinct [{0}, {0}]))", a_box(n))), Ok("2")),
+        ("derived", Box::new(|n| format!("{core}(type @derive ord @derive eq (w a) <w: {}>)\nx = (w {})\n(no && (x < x))", a_box(n).replace('1', "a"), a_box(n))), Ok("0")),
+    ];
+    for (name, source, gives) in sources {
+        let steps = |n: usize| {
+            let before = crate::types::traits::WALKED.get();
+            let mut p = Program::new();
+            let r = p.read(source(n)).and_then(|_| p.finish()).and_then(|(p, _)| execute(&p, &Options::default()));
+            match (r, gives) {
+                (Ok(ran), Ok(v)) => assert_eq!(ran.written.as_deref(), Some(v), "{name}"),
+                (Err(e), Err(m)) => assert_eq!(e.message(), m, "{name}"),
+                (Ok(_), Err(m)) => panic!("{name}: runs, without the error {m}"),
+                (Err(e), Ok(_)) => panic!("{name}: {e}"),
+            }
+            crate::types::traits::WALKED.get() - before
+        };
+        // What is made once for the process is made by the first.
+        let [_, a, b, c] = [4, 6, 10, 14].map(steps);
+        assert_eq!(c - b, b - a, "{name}: {a}, {b} and {c} steps for types nested 6, 10 and 14 deep");
+    }
+}
+
 #[test]
 #[ignore = "performance"]
 fn nested_cases_run_in_time_linear_in_their_depth() {

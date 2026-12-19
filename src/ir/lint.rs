@@ -338,7 +338,7 @@ impl Lint<'_> {
             Rhs::Builtin(b) => {
                 if self.mono() {
                     b.types.iter().try_for_each(|t| self.concrete(t))?;
-                    b.dicts.iter().try_for_each(concrete_dict)?;
+                    b.dicts.iter().try_for_each(|d| concrete_dict(d, &mut Default::default()))?;
                 }
                 self.builtin(b)?
             }
@@ -456,7 +456,7 @@ impl Lint<'_> {
     /// implementation; gives its result.
     fn method(&self, m: &MethodCall) -> Result<Option<Ty>, String> {
         if self.mono() {
-            concrete_dict(&m.dict)?;
+            concrete_dict(&m.dict, &mut Default::default())?;
             m.types.iter().try_for_each(|t| self.concrete(t))?;
         }
         if let DictExpr::Impl { imp, .. } = &m.dict {
@@ -585,7 +585,7 @@ impl Lint<'_> {
             Conv::Builtin { types, dicts, .. } => {
                 if self.mono() {
                     types.iter().try_for_each(|t| self.concrete(t))?;
-                    dicts.iter().try_for_each(concrete_dict)?;
+                    dicts.iter().try_for_each(|d| concrete_dict(d, &mut Default::default()))?;
                 }
             }
         }
@@ -695,13 +695,10 @@ enum Scope {
     Copy,
 }
 
-fn concrete_dict(d: &DictExpr) -> R {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| concrete_dict(d));
-    }
+fn concrete_dict(d: &DictExpr, met: &mut DictsMet) -> R {
     match d {
         DictExpr::Param(_) => Err("a dictionary parameter after mono".into()),
-        DictExpr::Impl { subs, .. } | DictExpr::Tuple { subs, .. } => subs.iter().try_for_each(concrete_dict),
+        _ => crate::interp::eval::deep(|| d.parts(met).iter().try_for_each(|d| concrete_dict(d, met))),
     }
 }
 

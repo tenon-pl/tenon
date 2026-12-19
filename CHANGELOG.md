@@ -28,6 +28,8 @@
 - A global variable that only a definition of another module's function reads is no longer reported as never read.
 - An item that a `@junction` or a `@convert` above it would fit, whose body uses a global variable defined below the
   item, is an error that names both; it was the type error of an item that none fits.
+- What a type needs of the implementations is looked up once for each trait and type: where the `impl`s for `(box a)`
+  of two traits each need both of `a`, every level of a nested type doubled the time to check, run and compile.
 - An `impl` written after the definition of a global variable that needs it counts for it, as for a statement.
 - A top-level step that uses an `impl`, a `@junction` or a `@convert` before the definition of a global variable
   that its body reads or assigns is an error of the check, which was an internal error when the program ran.

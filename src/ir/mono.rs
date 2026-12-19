@@ -63,6 +63,8 @@ pub(crate) struct Insts {
     queue: std::collections::VecDeque<InstId>,
     /// The implementations whose dictionaries `need` has followed, by the type of each.
     needed: rustc_hash::FxHashSet<(ImplId, Ty)>,
+    /// The tuples whose dictionaries `need` has followed, by the trait of each.
+    needed_tuples: rustc_hash::FxHashSet<(Full, Ty)>,
     /// The instance being made.
     making: Option<InstId>,
 }
@@ -317,8 +319,11 @@ impl Insts {
         use crate::types::traits::Method;
         match d {
             DictExpr::Param(_) => Ok(()),
-            DictExpr::Tuple { subs, .. } => {
-                if let Ty::Tuple(ts) = t {
+            DictExpr::Tuple { tr, subs } => {
+                if let Ty::Tuple(ts) = t
+                    && self.needed_tuples.insert((*tr, t.clone()))
+                {
+                    crate::types::traits::walked();
                     for (s, t) in subs.iter().zip(ts.iter()) {
                         self.need(src, s, t)?;
                     }
@@ -329,6 +334,7 @@ impl Insts {
                 if !self.needed.insert((*imp, t.clone())) {
                     return Ok(());
                 }
+                crate::types::traits::walked();
                 let def = src.impl_def(*imp).clone();
                 let mut s = vec![None; def.letters.len()];
                 super::lower::match_ty(&def.head, t, &mut s);
@@ -352,7 +358,7 @@ impl Insts {
                         _ => {}
                     }
                 }
-                for ((l, _), sub) in def.context().iter().zip(subs) {
+                for ((l, _), sub) in def.context().iter().zip(&**subs) {
                     self.need(src, sub, &letters[*l as usize])?;
                 }
                 Ok(())
@@ -397,14 +403,28 @@ fn conv(m: &mut Insts, src: &mut dyn Polys, c: &mut Conv, ty: &dyn Fn(&Ty) -> Ty
 
 /// `d` with the dictionaries of the constraints of the function it is in put in place.
 pub(super) fn put_dicts(d: &DictExpr, given: &[DictExpr]) -> DictExpr {
-    if crate::interp::eval::stack_low() {
-        return crate::interp::eval::on_new_stack(|| put_dicts(d, given));
+    fn put(d: &DictExpr, given: &[DictExpr], made: &mut FastMap<usize, Dicts>) -> DictExpr {
+        match d {
+            DictExpr::Param(k) => given.get(*k as usize).cloned().unwrap_or(DictExpr::Param(*k)),
+            DictExpr::Impl { tr, imp, subs } => DictExpr::Impl { tr: *tr, imp: *imp, subs: all(subs, given, made) },
+            DictExpr::Tuple { tr, subs } => DictExpr::Tuple { tr: *tr, subs: all(subs, given, made) },
+        }
     }
-    match d {
-        DictExpr::Param(k) => given.get(*k as usize).cloned().unwrap_or(DictExpr::Param(*k)),
-        DictExpr::Impl { tr, imp, subs } => DictExpr::Impl { tr: *tr, imp: *imp, subs: subs.iter().map(|s| put_dicts(s, given)).collect() },
-        DictExpr::Tuple { tr, subs } => DictExpr::Tuple { tr: *tr, subs: subs.iter().map(|s| put_dicts(s, given)).collect() },
+    /// `made`, the lists put in place before, by the places of those they are made of.
+    fn all(ds: &Dicts, given: &[DictExpr], made: &mut FastMap<usize, Dicts>) -> Dicts {
+        if ds.is_empty() || given.is_empty() {
+            return ds.clone();
+        }
+        let at = ds.as_ptr() as usize;
+        if let Some(ds) = made.get(&at) {
+            return ds.clone();
+        }
+        crate::types::traits::walked();
+        let new: Dicts = crate::interp::eval::deep(|| ds.iter().map(|d| put(d, given, made)).collect());
+        made.insert(at, new.clone());
+        new
     }
+    put(d, given, &mut FastMap::default())
 }
 
 /// The nesting of the deepest of `ts`.
