@@ -1081,6 +1081,6 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `its first parameter n is the step, a function; here a`
 - `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`：`(step x) |> id * 2`。
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that`（`@convert` 写 `both convert num to (num, num)`）：交没被盖住。
-- `@junction apply and call both take a step a->b on a; keep one`，导入的模块导出的 `apply` 和程序自己的是 `@junction apply and apply both ...`：类型一样。
+- `@junction apply and call both take a step a->b on a; keep one`，导入的模块 `m` 导出的 `apply` 和程序自己的是 `@junction m.apply and program.apply both take a step a->b on a; keep one, or write (import @qualified m) in program`：类型一样。
 
 </details>

@@ -54,14 +54,14 @@
 (import imports.junction_apply)
 1
 
-# expect error: imports/junction_apply.tn:2:1: @junction apply and apply both take a step a->b on a; keep one
+# expect error: imports/junction_apply.tn:2:1: @junction imports.flow.apply and imports.junction_apply.apply both take a step a->b on a; keep one, or write (import @qualified imports.flow) or (import @qualified imports.junction_apply) in program
 
 # ---
 (import imports.flow)
 (def @junction (call step x) (step x))
 1
 
-# expect error: 2:1: @junction apply and call both take a step a->b on a; keep one
+# expect error: 2:1: @junction imports.flow.apply and program.call both take a step a->b on a; keep one, or write (import @qualified imports.flow) in program
 
 # ---
 # One of them with @qualified is no second one.

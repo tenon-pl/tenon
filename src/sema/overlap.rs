@@ -22,29 +22,34 @@ pub(crate) fn check(defs: &[Arc<Def>]) -> Result<(), CheckError> {
         let here = super::roles::applying(defs, m);
         for role in [Role::Junction, Role::Convert] {
             let of = |d: &&'_ Arc<Def>| here.iter().any(|e| Arc::ptr_eq(d, e)) && d.role.as_ref().is_some_and(|r| r.role == role);
-            check_role(role, &all.iter().copied().filter(of).collect::<Vec<_>>())?;
+            check_role(role, m, &all.iter().copied().filter(of).collect::<Vec<_>>())?;
         }
     }
     Ok(())
 }
 
-/// `check` of the definitions `defs` of `role`.
-fn check_role(role: Role, defs: &[&Arc<Def>]) -> Result<(), CheckError> {
+/// `check` of the definitions `defs` of `role` that count in `module`.
+fn check_role(role: Role, module: Sym, defs: &[&Arc<Def>]) -> Result<(), CheckError> {
+    let every = crate::parse::names::core();
     let ds: Vec<(&Def, Ty)> = defs.iter().map(|d| (&***d, pair(d.role.as_ref().expect("a role definition").pattern()))).collect();
     for (i, (a, pa)) in ds.iter().enumerate() {
         for (b, pb) in &ds[i + 1..] {
             let Some(m) = meet(pa, pb) else { continue };
-            let both = || format!("{} {} and {}", role.attr(), a.shown(), b.shown());
+            let name = |d: &Def| if a.module == b.module { d.shown() } else { d.full().to_string() };
+            let both = || format!("{} {} and {}", role.attr(), name(a), name(b));
+            let mut closed: Vec<String> = [a, b].iter().filter(|d| d.module != module && !every.contains(&d.module)).map(|d| format!("(import @qualified {})", d.module)).collect();
+            closed.dedup();
+            let or = if closed.is_empty() { String::new() } else { format!(", or write {} in {module}", closed.join(" or ")) };
             let at = |e: String| CheckError::from(e).at(b.at.as_ref());
             if variant(pa, pb) {
-                return Err(at(format!("{} both {}; keep one", both(), matched(role, pa))));
+                return Err(at(format!("{} both {}; keep one{or}", both(), matched(role, pa))));
             }
             if variant(&m, pa) || variant(&m, pb) || ds.iter().any(|(_, pc)| variant(&m, pc)) {
                 continue;
             }
             let (m, one) = (matched(role, &m), role.attr());
             let e = format!("{} both {m}, and neither is more specific", both());
-            return Err(at(format!("{e}: define a {one} for that")));
+            return Err(at(format!("{e}: define a {one} for that{or}")));
         }
     }
     Ok(())

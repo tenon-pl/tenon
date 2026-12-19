@@ -1080,6 +1080,6 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `its first parameter n is the step, a function; here a`
 - `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`: `(step x) |> id * 2`.
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that` (`@convert` writes `both convert num to (num, num)`): an intersection not covered.
-- `@junction apply and call both take a step a->b on a; keep one`, or `@junction apply and apply both ...` for an exported `apply` of an imported module and the program's own: the same type.
+- `@junction apply and call both take a step a->b on a; keep one`, or, for an exported `apply` of an imported module `m` and the program's own, `@junction m.apply and program.apply both take a step a->b on a; keep one, or write (import @qualified m) in program`: the same type.
 
 </details>
