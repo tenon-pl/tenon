@@ -4,3 +4,5 @@
 (type r <one: num | two>)
 (def (of r:r) (case (one n) n two 0 r))
 (print (of (one 1)) (of two))
+(def (one_for p) 1)
+(print (length (list.sort_by one_for [(new_point_clone), (new_point_clone)])))

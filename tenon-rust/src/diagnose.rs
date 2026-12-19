@@ -151,9 +151,10 @@ fn written_type(t: &DeclaredType) -> String {
     format!("(foreign {at}{name} {})", t.carrier.name())
 }
 
-/// Whether a type of the declaration `sig` is or holds one of the foreign type `full`.
+/// Whether a type of the declaration `sig` is or holds one of the foreign type `full`, or a type
+/// variable, which a call may put it for.
 fn names_type(sig: &tenon_lang::Sig, full: Full) -> bool {
-    let holds = |t: &Ty| t.holds(false, &mut |t| matches!(t, Ty::Foreign(e, _) if e.full() == full).then_some(true));
+    let holds = |t: &Ty| t.holds(false, &mut |t| (matches!(t, Ty::Var(_)) || matches!(t, Ty::Foreign(e, _) if e.full() == full)).then_some(true));
     sig.params.iter().chain(&sig.last).any(|p| holds(&p.ty)) || holds(&sig.result)
 }
 

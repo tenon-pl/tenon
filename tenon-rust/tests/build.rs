@@ -434,12 +434,12 @@ fn a_rust_type_that_does_not_fit_its_declaration_is_named() {
             unfit("unfit_type.pair", "plain_lib::kinds::Pair", "pair obj", &format!("{none} (missing generics for struct `Pair`)")),
             unfit("unfit_type.triple", "plain_lib::kinds::Pair<u8,u8,u8>", "triple obj", &format!("{none} (struct takes 2 generic arguments but 3 generic arguments were supplied)")),
             unfit("unfit_type.figure", "plain_lib::dyns::Figure", "figure obj", "it is a trait, whose objects are declared as a `Box<dyn ...>` (expected a type, found a trait)"),
+            unfit("unfit_type.point_clone", "plain_lib::Point", "@clone point_clone obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
             unfit("unfit_type.path", "std::path::Path", "path obj", "its size is not known when it is compiled, so it is declared as a `Box<...>` of it (the size for values of type `[u8]` cannot be known at compilation time)"),
             unfit("unfit_type.point_word", "plain_lib::Point", "point_word word", &needs("the carrier word", "tenon_lang::rt::Word", "Copy")),
             unfit("unfit_type.count_word", "plain_lib::kinds::Count", "count_word word", &needs("the carrier word", "tenon_lang::rt::Word", "Copy")),
             unfit("unfit_type.count_float", "plain_lib::kinds::Count", "count_float float", &needs("the carrier float", "tenon_lang::rt::Float", "Copy")),
             unfit("unfit_type.count_text", "plain_lib::kinds::Count", "count_text str", &needs("the carrier str", "Clone", "From<&str>")),
-            unfit("unfit_type.point_clone", "plain_lib::Point", "@clone point_clone obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
             unfit("unfit_type.pair_of", "plain_lib::kinds::Pair<i64,u8>", "@clone (pair_of a) obj", &needs("@clone", "tenon_lang::Foreign", "Clone")),
         ]
     );

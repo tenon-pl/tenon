@@ -276,7 +276,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
   M.NAME: the Rust type PATH does not fit the declaration (foreign [@clone] NAME CARRIER): 原因
   ```
 
-  它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型的每个 `extern` 的；后者在类型接上以后再报。
+  它在别处引起的错误不写出：生成的代码里的，和声明里写到这个类型或写到类型变量的每个 `extern` 的（调用可能用这个类型代入类型变量，如 `list.sort_by`）；后者在类型接上以后再报。
 - 别处的错误（库自己的 crate 编不过等）照 rustc 写出。
 
 <details>
