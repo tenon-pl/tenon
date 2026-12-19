@@ -520,6 +520,23 @@ fn sums_hold_library_types_compiled_and_in_process() {
     assert_eq!(failing(&tenon, &["tests/plain/sums_prog.tn"]), format!("{SUMS}sums_prog.tn:31:1: lengths.(show length).show: no length\n"));
 }
 
+/// Types of a library's own carried by `word`, `float` and `str`, whose impls are `@structural`;
+/// `typed_hosts` runs the program in process too.
+#[test]
+fn types_of_each_carrier_are_compared_by_structure() {
+    let same = "1 1 0 1 1 1 1 1 1\n1 1 1 1 0\n1 1 1 1\n";
+    let nan = "1 0 0 1 0 1 0 1 0\n1 0 0 1 0\n1 2 2 1\n";
+    let expected = format!(
+        "{same}1 -2 [1, -2] (1, -2) 1 (box -2) (box [1, -2])\n{nan}1.5 NaN [1.5, NaN] (1.5, NaN) 1.5 (box NaN) (box [1.5, NaN])\n\
+         {same}a b c [a, b c] (a, b c) a (box b c) (box [a, b c])\n1 1\n1 0 0 (step (1, [1.5], (step (-2, [1.5], end))))\n"
+    );
+    let (dir, exe) = build("carriers_prog");
+    assert_eq!(ran(&exe, &[]), expected);
+    let main = std::fs::read_to_string(dir.join("src/main.rs")).unwrap();
+    let read = |name: &str| main.contains(&format!("(\"program\", {name:?}, rt::global"));
+    assert_eq!(["t", "r", "c", "ts", "tb"].map(read), [true, false, false, false, false], "a host reads only the number");
+}
+
 /// `@structural` on an impl for a sum type that carries a type whose impl is not structural is an
 /// error, used or not.
 #[test]

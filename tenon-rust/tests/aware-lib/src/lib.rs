@@ -144,3 +144,87 @@ pub fn same_twin<A: Clone + 'static>(a: &Twin<A>, b: &Twin<A>) -> i64 {
 pub fn second(t: &Twin<i64>) -> i64 {
     t.1
 }
+
+/// Types carried by `word`, `float` and `str`: `tests/plain/carriers.tn`.
+pub mod carriers {
+    #[derive(Clone, Copy)]
+    pub struct Tick(i32);
+
+    impl tenon_lang::rt::Word for Tick {
+        fn from_word(n: u64) -> Tick {
+            Tick(n as i32)
+        }
+        fn word(self) -> u64 {
+            self.0 as u64
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct Rate(f64);
+
+    impl tenon_lang::rt::Float for Rate {
+        fn from_float(x: f64) -> Rate {
+            Rate(x)
+        }
+        fn float(self) -> f64 {
+            self.0
+        }
+    }
+
+    #[derive(Clone)]
+    pub struct Code(String);
+
+    impl From<&str> for Code {
+        fn from(s: &str) -> Code {
+            Code(s.to_string())
+        }
+    }
+
+    pub fn tick_of(n: i64) -> Tick {
+        Tick(n as i32)
+    }
+
+    pub fn same_tick(x: Tick, y: Tick) -> i64 {
+        (x.0 == y.0) as i64
+    }
+
+    pub fn show_tick(x: Tick) -> String {
+        x.0.to_string()
+    }
+
+    pub fn rate_of(x: f64) -> Rate {
+        Rate(x)
+    }
+
+    pub fn same_rate(x: Rate, y: Rate) -> i64 {
+        (x.0 == y.0) as i64
+    }
+
+    pub fn show_rate(x: Rate) -> String {
+        format!("{:?}", x.0)
+    }
+
+    pub fn code_of(s: &str) -> Code {
+        Code::from(s)
+    }
+
+    pub fn same_code(x: &Code, y: &Code) -> i64 {
+        (x.0 == y.0) as i64
+    }
+
+    pub fn show_code(x: &Code) -> String {
+        x.0.clone()
+    }
+
+    macro_rules! given_as_it_is {
+        ($($t:ty),*) => {$(
+            impl tenon_lang::rt::Out<$t> for $t {
+                fn out(x: $t) -> $t {
+                    x
+                }
+            }
+        )*};
+    }
+
+    given_as_it_is!(Tick, Rate, Code);
+}

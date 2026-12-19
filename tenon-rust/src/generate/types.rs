@@ -126,8 +126,8 @@ impl Types {
         }
     }
 
-    /// Whether a value of node `n` can hold one that has no `Value` (`rt::Conv`): a function value
-    /// or a foreign value held in an `Rc`.
+    /// Whether a value of node `n` can hold one that has no `Value` (`rt::Conv`): a function
+    /// value, a foreign value held in an `Rc` or one of an `own_carrier`.
     fn valueless(&mut self, n: usize) -> bool {
         if let Some(b) = self.valueless_memo[n] {
             return b;
@@ -135,7 +135,7 @@ impl Types {
         if tenon_lang::rt::stack_low() {
             return tenon_lang::rt::on_new_stack(|| self.valueless(n));
         }
-        let b = matches!(&self.nodes[n], Node::Fn(..)) || matches!(&self.nodes[n], Node::Foreign(t, _) if in_rc(t)) || self.kids(n).into_iter().any(|k| self.valueless(k));
+        let b = matches!(&self.nodes[n], Node::Fn(..)) || matches!(&self.nodes[n], Node::Foreign(t, _) if in_rc(t) || own_carrier(t)) || self.kids(n).into_iter().any(|k| self.valueless(k));
         self.valueless_memo[n] = Some(b);
         b
     }
@@ -487,6 +487,17 @@ pub(super) fn word(t: &Ty) -> bool {
     t.carrier() == Some(Carrier::Word)
 }
 
+/// Whether `t` is carried by `word`, `float` or `str` and held as a Rust type of its library's own,
+/// by the path its item declares: one `tenon_lang::rt` has no `Same` and no `Conv` for.
+pub(super) fn own_carrier(t: &Ty) -> bool {
+    if !t.carrier().is_some_and(|c| c != Carrier::Obj) {
+        return false;
+    }
+    let path = foreign_path(t, &[]).unwrap_or_default();
+    let number = path.strip_prefix("std::primitive::").or(path.strip_prefix("core::primitive::")).unwrap_or(&path);
+    !matches!(number, "u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" | "f32" | "f64") && !matches!(path.as_str(), "std::sync::Arc<str>" | "alloc::sync::Arc<str>")
+}
+
 /// Whether the Rust type of `t` is `Copy`, so a `Cell` holds it.
 pub(super) fn copy(t: &Ty) -> bool {
     match t {
@@ -630,8 +641,8 @@ impl Shapes {
         }
     }
 
-    /// Whether a value of node `n` can hold one that has no `Value` (`rt::Conv`): a function value
-    /// or a foreign value held in an `Rc`.
+    /// Whether a value of node `n` can hold one that has no `Value` (`rt::Conv`): a function
+    /// value, a foreign value held in an `Rc` or one of an `own_carrier`.
     fn valueless_at(&self, types: &mut Types, n: usize) -> bool {
         let mut seen = vec![false; self.nodes.len()];
         let mut todo = vec![n];
@@ -641,7 +652,7 @@ impl Shapes {
             }
             match self.nodes[n] {
                 Node::Fn(..) => return true,
-                Node::Foreign(ref t, _) if in_rc(t) => return true,
+                Node::Foreign(ref t, _) if in_rc(t) || own_carrier(t) => return true,
                 Node::Global(k) if types.valueless(k) => return true,
                 _ => todo.extend(self.kids(n)),
             }

@@ -1,0 +1,27 @@
+# Types of aware-lib (tests/aware-lib) carried by word, float and str, whose eq and show are those of the
+# number or the text.
+
+(import num)
+(import io)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::carriers)
+
+# Ticks, a number.
+(foreign @rust aware_lib::carriers::Tick tick word)
+# The ticks n.
+(extern @rust aware_lib::carriers::tick_of (tick_of n:num) tick)
+(impl @structural (eq tick) (extern @rust aware_lib::carriers::same_tick @pure (== x:tick y:tick) num))
+(impl @structural (show tick) (extern @rust aware_lib::carriers::show_tick @pure (show x:tick) text))
+# A rate, a float.
+(foreign @rust aware_lib::carriers::Rate rate float)
+# The rate x.
+(extern @rust aware_lib::carriers::rate_of (rate_of x:f64) rate)
+(impl @structural (eq rate) (extern @rust aware_lib::carriers::same_rate @pure (== x:rate y:rate) num))
+(impl @structural (show rate) (extern @rust aware_lib::carriers::show_rate @pure (show x:rate) text))
+# A code, a text.
+(foreign @rust aware_lib::carriers::Code code str)
+# The code s.
+(extern @rust aware_lib::carriers::code_of (code_of s:text) code)
+(impl @structural (eq code) (extern @rust aware_lib::carriers::same_code @pure (== x:code y:code) num))
+(impl @structural (show code) (extern @rust aware_lib::carriers::show_code @pure (show x:code) text))

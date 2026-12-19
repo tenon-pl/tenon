@@ -70,8 +70,8 @@ struct Gen<'p> {
     /// By the number of each `enum`, its place in `enums` and where in its text its `rt::Same`
     /// goes, which is written once a comparison by structure reaches it (`by_structure`).
     sames: Vec<Option<(usize, usize, String)>>,
-    /// The types compared by structure so far (`type_key`).
-    compared: FxHashSet<String>,
+    /// The types compared by structure so far (`type_key`), each with whether `rt::Same` compares it.
+    compared: FxHashMap<String, bool>,
     /// The Rust type of each type, and the parameter and result types of each function type.
     rtys: FxHashMap<Ty, String>,
     fn_rtys: FxHashMap<Ty, (String, String)>,
@@ -159,7 +159,7 @@ impl<'p> Gen<'p> {
             enums: Vec::new(),
             enum_keys: FxHashMap::default(),
             sames: Vec::new(),
-            compared: FxHashSet::default(),
+            compared: FxHashMap::default(),
             rtys: FxHashMap::default(),
             fn_rtys: FxHashMap::default(),
             dicts: FxHashMap::default(),

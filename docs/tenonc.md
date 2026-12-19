@@ -426,6 +426,8 @@ For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of th
 - For a foreign type the mark says that the impl gives what `Foreign::same` or `Foreign::show` of its Rust type gives, so the impl is not run. `tenonc` does not ask whether the Rust type implements `Foreign`: one that does and is declared without `@clone` is refused too.
 - For `show` the error says `writes` in place of `compares`. Types with parameters are refused alike (`M.(eq (pair a))`).
 - The mark is taken on a `@clone` type, which implements `Foreign`, and on a type with the carrier `word`, `float` or `str`, where it says that the values are compared and written as the number or the text they are.
+  - Where its Rust type is the library's own, compiled code runs the functions of the impls, which give that; the type implements only what its carrier needs (section [3.3](#unfit)).
+  - Such a type does not run in process (section 6.2), and a host reads the global variables that hold one only where the variable itself is of a `word` type ([How a host registers](host.md#globals) section 8).
 - A host's own libraries are not concerned ([How a host registers](host.md) section 7): the types they register implement `Foreign`.
 
 </details>

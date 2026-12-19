@@ -3,7 +3,7 @@ use std::fmt::Write;
 use tenon_lang::Full;
 use tenon_lang::ir::*;
 use super::{R, Gen, Pass, pass_of, CX_ARG};
-use super::types::{head_matches, matches_ty, sum_of, unfold, word};
+use super::types::{head_matches, matches_ty, own_carrier, sum_of, unfold, word};
 use super::calls::host_path;
 use super::convert::{argument, lent_rc, out_makes, same, take, told, whole};
 use super::tuples::named;
@@ -28,21 +28,33 @@ impl<'p> Gen<'p> {
         Ok(n)
     }
 
-    /// Writes `rt::Same` for each `enum` that comparing two values of type `t`, whose `==` is
-    /// structural, compares.
-    pub(super) fn by_structure(&mut self, t: &Ty) -> R<()> {
+    /// The function that compares two values of type `t`, whose `==` is structural, given the
+    /// context, where one it compares is of a Rust type without `rt::Same` (`own_carrier`); else
+    /// none: `rt::Same` does, written here for each `enum` it compares.
+    pub(super) fn by_structure(&mut self, t: &Ty) -> R<Option<String>> {
         let key = self.type_key(t)?;
-        if !self.compared.insert(key) {
-            return Ok(());
-        }
-        for x in self.compared_in(t)?.iter().filter(|x| sum_of(x).is_some() && x.opt_of().is_none()) {
-            let name = self.rty(x)?;
-            let i: usize = name.trim_start_matches('S').parse().map_err(|_| format!("the sum {} held as {name}", ty_text(x)))?;
-            if let Some((slot, at, text)) = self.sames[i].take() {
-                self.enums[slot].insert_str(at, &text);
+        let same = match self.compared.get(&key) {
+            Some(same) => *same,
+            None => {
+                let parts = self.compared_in(t)?;
+                let same = !parts.iter().any(own_carrier);
+                if same {
+                    for x in parts.iter().filter(|x| sum_of(x).is_some() && x.opt_of().is_none()) {
+                        let name = self.rty(x)?;
+                        let i: usize = name.trim_start_matches('S').parse().map_err(|_| format!("the sum {} held as {name}", ty_text(x)))?;
+                        if let Some((slot, at, text)) = self.sames[i].take() {
+                            self.enums[slot].insert_str(at, &text);
+                        }
+                    }
+                }
+                self.compared.insert(key, same);
+                same
             }
-        }
-        Ok(())
+        };
+        Ok(match same {
+            true => None,
+            false => Some(self.dict_fn(Dm::Eq, t)?),
+        })
     }
 
     /// The types of the values `==` by structure compares in one of type `t`, `t` first: what a
@@ -285,7 +297,9 @@ impl<'p> Gen<'p> {
         let tr = trait_of(m.role())?;
         let lowered = self.p.impls.iter().find(|i| i.tr == tr && head_matches(&i.head, t)).map(|i| (i.head.clone(), i.methods.get(m.index()).cloned()));
         let read = || extern_methods(tr, m.index()).into_iter().find(|(_, h)| head_matches(h, t)).map(|(f, h)| (h, Some(MethodImpl::Extern(f))));
-        let (head, first) = lowered.or_else(read).ok_or_else(|| format!("no implementation of {tr} for {}", ty_text(t)))?;
+        // A comparison by structure names no implementation, so the IR has none of a derived `eq` only it uses.
+        let derived = || sum_of(t).filter(|_| m == Dm::Eq).map(|s| (t.clone(), Some(MethodImpl::Derived(vec![Vec::new().into(); s.tags.len()]))));
+        let (head, first) = lowered.or_else(read).or_else(derived).ok_or_else(|| format!("no implementation of {tr} for {}", ty_text(t)))?;
         if let Some(MethodImpl::Extern(full)) = first {
             let path = host_path(full)?;
             let decl = extern_decl(full).ok_or_else(|| format!("the method {full} without a declaration"))?;

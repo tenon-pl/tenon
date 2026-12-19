@@ -911,8 +911,11 @@ impl<'f> Fc<'f> {
                 let a = self.refer(g, x)?;
                 let b = self.refer(g, b)?;
                 let t = self.atom_ty(x);
-                g.by_structure(&t)?;
-                g.truth(ty, &format!("rt::Same::same({a}, {b})"))?
+                let e = match g.by_structure(&t)? {
+                    None => format!("rt::Same::same({a}, {b})"),
+                    Some(f) => format!("{f}({}, {a}, {b})?", self.cx()),
+                };
+                g.truth(ty, &e)?
             }
             Rhs::Method(m) => self.method(g, m, ty)?,
             Rhs::Case(c) => self.case(g, c)?,

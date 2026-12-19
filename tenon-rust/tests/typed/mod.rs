@@ -70,6 +70,41 @@ impl From<&str> for Label {
     }
 }
 
+/// A number, a float and a text of types of the host's own, whose `eq` and `show` are those of their
+/// carriers (`tests/plain/carriers.tn`).
+#[derive(Clone, Copy)]
+pub struct Tick(i32);
+
+impl rt::Word for Tick {
+    fn from_word(n: u64) -> Tick {
+        Tick(n as i32)
+    }
+    fn word(self) -> u64 {
+        self.0 as u64
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Rate(f64);
+
+impl rt::Float for Rate {
+    fn from_float(x: f64) -> Rate {
+        Rate(x)
+    }
+    fn float(self) -> f64 {
+        self.0
+    }
+}
+
+#[derive(Clone)]
+pub struct Code(String);
+
+impl From<&str> for Code {
+    fn from(s: &str) -> Code {
+        Code(s.to_string())
+    }
+}
+
 macro_rules! own {
     ($($t:ident $c:ident as $u:ty, |$x:ident| $of:expr, $into:expr;)*) => {$(
         impl Rep for $t {
@@ -105,6 +140,9 @@ own! {
     Millis Word as u16, |x| Millis(x), x.0;
     Meters Float as f64, |x| Meters(x), x.0;
     Label Str as String, |x| Label(x), x.0;
+    Tick Word as i32, |x| Tick(x), x.0;
+    Rate Float as f64, |x| Rate(x), x.0;
+    Code Str as String, |x| Code(x), x.0;
 }
 
 /// The values of a type that the cases are run on, at most 14.
@@ -217,7 +255,7 @@ impl Host {
     }
 
     fn case(&mut self, name: String, source: String) {
-        self.cases.push(Case { name, source: format!("(import typed)\n{source}") });
+        self.cases.push(Case { name, source: format!("(import typed)\n{}", source.trim_start_matches("(import carriers)\n")) });
     }
 }
 
@@ -725,11 +763,13 @@ generics! {
 
 /// Programs on what calls a host function without an argument written for it, or gives it
 /// dictionaries.
-const OTHERS: [(&str, &str); 4] = [
+const OTHERS: [(&str, &str); 6] = [
     ("a literal of a String", "(print 7q 255q)\nx = 12q\n(x + 1)\n"),
     ("a conversion by @convert", "(print (last_t_mark_0 (places 3 |> (list.index 2) |> (case some id none 0))) (last_t_mark_0 (edge_num 11)))\n(def (f n:num) (last_t_mark_0 n))\n(f 300)\n"),
     ("the dictionary of each argument", "(shown_all 1 \"é\" (edge_thing 2) (some (edge_millis 3)) (one 1))\n(def (f x:thing) (shown_all x x))\n(f (edge_thing 1))\n"),
     ("a constraint on a part", "(def (f x:thing y:thing) ((within (some (x, 259)) y), (both_same (some x) (some y)), (both_same none (some y)), (within none y)))\n(print (f (edge_thing 1) (edge_thing 1)) (f (edge_thing 1) (edge_thing 2)) (within (some ((some 1), 2)) (some 1)))\n"),
+    ("structural eq and show by carrier", include_str!("../plain/carriers_prog.tn")),
+    ("a text held as a String", include_str!("names.tn")),
 ];
 
 const TYPES: &str = "\
@@ -765,6 +805,30 @@ const TYPES: &str = "\
 (foreign @rust crate::typed::Label label str)
 (impl (eq label) (extern @rust crate::typed::same_label @pure (== x:label y:label) num))
 (impl (show label) (extern @rust crate::typed::show_label @pure (show x:label) text))
+# Ticks, a number.
+(foreign @rust crate::typed::Tick tick word)
+# The ticks n.
+(extern @rust crate::typed::tick_of (tick_of n:num) tick)
+(impl @structural (eq tick) (extern @rust crate::typed::same_tick @pure (== x:tick y:tick) num))
+(impl @structural (show tick) (extern @rust crate::typed::show_tick @pure (show x:tick) text))
+# A rate, a float.
+(foreign @rust crate::typed::Rate rate float)
+# The rate x.
+(extern @rust crate::typed::rate_of (rate_of x:f64) rate)
+(impl @structural (eq rate) (extern @rust crate::typed::same_rate @pure (== x:rate y:rate) num))
+(impl @structural (show rate) (extern @rust crate::typed::show_rate @pure (show x:rate) text))
+# A code, a text.
+(foreign @rust crate::typed::Code code str)
+# The code s.
+(extern @rust crate::typed::code_of (code_of s:text) code)
+(impl @structural (eq code) (extern @rust crate::typed::same_code @pure (== x:code y:code) num))
+(impl @structural (show code) (extern @rust crate::typed::show_code @pure (show x:code) text))
+# A name, a text held as a type of Rust's std.
+(foreign @rust std::string::String name str)
+# The name s.
+(extern @rust crate::typed::name_of (name_of s:text) name)
+(impl @structural (eq name) (extern @rust crate::typed::same_name @pure (== x:name y:name) num))
+(impl @structural (show name) (extern @rust crate::typed::show_name @pure (show x:name) text))
 # No light, or so much green.
 (type @derive show light <green: num | red>)
 
@@ -864,6 +928,54 @@ pub fn show_label(x: Label) -> String {
     format!("<{}>", x.0)
 }
 
+pub fn tick_of(n: i64) -> Tick {
+    Tick(n as i32)
+}
+
+pub fn same_tick(x: Tick, y: Tick) -> i64 {
+    (x.0 == y.0) as i64
+}
+
+pub fn show_tick(x: Tick) -> String {
+    x.0.to_string()
+}
+
+pub fn rate_of(x: f64) -> Rate {
+    Rate(x)
+}
+
+pub fn same_rate(x: Rate, y: Rate) -> i64 {
+    (x.0 == y.0) as i64
+}
+
+pub fn show_rate(x: Rate) -> String {
+    format!("{:?}", x.0)
+}
+
+pub fn code_of(s: &str) -> Code {
+    Code::from(s)
+}
+
+pub fn same_code(x: Code, y: Code) -> i64 {
+    (x.0 == y.0) as i64
+}
+
+pub fn show_code(x: Code) -> String {
+    x.0
+}
+
+pub fn name_of(s: &str) -> String {
+    s.to_string()
+}
+
+pub fn same_name(x: String, y: String) -> i64 {
+    (x == y) as i64
+}
+
+pub fn show_name(x: String) -> String {
+    x
+}
+
 /// A library `refused` of one function `f` declared `rest`, `@pure` before it, its code registered
 /// by `code`.
 pub fn refused(rest: &str, code: impl FnOnce(&mut Library)) -> Library {
@@ -918,6 +1030,12 @@ pub fn library() -> (Library, Vec<Case>) {
     h.lib.typed("typed.(eq millis).==", typed!(same_millis)).typed("typed.(show millis).show", typed!(show_millis));
     h.lib.typed("typed.(eq meters).==", typed!(same_meters)).typed("typed.(show meters).show", typed!(show_meters));
     h.lib.typed("typed.(eq label).==", typed!(same_label)).typed("typed.(show label).show", typed!(show_label));
+    h.lib.word::<Tick>("tick", tenon_lang::rust_path!(Tick)).carried::<Rate>("rate", tenon_lang::rust_path!(Rate), Carrier::Float);
+    h.lib.carried::<Code>("code", tenon_lang::rust_path!(Code), Carrier::Str).carried::<String>("name", "std::string::String", Carrier::Str);
+    h.lib.typed("typed.tick_of", typed!(tick_of)).typed("typed.(eq tick).==", typed!(same_tick)).typed("typed.(show tick).show", typed!(show_tick));
+    h.lib.typed("typed.rate_of", typed!(rate_of)).typed("typed.(eq rate).==", typed!(same_rate)).typed("typed.(show rate).show", typed!(show_rate));
+    h.lib.typed("typed.code_of", typed!(code_of)).typed("typed.(eq code).==", typed!(same_code)).typed("typed.(show code).show", typed!(show_code));
+    h.lib.typed("typed.name_of", typed!(name_of)).typed("typed.(eq name).==", typed!(same_name)).typed("typed.(show name).show", typed!(show_name));
     h.lib.typed("typed.places", typed!(places)).typed("typed.pick", typed!(pick::<Value>));
     h.lib.typed("typed.q_of", typed!(q_of)).typed("typed.mark_of", typed!(mark_of)).typed("typed.shown_all", typed!(shown_all));
     h.lib.typed("typed.within", typed!(within::<Value, RunDict>)).typed("typed.both_same", typed!(both_same::<Value, RunDict>));

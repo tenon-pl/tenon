@@ -106,6 +106,9 @@
 - `tenonc build` builds a program with a sum type that holds a library type without `@clone`, such as
   `(type box <box: length | empty>)`; before, any such program failed with an error of rustc. A `@structural` impl for
   a sum type that carries a type without a structural impl of the same trait is an error of `tenonc`.
+- Programs compiled to Rust take a library's own Rust type carried by `word`, `float` or `str` in a sum type, in a
+  global variable and under a `@structural` `eq`, which rustc refused before. A host does not read a global variable
+  that holds such a value, but for one of a `word` type itself.
 
 ## 0.1.0
 

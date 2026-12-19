@@ -1119,7 +1119,7 @@ fn past() -> bool {
   - others convert to and from values through `rt::Conv` (the generated `value_gI`, `bind_gI`);
   - the generated `Conv` of a sum type converts by the tag's `Sym`: one `rt::Tags` per sum type, which interns its tag names on first use in the process and compares by number after that;
   - `value()` gives the value, and `with` binds inside `rt::scope`.
-- Global variables whose type holds a function value are not given (their value cannot be made a `Value`).
+- Global variables whose type holds a function value are not given (their value cannot be made a `Value`). Nor are those whose type holds a foreign value held in an `Rc`, or one carried by `word`, `float` or `str` and held as a Rust type of its library's own; a variable that is itself of a `word` type is given.
 - When the process has not called `install`, `on_start` is not called, and the host does before running what `on_start` would do:
   - the generated module's `global(full)` (`full` is a `Full`) gives the same `Global`;
   - `GLOBALS` is all of them, an `rt::Globals`: written by module and name, interned as `Full` on the first start when some library has `on_start`, looked up by number after that, and compared by text when not interned;
@@ -1429,7 +1429,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
   - tuples by position (`a.2`; of an `rt::Long` the path through its tree, `a.1.0` for position 24 of 25 and `a.0.1.3` for position 15);
   - `@derive` sum types as in [Traits and impls](traits.md#builtin-traits) section 7;
   - methods written with `def` call their instance.
-- A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`). It reaches what a tuple holds, what a sum carries, and the type arguments that the `where` of a foreign type's `eq` names, whose `==` is structural too.
+- A structural `==` implementation (the IR's `Same`) is `rt::Same` (`f64` and `f32` by IEEE 754 `==`). It reaches what a tuple holds, what a sum carries, and the type arguments that the `where` of a foreign type's `eq` names, whose `==` is structural too. Where one of them is carried by `word`, `float` or `str` and held as a Rust type of the library's own, by the path its item declares (one other than the number types of Rust and `std::sync::Arc<str>`), the comparison is the dictionary function `eq_K` instead, which runs that type's `extern`.
 
 </details>
 
