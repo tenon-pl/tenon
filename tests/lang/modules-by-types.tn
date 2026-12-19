@@ -728,3 +728,24 @@ l = [1]
 1
 
 # expect error: 4:17: def (f x): thrice is imports.pick_f.thrice (l:[num] n:num m:[num]) num or imports.pick_g.thrice (k:num n:num m:[num]) num here, and the types do not tell which: write one of them
+
+# ---
+# What the one left gives goes to its place through a @convert too, however late the arguments tell it.
+(import imports.flow)
+(import imports.pick_f)
+(import imports.pick_g)
+(import imports.rnd_a)
+(import imports.rnd_b)
+o = (opt.some 1)
+(def (f x) r:num? = (lit [x]) |> r)
+(def (g x:num) (p, q) = (o, 1) |> (p, q) = ((lit [x]), 2) |> p)
+a:num? = (lit [1])
+b:num? = (sz (1, 2))
+c:num? = (lit ["a"])
+d:[num] = (lit (list.one "a"))
+(print a b c d (f 1) (g 1))
+
+# expect stderr: 11 12 21 [21] 11 11
+# expect warning: g: variable q is bound and never read
+# expect warning: g: variable p is bound again before its value is read
+# expect warning: g: variable q is bound again before its value is read

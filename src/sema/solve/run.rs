@@ -83,7 +83,7 @@ impl Solver {
             },
             Kind::Lacks { lacks, first, gives, to } => self.look_lacks(*lacks, *first, *gives, *to),
             Kind::Field(f) => self.look_field(id, f),
-            Kind::Pick(p) => self.look_pick(p),
+            Kind::Pick(p) => self.look_pick(id, p),
         };
         match found {
             Look::Wait { rank, on, gives } => {
@@ -223,7 +223,7 @@ impl Solver {
     /// the one left that fits with them; those that fit neither way are out for good. One does not fit where
     /// an implementation it needs cannot be there.
     #[cold]
-    fn look_pick(&mut self, p: &Pick) -> Look {
+    fn look_pick(&mut self, id: Id, p: &Pick) -> Look {
         let mut out = p.out.borrow().clone();
         let (mut plain, mut joined) = (Vec::new(), Vec::new());
         for k in (0..p.all.len()).filter(|k| out[*k].is_none()).collect::<Vec<_>>() {
@@ -237,7 +237,14 @@ impl Solver {
             }
         }
         *p.out.borrow_mut() = out;
-        p.plain.set(if let [k] = plain[..] { Some(k) } else { None });
+        let had = p.plain.replace(if let [k] = plain[..] { Some(k) } else { None });
+        if had.is_some() && plain.is_empty() {
+            let used = self.types.root(p.used);
+            if let Some(l) = self.givers.get_mut(&used) {
+                l.retain(|g| *g != id);
+            }
+            self.gave(vec![used]);
+        }
         match (&plain[..], &joined[..]) {
             ([k], []) | ([], [k]) => Look::Done(Outcome::Picked(*k)),
             // A type still unknown may leave it fit only as the others do.
@@ -246,13 +253,17 @@ impl Solver {
             _ => {
                 let mut on = Vec::new();
                 self.types.unknowns(&pick_types(p), &mut on);
-                Look::Wait { rank: Rank::Pick, on, gives: p.gives.clone() }
+                // Where one is left whose result is to go to its place, through a `@convert` too, the place does
+                // not tell that result.
+                let used = p.plain.get().map(|_| p.used);
+                Look::Wait { rank: Rank::Pick, on, gives: p.gives.iter().copied().chain(used).collect() }
             }
         }
     }
 
     /// Whether the function `c` of `p` fits its use with the types known, through `@convert`s and a
-    /// `@junction` where `joined`, whatever the unknowns are where `always`; else what does not fit.
+    /// `@junction` where `joined`, whatever the unknowns are but what the use is where `always`; else what does
+    /// not fit.
     fn fits(&mut self, p: &Pick, c: &Choice, joined: bool, always: bool) -> Result<(), Why> {
         let roles = self.roles.clone();
         let value = self.no_function(p.used);
@@ -318,7 +329,7 @@ impl Solver {
                 (_, None) => lacking(t, lacked, result, p.used),
             };
             let called = c.left == 0 || p.before.is_some();
-            if c.nothing && called {
+            if c.nothing && called || always && t.is_open(p.used) {
                 return Ok(());
             }
             if value && t.function(whole).is_some() || t.unify(whole, p.used).is_err() {
@@ -579,7 +590,7 @@ impl Solver {
             Kind::Give { to, .. } | Kind::Lacks { to, .. } if self.types.among(*to).is_none() => one_param(&self.types, *to).map(|(_, r)| r).into_iter().collect(),
             Kind::Put { to, .. } | Kind::Give { to, .. } => self.told(&[*to]),
             Kind::Field(f) => f.types.clone(),
-            Kind::Pick(p) => p.gives.clone(),
+            Kind::Pick(p) => p.gives.iter().copied().chain(p.plain.get().map(|_| p.used)).collect(),
             _ => Vec::new(),
         }
     }
