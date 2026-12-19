@@ -107,18 +107,6 @@ pub fn ln(x: f64) -> f64 {
     libm::log(x)
 }
 
-pub fn sin(x: f64) -> f64 {
-    libm::sin(x)
-}
-
-pub fn cos(x: f64) -> f64 {
-    libm::cos(x)
-}
-
-pub fn pi() -> f64 {
-    std::f64::consts::PI
-}
-
 #[inline]
 pub fn zero() -> f64 {
     0.0

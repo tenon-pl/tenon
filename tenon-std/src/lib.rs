@@ -190,9 +190,6 @@ pub fn library() -> Library {
     l.typed("f64.sqrt", named!(float::sqrt));
     l.typed("f64.exp", named!(float::exp));
     l.typed("f64.ln", named!(float::ln));
-    l.typed("f64.sin", named!(float::sin));
-    l.typed("f64.cos", named!(float::cos));
-    l.typed("f64.pi", named!(float::pi));
     l.typed("text.length", named!(text::length));
     l.typed("text.split", named!(text::split));
     l.typed("text.join", named!(text::join));

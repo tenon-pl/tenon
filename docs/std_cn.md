@@ -1060,7 +1060,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 <a id="f64"></a>
 ## 7. 模块 f64
 
-浮点数取整到整数值，开方、`exp`、对数、正弦和余弦。
+浮点数取整到整数值，开方、`exp` 和对数。
 
 - 类型 `f64`、它的字面量、运算符、`inf`、`nan` 和数之间的转换在 `num`、`io` 里（第 5、6 节），每个程序都看得见。
 - 这个模块没有库打开。程序写 `(import f64)` 后用短名，或 `(import @qualified f64)` 后写全名 `f64.round`。
@@ -1072,9 +1072,6 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 (extern @pure (f64.sqrt x:f64) f64)
 (extern @pure (f64.exp x:f64) f64)
 (extern @pure (f64.ln x:f64) f64)
-(extern @pure (f64.sin x:f64) f64)
-(extern @pure (f64.cos x:f64) f64)
-(extern @pure (f64.pi) f64)
 ```
 
 | 函数 | 含义 |
@@ -1084,18 +1081,16 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(sqrt X)` | 平方根，照 IEEE 754 舍入；`-0.0` 给 `-0.0`，比它小的给 NaN |
 | `(exp X)` | e 的 `X` 次幂；大约超过 709.78 时是 `inf`，`-inf` 给 `0.0` |
 | `(ln X)` | 自然对数；`0.0` 和 `-0.0` 给 `-inf`，小于 0 给 NaN |
-| `(sin X)`、`(cos X)` | 弧度 `X` 的正弦、余弦；无穷给 NaN |
-| `pi` | 离 π 最近的 `f64`，`3.141592653589793` |
 
 - 它们只收 `f64`；`f32` 先转成 `f64`（无损）。取整后要 `f32` 再转回去：`(f32 (round (f64 x)))`。
 - 要整数类型时用转换函数，它们饱和（第 5 节）：`(num (round x))`、`(i32 (floor x))`。
-- `sqrt`、`exp`、`ln`、`sin`、`cos` 是 Rust 包 `libm` 的，不是机器自己的库的，所以进程里的运行和编译成 Rust 的代码给出相同的位，在每台机器上都是。它们不都是正确舍入的：`(exp 1.0)` 是 `2.7182818284590455`，比离 e 最近的 `f64` 大末位的一个单位。
+- `sqrt`、`exp`、`ln` 是 Rust 包 `libm` 的，不是机器自己的库的，所以进程里的运行和编译成 Rust 的代码给出相同的位，在每台机器上都是。它们不都是正确舍入的：`(exp 1.0)` 是 `2.7182818284590455`，比离 e 最近的 `f64` 大末位的一个单位。
 - `f64` 的 `abs`、`pow` 是 `num` 的 trait `power` 的（第 5 节），每个程序都看得见。
 
 ```tenon
 (import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # 写出 3.0 3 -2.0 -1 2 0
-(print (sqrt 2.0) (ln 1.0) (cos pi) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # 写出 1.4142135623730951 0.0 -1.0 nan 1.4142135623730951 1.5
+(print (sqrt 2.0) (ln 1.0) (exp 0.0) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # 写出 1.4142135623730951 0.0 1.0 nan 1.4142135623730951 1.5
 ```
 
 <details>
@@ -1104,7 +1099,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 - 这个模块不打开，因为它的 `round` 等短名会和程序自己的定义冲突（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - 模块 `f64` 和 `num` 的函数 `f64` 并存。
 - Rust 代码在 `tenon_std::float`；源写 `(rust tenon_std::float)`，因为 Rust 的模块名 `f64` 会遮住原生类型 `f64`。
-- `sqrt`、`exp`、`ln`、`sin`、`cos` 和 `f64`、`f32` 的 `abs`、`pow` 调用不带机器专用代码构建的 `libm`。
+- `sqrt`、`exp`、`ln` 和 `f64`、`f32` 的 `abs`、`pow` 调用不带机器专用代码构建的 `libm`。
 
 **报错**
 

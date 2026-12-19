@@ -1,8 +1,7 @@
-# The module f64: the rounding of floats to integral values, roots, exp, logarithms and the
-# sine and cosine, computed by libm so that every machine and both ways of running give the same
-# bits. A program reads it with (import f64) or (import @qualified f64); the type f64, its
-# literals, its operators, abs, pow, inf, nan and the conversions are num's and io's, which every
-# program opens.
+# The module f64: the rounding of floats to integral values, roots, exp and logarithms, computed
+# by libm so that every machine and both ways of running give the same bits. A program reads it
+# with (import f64) or (import @qualified f64); the type f64, its literals, its operators, abs,
+# pow, inf, nan and the conversions are num's and io's, which every program opens.
 
 (import num)
 
@@ -25,12 +24,3 @@
 
 # The natural logarithm of x: -inf for 0.0, NaN below it.
 (extern @pure (ln x:f64) f64)
-
-# The sine of x, in radians.
-(extern @pure (sin x:f64) f64)
-
-# The cosine of x, in radians.
-(extern @pure (cos x:f64) f64)
-
-# The f64 nearest to pi.
-(extern @pure (pi) f64)

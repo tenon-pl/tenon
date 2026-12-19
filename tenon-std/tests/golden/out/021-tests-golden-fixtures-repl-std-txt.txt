@@ -487,11 +487,5 @@ tenon repl < tests/golden/fixtures/repl/std.txt
 (extern @pure (f64.exp x:f64) f64)
 # The natural logarithm of x: -inf for 0.0, NaN below it.
 (extern @pure (f64.ln x:f64) f64)
-# The sine of x, in radians.
-(extern @pure (f64.sin x:f64) f64)
-# The cosine of x, in radians.
-(extern @pure (f64.cos x:f64) f64)
-# The f64 nearest to pi.
-(extern @pure (f64.pi) f64)
 ==== stderr
 no module f64

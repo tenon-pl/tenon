@@ -16,7 +16,7 @@
   `count`, `sum`, `min`, `max`, `sort` and `sort_by` (a stable merge sort that never fails, whatever its
   function says); in `num`, the traits `zero` (one method without parameters, which `sum` starts from; every
   type with `+` has it) and `power` (`abs`, `pow x n`, integers wrapping; all ten number types) and `min` and
-  `max` of two values; in `f64`, `sqrt`, `exp`, `ln`, `sin`, `cos` and `pi`, by the package `libm` so that both
+  `max` of two values; in `f64`, `sqrt`, `exp` and `ln`, by the package `libm` so that both
   ways of running give the same bits; in `text`, `upper`, `lower`, `trim`, `starts_with`, `ends_with`,
   `contains`, `replace`, `lines`, `repeat`, `parse` (giving `num?`), `parse_f64` (giving `f64?`), `reverse`, `take` and `drop`; in `list` also
   `starts_with` and `ends_with`; in `opt`, `then` and `is_some` (no `map`, which `list.map` would make ambiguous). Names

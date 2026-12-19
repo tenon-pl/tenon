@@ -1060,7 +1060,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 <a id="f64"></a>
 ## 7. Module f64
 
-Rounding floats to integer values, roots, `exp`, logarithms, sine and cosine.
+Rounding floats to integer values, roots, `exp` and logarithms.
 
 - The type `f64`, its literals, operators, `inf`, `nan` and the conversions between numbers are in `num` and `io` (sections 5 and 6), visible to every program.
 - This module is opened by no library. A program writes `(import f64)` and then uses the short names, or `(import @qualified f64)` and then writes the full name `f64.round`.
@@ -1072,9 +1072,6 @@ Rounding floats to integer values, roots, `exp`, logarithms, sine and cosine.
 (extern @pure (f64.sqrt x:f64) f64)
 (extern @pure (f64.exp x:f64) f64)
 (extern @pure (f64.ln x:f64) f64)
-(extern @pure (f64.sin x:f64) f64)
-(extern @pure (f64.cos x:f64) f64)
-(extern @pure (f64.pi) f64)
 ```
 
 | Function | Meaning |
@@ -1084,18 +1081,16 @@ Rounding floats to integer values, roots, `exp`, logarithms, sine and cosine.
 | `(sqrt X)` | The square root, rounded as IEEE 754 rounds; `-0.0` for `-0.0`, NaN below it |
 | `(exp X)` | e to the power `X`; `inf` past about 709.78, `0.0` for `-inf` |
 | `(ln X)` | The natural logarithm; `-inf` for `0.0` and `-0.0`, NaN below 0 |
-| `(sin X)`, `(cos X)` | The sine and cosine of `X` in radians; NaN for infinities |
-| `pi` | The `f64` nearest to π, `3.141592653589793` |
 
 - They only take `f64`; an `f32` is first converted to `f64` (losslessly). To get an `f32` after rounding, convert it back: `(f32 (round (f64 x)))`.
 - To get an integer type, use the conversion functions, which saturate (section 5): `(num (round x))`, `(i32 (floor x))`.
-- `sqrt`, `exp`, `ln`, `sin` and `cos` are those of the Rust package `libm`, not of the machine's own library, so a run in process and code compiled to Rust give the same bits, on every machine. They are not all correctly rounded: `(exp 1.0)` is `2.7182818284590455`, one unit in the last place above the `f64` nearest to e.
+- `sqrt`, `exp` and `ln` are those of the Rust package `libm`, not of the machine's own library, so a run in process and code compiled to Rust give the same bits, on every machine. They are not all correctly rounded: `(exp 1.0)` is `2.7182818284590455`, one unit in the last place above the `f64` nearest to e.
 - `abs` and `pow` of `f64` are those of the trait `power` of `num` (section 5), visible to every program.
 
 ```tenon
 (import f64)
 (print (round 2.5) (num (round 2.5)) (floor (-1.5)) (num (ceil (-1.5))) (num 2.7) (num nan))   # writes 3.0 3 -2.0 -1 2 0
-(print (sqrt 2.0) (ln 1.0) (cos pi) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # writes 1.4142135623730951 0.0 -1.0 nan 1.4142135623730951 1.5
+(print (sqrt 2.0) (ln 1.0) (exp 0.0) (sqrt (-1.0)) (pow 2.0 0.5) (abs (-1.5)))   # writes 1.4142135623730951 0.0 1.0 nan 1.4142135623730951 1.5
 ```
 
 <details>
@@ -1104,7 +1099,7 @@ Rounding floats to integer values, roots, `exp`, logarithms, sine and cosine.
 - The module is not opened because its short names such as `round` would clash with a program's own definitions ([Names and modules](modules.md#lookup) section 4).
 - The module `f64` and `num`'s function `f64` exist side by side.
 - The Rust code is in `tenon_std::float`; the source writes `(rust tenon_std::float)`, since a Rust module named `f64` would shadow the primitive type `f64`.
-- `sqrt`, `exp`, `ln`, `sin`, `cos` and the `abs` and `pow` of `f64` and `f32` call `libm` built without its machine-specific code.
+- `sqrt`, `exp`, `ln` and the `abs` and `pow` of `f64` and `f32` call `libm` built without its machine-specific code.
 
 **Errors**
 
