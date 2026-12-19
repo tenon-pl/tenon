@@ -37,7 +37,7 @@ PLACED = re.compile(r"(?:\S*/)?(\w+)\.tn:(\d+):\d+: |(?:library \w+: )?the sourc
 # What a reason of docs/tenonc.md section 3.3 does not name: parts of the code that tenonc writes.
 INTERNAL = re.compile(r"Host<|StepFn|Form(ed|Out|Part|Deep|Owned)<|AsIs<|Carrying<|Rc<|: (tenon_lang::)?Foreign`|rt::[A-Z](?!ord|loat)")
 CARGO = re.compile(r"\s*(Compiling|Finished|Blocking|Locking|Adding|Updating|Checking) ")
-NAMED = re.compile(r"(?:@prefix )?l\d+[xs]?\.")
+NAMED = re.compile(r"(?:\S+\.tn:\d+:\d+: )?(?:@prefix )?l\d+[xs]?\.")
 
 
 class Finding:
@@ -187,6 +187,8 @@ class Runner:
             raw = [x for x in lines[:-1] if not NAMED.match(x)]
             if raw or len(lines) == 1:
                 c.find(which, f"an error of rustc or cargo: {raw[0] if raw else 'nothing said'}", err[-4000:])
+            if c.mistake.why and not raw and not re.search(c.mistake.why, said):
+                c.find(which, f"the mistake is not told ({c.mistake.name}): {lines[0]}", err[-4000:])
             for x in filter(INTERNAL.search, lines[:-1]):
                 c.find(which, f"the error names what tenonc writes ({c.mistake.name}): {x.split(') ', 1)[-1]}", err[-4000:])
         elif place := PLACED.match(said):
@@ -417,6 +419,8 @@ def reduce(runner, case, limit=240):
     while time.monotonic() < end:
         lib = best.lib
         parts = [("items", k) for k in range(len(lib.items)) if lib.items[k] is not getattr(case.mistake, "item", None)] + [("lines", k) for k in range(len(lib.lines))]
+        if not parts:
+            break
         chunks = [parts[i : i + size] for i in range(0, len(parts), size)]
         smaller = [cut(lib, {k for p, k in c if p == "items"}, {k for p, k in c if p == "lines"}) for c in chunks]
         cases = [case_of(s, f"{case.id}r{i}") for i, s in enumerate(smaller)]

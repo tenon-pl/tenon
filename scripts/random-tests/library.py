@@ -787,7 +787,7 @@ class Library:
             f'(extern (len{n} w:{n}) num)\n(def (abc{n}) "a\\"c")\n(def (more{n} n:num) (len{n} "four") + n)',
             f"pub struct {s}(String);\npub fn of{n}(s: &str) -> Result<{s}, String> {{ if s.contains(' ') {{ Err(\"two words\".into()) }} else {{ Ok({s}(s.into())) }} }}\n"
             f"pub fn len{n}(w: &{s}) -> i64 {{ w.0.len() as i64 }}",
-            [f"len{n}", f"abc{n}", f"more{n}"], module="s")
+            [n, f"of{n}", f"len{n}", f"abc{n}", f"more{n}"], module="s")
 
     def add_definition(self):
         """A def of the library that calls its functions."""

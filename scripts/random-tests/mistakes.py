@@ -6,10 +6,10 @@ import library
 
 class Mistake:
     """`name` the kind; `said` the names of which an error of it gives one; `refused` whether the docs say it
-    is an error, so that no command takes it."""
+    is an error, so that no command takes it; `why` what a reason of the build (docs/tenonc.md 3.3) says of it."""
 
-    def __init__(self, name, said, refused=False):
-        self.name, self.said, self.refused = name, said, refused
+    def __init__(self, name, said, refused=False, why=""):
+        self.name, self.said, self.refused, self.why = name, said, refused, why
 
 
 def closed(text, at):
@@ -65,19 +65,24 @@ def another(r, t):
     return r.choice([x for x in TYPES if x != t])
 
 
+# A type name in a type, not a module's name.
+TYPE_NAME = re.compile(r"(?<![\w.])[a-z]\w*(?![\w.])|(?<=\.)[a-z]\w*")
+
+
 def of_extern(r, text, at):
     """The text with a mistake in its `(extern` at `at`, and the mistake."""
     e = Extern(text, at)
     method = text.startswith("(impl")
     plain = [p for p in e.params if p[0] != "@literal"]
     ways = ["path", "word", "attribute", "result", "paren"]
-    ways += ["more", "twice"] * bool(plain) + ["type", "unknown", "type"] * bool(plain) + ["fewer"] * bool(plain)
+    ways += ["more", "twice"] * bool(plain) + ["type", "type"] * bool(plain) + ["unknown"] * 2 + ["fewer"] * bool(plain)
     ways += ["pure", "pure"] * (method and "@pure" in e.attributes)
     marks = [p for p in plain if p[0] in ("@mut", "@closure", "@tail")]
-    ways += ["unmarked"] * 3 * bool(marks) + ["mut", "rust"] * (bool(plain) and not method)
+    functions = [p for p in plain if "->" in p[-1]]
+    ways += ["tail"] * 4 * bool(functions) + ["unmarked"] * 3 * bool(marks) + ["mut", "rust"] * (bool(plain) and not method)
     way, refused = r.choice(ways), method
     p = r.choice(plain) if plain else None
-    said = [e.name]
+    said, why = [e.name], ""
     match way:
         case "path":
             e.attributes = [w for i, w in enumerate(e.attributes) if w != "@rust" and (i == 0 or e.attributes[i - 1] != "@rust")]
@@ -86,13 +91,15 @@ def of_extern(r, text, at):
             refused = False
         case "word":
             where = r.choice(["end", "head", "start"])
+            # Alone after the head it is the result's type, a type variable.
+            refused = where != "end" or bool(e.result)
             if where == "end":
                 e.result.append("junk")
             elif where == "head":
                 e.params.append(["junk"])
             else:
                 e.attributes.insert(0, "junk")
-            said, refused = said + ["junk"], True
+            said.append("junk")
         case "attribute":
             e.attributes.append(r.choice(["@kept", "@at", "@prefix"]))
             said += [e.attributes[-1]]
@@ -110,14 +117,34 @@ def of_extern(r, text, at):
         case "twice":
             e.params.append(list(p))
             said.append(p[-1].split(":")[0])
-        case "type" | "unknown":
+        case "type":
             name, _, t = p[-1].partition(":")
-            t = "nope" if way == "unknown" else another(r, t)
-            p[-1] = f"{name}:{t}"
+            p[-1] = f"{name}:{another(r, t)}"
             said.append(name)
-            said += ["nope"] * (way == "unknown")
+        case "unknown":
+            # One name of a type, at any place: another, or one a letter away.
+            result = " ".join(e.result)
+            places = [(q, m) for q in plain for m in TYPE_NAME.finditer(q[-1], q[-1].index(":") + 1)]
+            places += [(None, m) for m in TYPE_NAME.finditer(result, 0, len(result.partition(" where ")[0]))]
+            q, m = r.choice(places) if places else (None, None)
+            if m:
+                name = m.group() + m.group()[-1] if len(m.group()) > 2 and r.random() < 0.5 else "nope"
+                t = m.string[: m.start()] + name + m.string[m.end() :]
+                if q:
+                    q[-1] = t
+                else:
+                    e.result = [t]
+                said, why = [name], rf"{name}\b.* is a type variable|{name}, a type variable|with a type variable"
         case "pure":
             e.attributes.remove("@pure")
+        case "tail":
+            # @tail left out, or written where the function calls its parameter itself.
+            q = r.choice(functions)
+            why = "@tail"
+            if "@tail" in q:
+                q.remove("@tail")
+            else:
+                q[:-1] = ["@tail"]
         case "unmarked":
             del r.choice(marks)[0]
         case "mut":
@@ -126,7 +153,7 @@ def of_extern(r, text, at):
         case "rust":
             p[:-1] = [w for w in p[:-1] if w in ("@mut", "@closure", "@tail")] + ["@rust", r.choice(["&str", "i64", "String", "Vec<i64>", "randlibs::Nope", "Vec<", "usize"])]
             said.append(p[-1].split(":")[0])
-    return e.write(), Mistake(f"{'method ' * method}{way}", said, refused)
+    return e.write(), Mistake(f"{'method ' * method}{way}", said, refused, why)
 
 
 def of_impl(r, text):
