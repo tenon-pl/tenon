@@ -616,6 +616,11 @@ impl Solver {
     /// Looks again at the constraints the unknowns bound since the last call may change.
     pub(super) fn wake(&mut self) {
         let bound = self.types.settled();
+        for u in &bound {
+            if self.traited.remove(u).is_some() {
+                self.traited.insert(self.types.root(*u), ());
+            }
+        }
         let nobody = self.waits.is_empty() && self.givers.is_empty();
         for u in bound.iter().copied().filter(|_| !nobody) {
             let to = self.types.short(u);

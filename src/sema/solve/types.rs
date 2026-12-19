@@ -996,6 +996,11 @@ impl Types {
         self.floor = self.nodes.len() as u32;
     }
 
+    /// Whether no unknown was bound since `settled`.
+    pub(super) fn is_settled(&self) -> bool {
+        self.trail.is_empty()
+    }
+
     /// The unknowns bound since the last call, whose links stay; the list is given back by `kept`.
     pub(super) fn settled(&mut self) -> Vec<T> {
         let mut bound = std::mem::take(&mut self.trail);

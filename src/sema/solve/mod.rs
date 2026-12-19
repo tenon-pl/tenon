@@ -325,8 +325,8 @@ pub(crate) struct Solver {
     loose: Vec<(Id, Vec<Reader>, T)>,
     /// Those that waited for the type of the value and for that of its place.
     untold: Vec<Id>,
-    /// The types that need a trait, which no function type has.
-    traited: Vec<T>,
+    /// The types that need a trait, which no function type has, each by its root as of the last `wake`.
+    traited: FastMap<T, ()>,
     /// The types without unknowns found to lack no implementation of a trait (`needs.rs`).
     met: needs::Met,
     /// The times a constraint was looked at.
@@ -447,13 +447,16 @@ impl Solver {
 
     /// `t` needs a trait, so it is no function.
     pub(crate) fn has_trait(&mut self, t: T) {
-        self.traited.push(t);
+        self.traited.insert(self.types.root(t), ());
     }
 
     /// Whether `t` is of a type that needs a trait.
     pub(super) fn no_function(&self, t: T) -> bool {
         let r = self.types.root(t);
-        self.traited.iter().any(|u| self.types.root(*u) == r)
+        match self.types.is_settled() {
+            true => self.traited.contains_key(&r),
+            false => self.traited.keys().any(|u| self.types.root(*u) == r),
+        }
     }
 
     fn add(&mut self, at: At, kind: Kind) -> Id {
