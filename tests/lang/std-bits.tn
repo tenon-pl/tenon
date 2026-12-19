@@ -1,0 +1,232 @@
+# The operators of the trait bitwise (docs/std.md section 5): & | ^ << >> and the prefix ~ of the
+# integer types, on the bits of the type's width, two's complement.
+(print (12 & 10) (12 | 10) (12 ^ 10) ~12 (~(-1)) ((-4) & 6) ((-4) | 1) ((-1) ^ 1))
+(print (0xf0u8 & 0x3cu8) (0xf0u8 | 0x3cu8) (0xf0u8 ^ 0x3cu8) ~0xf0u8)
+(print (0xf00fu16 & 0x3cu16) (0xf000u16 | 0x3cu16) (0xffffu16 ^ 1u16) ~0u16)
+(print (0xf000000fu32 & 0x3cu32) (0xf0000000u32 | 1u32) (0xffffffffu32 ^ 1u32) ~0u32)
+(print (0xf00000000000000fu64 & 0x3cu64) (0x8000000000000000u64 | 1u64) (1u64 ^ 1u64) ~0u64)
+(print ((-4i8) & 6i8) ((-4i8) | 1i8) ((-1i8) ^ 127i8) ~127i8)
+(print ((-4i16) & 6i16) ((-4i16) | 1i16) ((-1i16) ^ 32767i16) ~0i16)
+(print ((-4i32) & 6i32) ((-4i32) | 1i32) ((-1i32) ^ 2147483647i32) ~0i32)
+
+# expect stderr: 8 14 6 -13 0 4 -3 -2
+# expect stderr: 48 252 204 15
+# expect stderr: 12 61500 65534 65535
+# expect stderr: 12 4026531841 4294967294 4294967295
+# expect stderr: 12 9223372036854775809 0 18446744073709551615
+# expect stderr: 4 -3 -128 -128
+# expect stderr: 4 -3 -32768 -1
+# expect stderr: 4 -3 -2147483648 -1
+
+# ---
+# << drops the bits past the width; >> keeps the sign of a type with one and fills with 0 else.
+(print (1 << 3) (1 << 62) (1 << 63) (3 << 63) (-1 << 1) (-16 >> 2) (-1 >> 63) (16 >> 2) (9223372036854775807 >> 62))
+(print (1u8 << 7u8) (3u8 << 7u8) (200u8 >> 3u8) (255u8 >> 7u8))
+(print (1u16 << 15u16) (3u16 << 15u16) (0xff00u16 >> 8u16) (0xffffu16 >> 15u16))
+(print (1u32 << 31u32) (3u32 << 31u32) (0xff000000u32 >> 24u32) (0xffffffffu32 >> 31u32))
+(print (1u64 << 63u64) (3u64 << 63u64) (0xff00000000000000u64 >> 56u64) (0xffffffffffffffffu64 >> 63u64))
+(print (1i8 << 7i8) (3i8 << 7i8) (-128i8 >> 3i8) (-128i8 >> 7i8) (127i8 >> 6i8))
+(print (1i16 << 15i16) (3i16 << 15i16) (-32768i16 >> 3i16) (-32768i16 >> 15i16) (32767i16 >> 14i16))
+(print (1i32 << 31i32) (3i32 << 31i32) (-2147483648i32 >> 3i32) (-2147483648i32 >> 31i32) (2147483647i32 >> 30i32))
+
+# expect stderr: 8 4611686018427387904 -9223372036854775808 -9223372036854775808 -2 -4 -1 4 1
+# expect stderr: 128 128 25 1
+# expect stderr: 32768 32768 255 1
+# expect stderr: 2147483648 2147483648 255 1
+# expect stderr: 9223372036854775808 9223372036854775808 255 1
+# expect stderr: -128 -128 -16 -1 1
+# expect stderr: -32768 -32768 -4096 -1 1
+# expect stderr: -2147483648 -2147483648 -268435456 -1 1
+
+# ---
+# A count of the width or more shifts every bit out: 0, or -1 for >> of a negative number.
+(print (1 << 64) (1 << 65) (5 << 9223372036854775807) (5 >> 64) (-5 >> 64) (-5 >> 9223372036854775807) (1 << 4294967296) (-5 >> 4294967296))
+(print (1u8 << 8u8) (255u8 << 255u8) (255u8 >> 8u8) (255u8 >> 255u8))
+(print (1u16 << 16u16) (0xffffu16 << 0xffffu16) (0xffffu16 >> 16u16) (0xffffu16 >> 0xffffu16))
+(print (1u32 << 32u32) (1u32 << 0xffffffffu32) (0xffffffffu32 >> 32u32) (0xffffffffu32 >> 0xffffffffu32))
+(print (1u64 << 64u64) (1u64 << 0xffffffffffffffffu64) (0xffffffffffffffffu64 >> 64u64) (0xffffffffffffffffu64 >> 0x100000001u64))
+(print (1i8 << 8i8) (1i8 << 127i8) (127i8 >> 8i8) (-1i8 >> 8i8) (-128i8 >> 127i8))
+(print (1i16 << 16i16) (1i16 << 32767i16) (32767i16 >> 16i16) (-2i16 >> 16i16) (-2i16 >> 32767i16))
+(print (1i32 << 32i32) (1i32 << 2147483647i32) (2147483647i32 >> 32i32) (-2i32 >> 32i32) (-2i32 >> 2147483647i32))
+
+# expect stderr: 0 0 0 0 -1 -1 0 -1
+# expect stderr: 0 0 0 0
+# expect stderr: 0 0 0 0
+# expect stderr: 0 0 0 0
+# expect stderr: 0 0 0 0
+# expect stderr: 0 0 0 -1 -1
+# expect stderr: 0 0 0 -1 -1
+# expect stderr: 0 0 0 -1 -1
+
+# ---
+# A negative count counts as 0, and so does 0.
+(print (5 << -1) (5 >> -1) (-5 << -9223372036854775808) (-5 >> -9223372036854775808) (5 << 0) (-5 >> 0))
+(print (5i8 << -1i8) (-5i8 >> -128i8) (5i16 << -1i16) (-5i16 >> -32768i16) (5i32 << -1i32) (-5i32 >> -2147483648i32))
+
+# expect stderr: 5 5 -5 -5 5 -5
+# expect stderr: 5 -5 5 -5 5 -5
+
+# ---
+# & << >> bind as * does, | and ^ as + does, each row from the left; ~ as the prefix - does.
+(print (1 | 2 & 2) ((1 | 2) & 2) (1 + 2 & 3) (7 & 3 * 2) (7 * 3 & 2) (1 << 2 + 1) (1 + 1 << 2) (64 >> 2 << 1) (64 >> 1 >> 2))
+(print (6 - 1 | 8) (8 | 6 - 1) (1 ^ 3 ^ 2) (5 | 1 ^ 1) (5 ^ 1 | 1) (2 + 1 ^ 1))
+(print (~1 & 3) (~(1 & 3)) (~1 + 1) (-1 & 3) (-(1 & 3)) (~0 << 4) (2 * ~3))
+
+# expect stderr: 3 2 3 6 0 5 5 32 8
+# expect stderr: 13 13 0 4 5 2
+# expect stderr: 2 -2 -1 3 -1 -16 -8
+
+# ---
+# They bind tighter than the comparisons, and those than ! && ||.
+x = 5
+(print (x & 1 == 0) ((x & 1) == 0) (x & (1 == 0)) (x | 2 > 6) (1 << 3 <= 8) (x ^ x == 0 && x & 4 != 0) (!x & 1 == 0))
+
+# expect stderr: 0 0 0 1 1 1 1
+
+# ---
+# A condition is a num, so & and | where && and || are meant are no type error, and & differs:
+# 2 and 1 are both true and have no bit in common.
+(print (2 && 1) (2 & 1) (if (2 && 1) "both" "no" 0) (if (2 & 1) "both" "no" 0))
+(print (2 || 1) (2 | 1) (0 | 0) ((1 < 2) & (2 < 3)))
+
+# expect stderr: 1 0 both no
+# expect stderr: 1 3 0 1
+
+# ---
+# A definition takes every type with bitwise; as a step an operator reads the value before it.
+(import imports.flow)
+(def (low_bits n x) x & ~(~(x ^ x) << n))
+(def (has_bit i:num x:num) x >> i & 1)
+(print (low_bits 4 0xabc) (low_bits 4u8 0xabu8) (low_bits 3i32 (-1i32)))
+[1, 2, 3, 4] |> (list.filter (id & 1 == 1)) |> (map (has_bit 1))
+
+# expect stderr: 12 11 7
+# expect signature low_bits: (low_bits n:a x:a) a where a: bitwise
+# expect value: [0, 1]
+
+# ---
+# Written with their module.
+(print (6 num.& 3) (6 num.| 3) (6 num.^ 3) (1 num.<< 3) (8 num.>> 3))
+
+# expect stderr: 2 7 5 8 1
+
+# ---
+# A program's own type has them by an impl.
+(type @derive show flags <flags: num>)
+(impl (bitwise flags)
+  (def (& x y) (case (flags a) (case (flags b) (flags (a & b)) y) x))
+  (def (| x y) (case (flags a) (case (flags b) (flags (a | b)) y) x))
+  (def (^ x y) (case (flags a) (case (flags b) (flags (a ^ b)) y) x))
+  (def (<< x n) (case (flags a) (case (flags b) (flags (a << b)) n) x))
+  (def (>> x n) (case (flags a) (case (flags b) (flags (a >> b)) n) x))
+  (def @prefix (~ x) (case (flags a) (flags ~a) x)))
+(print ((flags 6) & (flags 3)) ((flags 6) | (flags 1) ^ (flags 1)) ((flags 1) << (flags 4) >> (flags 1)) ~(flags 0))
+
+# expect stderr: (flags 2) (flags 6) (flags 8) (flags -1)
+
+# ---
+# The symbols in types, where < > | ? -> write sums and their parts, beside the operators.
+(type @derive show bits <none_set|low:num|both:(num, num?)>)
+(type @derive show (box a) <box:a|empty_box>)
+(type @derive show deep <deep:(box (box num))|top:num?>)
+(type step <step:num->num>)
+(def (pack a:num b:num?) (case none (low (a & 15)) (some v) (both ((a & 15), (some (v >> 1 | 1)))) b))
+(def (run s:step x:num) (case (step f:num->num) (f x) s))
+(print (pack 255 none) (pack 1 (some 6)) (deep (box (box (1 << 2 | 1)))) (top (some (8 >> 1))) (run (step (id ^ 3)) 1))
+(print (1 < 2 | 1) (4 >> 1 > 1) (1 << 1 < 3))
+
+# expect error: 8:107: id ^ 3 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+
+# ---
+(print (1.5 & 1.0))
+
+# expect error: 1:9: 1.5 & 1.0: f64 has no bitwise: write (impl (bitwise f64) ...)
+
+# ---
+(print (~1.5))
+
+# expect error: 1:8: ~1.5: f64 has no bitwise: write (impl (bitwise f64) ...)
+
+# ---
+(print (1.5_f32 << 1.0_f32))
+
+# expect error: 1:9: 1.5_f32 << 1.0_f32: f32 has no bitwise: write (impl (bitwise f32) ...)
+
+# ---
+(print ("a" | "b"))
+
+# expect error: 1:9: "a" | "b": text has no bitwise: write (impl (bitwise text) ...)
+
+# ---
+(print ([1] ^ [2]))
+
+# expect error: 1:9: [1] ^ [2]: [num] has no bitwise, though num has
+
+# ---
+(def (mask x:f64) x >> x)
+
+# expect error: 1:19: def (mask x): x >> x: f64 has no bitwise: write (impl (bitwise f64) ...)
+
+# ---
+# Both sides have one type, the count of a shift too.
+(print (1u8 & 1))
+
+# expect error: 2:15: 1u8 & 1 has operands of two types: u8 and num; write 1u8
+
+# ---
+(print (1u8 << 1))
+
+# expect error: 1:16: 1u8 << 1 has operands of two types: u8 and num; write 1u8
+
+# ---
+(print (1i32 >> 1u8))
+
+# expect error: 1:17: 1i32 >> 1u8 has operands of two types: i32 and u8
+
+# ---
+(print (1 & 1.5))
+
+# expect error: 1:13: 1 & 1.5 has operands of two types: num and f64
+
+# ---
+# The operator names are std's in every program: a program's own declaration of one is a second.
+(infix left 5 ^)
+(def (^ a:num b:num) a - b)
+
+# expect error: 2:15: ^ is declared infix twice here: num (infix left 5) and program (infix left 5)
+
+# ---
+(prefix 7 ~)
+
+# expect error: 1:11: ~ is declared prefix twice here: num (prefix 7) and program (prefix 7)
+
+# ---
+(infix none 4 <<)
+
+# expect error: 1:15: << is declared infix twice here: num (infix left 6) and program (infix none 4)
+
+# ---
+(def (& a:num b:num) a)
+
+# expect error: 1:7: def (& a b): no (infix ...) of module program declares & before it; a function with an operator name needs one
+
+# ---
+# ~ is infix in no module here, and & | ^ << >> prefix in none, so a program may declare those.
+(infix left 5 ~)
+(prefix 7 &)
+(def (~ a:num b:num) a - b)
+(def @prefix (& a:num) a * 100)
+(print (5 ~ 3) (5 ~ ~3) (&1 & 100))
+
+# expect stderr: 2 9 100
+
+# ---
+# A run of symbols is one name: the prefixes written side by side need parentheses.
+(print ~-1)
+
+# expect error: 2:8: ~- is no prefix operator here: no visible (prefix ...) declares it
+
+# ---
+(print (~(-1)) (1 & ~1) (-(~1)))
+
+# expect stderr: 0 0 2

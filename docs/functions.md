@@ -367,6 +367,7 @@ A parameter with no written type gets its kind from its type, which the check in
   | `<`, `>`, `<=`, `>=` | `ord` |
   | `+` | `plus` |
   | `-`, `*`, `/`, `%` | `arith` |
+  | `&`, `\|`, `^`, `<<`, `>>`, `~` | `bitwise` |
   | `print` | `show` |
 
   ```tenon

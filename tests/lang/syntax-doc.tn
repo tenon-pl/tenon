@@ -99,7 +99,7 @@ x = 6
 # Outside type positions < > | are operator names, and : alone writes a type.
 (print 1 | 2)
 
-# expect error: 2:10: | is no infix operator here: no visible (infix ...) declares it
+# expect stderr: 3
 
 # ---
 (print 1 : 2)

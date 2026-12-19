@@ -62,3 +62,6 @@
 
 # The num s writes in decimal, a + or - before it or not; none for any other text or a number past num's.
 (extern @pure (parse s:text) num?)
+
+# The f64 nearest to the decimal number s writes, or its inf, infinity or nan in any case; none for any other text.
+(extern @pure (parse_f64 s:text) f64?)

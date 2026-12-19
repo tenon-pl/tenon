@@ -110,16 +110,16 @@
 
 # ---
 # An operator that binds tighter than the prefix - takes the digits first, so - is no part of them.
-(infix left 8 ^)
-(def (^ a:num b:num) a - b)
-(print (-3 ^ 2) ((-3) ^ 2) (2 ^ -3) (-3 * 2))
+(infix left 8 ^^)
+(def (^^ a:num b:num) a - b)
+(print (-3 ^^ 2) ((-3) ^^ 2) (2 ^^ -3) (-3 * 2))
 
 # expect stderr: -1 -5 5 -6
 
 # ---
-(infix left 8 ^)
-(def (^ a:num b:num) a - b)
-(print (-9223372036854775808 ^ 2))
+(infix left 8 ^^)
+(def (^^ a:num b:num) a - b)
+(print (-9223372036854775808 ^^ 2))
 
 # expect error: 3:10: 9223372036854775808: number too large; num literals are at most 9223372036854775807
 

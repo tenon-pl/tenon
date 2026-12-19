@@ -176,3 +176,71 @@
 (print (contains "a" [1]))
 
 # expect error: 1:23: element 0 of [...] takes text; 1 gives num, not a text
+
+# ---
+# find gives the first element its condition holds for and calls it for none after that one.
+(import imports.flow)
+(def (seen n:num) (print "seen" n) |> n > 1)
+(print (find (id > 1) [1, 2, 3]) (find (id > 9) [1, 2, 3]) (find (id > 1) empty) (find id [0, -1, 2]) (find "b" == id ["a", "b"]))
+(print (find seen [1, 2, 3]))
+[(1, "a"), (2, "b"), (2, "c")] |> (find ((n, _) = id |> n == 2))
+
+# expect stderr: 2 none none -1 b
+# expect stderr: seen 1
+# expect stderr: seen 2
+# expect stderr: 2
+# expect value: (2, b)
+
+# ---
+# slice takes the positions of text.slice: to is left out, a negative one counts from the end, and
+# there are none past either end.
+(import imports.flow)
+xs = [0, 1, 2, 3, 4]
+(print (slice 1 3 xs) (slice 0 5 xs) (slice 3 99 xs) (slice 5 9 xs) (slice 3 3 xs) (slice 3 1 xs) (slice 0 0 xs))
+(print (slice (-2) 5 xs) (slice (-2) (-1) xs) (slice 1 (-1) xs) (slice (-99) 2 xs) (slice 0 (-99) xs) (slice (-1) (-2) xs) (slice (-2) 0 xs))
+(print (slice (-9223372036854775808) 9223372036854775807 xs) (slice 9223372036854775807 (-9223372036854775808) xs) (slice (-1) 1 (list.take 0 xs)))
+xs |> (slice 1 2)
+
+# expect stderr: [1, 2] [0, 1, 2, 3, 4] [3, 4] [] [] [] []
+# expect stderr: [3, 4] [3] [1, 2, 3] [0, 1] [] [] []
+# expect stderr: [0, 1, 2, 3, 4] [] []
+# expect value: [1]
+
+# ---
+# It takes the elements where text.slice takes the characters, for each from and to.
+(import imports.flow)
+(import @qualified text)
+(def (alike from:num to:num) (text.slice from to "abcd") == (text.join "" (list.slice from to ["a", "b", "c", "d"])))
+(all id (list.flat_map (from = id |> (list.map (alike from) (range (-6) 7))) (range (-6) 7)))
+
+# expect value: 1
+
+# ---
+# enumerate pairs each element with its position, from 0.
+(import imports.flow)
+(print (enumerate ["a", "b"]) (enumerate (list.take 0 [1])) (enumerate [[1], []]))
+["x", "y", "x"] |> enumerate |> (filter ((_, s) = id |> s == "x"))
+
+# expect stderr: [(0, a), (1, b)] [] [(0, [1]), (1, [])]
+# expect value: [(0, x), (2, x)]
+
+# ---
+(print (find 3 [1]))
+
+# expect stderr: 1
+
+# ---
+(def (named n:num) "a")
+(print (find named [1]))
+
+# expect error: 2:14: find takes c:num->num here, for c:a->num; named is num->text
+
+# ---
+(print (slice 0 "a" [1]))
+
+# expect error: 1:17: slice takes to:num; "a" gives text, not a num
+
+# ---
+(print (enumerate 3))
+
+# expect error: 1:19: enumerate takes l:[a]; 3 gives num

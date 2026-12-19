@@ -369,3 +369,26 @@ l |> (print inc)
 
 # expect stderr: AB a a;b ---
 # expect stderr: 42 none 1 0
+
+# ---
+# 8. parse_f64.
+(import @qualified text)
+(print (text.parse_f64 "4.2") (text.parse_f64 "1e3") (text.parse_f64 "4,2"))
+
+# expect stderr: 4.2 1000.0 none
+
+# ---
+# 5. Bits.
+(print (6 & 3) (6 | 3) (6 ^ 3) ~6 (1 << 4) (-16 >> 2) ~0xf0u8)
+(print (6 & 1 == 0) (1 | 2 << 2) (2 && 1) (2 & 1))
+
+# expect stderr: 2 7 5 -7 16 -4 15
+# expect stderr: 1 9 1 0
+
+# ---
+# 3. find, slice and enumerate.
+(import imports.flow)
+l = [1, 2]
+(print (find (id > 1) l) (slice 1 (-1) [1, 2, 3]) (enumerate l))
+
+# expect stderr: 2 [2] [(0, 1), (1, 2)]

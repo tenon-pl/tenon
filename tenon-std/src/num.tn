@@ -1,13 +1,14 @@
-# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf
-# and nan, the traits eq, ord and arith, whose methods are the operators == < <= + - * / and the
-# prefix -, the operators != > >= written by them, the condition !, the conditions && and ||
-# written by if, the trait number, and the conversions between the number types, each named by
-# the type it gives. An operator is a function written infix as in a + b (! and the prefix -
-# before their operand), never by name. Integer arithmetic wraps in the type's width; / rounds
-# toward 0 and gives 0 for a 0 divisor, which is never written as the literal 0, and div gives none
-# there. A comparison or !, &&, || gives 1 or 0. f64 and f32 are IEEE 754, each operation rounded in
-# their precision: a comparison with NaN is 0 (so != is 1), 0.0 == -0.0, and a 0 divisor gives an
-# infinity or NaN. Every program opens it; the module f64 has the rounding of floats.
+# The module num: the number types num, u8 u16 u32 u64 i8 i16 i32, f64 and f32, the floats inf and
+# nan, the traits eq, ord, plus, arith and bitwise, whose methods are the operators == < <= + - *
+# / % & | ^ << >> and the prefixes - and ~, the operators != > >= written by them, the condition
+# !, the conditions && and || written by if, the trait number, and the conversions between the
+# number types, each named by the type it gives. An operator is a function written infix as in
+# a + b (!, ~ and the prefix - before their operand), never by name. Integer arithmetic wraps in the
+# type's width; / rounds toward 0 and gives 0 for a 0 divisor, which is never written as the
+# literal 0, and div gives none there. A comparison or !, &&, || gives 1 or 0. f64 and f32 are
+# IEEE 754, each operation rounded in their precision: a comparison with NaN is 0 (so != is 1),
+# 0.0 == -0.0, and a 0 divisor gives an infinity or NaN. Every program opens it; the module f64
+# has the rounding of floats.
 
 (rust tenon_std::num)
 
@@ -98,14 +99,14 @@
 (extern @rust tenon_std::float::f32::literal @pure (f32_literal @literal digits) f32)
 
 # How the operators group: a higher level binds tighter, so a + b * c is a + (b * c), !a < b
-# is !(a < b), and -a * b is (-a) * b; + - * / % group from the left, a comparison takes no row.
+# is !(a < b), and -a * b is (-a) * b; the infix ones at 5 and 6 group from the left, a comparison takes no row.
 (infix left 1 ||)
 (infix left 2 &&)
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
-(infix left 5 + -)
-(infix left 6 * / %)
-(prefix 7 -)
+(infix left 5 + - | ^)
+(infix left 6 * / % & << >>)
+(prefix 7 - ~)
 
 # +infinity, greater than every other f64; -inf is -infinity.
 (extern @rust tenon_std::float::inf @pure (inf) f64)
@@ -364,6 +365,95 @@
   (extern @rust tenon_std::float::f32::div @pure (/ x:f32 y:f32) f32)
   (extern @rust tenon_std::float::f32::rem @pure (% x:f32 y:f32) f32)
   (extern @prefix @rust tenon_std::float::f32::neg @pure (- x:f32) f32))
+
+# A shift by the type's width or more shifts every bit out, and one by a negative n none. A
+# condition is written with && and ||, which give 1 or 0: 2 && 1 is 1 and 2 & 1 is 0.
+# Integers as the bits of their type's width, two's complement.
+(trait @rust tenon_std::num::Bitwise (bitwise a)
+  # The bits that are 1 in both.
+  @pure @rust and (& x:a y:a) a
+  # The bits that are 1 in either.
+  @pure @rust or (| x:a y:a) a
+  # The bits that are 1 in one of them alone.
+  @pure @rust xor (^ x:a y:a) a
+  # The bits of x moved up by n, 0 below them.
+  @pure @rust shl (<< x:a n:a) a
+  # The bits of x moved down by n, above them 0, or the sign of x for a type with a sign.
+  @pure @rust shr (>> x:a n:a) a
+  # Each bit of x the other way.
+  @prefix @pure @rust not (~ x:a) a)
+
+# Numbers as 64 bits, with a sign.
+(impl (bitwise num)
+  (extern @rust tenon_std::int::i64::and @pure (& x:num y:num) num)
+  (extern @rust tenon_std::int::i64::or @pure (| x:num y:num) num)
+  (extern @rust tenon_std::int::i64::xor @pure (^ x:num y:num) num)
+  (extern @rust tenon_std::int::i64::shl @pure (<< x:num n:num) num)
+  (extern @rust tenon_std::int::i64::shr @pure (>> x:num n:num) num)
+  (extern @prefix @rust tenon_std::int::i64::not @pure (~ x:num) num))
+
+# u8 values as 8 bits, without a sign.
+(impl (bitwise u8)
+  (extern @rust tenon_std::int::u8::and @pure (& x:u8 y:u8) u8)
+  (extern @rust tenon_std::int::u8::or @pure (| x:u8 y:u8) u8)
+  (extern @rust tenon_std::int::u8::xor @pure (^ x:u8 y:u8) u8)
+  (extern @rust tenon_std::int::u8::shl @pure (<< x:u8 n:u8) u8)
+  (extern @rust tenon_std::int::u8::shr @pure (>> x:u8 n:u8) u8)
+  (extern @prefix @rust tenon_std::int::u8::not @pure (~ x:u8) u8))
+
+# u16 values as 16 bits, without a sign.
+(impl (bitwise u16)
+  (extern @rust tenon_std::int::u16::and @pure (& x:u16 y:u16) u16)
+  (extern @rust tenon_std::int::u16::or @pure (| x:u16 y:u16) u16)
+  (extern @rust tenon_std::int::u16::xor @pure (^ x:u16 y:u16) u16)
+  (extern @rust tenon_std::int::u16::shl @pure (<< x:u16 n:u16) u16)
+  (extern @rust tenon_std::int::u16::shr @pure (>> x:u16 n:u16) u16)
+  (extern @prefix @rust tenon_std::int::u16::not @pure (~ x:u16) u16))
+
+# u32 values as 32 bits, without a sign.
+(impl (bitwise u32)
+  (extern @rust tenon_std::int::u32::and @pure (& x:u32 y:u32) u32)
+  (extern @rust tenon_std::int::u32::or @pure (| x:u32 y:u32) u32)
+  (extern @rust tenon_std::int::u32::xor @pure (^ x:u32 y:u32) u32)
+  (extern @rust tenon_std::int::u32::shl @pure (<< x:u32 n:u32) u32)
+  (extern @rust tenon_std::int::u32::shr @pure (>> x:u32 n:u32) u32)
+  (extern @prefix @rust tenon_std::int::u32::not @pure (~ x:u32) u32))
+
+# u64 values as 64 bits, without a sign.
+(impl (bitwise u64)
+  (extern @rust tenon_std::int::u64::and @pure (& x:u64 y:u64) u64)
+  (extern @rust tenon_std::int::u64::or @pure (| x:u64 y:u64) u64)
+  (extern @rust tenon_std::int::u64::xor @pure (^ x:u64 y:u64) u64)
+  (extern @rust tenon_std::int::u64::shl @pure (<< x:u64 n:u64) u64)
+  (extern @rust tenon_std::int::u64::shr @pure (>> x:u64 n:u64) u64)
+  (extern @prefix @rust tenon_std::int::u64::not @pure (~ x:u64) u64))
+
+# i8 values as 8 bits, with a sign.
+(impl (bitwise i8)
+  (extern @rust tenon_std::int::i8::and @pure (& x:i8 y:i8) i8)
+  (extern @rust tenon_std::int::i8::or @pure (| x:i8 y:i8) i8)
+  (extern @rust tenon_std::int::i8::xor @pure (^ x:i8 y:i8) i8)
+  (extern @rust tenon_std::int::i8::shl @pure (<< x:i8 n:i8) i8)
+  (extern @rust tenon_std::int::i8::shr @pure (>> x:i8 n:i8) i8)
+  (extern @prefix @rust tenon_std::int::i8::not @pure (~ x:i8) i8))
+
+# i16 values as 16 bits, with a sign.
+(impl (bitwise i16)
+  (extern @rust tenon_std::int::i16::and @pure (& x:i16 y:i16) i16)
+  (extern @rust tenon_std::int::i16::or @pure (| x:i16 y:i16) i16)
+  (extern @rust tenon_std::int::i16::xor @pure (^ x:i16 y:i16) i16)
+  (extern @rust tenon_std::int::i16::shl @pure (<< x:i16 n:i16) i16)
+  (extern @rust tenon_std::int::i16::shr @pure (>> x:i16 n:i16) i16)
+  (extern @prefix @rust tenon_std::int::i16::not @pure (~ x:i16) i16))
+
+# i32 values as 32 bits, with a sign.
+(impl (bitwise i32)
+  (extern @rust tenon_std::int::i32::and @pure (& x:i32 y:i32) i32)
+  (extern @rust tenon_std::int::i32::or @pure (| x:i32 y:i32) i32)
+  (extern @rust tenon_std::int::i32::xor @pure (^ x:i32 y:i32) i32)
+  (extern @rust tenon_std::int::i32::shl @pure (<< x:i32 n:i32) i32)
+  (extern @rust tenon_std::int::i32::shr @pure (>> x:i32 n:i32) i32)
+  (extern @prefix @rust tenon_std::int::i32::not @pure (~ x:i32) i32))
 
 # Values with a zero, which sum starts from: 0 for the numbers, "" for texts, the empty list.
 (trait @rust tenon_std::num::Zero (zero a)

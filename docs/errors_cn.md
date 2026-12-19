@@ -333,6 +333,7 @@ trait、实现和约束里的错误，以及 std 的 `eq`、`ord`、`plus`、`ar
 | `< > <= >=` 的操作数 | `ord` |
 | `+` 的操作数 | `plus` |
 | `- * / %` 的操作数 | `arith` |
+| `& \| ^ << >> ~` 的操作数 | `bitwise` |
 | `print` 的参数、程序的值 | `show` |
 
 - 函数值和含函数值的值都没有这些（《[函数定义](functions_cn.md#function-values)》 第 8 节）；经过类型变量的 `(f inc)` 也报。

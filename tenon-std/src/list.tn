@@ -68,11 +68,20 @@
 # The elements of l after the first n, none where it has fewer; all for a negative n.
 (extern @pure (drop n:num l:[a]) [a])
 
+# The elements from position from up to position to, that one left out; a negative one counts from the end.
+(extern @pure (slice from:num to:num l:[a]) [a])
+
+# The pairs of each element's position, from 0, and the element.
+(extern @pure (enumerate l:[a]) [(num, a)])
+
 # The numbers from from up to to, that one left out; the empty list where to is not after from.
 (extern @pure (range from:num to:num) [num])
 
 # The pairs of the elements of x and y at the same position, as many as the shorter has.
 (extern @pure (zip x:[a] y:[b]) [(a, b)])
+
+# The first element c holds for, each taken alone; none where it holds for none.
+(extern @pure (find c:a->num l:[a]) a?)
 
 # The last element; none for the empty list.
 (extern @pure (last l:[a]) a?)

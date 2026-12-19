@@ -86,7 +86,7 @@ METHOD := [@prefix] [@pure] [@rust RNAME] (MNAME PARAM:TYPE ...) RESULT
 - `a method takes the attributes @prefix and @pure; found @inline`
 - `trait eg has no methods: write (trait (eg a) (METHOD PARAM:TYPE ...) RESULT)`
 - `eg has two methods named m`
-- `@prefix ~: no (prefix ...) of module program declares ~ before it; a function with an operator name needs one` (for `@prefix (~ x:a)` with no declaration); `@prefix ~: a prefix operator takes one operand`
+- `@prefix ~~: no (prefix ...) of module program declares ~~ before it; a function with an operator name needs one` (for `@prefix (~~ x:a)` with no declaration); `@prefix ~~: a prefix operator takes one operand`
 - `trait eq: == is no Rust name: write @rust NAME before the method`; `trait eq: == has a Rust name, and the trait no @rust PATH`; `trait eg: super is a Rust keyword with no raw form r#super: write @rust NAME before the method`
 - `trait eg: @rust is written only in the sources the language and the host register`
 
@@ -359,7 +359,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 <a id="builtin-traits"></a>
 ## 7. std's traits: `eq`, `ord`, `plus`, `arith` and `show`
 
-std's sources declare eight traits, for equality, order, adding up, arithmetic, writing out, what the conversions of numbers read, the zero of a type and the size and powers of numbers, visible to every program (modules `num` and `io` are both open). This section is about the first five; `number`, `zero` and `power` are in [The standard library (std)](std.md#num) section 5.
+std's sources declare nine traits, for equality, order, adding up, arithmetic, the bits of integers, writing out, what the conversions of numbers read, the zero of a type and the size and powers of numbers, visible to every program (modules `num` and `io` are both open). This section is about `eq`, `ord`, `plus`, `arith` and `show`; `bitwise`, `number`, `zero` and `power` are in [The standard library (std)](std.md#num) section 5.
 
 ```text
 (trait @equality (eq a) @pure (== x:a y:a) num)   # module num: 1 when x equals y
@@ -368,15 +368,17 @@ std's sources declare eight traits, for equality, order, adding up, arithmetic, 
 (trait (plus a) @pure (+ x:a y:a) a)        # module num: x plus y; texts and lists joined, x first
 (trait (arith a)                            # module num: x minus, times, divided by y, what x / y leaves; 0 minus x
   @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
+(trait (bitwise a)                          # module num: the bits of x and y, x shifted by n, each bit of x the other way
+  @pure (& x:a y:a) a @pure (| x:a y:a) a @pure (^ x:a y:a) a @pure (<< x:a n:a) a @pure (>> x:a n:a) a @prefix @pure (~ x:a) a)
 (trait @display (show a) @pure (show x:a) text)   # module io: the text x is written as
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)   # module num: the bits of x, the nearest f64, its kind
 (trait (zero a) @pure (zero) a)             # module num: the zero of a, which sum starts from
 (trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)   # module num: x without its sign, x to the power n
 ```
 
-- `==`, `<`, `<=`, `+ - * / %` and prefix `-` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
+- `==`, `<`, `<=`, `+ - * / %`, `& | ^ << >>` and the prefixes `-` and `~` are methods of these traits, written only infix or prefix (`a == b`, `a <= b`, `-a`, with a module `a num.< b`), never as calls by name. `!= > >=` are not methods but `@inline` definitions of module `num` ([Expressions](expressions.md#operators) section 1): a type that has `ord` has `> >=`, and one that has `eq` has `!=`.
 - Both sides of `eq` must be the same type, with no exception: `X?` on one side and `X` on the other are different types.
-- Numbers and text have `eq`, `ord`, `plus`, `zero` and `show`, and the number types also `arith` and `power`; lists have `plus` and `zero`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type definition has them by `@derive` or a written `impl` (section 8); function types have none (table below).
+- Numbers and text have `eq`, `ord`, `plus`, `zero` and `show`, and the number types also `arith` and `power`, the integer types `bitwise`; lists have `plus` and `zero`; lists, `X?` and tuples have `eq` and `show` when what they hold does, and tuples also `ord`; a type definition has them by `@derive` or a written `impl` (section 8); function types have none (table below).
 - The method `show` is an ordinary function: `(show x)`, `x |> show`. For the text of a whole list write `(show l)`; `[num] |> show` is an error.
 - `print` writes each argument by its type's `show`, separated by spaces, and **the program's value** is written the same way, so their types must have `show`: function values cannot be written out.
 - When the type cannot be fixed, it is the ambiguity of section 4, also for `print`'s arguments, the program's value and comparison: `(print none)`, `empty == empty`.
@@ -409,6 +411,7 @@ The sources also write `@rust` for each (section 1):
 | `ord` | `tenon_std::num::Ord` | `lt le` |
 | `plus` | `tenon_std::num::Plus` | `add` |
 | `arith` | `tenon_std::num::Arith` | `sub mul div rem neg` |
+| `bitwise` | `tenon_std::num::Bitwise` | `and or xor shl shr not` |
 | `zero` | `tenon_std::num::Zero` | `zero` |
 | `power` | `tenon_std::num::Power` | `abs pow` |
 | `show` | `tenon_std::io::Show` | `show` |

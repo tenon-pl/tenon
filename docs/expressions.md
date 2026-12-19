@@ -35,14 +35,15 @@ An operator expression is a call written infix or prefix.
 (infix left 2 &&)
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
-(infix left 5 + -)
-(infix left 6 * / %)
-(prefix 7 -)
+(infix left 5 + - | ^)
+(infix left 6 * / % & << >>)
+(prefix 7 - ~)
 ```
 
 | Operator | What it is |
 |---|---|
 | `==`, `<` and `<=`, `+`, `- * / %`, prefix `-` | methods of the traits `eq`, `ord`, `plus` and `arith` ([Traits and impls](traits.md#builtin-traits) section 7) |
+| `& \| ^ << >>`, prefix `~` | methods of the trait `bitwise`, which the integer types have |
 | `!= > >=` | `@inline` definitions on `==`, `<` and `<=` |
 | `!` | an ordinary `extern` on `num`, written before its operand |
 | `&&`, `\|\|` | `@inline` definitions on `if` |
@@ -121,15 +122,19 @@ What each operation gives on `num`; the rules for std's other number types follo
 | `a < b`, `a > b`, `a <= b`, `a >= b` | by the impl of `ord` for the type (below) |
 | `a == b`, `a != b` | by the impl of `eq` for the type (below) |
 | `!a` | 1 when `a` is 0, otherwise 0 |
+| `a & b`, `a \| b`, `a ^ b`, `~a` | on the bits of the type's width, two's complement: the bits 1 in both, in either, in one alone; each bit of `a` the other way. `12 & 10` is 8, `~0` is -1 |
+| `a << b`, `a >> b` | the bits of `a` moved up or down by `b`; `>>` keeps the sign of a signed type (`-16 >> 2` is -4) and fills with 0 for an unsigned one. A `b` of the width or more shifts every bit out: 0, or -1 for `>>` of a negative number; a negative `b` counts as 0 |
 | `a && b`, `a \|\| b` | gives 1 or 0; left to right, and later operands are not evaluated once the result is known |
 
+- **`&` is not `&&`**: a condition is a `num`, so `a & b` written for `a && b` is no type error, and it can differ: `2 && 1` is 1, both being true, while `2 & 1` is 0. `a | b` also evaluates both sides, and gives their bits, not 1 or 0. Conditions are joined with `&&` and `||`.
+- The comparisons bind looser than the bit operators: `x & 1 == 0` is `(x & 1) == 0`.
 - **Dividing by 0** is no error of a run. A divisor written as the literal 0 is an error of the check, for `/` and `%` on every integer type (`x / 0`, `x % 0`, `x / 0u8`, `x / 0x0`); a variable, a call or another expression that gives 0 is not, nor are floats. `(div a b)` gives a `num?`, none where `b` is 0 ([The standard library (std)](std.md#num) section 5).
 - **Comparison** and **equality**: both sides are values of the same type, compared by the impl of `ord` or `eq` for that type ([Traits and impls](traits.md#builtin-traits) section 7); a type without it is an error.
 - Numbers compare from the most negative to the largest (`-1 < 0` is 1); text byte by byte, with a prefix first. Numbers and text are equal by value; lists and tuples element by element.
 - `X?` on one side and `X` on the other are different types: write out the `X`.
-- **Text and lists**: `+` joins them, the left one first: `"ab" + "c"` is `"abc"`, and `(list.one 1) + (list.one 2)` is `[1, 2]`. They have no `- * / %`.
+- **Text and lists**: `+` joins them, the left one first: `"ab" + "c"` is `"abc"`, and `(list.one 1) + (list.one 2)` is `[1, 2]`. They have no `- * / %` and no bit operators.
 - **Operands are values**: they are value parameters and do not go through junctions. `[num]` has no `ord` or `arith`, so giving one to `<` or `-` is an error ([Evaluation](evaluation.md#convert) section 3.3).
-- **Other number types**: std's other integer types `u8 u16 u32 u64 i8 i16 i32` do the same in their width, `/` and `%` included, and wrap modulo 2^n; `f64` and `f32` follow IEEE 754 ([The standard library (std)](std.md#num) section 5).
+- **Other number types**: std's other integer types `u8 u16 u32 u64 i8 i16 i32` do the same in their width, `/` and `%` included, and wrap modulo 2^n; `f64` and `f32` follow IEEE 754 and have no bit operators ([The standard library (std)](std.md#num) section 5).
 
 <details>
 <summary>Details</summary>
@@ -149,7 +154,7 @@ What each operation gives on `num`; the rules for std's other number types follo
 
 **Other number types**
 
-- The rules for `+` in the table are the impl of `plus` for `num`, those for `- * / %` and prefix `-` the impl of `arith`.
+- The rules for `+` in the table are the impl of `plus` for `num`, those for `- * / %` and prefix `-` the impl of `arith`, and those for `& | ^ << >>` and `~` the impl of `bitwise`.
 - The other integer types:
   - the minimum value of a signed type divided by -1 gives the minimum value, and the minimum value `% -1` is 0;
   - prefix `-` of an unsigned value wraps: `-1u8` is 255;

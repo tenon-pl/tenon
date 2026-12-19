@@ -169,3 +169,40 @@
 (print (take "a" "abc"))
 
 # expect error: 2:9: take fits none of its functions here: list.take (n:num l:[a]) [a] takes n:num, and it gets text; text.take (n:num s:text) text takes n:num, and it gets text
+
+# ---
+# parse_f64 reads a decimal number, a sign, a point and an exponent before or in it or not, inf,
+# infinity and nan in any case, and nothing else.
+(import text)
+(print (parse_f64 "1.5") (parse_f64 "-1.5") (parse_f64 "+1.5") (parse_f64 "2") (parse_f64 "007.250") (parse_f64 ".5") (parse_f64 "5."))
+(print (parse_f64 "1e3") (parse_f64 "1E3") (parse_f64 "1.5e-3") (parse_f64 "1.5e+3") (parse_f64 "-0") (parse_f64 "0.1"))
+(print (parse_f64 "inf") (parse_f64 "-inf") (parse_f64 "+INF") (parse_f64 "Infinity") (parse_f64 "nan") (parse_f64 "NaN"))
+(print (parse_f64 "1e999") (parse_f64 "-1e999") (parse_f64 "1e-999") (parse_f64 "1.7976931348623157e308") (parse_f64 "5e-324"))
+(print (parse_f64 "") (parse_f64 ".") (parse_f64 "-") (parse_f64 "e3") (parse_f64 "1e") (parse_f64 "1.5.5") (parse_f64 " 1") (parse_f64 "1 "))
+(print (parse_f64 "1,5") (parse_f64 "0x1f") (parse_f64 "1_000.0") (parse_f64 "1.5_f32") (parse_f64 "--1") (parse_f64 "infin") (parse_f64 "٣"))
+
+# expect stderr: 1.5 -1.5 1.5 2.0 7.25 0.5 5.0
+# expect stderr: 1000.0 1000.0 0.0015 1500.0 -0.0 0.1
+# expect stderr: inf -inf inf inf nan nan
+# expect stderr: inf -inf 0.0 1.7976931348623157e308 5.0e-324
+# expect stderr: none none none none none none none none
+# expect stderr: none none none none none none none
+
+# ---
+# The text show writes of an f64 reads back as the same value, the sign of 0.0 included.
+(import imports.flow)
+(import text)
+(def (back x:f64) (else 7.0 (parse_f64 (show x))))
+xs = [0.0, 1.0, 0.1, 1.5, 1.0e20, 1.0e-7, 1.0e16, 123456789.125, 1.7976931348623157e308, 2.2250738585072014e-308, 4.9e-324, 5.0e-324, inf, 1.0 / 3.0]
+(def (same_back x:f64) (back x) == x && (back (-x)) == -x)
+(print (all same_back xs) (1.0 / (back (-0.0))) (back nan))
+xs |> (list.map back)
+
+# expect stderr: 1 -inf nan
+# expect value: [0.0, 1.0, 0.1, 1.5, 1.0e20, 1.0e-7, 1.0e16, 123456789.125, 1.7976931348623157e308, 2.2250738585072014e-308, 5.0e-324, 5.0e-324, inf, 0.3333333333333333]
+
+# ---
+(import text)
+(print (parse_f64 1.5))
+
+# expect error: 2:19: parse_f64 takes s:text; 1.5 gives f64, not a text

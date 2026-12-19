@@ -4,7 +4,7 @@
 (print (figure_text 1 2) (risky 1))
 s = (first_spot empty)
 (print (shown s) (spot_area s))
-(print ~1 (tally 1) (norm_num num 1) (count_nums id empty) (one_odd 1))
+(print ~~1 (tally 1) (norm_num num 1) (count_nums id empty) (one_odd 1))
 (def (any_text w:text) 1)
 (print (sized 1) (flag 1) (widths empty) (count_true any_text empty) (halved 4))
 (print (wide_in ("a", 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)) (wide_out (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)))

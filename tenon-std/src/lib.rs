@@ -1,7 +1,7 @@
 //! The language's own modules (`std/*.tn`) as a library (`library`): their sources, the
 //! Rust code of the built-in functions they declare and of the implementations of their traits,
 //! by full name, typed host functions generic in their dictionaries (`RunDict` in process, which
-//! the Rust traits of `eq`, `ord`, `show`, `plus`, `arith`, `zero`, `power` and `number` are
+//! the Rust traits of `eq`, `ord`, `show`, `plus`, `arith`, `bitwise`, `zero`, `power` and `number` are
 //! implemented for), and the Rust types of their foreign types. The `tenon` command
 //! (`src/bin/tenon.rs`) runs programs with it alone.
 
@@ -65,6 +65,14 @@ tenon_lang::run_dict! {
         fn rem(x: &A, y: &A) -> A;
         fn neg(x: &A) -> A;
     }
+    impl<A> num::Bitwise<A> {
+        fn and(x: &A, y: &A) -> A;
+        fn or(x: &A, y: &A) -> A;
+        fn xor(x: &A, y: &A) -> A;
+        fn shl(x: &A, n: &A) -> A;
+        fn shr(x: &A, n: &A) -> A;
+        fn not(x: &A) -> A;
+    }
     impl<A> io::Show<A> {
         fn show(x: &A) -> Arc<str>;
     }
@@ -96,6 +104,12 @@ macro_rules! int_types {
         $l.typed(concat!("num.(arith ", stringify!($n), ")./"), named!(int::$t::div));
         $l.typed(concat!("num.(arith ", stringify!($n), ").%"), named!(int::$t::rem));
         $l.typed(concat!("@prefix num.(arith ", stringify!($n), ").-"), named!(int::$t::neg));
+        $l.typed(concat!("num.(bitwise ", stringify!($n), ").&"), named!(int::$t::and));
+        $l.typed(concat!("num.(bitwise ", stringify!($n), ").|"), named!(int::$t::or));
+        $l.typed(concat!("num.(bitwise ", stringify!($n), ").^"), named!(int::$t::xor));
+        $l.typed(concat!("num.(bitwise ", stringify!($n), ").<<"), named!(int::$t::shl));
+        $l.typed(concat!("num.(bitwise ", stringify!($n), ").>>"), named!(int::$t::shr));
+        $l.typed(concat!("@prefix num.(bitwise ", stringify!($n), ").~"), named!(int::$t::not));
         $l.typed(concat!("io.(show ", stringify!($n), ").show"), named!(int::$t::show));
         $l.typed(concat!("num.(number ", stringify!($n), ").bits"), named!(int::$t::bits));
         $l.typed(concat!("num.(number ", stringify!($n), ").float_value"), named!(int::$t::value));
@@ -197,6 +211,7 @@ pub fn library() -> Library {
     l.typed("text.lines", named!(text::lines));
     l.typed("text.repeat", named!(text::repeat));
     l.typed("text.parse", named!(text::parse));
+    l.typed("text.parse_f64", named!(text::parse_f64));
     l.typed("num.if", named!(pipe::if_then::<Value, RunCond<Value>>));
     l.typed("io.(eq text).==", named!(num::eq_text));
     l.typed("num.(eq [a]).==", named!(num::eq_list::<Value, RunDict>));
@@ -230,8 +245,11 @@ pub fn library() -> Library {
     l.typed("list.reverse", named!(list::reverse::<Value>));
     l.typed("list.take", named!(list::take::<Value>));
     l.typed("list.drop", named!(list::drop::<Value>));
+    l.typed("list.slice", named!(list::slice::<Value>));
+    l.typed("list.enumerate", named!(list::enumerate::<Value>));
     l.typed("list.range", named!(list::range));
     l.typed("list.zip", named!(list::zip::<Value, Value>));
+    l.typed("list.find", named!(list::find::<Value, RunCond<Value>>));
     l.typed("list.last", named!(list::last::<Value>));
     l.typed("list.contains", named!(list::contains::<Value, RunDict>));
     l.typed("list.starts_with", named!(list::starts_with::<Value, RunDict>));

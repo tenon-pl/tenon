@@ -42,7 +42,8 @@ const FORMS: &str = "7 -3 -3 1.5\n\
     -9223372036854775808 18446744073709551615 18446744073709551615\n\
     -9223372036854775808 18446744073709551615 4294967295 -3 18446744073709551615 [-3, -9223372036854775808] [18446744073709551615]\n\
     -4 -9223372036854775808\n\
-    -3 18446744073709551615 -9223372036854775808\n";
+    -3 18446744073709551615 -9223372036854775808\n\
+    5 13 1 -5\n";
 
 /// What `tests/plain/long_prog.tn` writes to stderr before its error, `PARSE` compiled and
 /// `LONG_ERROR` in process.
@@ -324,7 +325,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("unfit.first_spot: {unfit}::first does not fit the declaration (first_spot ps:[spot]) spot: it gives `&Point`, which is not taken as spot (tenonc.md 3.2)"),
             format!("unfit.shown: {unfit}::shown does not fit the declaration (shown p:spot) text: its parameter for p:spot is `&dyn std::fmt::Display`, which the value is not passed as (tenonc.md 3.1)"),
             "unfit.spot_area: the Rust function plain_lib::dyns::area_of does not fit the declaration (spot_area p:spot) num: its parameter for p:spot is `&dyn Figure`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)".to_string(),
-            format!("@prefix unfit.~: {unfit}::len does not fit the declaration @prefix (~ a:num) num: its parameter for a:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
+            format!("@prefix unfit.~~: {unfit}::len does not fit the declaration @prefix (~~ a:num) num: its parameter for a:num is `&str`, which the value is not passed as (tenonc.md 3.1)"),
             "unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:u8->num x:num) num: its parameter for f:u8->num is a Rust closure taking `i64`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),
             "unfit.norm_num: the Rust function plain_lib::callbacks::norm_with does not fit the declaration (norm_num @closure f:u8->num x:num) num: its parameter for f:u8->num is a Rust closure giving `Point`, which the function's result is not passed as (tenonc.md 3.1)".to_string(),
             "unfit.count_nums: the Rust function plain_lib::callbacks::count_if does not fit the declaration (count_nums @closure f:num->num xs:[text]) num: its parameter for f:num->num is a Rust closure taking `&str`, which is not taken as the function's parameter (tenonc.md 3.2)".to_string(),

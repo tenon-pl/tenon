@@ -99,3 +99,41 @@
 # expect stderr: ab [1, 2]
 # expect signature first2: (first2 s:text) text
 # expect signature first2l: (first2l s:[a]) [a]
+
+# ---
+# find and slice of lists and of texts: find's first parameter is a condition of list's, a text of
+# text's, and slice's last tells.
+(import imports.flow)
+(import text)
+(print (find "b" "abc") (find (id > 1) [1, 2, 3]) (slice 1 2 "abc") (slice 1 2 [1, 2, 3]))
+(print ("abc" |> (find "c")) ([1, 2] |> (find (id == 2))) ("abc" |> (slice 0 (-1))) ([1, 2, 3] |> (slice 0 (-1))))
+(print (list.find (id > 1) [1, 2]) (text.find "b" "ab") (list.slice 0 1 [1, 2]) (text.slice 0 1 "ab"))
+(def (at part:text s:text) (find part s))
+(def (cut l:[_]) (slice 0 1 l))
+(print (at "b" "ab") (cut ["a", "b"]))
+
+# expect stderr: 1 2 b [2]
+# expect stderr: 2 2 ab [1, 2]
+# expect stderr: 2 1 [1] a
+# expect stderr: 1 [a]
+
+# ---
+(import text)
+(def (cut s) (slice 0 1 s))
+
+# expect error: 2:15: def (cut s): slice is list.slice (from:num to:num l:[a]) [a] or text.slice (from:num to:num s:text) text here, and the types do not tell which: write one of them, or s:TYPE
+
+# ---
+# Without (import text) they are list's.
+(print (slice 0 1 "ab"))
+
+# expect error: 2:19: slice takes l:[a]; "ab" gives text
+
+# ---
+# A program's own definitions hide std's.
+(def (find x:num) x + 1)
+(def (slice x:num) x + 2)
+(def (enumerate x:num) x + 3)
+(print (find 1) (slice 1) (enumerate 1) (list.find 1 [5]) (list.slice 0 1 [5]) (list.enumerate [5]))
+
+# expect stderr: 2 3 4 5 [5] [(0, 5)]

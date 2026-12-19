@@ -333,6 +333,7 @@ Errors in traits, impls and constraints, and in std's `eq`, `ord`, `plus`, `arit
 | operands of `< > <= >=` | `ord` |
 | operands of `+` | `plus` |
 | operands of `- * / %` | `arith` |
+| operands of `& \| ^ << >> ~` | `bitwise` |
 | arguments of `print`, the program's value | `show` |
 
 - Function values, and values containing them, have none of these ([Function definitions](functions.md#function-values) section 8); `(f inc)` through a type variable reports too.

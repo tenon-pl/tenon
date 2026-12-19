@@ -28,6 +28,16 @@ pub trait Arith<A> {
     fn neg(&self, cx: &Cx, x: &A) -> Result<A, Error>;
 }
 
+/// The Rust trait of `bitwise`: `& | ^ << >>` and the prefix `~`.
+pub trait Bitwise<A> {
+    fn and(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
+    fn or(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
+    fn xor(&self, cx: &Cx, x: &A, y: &A) -> Result<A, Error>;
+    fn shl(&self, cx: &Cx, x: &A, n: &A) -> Result<A, Error>;
+    fn shr(&self, cx: &Cx, x: &A, n: &A) -> Result<A, Error>;
+    fn not(&self, cx: &Cx, x: &A) -> Result<A, Error>;
+}
+
 /// The Rust trait of `number`: `bits`, `value` (`float_value`) and `kind`.
 pub trait Number<A> {
     fn bits(&self, cx: &Cx, x: &A) -> Result<i64, Error>;

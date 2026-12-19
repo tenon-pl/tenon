@@ -22,14 +22,17 @@ pub fn find(part: &str, s: &str) -> Option<i64> {
     s.find(part).map(|at| length(&s[..at]))
 }
 
+/// The position `n` of something `length` long, a negative one counted from the end, within it.
+pub(crate) fn position(n: i64, length: i64) -> i64 {
+    if n < 0 { (n + length).max(0) } else { n.min(length) }
+}
+
 /// A negative position counts from the end, as in Python.
 pub fn slice(from: i64, to: i64, s: &str) -> Arc<str> {
     let length = length(s);
-    let at = |n: i64| if n < 0 { (n + length).max(0) } else { n.min(length) };
-    let byte = |n: i64| s.char_indices().nth(n as usize).map_or(s.len(), |(at, _)| at);
-    let (from, to) = (at(from), at(to));
+    let (from, to) = (position(from, length), position(to, length));
     if from >= to { return "".into() }
-    s[byte(from)..byte(to)].into()
+    s[at_char(from, s)..at_char(to, s)].into()
 }
 
 pub fn reverse(s: &str) -> Arc<str> {
@@ -101,6 +104,11 @@ pub fn repeat(n: i64, s: &str) -> Arc<str> {
 
 /// Decimal digits with a `+` or `-` before them or not, and nothing else.
 pub fn parse(s: &str) -> Option<i64> {
+    s.parse().ok()
+}
+
+/// A decimal number with or without a sign, a point and an exponent, or `inf`, `infinity` or `nan`.
+pub fn parse_f64(s: &str) -> Option<f64> {
     s.parse().ok()
 }
 

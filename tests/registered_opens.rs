@@ -89,6 +89,32 @@ const HALF_LIST: &str = "\
 (def (loose n:num) n)
 ";
 
+const OPS: &str = "\
+# The module ops: operators of names num has too, declared here, since it does not import num.
+
+(rust crate::lib)
+
+(infix right 5 ^ >>)
+(prefix 7 ~)
+
+# n twice.
+(extern @prefix @pure @rust crate::lib::twice (~ n:num.num) num.num)
+
+# a - b.
+(def (^ a:num.num b:num.num) a num.- b)
+
+# a - b, then twice.
+(def (>> a:num.num b:num.num) ~(a ^ b))
+";
+
+const OPS_NUM: &str = "\
+# The module ops_num: an operator of a name num declares, importing num.
+
+(import num)
+
+(infix left 5 ^)
+";
+
 mod lib {
     pub fn twice(n: i64) -> i64 {
         n * 2
@@ -97,11 +123,12 @@ mod lib {
 
 fn install() {
     let mut l = Library::new("opens");
-    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("geo.shapes", SHAPES), ("ka", HALF_NUM), ("kb", HALF_LIST)] {
+    for (m, text) in [("j", J), ("named", NAMED), ("piped", PIPED), ("opened", OPENED), ("short", SHORT), ("ops_num", OPS_NUM), ("geo.shapes", SHAPES), ("ka", HALF_NUM), ("kb", HALF_LIST), ("ops", OPS)] {
         l.source(m, text, "a test");
     }
     l.opens("j");
     l.typed("geo.shapes.twice", typed!(lib::twice));
+    l.typed("@prefix ops.~", typed!(lib::twice));
     tenon_lang::install(vec![tenon_std::library(), l]).unwrap_or_else(|e| panic!("{e}"));
 }
 
@@ -181,6 +208,18 @@ fn functions_of_one_name_in_registered_sources_are_chosen_at_each_use() {
     assert_eq!(run("(import ka)\n(import kb)\n((half 8), (half [1, 2, 3]))"), Ok("(4, 3)".into()));
     let e = run("(import ka)\n(import kb)\n(loose 1)").unwrap_err();
     assert_eq!(e, "loose is ka.loose and kb.loose; ka.loose has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in ka");
+}
+
+/// A source that does not import num declares operators of num's names; they are written with the
+/// module, beside num's, and opening the module is an error (docs/modules.md section 7).
+#[test]
+fn a_registered_source_declares_operators_of_nums_names() {
+    let used = "(import @qualified ops)\n((9 ops.^ 5 ops.^ 1), (9 ^ 5 ^ 1), (9 ops.>> 2), (9 >> 2), (ops.~4), ~4)";
+    assert_eq!(run(used), Ok("(5, 13, 14, 2, 8, -5)".into()));
+    let e = run("(import ops)\n1").unwrap_err();
+    assert_eq!(e, "^ is declared infix twice here: num (infix left 5) and ops (infix right 5)");
+    let e = run("(import @qualified ops_num)\n1").unwrap_err();
+    assert_eq!(e, "^ is declared infix twice here: num (infix left 5) and ops_num (infix left 5)");
 }
 
 /// What `check` reports on a library whose source `m` is `source`, the code of `m.one` the

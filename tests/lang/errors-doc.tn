@@ -45,11 +45,11 @@ x = (f 1)
 # expect error: 3:11: <+> is no infix operator here: no visible (infix ...) declares it
 
 # ---
-(infix left 5 ~)
-(def (~ a:num b:num) a)
-(print 1 + ~1)
+(infix left 5 ~~)
+(def (~~ a:num b:num) a)
+(print 1 + ~~1)
 
-# expect error: 3:12: ~ is no prefix operator here: no visible (prefix ...) declares it
+# expect error: 3:12: ~~ is no prefix operator here: no visible (prefix ...) declares it
 
 # ---
 # The same symbol twice in one declaration; a symbol with a module.

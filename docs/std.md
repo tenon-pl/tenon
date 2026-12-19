@@ -242,7 +242,7 @@ The attributes of an `extern` are `@pure`, `@at`, `@prefix` (Operators, below) a
 
 **`@pure`**
 
-- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith` and `number`; the `show` methods in `io`; `list`'s `filter any all empty length index distinct map flat_map filter_map one concat push`; `pipe`'s `id union same`; all of `f64` and `text`.
+- In std these have it: `num`'s `inf nan !`, the number conversion functions, the literal conversion functions and the methods of `eq`, `ord`, `plus`, `arith`, `bitwise` and `number`; the `show` methods in `io`; `list`'s `filter any all empty length index distinct map flat_map filter_map one concat push`; `pipe`'s `id union same`; all of `f64` and `text`.
 - `first`, `if`, `print` and `assert` do not.
 
 **`@at`**
@@ -350,7 +350,7 @@ A function whose name is an operator name is written only infix or prefix, as in
 - An operator call is an ordinary builtin function call:
   - `!` calls its `extern`;
   - `&&` and `||` expand into calls of `if`;
-  - `== < <= + - * / %` and prefix `-` call the impl the check settled for the method; when the dictionary is known and the impl is an `extern` that takes no dictionary, it is called directly, not through the dictionary.
+  - `== < <= + - * / % & | ^ << >>` and the prefixes `-` and `~` call the impl the check settled for the method; when the dictionary is known and the impl is an `extern` that takes no dictionary, it is called directly, not through the dictionary.
 - Their code is typed host functions (section 1.2); for how the process runs them on words, see [How a host registers](host.md) section 3.
 
 **Errors**
@@ -506,13 +506,14 @@ The Rust functions and Rust traits declared by std's sources are in the crate `t
 
 **Traits**
 
-- The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Plus`, `Arith`, `Zero`, `Power`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
+- The Rust traits of the traits are `tenon_std::num::Eq`, `Ord`, `Plus`, `Arith`, `Bitwise`, `Zero`, `Power`, `Number` and `tenon_std::io::Show`; std implements them for `RunDict` with `run_dict!`.
 - A function given a function of several parameters takes a `Step` or `Cond` on the tuple of them: `tenon_std::list::fold<A, B, S: Step<(B, A), B>>`, `sort_by<A: Clone, C: Cond<(A, A)>>`.
 - Structural impls are marked `@structural` in the source (`num.tn`, `io.tn`); std's Rust does not mark them again.
 
 **Operators**
 
 - The impls of `num`'s `== < <= + - * / %` and prefix `-` are `eq`, `lt`, `le`, `add`, `sub`, `mul`, `div`, `rem` and `neg` of `tenon_std::int::i64`: ordinary functions on `i64`, with wrapping arithmetic.
+- Those of `& | ^ << >>` and prefix `~` are `and`, `or`, `xor`, `shl`, `shr` and `not` there.
 - `+` of texts is `tenon_std::num::concat_text`, and `+` of lists is `tenon_std::list::concat`, the same function as `list.concat`.
 - `!` is `tenon_std::num::not`.
 - `&&` and `||` are `@inline` definitions on `if` (`tenon_std::pipe::if_then`) and have no Rust function of their own.
@@ -583,8 +584,11 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 (extern @pure (list.reverse l:[a]) [a])
 (extern @pure (list.take n:num l:[a]) [a])
 (extern @pure (list.drop n:num l:[a]) [a])
+(extern @pure (list.slice from:num to:num l:[a]) [a])
+(extern @pure (list.enumerate l:[a]) [(num, a)])
 (extern @pure (list.range from:num to:num) [num])
 (extern @pure (list.zip x:[a] y:[b]) [(a, b)])
+(extern @pure (list.find c:a->num l:[a]) a?)
 (extern @pure (list.last l:[a]) a?)
 (extern @pure (list.contains x:a l:[a]) num where a: eq)
 (extern @pure (list.starts_with part:[a] l:[a]) num where a: eq)
@@ -614,8 +618,11 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 | `(fold f INIT)` | `f` on what it gave so far and each element, from the first: `(fold f i [x, y])` is `(f ((f (i, x)), y))` | `INIT` for an empty list |
 | `reverse` | The elements, the last first | An empty list gives an empty list |
 | `(take N)`, `(drop N)` | The first `N` elements, and those after them; a negative `N` counts as 0, one past the length as the length | `take` gives all, `drop` none, where the list is shorter |
+| `(slice FROM TO)` | The elements from position `FROM` up to `TO`, that one left out, by the positions of `text.slice` (section 8): a negative one counts from the end (`-1` is the last element), one past either end stops at that end | Empty where `TO` is not after `FROM` |
+| `enumerate` | The pairs of each element's position, from 0, and the element: `(enumerate ["a", "b"])` is `[(0, a), (1, b)]` | An empty list gives an empty list |
 | `(range FROM TO)` | The numbers from `FROM` up to `TO`, `TO` left out: `(range 0 3)` is `[0, 1, 2]` | Empty where `TO` is not after `FROM` |
 | `(zip X)` | The pairs of the elements of `x` and `y` at each position, as many as the shorter list has | Empty where either is |
+| `(find C)` | The first element `C` holds for, each taken alone, giving `a?`; those after it are not asked | none where `C` holds for none |
 | `last` | The last element, giving `a?` | none for an empty list |
 | `(contains X)` | 1 when some element equals `x` by `==` (`eq`); so `(contains nan [nan])` is 0 | 0 for an empty list |
 | `(starts_with PART)`, `(ends_with PART)` | 1 when the first, or the last, elements of the list are those of `part`, each equal by `==` in order | An empty `PART` stands at both ends of every list; one longer than the list at neither |
@@ -631,7 +638,7 @@ Lists: an ordered sequence of values of one type, first one first, no dedup ([Va
 - `map`, `flat_map` and `filter_map` are ordinary functions; the `map`, `each` and `keep_some` in the example set of junctions are written with them.
 - `concat` takes `x` and appends `y` to it, copying `x` only where something else still holds it; so a list grown by `concat` at the last use of the list before it, as in a loop, costs the length of what is appended, not of the whole list.
 - `sort` and `sort_by` are a merge sort: an element of the later half goes before one of the earlier half only where `before` (or `<`) holds for the two in that order. So whatever `before` says, even what no order says (`a < b` and `b < a` both, or neither for any two), the result is the elements of the list, each once, and the run goes on; a NaN among floats, before or after nothing, stays where the merges leave it. Each takes time in `n log n`.
-- `min` and `max` of two values (`num`), and `reverse`, `take`, `drop`, `contains`, `starts_with` and `ends_with` of texts (`text`), are other functions of the same names: the types choose ([Evaluation](evaluation.md#by-types) section 3.7, below).
+- `min` and `max` of two values (`num`), and `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts (`text`), are other functions of the same names: the types choose ([Evaluation](evaluation.md#by-types) section 3.7, below).
 - A `range` longer than memory holds runs out of memory, which ends the process ([Evaluation](evaluation.md#model)), as any value too large for memory does; nothing else in these functions fails.
 
 ```tenon
@@ -642,6 +649,7 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 (list.filter_map (index 1) [l])               # [2]
 (print (range 0 4) (sum [1, 2, 3]) (last l) (contains 2 l))   # writes [0, 1, 2, 3] 6 2 1
 [3, 1, 2] |> sort |> reverse |> (take 2)       # [3, 2]
+(print (find (id > 1) l) (slice 1 (-1) [1, 2, 3]) (enumerate l))   # writes 2 [2] [(0, 1), (1, 2)]
 (print (min [3, 1, 2]) (min 3 1) (zip l ["a", "b"]))   # writes 1 1 [(1, a), (2, b)]
 ```
 
@@ -717,9 +725,9 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (infix left 2 &&)
 (prefix 3 !)
 (infix none 4 == != < <= > >=)
-(infix left 5 + -)
-(infix left 6 * / %)
-(prefix 7 -)
+(infix left 5 + - | ^)
+(infix left 6 * / % & << >>)
+(prefix 7 - ~)
 (extern @pure (num.inf) f64)
 (extern @pure (num.nan) f64)
 (extern @prefix @pure (num.! a:num) num)
@@ -727,6 +735,7 @@ Number types, comparison and arithmetic, conditions, and conversions between num
 (trait @order (ord a) @pure (< x:a y:a) num @pure (<= x:a y:a) num)
 (trait (plus a) @pure (+ x:a y:a) a)
 (trait (arith a) @pure (- x:a y:a) a @pure (* x:a y:a) a @pure (/ x:a y:a) a @pure (% x:a y:a) a @prefix @pure (- x:a) a)
+(trait (bitwise a) @pure (& x:a y:a) a @pure (| x:a y:a) a @pure (^ x:a y:a) a @pure (<< x:a n:a) a @pure (>> x:a n:a) a @prefix @pure (~ x:a) a)
 (trait (number a) @pure (bits x:a) num @pure (float_value x:a) f64 @pure (kind x:a) num)
 (trait (zero a) @pure (zero) a)
 (trait (power a) @pure (abs x:a) a @pure (pow x:a n:a) a)
@@ -751,6 +760,9 @@ Number types, comparison and arithmetic, conditions, and conversions between num
   (extern @pure (% x:f64 y:f64) f64)
   (extern @prefix @pure (- x:f64) f64))
 (impl @structural (eq T) ...)  (impl (ord T) ...)  (impl (plus T) ...)  (impl (arith T) ...)   # T is u8 u16 u32 u64 i8 i16 i32 f32
+(impl (bitwise T)   # T is num u8 u16 u32 u64 i8 i16 i32
+  (extern @pure (& x:T y:T) T) (extern @pure (| x:T y:T) T) (extern @pure (^ x:T y:T) T)
+  (extern @pure (<< x:T n:T) T) (extern @pure (>> x:T n:T) T) (extern @prefix @pure (~ x:T) T))
 (impl (number T) (extern @pure (bits x:T) num) (extern @pure (float_value x:T) f64) (extern @pure (kind x:T) num))   # T is each of the ten number types
 (impl (zero T) (extern @pure (zero) T))   # T is each of the ten number types
 (impl (power T) (extern @pure (abs x:T) T) (extern @pure (pow x:T n:T) T))   # T is each of the ten number types
@@ -818,9 +830,20 @@ Number types, comparison and arithmetic, conditions, and conversions between num
   - For floats `abs` clears the sign bit (`(abs (-0.0))` is `0.0`, NaN stays NaN) and `pow` is libm's `pow` (`powf` for `f32`), so a run in process and code compiled to Rust give the same bits on every machine.
 - `(min x y)` is `y` where `y < x`, else `x`; `(max x y)` is `y` where `x < y`, else `x`: of two equal ones, the first, and with NaN, which is before nothing, `x`. They take any type with `ord`. `list.min` and `list.max` of one list are other functions of the same names (section 3).
 
+**Bits**
+
+- The trait `bitwise` has `x & y`, `x | y`, `x ^ y`, the shifts `x << n` and `x >> n`, and the prefix `~x`, on the bits of the type's width, two's complement. The eight integer types have it; a float, a text or a list is an error. Both sides have one type, the count `n` of a shift too.
+- `>>` keeps the sign for a type with one, and fills with 0 for one without. A count of the width or more shifts every bit out: 0, or -1 for `>>` of a negative number (`(1u8 << 8u8)` is 0, `(-5 >> 64)` is -1). A negative count counts as 0.
+- **A condition is a number, so `a & b` written for `a && b` is no type error**: `2 && 1` is 1, both being true, while `2 & 1` is 0. Conditions are joined with `&&` and `||`, which also leave the second unevaluated where the first decides.
+
+```tenon
+(print (6 & 3) (6 | 3) (6 ^ 3) ~6 (1 << 4) (-16 >> 2) ~0xf0u8)   # writes 2 7 5 -7 16 -4 15
+(print (6 & 1 == 0) (1 | 2 << 2) (2 && 1) (2 & 1))                # writes 1 9 1 0
+```
+
 **Operators**
 
-- Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ -` 5, `* / %` 6, all left-associative, `-` 7 (prefix). `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
+- Precedence: `||` 1, `&&` 2, `!` 3 (prefix), comparisons 4 (non-associative: `a < b < c` is an error), `+ - | ^` 5, `* / % & << >>` 6, all left-associative, `-` and `~` 7 (prefix). As in Go, `& << >>` bind as `*` does and `| ^` as `+` does, so `x & 1 == 0` is `(x & 1) == 0`. `!a < b` is `!(a < b)`, `!a && b` is `(!a) && b`, and `-a * b` is `(-a) * b` ([Lexical structure and syntax](syntax.md#fixity) section 7).
 - `inf` and `nan` are `extern`s with no parameters: `inf` is the +∞ of `f64`, greater than every other `f64`; `-inf` is −∞; `nan` is NaN, equal to nothing, not even itself.
 - A condition is true where the number is not 0, a negative one too. `! && ||` are conditions, giving 1 or 0; `&&` and `||` short-circuit from left to right (section 1).
 - `(if C a b)` evaluates `C` on `x`; when true runs `a`, otherwise runs `b` (write `id` to do nothing), and gives the value it gives; the two branches give the same type, and the condition reads the whole `x`, so for a list, the whole list. `a` and `b` carry `@tail`: when `if` is in tail position, the branch that runs is also in tail position. It is num's, as the conditions `&&` and `||` written by it are.
@@ -923,8 +946,18 @@ l |> (id != 1)                                   # [0, 1]
 - A program's type has them by an `impl`: `(impl (zero box) (def (zero) (bx 0)))`.
 - `(print zero)` is an error, as is every method call whose type nothing tells: `zero needs zero for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`.
 
+**`bitwise`**
+
+- Its Rust trait is `tenon_std::num::Bitwise`: `and`, `or`, `xor`, `shl`, `shr` and `not`. A program's type has it by an `impl`.
+- A run of symbols is one token, so `~-1` starts with the operator name `~-`; write `~(-1)`.
+- In types `|`, `<` and `>` write sums ([Lexical structure and syntax](syntax.md#types) section 4); the two uses do not meet.
+- Every program sees these declarations, so one that declares `~` prefix, or one of `& | ^ << >>` infix, itself is an error, as for `+`; a library whose source does not import `num` may, and its operators are written with its module ([Names and modules](modules.md#registered-only) section 7).
+
 **Errors**
 
+- `1.5 & 1.0: f64 has no bitwise: write (impl (bitwise f64) ...)`
+- `1u8 << 1 has operands of two types: u8 and num; write 1u8`
+- `^ is declared infix twice here: num (infix left 5) and program (infix left 5)`: a program with its own `(infix left 5 ^)`
 - `1 + 1.5 has operands of two types: num and f64` (a check error)
 - `1.5 == 1 compares f64 and num`
 - `1i32 + 1 has operands of two types: i32 and num; write 1i32`
@@ -1109,6 +1142,7 @@ Taking texts apart and joining them.
 (extern @pure (text.lines s:text) [text])
 (extern @pure (text.repeat n:num s:text) text)
 (extern @pure (text.parse s:text) num?)
+(extern @pure (text.parse_f64 s:text) f64?)
 ```
 
 | Function | Meaning |
@@ -1128,6 +1162,7 @@ Taking texts apart and joining them.
 | `lines` | The lines: the parts between line ends (`"\n"`), a `"\r"` right before one left out, and no empty line after the last line end; `[]` for `""` |
 | `(repeat N)` | The text `N` times one after another; `""` for `N` below 1 |
 | `parse` | The `num` the text writes in decimal, with `+` or `-` before the digits or not, giving `num?`: none for any other text (spaces, a point, `0x`, `_`) and for a number past `num`'s range |
+| `parse_f64` | The `f64` nearest to the number the text writes in decimal, with a sign, a point and an exponent or without (`"2"`, `"-1.5e3"`, `".5"`), or `inf`, `infinity` or `nan` in any case, giving `f64?`: none for any other text (spaces, `_`, a suffix). A number past the largest `f64` gives an infinity. Every text `show` writes of an `f64` reads back as the same value |
 
 ```tenon
 (import @qualified text)
@@ -1138,10 +1173,11 @@ s = "name: 中文"
 (else 0 (text.find ": " s)) |> (text.slice (id + 2) (text.length s) s)   # "中文"
 (print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))   # writes AB a a;b ---
 (print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))   # writes 42 none 1 0
+(print (text.parse_f64 "4.2") (text.parse_f64 "1e3") (text.parse_f64 "4,2"))   # writes 4.2 1000.0 none
 ```
 
 - `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
-- `reverse`, `take`, `drop`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import text)`.
+- `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import text)`.
 - A string literal has no line ends (no escape writes one), so `lines` takes them apart in texts a host gives.
 - A `repeat` longer than memory holds runs out of memory, which ends the process, as for `list.range` (section 3).
 

@@ -68,9 +68,9 @@
 (extern (count_true @closure f:text->num xs:[text]) num)
 # x halved, x a &mut u32, declared with a number.
 (extern (halved @mut x:num) num)
-(prefix 7 ~)
+(prefix 7 ~~)
 # The length of a, an operator declared with a number.
-(extern @prefix @rust plain_lib::unfit::len (~ a:num) num)
+(extern @prefix @rust plain_lib::unfit::len (~~ a:num) num)
 # A count of plain-lib, which implements no Display.
 (foreign @rust plain_lib::Tally tally obj)
 # A tally of n.

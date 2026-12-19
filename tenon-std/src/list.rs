@@ -492,6 +492,17 @@ pub fn drop<T>(n: i64, mut l: List<T>) -> List<T> {
     l
 }
 
+/// The elements from `from` up to `to`, `to` left out, by the positions of `text::slice`.
+pub fn slice<T>(from: i64, to: i64, l: List<T>) -> List<T> {
+    let length = length(&l);
+    let (from, to) = (super::text::position(from, length), super::text::position(to, length));
+    drop(from, take(to, l))
+}
+
+pub fn enumerate<T>(l: List<T>) -> List<(i64, T)> {
+    (0..).zip(l).collect()
+}
+
 /// The numbers from `from` up to `to`, `to` left out.
 pub fn range(from: i64, to: i64) -> List<i64> {
     if from >= to {
@@ -509,6 +520,16 @@ pub fn range(from: i64, to: i64) -> List<i64> {
 /// Pairs of the elements at the same position, as many as the shorter list has.
 pub fn zip<A, B>(x: List<A>, y: List<B>) -> List<(A, B)> {
     x.into_iter().zip(y).collect()
+}
+
+#[inline]
+pub fn find<A: Clone, C: Cond<A>>(cx: &Cx, c: &C, l: &List<A>) -> Result<Option<A>, Error> {
+    for x in l {
+        if c.holds(cx, x)? {
+            return Ok(Some(x.clone()));
+        }
+    }
+    Ok(None)
 }
 
 pub fn last<T: Clone>(l: &List<T>) -> Option<T> {

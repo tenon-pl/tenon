@@ -63,6 +63,46 @@ macro_rules! int_module {
             }
 
             #[inline]
+            pub fn and(x: $t, y: $t) -> $t {
+                x & y
+            }
+
+            #[inline]
+            pub fn or(x: $t, y: $t) -> $t {
+                x | y
+            }
+
+            #[inline]
+            pub fn xor(x: $t, y: $t) -> $t {
+                x ^ y
+            }
+
+            #[inline]
+            pub fn not(x: $t) -> $t {
+                !x
+            }
+
+            /// 0 for an `n` of the width or more; `x` for a negative one.
+            #[inline]
+            pub fn shl(x: $t, n: $t) -> $t {
+                x.checked_shl(count(n)).unwrap_or(0)
+            }
+
+            /// The sign kept where the type has one; for an `n` of the width or more 0, or -1
+            /// for a negative `x`; `x` for a negative `n`.
+            #[inline]
+            #[allow(unused_comparisons)]
+            pub fn shr(x: $t, n: $t) -> $t {
+                x.checked_shr(count(n)).unwrap_or(if x < 0 { !0 } else { 0 })
+            }
+
+            /// The bits to shift by for `n`: 0 for a negative one, at most the width.
+            #[inline]
+            fn count(n: $t) -> u32 {
+                (n.max(0) as u64).min($t::BITS as u64) as u32
+            }
+
+            #[inline]
             pub fn zero() -> $t {
                 0
             }
