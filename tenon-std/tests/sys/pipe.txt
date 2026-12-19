@@ -1,0 +1,29 @@
+num_of
+plus1 41
+half 42
+plus1 21
+22
+cannot read nosuch.txt: not found
+num_of
+not a number
+num_of
+plus1 42
+half 43
+odd
+num_of
+plus1 41
+half 42
+plus1 21
+num_of
+num_of
+22 0 0
+num_of
+plus1 41
+half 42
+plus1 21
+22
+41
+plus1 6
+7 0 0
+num_of
+not a number

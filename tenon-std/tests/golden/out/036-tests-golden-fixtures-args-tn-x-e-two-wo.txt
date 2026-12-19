@@ -1,0 +1,7 @@
+==== command
+tenon tests/golden/fixtures/args.tn x -e "two words" ""
+==== exit
+0
+==== stdout
+==== stderr
+4 [x, -e, two words, ]

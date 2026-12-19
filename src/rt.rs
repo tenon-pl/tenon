@@ -18,10 +18,10 @@ pub fn by_field(tag: &str, fields: &[&str], values: &[String]) -> String {
     format!("({tag} ({}))", each.join(", "))
 }
 
-/// `f` as a program's run, its output going where `options` say; its calls are not counted, so
+/// `f` as a program's run, its output and arguments those of `options`; its calls are not counted, so
 /// `max_depth` does not bound them.
 pub fn run<R>(options: &Options, f: impl FnOnce(&Cx) -> Result<R, Error>) -> Result<R, Error> {
-    crate::interp::eval::with_output(options.output.clone(), || f(&Cx::new()))
+    crate::interp::eval::with_options(options, || f(&Cx::new()))
 }
 
 /// `f` on a new stack, called through a pointer the optimizer does not follow, so a function

@@ -223,7 +223,7 @@ fn tenon_writes_a_crate_registering_the_libraries() {
     let main = read(d.join("tenon/src/main.rs"));
     let order: Vec<&str> = main.lines().filter(|l| l.starts_with("/// The library of module ")).collect();
     assert_eq!(order, ["/// The library of module lib.", "/// The library of module lib2."], "a library after those it imports, once");
-    assert!(main.ends_with("    tenon_lang::shell::main(vec![tenon_std::library(), library_0(), library_1()], &args)\n}\n"), "{main}");
+    assert!(main.ends_with("    tenon_lang::shell::main(vec![tenon_std::library(), tenon_std::sys::library(), library_0(), library_1()], &tenon_lang::shell::args())\n}\n"), "{main}");
     assert!(main.contains("    lib.glue(\"lib.add\", tenon_lang::Named { f: w1, path: \"one_lib::add\" });\n"), "{main}");
     assert_eq!(made(&d, &["tenon", "lib.tn", "--name", "tenon-lib", "--debug"], &[]), format!("DIR/tenon-lib/target/debug/tenon-lib{exe}\n"));
 }
@@ -245,7 +245,7 @@ fn python_writes_an_extension_module() {
             repo("tenon-py")
         )
     );
-    assert!(read(d.join("libs/src/lib.rs")).ends_with("#[pymodule]\n#[pyo3(name = \"libs\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {\n    tenon_py::module(m, || vec![tenon_std::library(), library_0()])\n}\n"));
+    assert!(read(d.join("libs/src/lib.rs")).ends_with("#[pymodule]\n#[pyo3(name = \"libs\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {\n    tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0()])\n}\n"));
     assert_eq!(read(d.join("libs/build.rs")), "fn main() {\n    pyo3_build_config::add_extension_module_link_args();\n}\n");
     assert!(read(d.join("libs/pyproject.toml")).contains("requires = [\"maturin>=1.8,<2\"]\n"));
 }

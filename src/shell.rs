@@ -1,5 +1,6 @@
 //! The command line `tenon`, for any set of libraries: `tenon FILE`, `tenon -e SOURCE`, `tenon -`
-//! (the program from stdin) or `tenon repl` (`docs/repl.md`).
+//! (the program from stdin), each with the program's arguments after it, or `tenon repl`
+//! (`docs/repl.md`).
 
 use crate::{Library, Options, Program, Session, execute, install};
 use std::io::Write;
@@ -7,7 +8,8 @@ use std::process::ExitCode;
 
 /// Installs `libs` and runs the program `args` name (the command line without the program's
 /// name), module `program`: a file's imports are relative to its directory, the others' to the
-/// current directory. Warnings and errors go to stderr, the program's value to stdout.
+/// current directory; the arguments after it are the program's. Warnings and errors go to stderr,
+/// the program's value to stdout.
 pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
     if let [r] = args
         && r == "repl"
@@ -19,17 +21,18 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     let mut prog = Program::new();
-    let text = match args {
-        [flag, source] if flag == "-e" => crate::Text::from(source.clone()).named("<-e>"),
-        [dash] if dash == "-" => {
+    let (text, given) = match args {
+        [r, ..] if r == "repl" => return usage(),
+        [flag, source, given @ ..] if flag == "-e" => (crate::Text::from(source.clone()).named("<-e>"), given),
+        [dash, given @ ..] if dash == "-" => {
             let mut t = String::new();
             if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut t) {
                 note(format_args!("cannot read stdin: {}\n", e.kind()));
                 return ExitCode::from(1);
             }
-            crate::Text::from(t).named("<stdin>")
+            (crate::Text::from(t).named("<stdin>"), given)
         }
-        [file] if !file.starts_with('-') => {
+        [file, given @ ..] if !file.starts_with('-') => {
             let path = std::path::Path::new(file);
             let t = match std::fs::read_to_string(path) {
                 Ok(t) => t,
@@ -41,12 +44,9 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 prog = Program::in_dir(dir);
             }
-            crate::Text::from(t).named(file.as_str())
+            (crate::Text::from(t).named(file.as_str()), given)
         }
-        _ => {
-            note(format_args!("usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl\n"));
-            return ExitCode::from(2);
-        }
+        _ => return usage(),
     };
     let (compiled, warnings) = match prog.read(text).and_then(|_| prog.finish()) {
         Ok(r) => r,
@@ -58,7 +58,18 @@ pub fn main(libs: Vec<Library>, args: &[String]) -> ExitCode {
     for w in warnings {
         note(format_args!("warning: {w}\n"));
     }
-    end(execute(&compiled, &Options::default()).map(|ran| ran.written))
+    let options = Options { args: Some(given.into()), ..Options::default() };
+    end(execute(&compiled, &options).map(|ran| ran.written))
+}
+
+fn usage() -> ExitCode {
+    note(format_args!("usage: tenon FILE.tn [ARG...] | tenon -e SOURCE [ARG...] | tenon - [ARG...] | tenon repl\n"));
+    ExitCode::from(2)
+}
+
+/// The arguments of the process without its name, characters that are no Unicode replaced.
+pub fn args() -> Vec<String> {
+    std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect()
 }
 
 /// What a command does with `ran`, what a program's run gave: its value, on a line, goes to
@@ -185,12 +196,13 @@ impl Lines for Replayed {
     }
 }
 
-struct Plain(std::io::StdinLock<'static>);
+/// Each line takes the lock anew: an item of the session may read stdin itself.
+struct Plain;
 
 impl Lines for Plain {
     fn read(&mut self, _: &str) -> Input {
         let mut line = String::new();
-        match std::io::BufRead::read_line(&mut self.0, &mut line) {
+        match std::io::stdin().read_line(&mut line) {
             Ok(0) => Input::End,
             Err(e) => {
                 note(format_args!("cannot read stdin: {}\n", e.kind()));
@@ -297,7 +309,7 @@ fn lines() -> Box<dyn Lines> {
     {
         return Box::new(e);
     }
-    Box::new(Plain(std::io::stdin().lock()))
+    Box::new(Plain)
 }
 
 /// Whether the items `text` continue on the next line: a parenthesis open, or a last line

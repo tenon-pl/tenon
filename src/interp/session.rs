@@ -1,7 +1,7 @@
 //! A session of `tenon repl` (`docs/repl.md`): one program that grows an item at a
 //! time, each item checked and run where it is read, after the items before.
 
-use crate::interp::eval::{Value, with_output};
+use crate::interp::eval::{Value, with_options};
 use crate::interp::run::{Options, written};
 use crate::parse::source::{Program, Text, items_of, shown, top_assignment};
 use crate::error::CheckError;
@@ -142,10 +142,10 @@ impl Session {
         let p = &self.prog.passes;
         p.lowered_names_now();
         let globals = self.globals.clone();
-        let (left, values, output, depth) = (&self.left, &self.left_values, self.options.output.clone(), self.options.max_depth);
+        let (left, values, options, depth) = (&self.left, &self.left_values, &self.options, self.options.max_depth);
         let r = with_values(&mut self.globals, || {
             parsing(&mut p.globals.clone(), || {
-                with_output(output, || {
+                with_options(options, || {
                     crate::host::registry::start();
                     let (left, values) = crate::interp::exec::run_items(p, from, left, values, depth)?;
                     let value = left.first().and_then(|l| l.value.as_ref()).and_then(|_| values.first()?.first().cloned());

@@ -29,7 +29,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 | Signatures | `Sig`, `Param`, `OfLiteral`, `Ty`, `Operator` |
 | Names | `Sym`, `Full` |
 | Text | `quoted` |
-| Command line and tests | `shell::main`, `shell::{Typed, Asks}`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
+| Command line and tests | `shell::{main, args}`, `shell::{Typed, Asks}`; `testing::{lang_files, LangFiles, golden, Golden}` (feature `testing`) |
 
 **Macros**: `rust_path!`, `typed!` and `run_dict!` are placed at the crate root by `#[macro_export]` (a host writes `tenon_lang::typed!`).
 
@@ -43,7 +43,7 @@ A host uses only the names that `src/lib.rs` makes public with `pub use`, writte
 - std is the crate `tenon-std` (directory `tenon-std/`): its registration `tenon_std::library()` and the Rust functions its sources declare ([The standard library (std)](std.md#rt) section 1.2).
 - Like a host, it uses only the public names, which the crate boundary enforces.
 - It depends on `tenon-lang`, so the unit tests in `src/tests/`, which need std, build its sources as a module of `tenon-lang` (`#[path]`, with `extern crate self as tenon_lang`).
-- It also holds the command `tenon` (`tenon-std/src/bin/tenon.rs`, `shell::main` with std alone, section 6) and its tests (`tenon-std/tests/`: the snapshots `golden.rs`, the command line `command.rs` and `interrupt.rs`).
+- It also holds the command `tenon` (`tenon-std/src/bin/tenon.rs`, `shell::main` with std and `sys`, section 6) and its tests (`tenon-std/tests/`: the snapshots `golden.rs`, the command line `command.rs` and `interrupt.rs`).
 
 **Names** (`Sym`, `Full`)
 
@@ -73,6 +73,7 @@ A `Library` holds a host's sources, opened modules, foreign types and code.
 
 - `Library::new(name)` is an empty library named `name`. The methods below all return `&mut Library` and can be chained.
 - std's modules are also such a library, `tenon_std::library()`; a host that wants it passes it to `install` together with its own libraries (section 5).
+- The module `sys` (files, standard input, arguments) is a library of its own, `tenon_std::sys::library()` ([The standard library (std)](std.md#sys) section 10). A host whose programs may use it installs it after std; without it, no function of std reads or writes a file. The arguments are those of the run (`Options::args`, section 6).
 
 The toy host's (`tests/toy/mod.rs`, abridged):
 
@@ -100,6 +101,7 @@ pub fn library() -> Library {
 - `source(module, text, about)`: the source text `text` of module `module` (usually `include_str!`), read in the order of registration, a source another one imports at that import at the latest.
 - `opens(module)`: every program opens `module`, which must be one of this library's sources (`toy` opens `sym`). A registered source opens nothing it does not import, this library's own sources included: each writes `(import M)` for the modules it uses, std's too (`(import num)`) ([Names and modules](modules.md#import) section 3).
 - Other sources are read in by the program with `(import MODULE)` (`(import toy)`). A program cannot import a module every program opens.
+- `optional(module, about)`: says that `module` is of another library, which a host may leave out, and in a few words what it is. Where no installed library has the module, an import of it is an error that says so: `import sys: this host does not provide the module sys (files, standard input and arguments)`, as std says of `sys`.
 - A module's name is the one `source` gives, which may hold `.` (`toy.geo`); a file with the same module name is an error where a program imports it.
 - The foreign types a source declares belong to its module and are seen where its other names are ([Values, types and pipelines](pipeline.md#foreign) section 4): a host whose types every program should name without importing declares them in a module it opens (the toy's `sym`).
 
@@ -534,6 +536,7 @@ Its methods:
   - During `f`, `with_state` puts an `Rc<T>` innermost, visible to this run and the runs it starts (the toy host's `scope` puts a `Depth` one level deeper, and `scopes` reads it).
 - `scoped(f)`: runs `f` as a scope: assignments inside last until it ends. In a program compiled to Rust this also opens a scope for the generated code's global variables, `rt::scope`.
 - `output(text)`: writes `text` to this run's output sink (section 6, `Options::output`); std's `print` writes a line this way.
+- `args()`: the arguments of this run (section 6, `Options::args`), which `args` of the module `sys` gives.
 
 **`Step`, `Cond`**
 
@@ -786,10 +789,11 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
   - `written` is the text written by its type's `show`.
 - `execute_then(&compiled, &options, f)`: as `execute`, then calls `f` in the program's outermost scope (global variables still have the values the program gave), giving `(Ran, the result of f)`. Tests use it to call library code under the default program's variables.
 
-**`Options { max_depth, output }`**
+**`Options { max_depth, output, args }`**
 
 - `max_depth` is the most levels of nested calls, 2000 by default (`Options::default()`) ([Function definitions](functions.md#redefinition-recursion) section 6), of a run in process; a program compiled to Rust does not count calls and does not read it.
 - `output` (`Option<Rc<dyn Fn(&str)>>`) is this run's output sink. Each `Cx::output(text)` in a host function calls it once, giving `text` (std's `print` gives each written line with its newline, `"a 1\n"`).
+- `args` (`Option<Rc<[String]>>`) is the program's arguments. `None` (the default) is those of the run that started this run, none at the outermost level.
 
 **`Error`**
 
@@ -810,8 +814,8 @@ A host reads, checks and runs programs through `Program`, `run`, `execute` and `
 
 **`shell::main(libs, args)`**: the body of the command `tenon`.
 
-- It installs `libs` and, by `args` (without the program name), runs `FILE`, `-e SOURCE` or `-` (read from stdin), or `repl` to start an interactive session.
-- The bin `tenon` installs only std. A host's bin that installs its own libraries is named `tenon-LIBRARY` by the same pattern, with the same usage, so they do not overwrite each other in one target directory.
+- It installs `libs` and, by `args` (without the program name), runs `FILE`, `-e SOURCE` or `-` (read from stdin), each with the program's arguments after it, or `repl` to start an interactive session. `shell::args()` gives the process's arguments without its name.
+- The bin `tenon` installs std and the library `sys`. A host's bin that installs its own libraries is named `tenon-LIBRARY` by the same pattern, with the same usage, so they do not overwrite each other in one target directory.
 
 <details>
 <summary>Examples</summary>
@@ -852,7 +856,7 @@ let closure = run(|o| {
   - Only callers with a borrowed `&str` write `.to_string()` themselves, so the copy is visible at the call site.
 - The field `passes` is the `Compiled` read so far.
 
-**`Options { max_depth, output }`**
+**`Options { max_depth, output, args }`**
 
 - Depth is counted per run: a run started by `execute` again inside native code counts from 0, and `Fun::call` is counted together with the run it is in.
 - `None` (the default) is the output sink of the run that started this run. A run started by `execute` again inside a run from native code writes to the outer run's output sink, and the outermost is the process's stderr, where what cannot be written is dropped.
@@ -1244,11 +1248,11 @@ So a language rule changed in lowering changes on both paths together; monomorph
 **`tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
 - The libraries are likewise first installed as `Library::declared`.
-- The crate's `src/main.rs` is the registration code given by `tenon_rust::registration` plus a `main`: `tenon_lang::shell::main(vec![tenon_std::library(), library_0(), ...], &args)`.
+- The crate's `src/main.rs` is the registration code given by `tenon_rust::registration` plus a `main`: `tenon_lang::shell::main(vec![tenon_std::library(), tenon_std::sys::library(), library_0(), ...], &tenon_lang::shell::args())`.
 
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
-- The crate's `src/lib.rs` is the same registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])` ([Python bindings](python.md#host-module) section 5).
+- The crate's `src/lib.rs` is the same registration code plus a `#[pymodule]`: `tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])` ([Python bindings](python.md#host-module) section 5).
 
 **`tenon_rust::registration`**
 

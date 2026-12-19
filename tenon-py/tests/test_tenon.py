@@ -430,3 +430,39 @@ def test_output_error_comes_before_the_error_of_the_run():
     with pytest.raises(KeyError, match="a"):
         tenon.run('(print "a")\n(print "b")\n(assert 0 "bad")', output=fail)
     assert out == ["a\n", "b\n"], "the run goes on"
+
+
+SYS_OFF = r"import sys: this host does not provide the module sys \(files, standard input and arguments\)$"
+
+
+def in_a_process(code, cwd, text=""):
+    """What `code` writes to stdout run by a Python of its own: a process installs its libraries once."""
+    out = subprocess.run([sys.executable, "-c", "import tenon\n" + code], cwd=cwd, input=text, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr
+    return out.stdout
+
+
+def test_sys_is_off_unless_turned_on():
+    for run in (tenon.run, tenon.Session().feed):
+        with pytest.raises(tenon.Error, match=SYS_OFF):
+            run("(import sys)")
+    with pytest.raises(tenon.Error, match="^use_sys comes before the first program or session: the libraries are installed$"):
+        tenon.use_sys()
+
+
+def test_use_sys(tmp_path):
+    code = """
+tenon.use_sys(["a", "b c"])
+print(tenon.run('(import sys)\\n(must (write "x.txt" "1"))\\n(show args) + (must (read "x.txt")) + (must stdin)'))
+s = tenon.Session()
+s.feed("(import sys)")
+print(s.feed("args"), s.feed("(length args)"))
+try:
+    tenon.run('(import sys)\\n(must (read "no.txt"))')
+except tenon.Error as e:
+    print(e)
+tenon.use_sys()
+print(tenon.run("(import sys)\\nargs"))
+"""
+    assert in_a_process(code, tmp_path, "in") == "[a, b c]1in\n['a', 'b c'] 2\n<source>:2:1: cannot read no.txt: not found\n[]\n"
+    assert (tmp_path / "x.txt").read_bytes() == b"1"

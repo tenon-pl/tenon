@@ -216,6 +216,8 @@ The file and section where each topic is written.
 | `f64`: `round`, `floor`, `ceil` | [std.md #f64](std.md#f64) |
 | `text`: `length`, `split`, `join`, `find`, `slice` | [std.md #text](std.md#text) |
 | `dict`: `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | [std.md #dict](std.md#dict) |
+| `sys`: files, standard input, arguments, `result`, `must`, `check` | [std.md #sys](std.md#sys) |
+| stopping a pipeline at the first `err` | [std.md #stop-at-err](std.md#stop-at-err) |
 | calling Rust libraries: library sources, example | [tenonc.md #sources](tenonc.md#sources) |
 | Rust parameters and results that Tenon types fit | [tenonc.md #types](tenonc.md#types) |
 | Rust parameters: nested values, `&dyn Display`, `&dyn Debug`, `@closure` callbacks, `@mut`, `@rust TYPE` | [tenonc.md #params](tenonc.md#params) |

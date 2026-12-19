@@ -31,7 +31,7 @@ impl Written {
 
     fn options(&self) -> Options {
         let to = self.0.clone();
-        Options { max_depth: MAX_DEPTH, output: Some(Rc::new(move |t: &str| to.borrow_mut().push_str(t))) }
+        Options { max_depth: MAX_DEPTH, output: Some(Rc::new(move |t: &str| to.borrow_mut().push_str(t))), ..Options::default() }
     }
 }
 

@@ -132,6 +132,7 @@ A program is read in and checked; after the check passes it runs once from top t
 |---|---|
 | the largest number of nested calls at run time ([Function definitions](functions.md#redefinition-recursion) section 6) | 2000 |
 | the output, where `print` writes | the output of the run that started it; stderr at the outermost level; stderr for the command `tenon` |
+| the arguments, which `args` of `sys` gives | those of the run that started it; none at the outermost level; those on the command line for the command `tenon` |
 
 - Global variables are not given by the run entry point. To set a variable, the caller writes `NAME = VALUE` in the program's source (the full name for another module's variable).
 
@@ -152,15 +153,16 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 <a id="command"></a>
 ## 4. The command `tenon`
 
-`tenon` runs one program with std installed, or starts an interactive session.
+`tenon` runs one program with std and its module `sys` installed, or starts an interactive session.
 
 | Command line | The program |
 |---|---|
-| `tenon FILE.tn` | the text of the file |
-| `tenon -e SOURCE` | `SOURCE` |
-| `tenon -` | the text read from stdin, to its end |
+| `tenon FILE.tn [ARG...]` | the text of the file |
+| `tenon -e SOURCE [ARG...]` | `SOURCE` |
+| `tenon - [ARG...]` | the text read from stdin, to its end |
 | `tenon repl` | one that grows item by item ([Interactive sessions](repl.md)) |
 
+- What follows the program are its arguments, also those that start with `-`; the program reads them with `args` of the module `sys` ([The standard library (std)](std.md#sys) section 10). `tenon repl` takes none. An argument that is no Unicode text is taken with replacement characters (`U+FFFD`).
 - The program's value is written to stdout, a text as it is; a program without a value writes nothing there.
 - Warnings (`warning: ...`), the error (`prog.tn:3:6: ...`, the message alone without a position, [Checks and warnings](errors.md#positions) section 0) and what `print` writes go to stderr.
 - Where nothing reads stdout any more (`tenon prog.tn | head -1`), the value is dropped without a message, and the exit status is what it is otherwise.
@@ -182,6 +184,6 @@ For a program read in and run item by item (`tenon repl`), see [Interactive sess
 **Errors**
 
 - `cannot read no-such.tn: entity not found`, `cannot read stdin: invalid data`: the source cannot be read, or is no UTF-8 text
-- `usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl`: any other command line
+- `usage: tenon FILE.tn [ARG...] | tenon -e SOURCE [ARG...] | tenon - [ARG...] | tenon repl`: any other command line
 
 </details>

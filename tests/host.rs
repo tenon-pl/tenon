@@ -510,6 +510,8 @@ fn check_finds_the_names_of_the_other_sources_it_is_given() {
         assert_eq!(checked_libs(&[("u", &[("t2", &t2)]), ("t", &[("t1", OWN)])]), e, "two libraries, the other order: {t2}");
     }
     assert_eq!(checked_libs(&[("u", &[("t2", &format!("(import t1)\n{uses}"))])]), "u/t2.tn:3:9: import t1: no source is registered as t1; a registered source imports only registered sources");
+    let left_out = "import sys: this host does not provide the module sys (files, standard input and arguments)";
+    assert_eq!(checked_libs(&[("u", &[("t2", "(import sys)\n")])]), format!("u/t2.tn:3:9: {left_out}"));
 }
 
 /// A library installed is checked in place of the one installed, with the other libraries of the

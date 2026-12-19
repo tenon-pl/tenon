@@ -1,0 +1,33 @@
+# As prog.tn, of pipelines that stop at the first err, and at the first none; pipe.txt is what it writes.
+(import sys)
+(import text)
+(def @junction (apply step x) (step x))
+(def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+(def @junction (lift_some step o:_?) (case (some v) (opt.some (step v)) none none o))
+(def @junction (pass_some step:_->_? o:_?) (case (some v) (step v) none none o))
+
+(def (num_of s:text) (print "num_of") |> (case (some n) (ok n) none (err "not a number") (parse (trim s))))
+(def (half n:num) (print "half" n) |> (if (n % 2 == 0) (ok (n / 2)) (err "odd") 0))
+(def (plus1 n:num) (print "plus1" n) |> n + 1)
+(def (go p:text) p |> read |> num_of |> plus1 |> half |> plus1)
+(def (said r:(result num text)) (case (ok n) (show n) (err e) e r))
+(def (or0 r:(result num text)) (case (ok n) n (err _) 0 r))
+
+(check (write "41.txt" "41\n"))
+(check (write "42.txt" "42\n"))
+(check (write "word.txt" "word"))
+(print (said (go "41.txt")))
+(print (said (go "nosuch.txt")))
+(print (said (go "word.txt")))
+(print (said (go "42.txt")))
+(print ("41.txt" |> go |> (case (ok n) n (err _) 0)) ("word.txt" |> go |> (case (ok n) n (err _) 0)) ("word.txt" |> go |> or0))
+"41.txt" |> go |> must |> print
+(check ("41.txt" |> read |> trim |> (write "copy.txt")))
+(print (must (read "copy.txt")))
+
+(def (even_half n:num) (if (n % 2 == 0) (opt.some (n / 2)) none 0))
+(def (halves s:text) s |> parse |> even_half |> plus1 |> (else 0))
+(print (halves "12") (halves "x") (halves "7"))
+(check ("word.txt" |> go))
+(print "not reached")

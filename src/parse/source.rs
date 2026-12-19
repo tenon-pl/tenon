@@ -988,7 +988,10 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
             let name = root.map_or_else(|| std::path::PathBuf::from(&path), |d| d.join(&path));
             (f.display().to_string(), Text::from(text).named(name.display().to_string()), false)
         }
-        (None, None) => return Err(format!("import {module}: no source is registered as {module}, and there is no file {path}").into()),
+        (None, None) => {
+            let none = || format!("import {module}: no source is registered as {module}, and there is no file {path}");
+            return Err(r.left_out(module.as_str()).unwrap_or_else(none).into());
+        }
     })
 }
 

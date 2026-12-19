@@ -11,15 +11,35 @@ use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyList, PyString, PyTuple};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use tenon_lang::{Compiled, Library, Obj, Options, Ty, Value};
 
 pyo3::create_exception!(tenon, Error, PyException, "An error of reading, checking or running a program.");
 
 static LIBS: OnceLock<fn() -> Vec<Library>> = OnceLock::new();
+static INSTALLED: OnceLock<Result<(), tenon_lang::Error>> = OnceLock::new();
+/// The arguments of every program, where `use_sys` adds the library `sys`.
+static SYS: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+fn sys() -> MutexGuard<'static, Option<Vec<String>>> {
+    SYS.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 fn libs() -> Vec<Library> {
-    LIBS.get().map_or_else(Vec::new, |f| f())
+    let mut libs = LIBS.get().map_or_else(Vec::new, |f| f());
+    if sys().is_some() {
+        libs.push(tenon_std::sys::library());
+    }
+    libs
+}
+
+fn install() -> Result<(), tenon_lang::Error> {
+    INSTALLED.get_or_init(|| tenon_lang::install(libs())).clone()
+}
+
+fn options(max_depth: Option<u32>, output: Rc<dyn Fn(&str)>) -> Options {
+    let d = Options::default();
+    Options { max_depth: max_depth.unwrap_or(d.max_depth), output: Some(output), args: sys().clone().map(Rc::from) }
 }
 
 fn error(e: tenon_lang::Error) -> PyErr {
@@ -30,8 +50,20 @@ fn error(e: tenon_lang::Error) -> PyErr {
 /// (`tenon_lang::install`), std among them where programs use it; a process holds one set of
 /// libraries.
 pub fn module(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<()> {
-    let libs = *LIBS.get_or_init(|| libs);
-    tenon_lang::install(libs()).map_err(|e| PyImportError::new_err(e.report()))?;
+    LIBS.get_or_init(|| libs);
+    install().map_err(|e| PyImportError::new_err(e.report()))?;
+    names(m)
+}
+
+/// `module` with the function `use_sys`, which adds the library `tenon_std::sys::library()`: the first
+/// program or session installs the libraries, not the import of the module.
+pub fn module_with_sys(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<()> {
+    LIBS.get_or_init(|| libs);
+    m.add_function(wrap_pyfunction!(use_sys, m)?)?;
+    names(m)
+}
+
+fn names(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("Error", m.py().get_type::<Error>())?;
     m.add_class::<Program>()?;
     m.add_class::<Session>()?;
@@ -47,7 +79,7 @@ pub fn module(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<(
 #[pymodule]
 #[pyo3(name = "tenon")]
 fn tenon_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    module(m, || vec![tenon_std::library()])
+    module_with_sys(m, || vec![tenon_std::library()])
 }
 
 /// `v`, a value of the type `t` where it is known, as a Python value.
@@ -101,6 +133,7 @@ fn signed(t: Option<&Ty>) -> bool {
 }
 
 fn compile(source: String) -> Result<(Compiled, Vec<String>), tenon_lang::Error> {
+    install()?;
     let mut p = tenon_lang::Program::new();
     p.read(source)?;
     p.finish()
@@ -148,9 +181,7 @@ impl Checked {
 
     fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         let failed = Rc::default();
-        let d = Options::default();
-        let options = Options { max_depth: max_depth.unwrap_or(d.max_depth), output: Some(channel(output, &failed)) };
-        let ran = after(tenon_lang::execute(&self.compiled, &options).map_err(error), &failed)?;
+        let ran = after(tenon_lang::execute(&self.compiled, &options(max_depth, channel(output, &failed))).map_err(error), &failed)?;
         let ty = self.compiled.value_type();
         ran.value.map_or_else(|| Ok(py.None()), |v| to_py(py, &v, ty.as_ref()))
     }
@@ -189,6 +220,19 @@ impl Program {
     }
 }
 
+/// Lets programs import `sys` (files, standard input, arguments), from the first program or session
+/// on, which it comes before; `args` are the arguments of every program run after it.
+#[pyfunction]
+#[pyo3(signature = (args = None))]
+fn use_sys(args: Option<Vec<String>>) -> PyResult<()> {
+    let mut sys = sys();
+    if sys.is_none() && INSTALLED.get().is_some() {
+        return Err(Error::new_err("use_sys comes before the first program or session: the libraries are installed"));
+    }
+    *sys = Some(args.unwrap_or_default());
+    Ok(())
+}
+
 /// Reads, checks and runs `source`; gives its value.
 #[pyfunction]
 #[pyo3(signature = (source, max_depth = None, output = None))]
@@ -225,7 +269,7 @@ impl Session {
         let fed = self.0.get("Session")?;
         let mut fed = fed.try_borrow_mut().map_err(|_| PyRuntimeError::new_err(RUNNING))?;
         let failed = Rc::default();
-        fed.session.set_options(Options { output: Some(channel(output, &failed)), ..Default::default() });
+        fed.session.set_options(options(None, channel(output, &failed)));
         let r = read(&mut fed.session);
         after(fed.reply(py, r), &failed)
     }
@@ -248,6 +292,7 @@ impl Fed {
 impl Session {
     #[new]
     fn new() -> PyResult<Session> {
+        install().map_err(error)?;
         let session = tenon_lang::Session::new(libs()).map_err(error)?;
         Ok(Session(ThreadBound::new(RefCell::new(Fed { session, warnings: Vec::new(), shown: None }))))
     }

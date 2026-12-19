@@ -1,7 +1,7 @@
 ==== command
 tenon a.tn b.tn
 ==== exit
-2
+1
 ==== stdout
 ==== stderr
-usage: tenon FILE.tn | tenon -e SOURCE | tenon - | tenon repl
+cannot read a.tn: entity not found

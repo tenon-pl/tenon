@@ -1,0 +1,48 @@
+# The module sys: files, standard input and the program's arguments. A program reads it with
+# (import sys) or (import @qualified sys) where the host adds it (tenon_std::sys::library()). What can
+# fail gives a result: no failure ends the run but through must and check.
+
+(import num)
+(import io)
+(import list)
+
+(rust tenon_std::sys)
+
+# What can fail gives: ok and its value, or err and why not; the functions here give a text.
+(type (result a e) <ok: a | err: e>)
+
+# The content of the file path, UTF-8, as it is.
+(def (read path:text) (read_with ok err path))
+
+# Makes s the content of the file path, made where it is not there; ok carries the bytes written.
+(def (write path:text s:text) (write_with ok err path s))
+
+# Adds s at the end of the file path, made where it is not there; ok carries the bytes added.
+(def (append path:text s:text) (append_with ok err path s))
+
+# What is left of standard input, UTF-8, to its end; "" at its end.
+(def (stdin) (stdin_with ok err "stdin"))
+
+# The program's arguments, without its name.
+(extern (args) [text])
+
+# The value of ok; for err the run ends with what show writes of it.
+(def (must r) (case (ok v) v (err e) (fail_with (show e)) r))
+
+# Nothing for ok; for err the run ends as must ends it.
+(def (check r) (assert (case (ok _) 1 (err e) (fail_with (show e)) r) ""))
+
+# read, its value what ok makes of the content or err of the text that says why not.
+(extern (read_with ok:text->r err:text->r path:text) r)
+
+# write, as read_with.
+(extern (write_with ok:num->r err:text->r path:text s:text) r)
+
+# append, as read_with.
+(extern (append_with ok:num->r err:text->r path:text s:text) r)
+
+# stdin, as read_with; name is what the text of an error calls it.
+(extern (stdin_with ok:text->r err:text->r name:text) r)
+
+# Ends the run with the error msg.
+(extern (fail_with msg:text) r)

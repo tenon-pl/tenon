@@ -1,0 +1,20 @@
+# The module sys is of a library of its own, which this host does not install; tenon-std/tests/sys.rs
+# tests it where it is installed.
+(import sys)
+
+# expect error: 3:9: import sys: this host does not provide the module sys (files, standard input and arguments)
+
+# ---
+(read "a")
+
+# expect error: 1:2: unknown name read
+
+# ---
+# Its names are the program's own.
+(type (result a) <ok: a | err: text>)
+(def (read n:num) (if (n > 0) (ok n) (err "none") 0))
+(def (check r) (case (ok n) n (err _) 0 r))
+(def (args) 5)
+(print (check (read 3)) (check (read 0)) args)
+
+# expect stderr: 3 0 5

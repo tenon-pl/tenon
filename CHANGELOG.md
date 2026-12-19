@@ -3,6 +3,16 @@
 ## Unreleased
 
 - A string literal writes a line end as `\n` and a tab as `\t`.
+- The module `sys` reads and writes files (`read`, `write`, `append`), standard input (`stdin`) and the program's
+  arguments (`args`). What can fail gives a `(result a e)`, `<ok: a | err: e>`, `e` a text; `must` and `check` end the
+  run with what an `err` carries. It is a library of its own, `tenon_std::sys::library()`: the command `tenon` and what
+  `tenonc build` and `tenonc tenon` make have it, a Rust host adds it, and a Python program calls `tenon.use_sys()`.
+- `tenon FILE.tn ARG...`, `tenon -e SOURCE ARG...`, `tenon - ARG...` and a program of `tenonc build` give the program
+  arguments. Before, `tenon` took more than one argument as wrong usage.
+- A host gives a program its arguments by `Options::args`, which `Cx::args` reads, and names by `Library::optional` a
+  module it may leave out, whose import then says that the host does not provide it.
+- The Python module `tenon` and those of `tenonc python` install their libraries at the first program or session, not
+  when they are imported (`tenon_py::module_with_sys`; `tenon_py::module` is as before).
 - The failure of a library function inside a `def` of a library's source is at the program's call of that `def`; it was
   at a place in the library's source.
 - An unknown name that a `def` of a module not imported defines is said to be of that module, as that of an `extern` is.

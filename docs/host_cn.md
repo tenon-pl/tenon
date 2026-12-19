@@ -29,7 +29,7 @@
 | 签名 | `Sig`、`Param`、`OfLiteral`、`Ty`、`Operator` |
 | 名字 | `Sym`、`Full` |
 | 文本 | `quoted` |
-| 命令行和测试 | `shell::main`、`shell::{Typed, Asks}`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
+| 命令行和测试 | `shell::{main, args}`、`shell::{Typed, Asks}`；`testing::{lang_files, LangFiles, golden, Golden}`（feature `testing`） |
 
 **宏**：`rust_path!`、`typed!`、`run_dict!` 由 `#[macro_export]` 放在 crate 的根上（宿主写 `tenon_lang::typed!`）。
 
@@ -43,7 +43,7 @@
 - std 是 crate `tenon-std`（目录 `tenon-std/`）：它的登记 `tenon_std::library()` 和它的源声明的 Rust 函数（《[标准库](std_cn.md#rt)》 第 1.2 节）。
 - 它同宿主一样只用公开的名字，由 crate 的边界保证。
 - 它依赖 `tenon-lang`，所以 `src/tests/` 里要用 std 的单元测试把它的源作为 `tenon-lang` 的一个模块编译（`#[path]`，加 `extern crate self as tenon_lang`）。
-- 命令 `tenon`（`tenon-std/src/bin/tenon.rs`，只装 std 的 `shell::main`，第 6 节）和它的测试（`tenon-std/tests/`：快照 `golden.rs`、命令行 `command.rs` 和 `interrupt.rs`）也在这个 crate 里。
+- 命令 `tenon`（`tenon-std/src/bin/tenon.rs`，装 std 和 `sys` 的 `shell::main`，第 6 节）和它的测试（`tenon-std/tests/`：快照 `golden.rs`、命令行 `command.rs` 和 `interrupt.rs`）也在这个 crate 里。
 
 **名字**（`Sym`、`Full`）
 
@@ -73,6 +73,7 @@
 
 - `Library::new(name)` 是一个名为 `name` 的空库。下面的方法都返回 `&mut Library`，可以连着写。
 - std 的模块也是这样一个库，`tenon_std::library()`，宿主要用时同自己的库一起交给 `install`（第 5 节）。
+- 模块 `sys`（文件、标准输入、参数）是单独的一个库 `tenon_std::sys::library()`（《[标准库](std_cn.md#sys)》 第 10 节）。让程序用它的宿主把它装在 std 之后；没有装时 std 没有函数读写文件。参数是这次运行的（`Options::args`，第 6 节）。
 
 玩具宿主的（`tests/toy/mod.rs`，有删节）：
 
@@ -100,6 +101,7 @@ pub fn library() -> Library {
 - `source(module, text, about)`：模块 `module` 的源文本 `text`（一般是 `include_str!`），按登记的顺序读，被别的源导入的最晚在那个 import 处读。
 - `opens(module)`：每个程序都打开 `module`，它必须是本库的一个源（`toy` 打开 `sym`）。登记的源不打开它没有导入的模块，本库自己的源也一样：每个源为用到的模块写 `(import M)`，std 的源也是（`(import num)`）（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 别的源由程序 `(import MODULE)` 读入（`(import toy)`）。程序不能导入每个程序都打开的模块。
+- `optional(module, about)`：说明 `module` 属于另一个宿主可以不装的库，并用几个词说它是什么。装上的库都没有这个模块时，导入它的错误就这样说：`import sys: this host does not provide the module sys (files, standard input and arguments)`，std 这样说明 `sys`。
 - 模块名是 `source` 给的名字，可以含 `.`（`toy.geo`）；程序导入时，有同一个模块名的文件是错误。
 - 源声明的外部类型属于它的模块，在看得见这个模块别的名字的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：要让每个程序不导入就能写的类型，宿主把它声明在自己打开的模块里（玩具宿主的 `sym`）。
 
@@ -534,6 +536,7 @@ tenon_lang::run_dict! {
   - `f` 期间，`with_state` 把 `Rc<T>` 放在最里层，这次运行和它启动的运行都看得见（玩具宿主的 `scope` 放深一层的 `Depth`，`scopes` 读它）。
 - `scoped(f)`：`f` 作为一个作用域：里面的赋值到它结束为止。编译成 Rust 的程序里同时开生成的代码的全局变量的作用域 `rt::scope`。
 - `output(text)`：把 `text` 写到这次运行的输出口（第 6 节 `Options::output`）；std 的 `print` 就是这样写出一行的。
+- `args()`：这次运行的参数（第 6 节 `Options::args`），模块 `sys` 的 `args` 给出的就是它们。
 
 **`Step`、`Cond`**
 
@@ -786,10 +789,11 @@ pub fn scopes(cx: &Cx) -> i64 {
   - `written` 是它照类型的 `show` 写出的文本。
 - `execute_then(&compiled, &options, f)`：同 `execute`，然后在程序最外层的作用域里调用 `f`（全局变量还是程序给的值），给出 `(Ran, f 的结果)`。测试用它在默认程序的变量下调用库的代码。
 
-**`Options { max_depth, output }`**
+**`Options { max_depth, output, args }`**
 
 - `max_depth` 是在进程里运行时嵌套调用的最多层数，默认（`Options::default()`）2000（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）；编译成 Rust 的程序不数调用，也不读它。
 - `output`（`Option<Rc<dyn Fn(&str)>>`）是这次运行的输出口。宿主函数每次 `Cx::output(text)` 调用它一次，给出 `text`（std 的 `print` 每次给出写的一行连同换行，`"a 1\n"`）。
+- `args`（`Option<Rc<[String]>>`）是程序的参数。`None`（默认）是启动这次运行的运行的参数，最外层没有。
 
 **`Error`**
 
@@ -810,8 +814,8 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 **`shell::main(libs, args)`**：命令行 `tenon` 的主体。
 
-- 它装好 `libs`，按 `args`（不含程序名）运行 `FILE`、`-e SOURCE` 或 `-`（从 stdin 读），或 `repl` 开始交互式会话。
-- bin `tenon` 只装 std。宿主装自己的库的 bin 照此叫 `tenon-库名`，用法相同，同在一个 target 目录里不会互相覆盖。
+- 它装好 `libs`，按 `args`（不含程序名）运行 `FILE`、`-e SOURCE` 或 `-`（从 stdin 读），后面都可以接程序的参数，或 `repl` 开始交互式会话。`shell::args()` 给出进程的参数，不含程序名。
+- bin `tenon` 装 std 和库 `sys`。宿主装自己的库的 bin 照此叫 `tenon-库名`，用法相同，同在一个 target 目录里不会互相覆盖。
 
 <details>
 <summary>例子</summary>
@@ -852,7 +856,7 @@ let closure = run(|o| {
   - 只有借来的 `&str` 的调用方自己写 `.to_string()`，复制在调用处看得见。
 - 字段 `passes` 是读到这里的 `Compiled`。
 
-**`Options { max_depth, output }`**
+**`Options { max_depth, output, args }`**
 
 - 层数按这次运行数：原生代码里再 `execute` 的运行从 0 数起，`Fun::call` 和它所在的运行合起来数。
 - `None`（默认）是启动这次运行的运行的输出口。原生代码在运行里再 `execute` 的运行写到外面的运行的输出口，最外层是进程的 stderr，那里写不进去的丢掉。
@@ -1244,11 +1248,11 @@ fn past() -> bool {
 **`tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
 - 库同样先作 `Library::declared` 装上。
-- crate 的 `src/main.rs` 是 `tenon_rust::registration` 给出的登记代码加上 `main`：`tenon_lang::shell::main(vec![tenon_std::library(), library_0(), ...], &args)`。
+- crate 的 `src/main.rs` 是 `tenon_rust::registration` 给出的登记代码加上 `main`：`tenon_lang::shell::main(vec![tenon_std::library(), tenon_std::sys::library(), library_0(), ...], &tenon_lang::shell::args())`。
 
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
-- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
+- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
 
 **`tenon_rust::registration`**
 

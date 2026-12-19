@@ -1,0 +1,8 @@
+(read "a")
+(import sys)
+:browse sys
+:i read
+(read "tests/golden/no-such.txt")
+(case (ok s) s (err e) e (read "tests/golden/no-such.txt"))
+(must (read "tests/golden/no-such.txt"))
+(print args)

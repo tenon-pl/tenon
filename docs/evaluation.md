@@ -295,6 +295,8 @@ Three principles:
    - a step that reads no value (`5 |> (inc 1)`) drops the one before it, with a warning (section 2);
    - a step that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... but no @junction here hands it on: ...`.
 
+A program's own junctions can also make a pipeline skip the steps after the first failure: [The standard library (std)](std.md#stop-at-err) section 10.
+
 <a id="junction-site"></a>
 ### 3.1 Junction sites
 

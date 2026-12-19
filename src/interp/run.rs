@@ -86,16 +86,18 @@ pub const DEFAULT_MAX_DEPTH: u32 = 2000;
 /// How a program runs: `max_depth`, the deepest nesting of calls (of `def`s, function values and the functions a
 /// pass runs) it may reach, past which the run ends with an error; `output`, the run's output
 /// channel, which gets each text written to it (`Cx::output`), `None` the channel of the run that
-/// started this one, or stderr.
+/// started this one, or stderr; `args`, the program's arguments (`Cx::args`), `None` those of the run
+/// that started this one, or none.
 #[derive(Clone)]
 pub struct Options {
     pub max_depth: u32,
     pub output: crate::interp::eval::Output,
+    pub args: crate::interp::eval::Args,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { max_depth: DEFAULT_MAX_DEPTH, output: None }
+        Options { max_depth: DEFAULT_MAX_DEPTH, output: None, args: None }
     }
 }
 
@@ -120,7 +122,7 @@ pub fn execute_then<R>(
     options: &Options,
     f: impl FnOnce() -> R,
 ) -> Result<(Ran, R), Error> {
-    parsing(&mut p.globals.clone(), || super::eval::with_output(options.output.clone(), || super::exec::run_program(p, options.max_depth, f)))
+    parsing(&mut p.globals.clone(), || super::eval::with_options(options, || super::exec::run_program(p, options.max_depth, f)))
 }
 
 /// `value` as the dictionary of `show` the check wrote into `shows` writes it.

@@ -7,6 +7,7 @@
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
 - 它们的每个源都导入自己用到的模块（`(import num)`），同所有登记的源一样，互相导入不成环：`num` 和 `opt` 什么都不导入，别的导入 `num`，`text`、`dict` 还导入 `io` 和 `list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 装了它的程序都打开前五个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`f64`、`text`、`dict` 不打开：程序要写 `(import f64)` 或 `(import @qualified f64)`（第 7 到 9 节）。
+- crate `tenon-std` 里还有模块 `sys`（文件、标准输入、参数），它是单独的一个库，宿主可以装上，也可以不装（第 10 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
 
@@ -1267,5 +1268,234 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 - `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`：`(print (of []))`；`m:(dict num text) = (of [])` 说出了它
 - `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`：`(get "a" (of [(1, 2)]))`
 - `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`：写了 `(import dict)` 后写 `(def (f x) (length x))`
+
+</details>
+
+<a id="sys"></a>
+## 10. 模块 sys
+
+文件、标准输入和程序的参数；会失败的都给出 `result`，由程序决定怎么办。
+
+- 这个模块是单独的一个库 `tenon_std::sys::library()`，宿主可以装上，也可以不装。命令 `tenon`、`tenonc build` 做出的程序、`tenonc tenon` 做出的命令都有它。Rust 宿主把它同 `tenon_std::library()` 一起装上，Python 程序自己打开它（《[Python 绑定](python_cn.md#sys)》 第 2 节），网页里没有。
+- 没有程序默认打开它：程序写 `(import sys)`，或写 `(import @qualified sys)` 再用全名。
+
+```text
+(type (result a e) <ok: a | err: e>)
+(sys.read path:text) (result text text)
+(sys.write path:text s:text) (result num text)
+(sys.append path:text s:text) (result num text)
+(sys.stdin) (result text text)
+(sys.args) [text]
+(sys.must r:(result a e)) a where e: show
+(sys.check r:(result a e)) where e: show
+```
+
+| 函数 | 意义 |
+|---|---|
+| `(read PATH)` | 文件 `PATH` 的全部内容，它是 UTF-8 |
+| `(write PATH S)` | 让 `S` 成为 `PATH` 的全部内容，文件不在就新建；`ok` 带着写入的字节数 |
+| `(append PATH S)` | 把 `S` 加在 `PATH` 的末尾，文件不在就新建；`ok` 带着加上的字节数 |
+| `stdin` | 标准输入剩下的内容，读到结尾，它是 UTF-8；已经到结尾时是 `""` |
+| `args` | 给程序的参数，按次序，不含程序名（《[程序](program_cn.md#command)》 第 4 节） |
+| `(must R)` | `ok` 的值；是 `err` 时运行结束，错误是 `show` 写出的它带的值，文本照原样 |
+| `(check R)` | 没有值；是 `err` 时同 `must` 一样结束运行 |
+
+- **失败只经过 `must` 和 `check` 才结束运行。** 文件不在、是目录、磁盘满、内容不是 UTF-8，都给出 `err` 和一段文本，写着操作和路径，如 `cannot read data.txt: not found`。
+- **`result` 不会悄悄漏掉。** 它没有 `show`，所以程序的值是它，或者 `print` 它，都是检查错误；丢掉它的步骤有警告（《[求值](evaluation_cn.md#passing)》 第 2 节）。用 `case` 拆开它，或交给 `must`、`check`。
+- 内容照原样读写，不改换行。`text.lines` 去掉换行前的回车，所以内容是 `a`、回车、换行、`b`、回车、换行的文件，各行是 `[a, b]`。
+- 路径从当前目录数起。
+- `err` 带的值可以是任何类型，所以程序自己的函数也能给出 `result`，带自己的原因。`must`、`check` 要求它有 `show`；没有时是检查错误，说出那个类型：`must: stop has no show: write (impl (show stop) ...)`。
+
+下面的程序 `prog.tn` 用到处理 `result` 的每种写法：
+
+```text
+(import sys)
+(import text)
+(def (first_line p:text) (case (ok s) (else "" (list.index 0 (lines s))) (err why) why (read p)))
+(check (write "notes.txt" "one\ntwo\n"))
+(check (append "notes.txt" "three\n"))
+(print (first_line "notes.txt"))
+(print (first_line "nosuch.txt"))
+(print (must (append "notes.txt" "four\n")))
+(must (read "nosuch.txt"))
+```
+
+它写出：
+
+```text
+one
+cannot read nosuch.txt: not found
+5
+prog.tn:9:1: cannot read nosuch.txt: not found
+```
+
+下面的程序把标准输入的各行排好序，写进参数指定的文件：
+
+```text
+(import sys)
+(import text)
+(print args)
+p = (else "out.txt" (list.index 0 args))
+sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
+(print (must (write p sorted)) "bytes to" p)
+```
+
+`printf 'b\na\n' | tenon prog.tn notes.txt` 写出：
+
+```text
+[notes.txt]
+4 bytes to notes.txt
+```
+
+<a id="stop-at-err"></a>
+#### 管线在第一个 `err` 处停下
+
+程序自己写两个接点，管线就会跳过第一个 `err` 之后的步骤。`sys` 不定义它们，因为它们改变 `|>` 的意思。
+
+`lift` 用于给出普通值的步骤，`pass` 用于给出 `result` 的步骤。这里的 `go` 是 `(go p:text) (result num text)`：
+
+```text
+(import sys)
+(import text)
+(def @junction (apply step x) (step x))
+(def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+(def (num_of s:text) (case (some n) (ok n) none (err "not a number") (parse (trim s))))
+(def (half n:num) (if (n % 2 == 0) (ok (n / 2)) (err "odd") 0))
+(def (plus1 n:num) n + 1)
+(def (go p:text) p |> read |> num_of |> plus1 |> half |> plus1)
+(def (said r:(result num text)) (case (ok n) (show n) (err why) why r))
+(check (write "41.txt" "41\n"))
+(check (write "42.txt" "42\n"))
+(print (said (go "41.txt")))
+(print (said (go "42.txt")))
+(print (said (go "nosuch.txt")))
+(print ("42.txt" |> go |> (case (ok n) n (err _) 0)))
+(print ("41.txt" |> go |> must))
+```
+
+它写出：
+
+```text
+22
+odd
+cannot read nosuch.txt: not found
+0
+22
+```
+
+- 这样的管线的值是一个 `result`，不管最后一步给出的是 `result` 还是普通值。在末尾拆开它：`|> (case (ok n) n (err _) 0)` 换成一个值，`|> must` 结束运行。收整个 `result` 的步骤，如这两种和参数写成 `r:(result _ _)` 的 `def`，收到的还是整个。
+- `|> print` 收到的也是整个 `result`，它没有 `show`。
+- 参数收任何类型的步骤，如 `id` 或 `(def (same x) x)`，是检查错误，因为 `apply` 和 `lift` 都合适：`id gets (result num text) by @junction apply and @junction lift alike: write (id X), X the whole (result num text)`。把它的参数的类型写出来。
+- 离开的只是这条管线，不是它所在的函数。
+- `X?` 用同样的两个接点，末尾写 `|> (else 0)`；`opt.then` 不用接点就能做这样的一步（第 2 节）：
+
+```text
+(def @junction (lift step o:_?) (case (some v) (opt.some (step v)) none none o))
+(def @junction (pass step:_->_? o:_?) (case (some v) (step v) none none o))
+```
+
+`err` 带的也可以是程序自己的类型，步骤之后的收尾做完了和停下了都要执行。下面的 `run` 关闭 `work` 打开的东西，`answer` 决定每种原因给出什么：
+
+```text
+(import sys)
+(import text)
+
+# 停下的原因，各带着它需要的数据。
+(type stop <missing: text | bad_line: (num, text) | too_big: num>)
+
+(def @junction (apply step x) (step x))
+(def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+(def (map_err f r:(result _ _)) (case (ok v) (ok v) (err e) (err (f e)) r))
+
+# 各个步骤。
+(def (open p:text) (print "open" p) |> (map_err missing (read p)))
+(def (add_line r:(result num stop) l:(num, text))
+  (at, s) = l |> (case (ok n) (case (some k) (ok (n + k)) none (err (bad_line (at + 1, s))) (parse s)) (err e) (err e) r))
+(def (total s:text) (fold add_line (ok 0) (enumerate (lines s))))
+(def (times k:num n:num) n * k)
+(def (limit n:num) (if (n > 100) (err (too_big n)) (ok n) 0))
+
+# 步骤接成一串；第一个停下的就是最后执行的。
+(def (work p:text k:num) p |> open |> total |> (times k) |> limit)
+
+# 先做事，再收尾，做完了和停下了都一样。
+(def (run p:text k:num) r = (work p k) |> (print "close" p) |> r)
+
+# 每种停下的原因给出什么。
+(def (answer r:(result num stop))
+  (case (ok n) n
+        (err (missing _)) 0
+        (err (bad_line (at, s))) ((print "line" at "is no number:" s) |> -1)
+        (err (too_big _)) 100
+        r))
+
+(check (write "a.txt" "3\n4\n"))
+(check (write "bad.txt" "3\nx7\n"))
+(print (answer (run "a.txt" 2)))
+(print (answer (run "none.txt" 2)))
+(print (answer (run "bad.txt" 2)))
+(print (answer (run "a.txt" 50)))
+```
+
+它写出：
+
+```text
+open a.txt
+close a.txt
+14
+open none.txt
+close none.txt
+0
+open bad.txt
+close bad.txt
+line 2 is no number: x7
+-1
+open a.txt
+close a.txt
+100
+```
+
+- 停下是一个值，不是异常：它之后的步骤跳过，而写在管线之后的，如 `run` 里的 `(print "close" p)`，总会执行。
+- `answer` 写出每种原因。漏掉一种时，检查的错误说出是哪种：`case on (result a stop) has no branch for (err too_big): write (err too_big) BODY, or _ BODY`。
+- 步骤里的 `assert`、`must`、`check` 失败时立刻结束运行，它后面的都不执行，收尾也不执行。所以只在收尾之后用它们。
+- 一条管线的各步用同一个原因的类型。`read` 给出文本，别的步骤给出 `stop`，所以 `open` 用程序自己的 `map_err` 把文本变成 `stop`。没有它时，`read` 之后的那一步 `pass` 不合适，`lift` 合适，`result` 里就又有了 `result`；检查在下一个不合适的地方报错：`times takes n:num; here it gets (result (result num stop) text)`；是最后一步时没有不合适的地方，只在类型里看得出。
+
+<details>
+<summary>细节</summary>
+
+**原因**
+
+- `err` 的文本是操作（`cannot read`、`cannot write`、`cannot append to`）、照写的路径（标准输入是 `stdin`）和原因。下面这些原因在各平台上相同，别的照系统自己的文字：
+
+| 原因 | 什么时候 |
+|---|---|
+| `not found` | 没有这个文件，或路径上没有这个目录，`write`、`append` 也一样 |
+| `permission denied` | 系统不让程序这样做 |
+| `is a directory` | 路径是目录 |
+| `not UTF-8` | 读到的内容不是 UTF-8 文本 |
+
+- `write`、`append` 失败之后，文件里有什么没有保证。
+
+**`must` 和 `check`**
+
+- 在进程里运行时，错误在 `must` 或 `check` 的那个调用处；编译后的程序只写文本，同别的库函数的失败一样（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。
+- `check` 没有值，所以作为一步时把收到的 `result` 接着传下去（《[求值](evaluation_cn.md#passing)》 第 2 节）。后面没有语句再给出值时，`(write p s) |> check` 就让这个 `result` 成为程序的值，这是检查错误。写成 `(check (write p s))`。
+
+**标准输入**
+
+- `stdin` 每次求值都读：第二次给出 `""`。`tenon -` 已经从标准输入把程序读到结尾，所以在那里一开始就是 `""`。`tenon repl` 的输入来自文件或管道时，它拿走剩下的各行。
+
+**别的名字**
+
+- 模块还声明了组成上面这些的函数，程序不需要用。`read_with`、`write_with`、`append_with`、`stdin_with` 还要给出怎样处理得到的值和失败的文本：`(read_with ok err path)` 就是 `(read path)`。`fail_with` 以一段文本结束运行。
+- Rust 代码在 `tenon_std::sys` 里。
+
+**报错**
+
+- `import sys: this host does not provide the module sys (files, standard input and arguments)`：宿主没有装它
+- `unknown name read; read is sys.read, which this program does not import: (import sys)`：没有导入就写 `read`
+- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`：没有谁拆开的 `result`
 
 </details>

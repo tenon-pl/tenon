@@ -172,6 +172,56 @@ fn values_are_passed_as_and_given_from_each_rust_type() {
     assert_eq!(ran(&exe, &[]), FORMS);
 }
 
+/// The programs of `tenon-std/tests/sys`, compiled: what `tenon` writes for them, the error without its place.
+#[test]
+fn files_stdin_and_arguments_compiled() {
+    use std::io::Write;
+    let sys = root().join("../tenon-std/tests/sys");
+    let work = root().join("../target/tenon-rust-build/sys-files");
+    for (name, args) in [("prog", &["x", "-y", "z w"][..]), ("pipe", &[])] {
+        let (_, exe) = tenonc_in(&sys, "build", &format!("{name}.tn"), &[], &format!("sys-{name}"), name);
+        let exe = std::path::absolute(exe).unwrap();
+        let locked = work.join("locked.txt");
+        let lock = |on: bool| {
+            let mut p = std::fs::metadata(&locked).unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            p.set_readonly(on);
+            std::fs::set_permissions(&locked, p).unwrap();
+        };
+        if locked.exists() {
+            lock(false);
+            std::fs::remove_dir_all(&work).unwrap();
+        }
+        std::fs::create_dir_all(work.join("sub")).unwrap();
+        for (file, content) in [("locked.txt", &b"kept"[..]), ("bytes.bin", b"\xff"), ("crlf.txt", b"a\r\nb\r\n")] {
+            std::fs::write(work.join(file), content).unwrap();
+        }
+        lock(true);
+        let mut child = Command::new(&exe).args(args).current_dir(&work).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let _ = child.stdin.take().unwrap().write_all(b"first\nsecond\n");
+        let out = child.wait_with_output().unwrap();
+        lock(false);
+        let expected = std::fs::read_to_string(sys.join(format!("{name}.txt"))).unwrap().replace("\r\n", "\n");
+        assert_eq!(out.status.code(), Some(1), "{name}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n"), expected, "{name}");
+    }
+}
+
+/// The program of `docs/std.md` 10 that releases after its steps, compiled, writes what the document says.
+#[test]
+fn a_pipeline_stopped_with_its_own_data_compiled() {
+    let doc = std::fs::read_to_string(root().join("../docs/std.md")).unwrap().replace("\r\n", "\n");
+    let section = doc.split_once("<a id=\"stop-at-err\"></a>").unwrap().1;
+    let (program, rest) = section[section.find("```text\n(import sys)\n(import text)\n\n# Why").unwrap()..].split_once('\n').unwrap().1.split_once("```").unwrap();
+    let written = rest.split_once("```text\n").unwrap().1.split("```").next().unwrap();
+    let base = root().join("../target/tenon-rust-build/sys-release-file");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("release.tn"), program).unwrap();
+    let (_, exe) = tenonc_in(&base, "build", "release.tn", &[], "sys-release", "release");
+    let out = output(Command::new(std::path::absolute(exe).unwrap()).current_dir(&base));
+    assert_eq!((out.status.code(), String::from_utf8_lossy(&out.stderr).replace("\r\n", "\n").as_str()), (Some(0), written));
+}
+
 /// Functions of a library written as operators, over operands of each kind, compiled and in process.
 #[test]
 fn functions_written_as_operators_take_values_of_each_kind() {

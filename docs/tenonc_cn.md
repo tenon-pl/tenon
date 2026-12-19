@@ -481,6 +481,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 - 写出 `DIR/Cargo.toml` 和 `DIR/src/main.rs`，在 `DIR` 里跑 `cargo rustc --release`（`--debug` 不加 `--release`），成功时把可执行文件的路径写到 stdout。
 - `-o` 省略时 `DIR` 是当前目录下的包名（程序文件名去掉 `.tn`）。
 - 可执行文件运行程序，值照它的 `show` 写到 stdout，错误写到 stderr、退出码 1，成功时和 `assert` 失败时同 `tenon`（`prog.tn:6:16: MESSAGE`，那个 `assert` 在给 `tenonc` 的文件里的位置）；库自己的失败只写它的消息（《[检查与警告](errors_cn.md#runtime)》 第 2 节）。流关闭了或写不进去时也这样（《[程序](program_cn.md#command)》第 4 节）。
+- 可执行文件的参数就是程序的参数（`prog ARG...`），它有模块 `sys`（《[标准库](std_cn.md#sys)》 第 10 节）。
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` 同样装上库，只写出程序的 Rust 模块（`--main`：`main.rs`；`--ir`：IR），不建 crate（《[宿主怎样登记](host_cn.md#tenonc)》 第 10.1 节）。
 
 <details>
@@ -529,7 +530,7 @@ tenonc tenon FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - 库是每个 `FILE` 自己（它是库的源时）和它导入的库的源，同一个文件一次。库的模块名是它的路径给出的名字：程序导入的，从这个程序的目录数起，同程序运行时；本身是库的源的 `FILE`，从当前目录数起（`tenonc tenon lib/regex.tn` 登记模块 `lib.regex`），路径出了当前目录或不是模块名时报错。同一个文件用两个名字报错，几个 `FILE` 之间也是。
 - crate 和可执行文件叫 `NAME`，省略时 `tenon`。
-- 它的用法同 `tenon`：`NAME FILE`、`-e SOURCE`、`-`、`repl`（`shell::main`，《[宿主怎样登记](host_cn.md)》 第 6 节）。
+- 它的用法同 `tenon`：`NAME FILE ARG...`、`-e SOURCE ARG...`、`- ARG...`、`repl`，有模块 `sys`（`shell::main`，《[宿主怎样登记](host_cn.md)》 第 6 节）。
 - 程序按模块名（`(import regex)`）导入这些库；路径给出的文件是某个库读自的文件时（按规范路径认出），这个名字必须是那个库的，否则报错。
 - 读到的是装上的那份源；改了库的源要重新构建。
 
@@ -570,6 +571,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 
 - 库、登记的代码、进程里的调用同 `tenonc tenon`（第 6.2 节）。
 - 模块和 crate 叫 `NAME`，省略时 `tenon`。同一个 virtualenv 里已经装了模块 `tenon` 时，要写 `--name`。
+- 模块 `sys` 要由 Python 程序打开（`NAME.use_sys()`，《[Python 绑定](python_cn.md#sys)》 第 2 节），所以这里给的库的源不导入它。
 - 用 `cargo rustc --release` 构建（`--debug` 时不加 `--release`），不需要 maturin。
 - 构建好的库复制成 `DIR/NAME.pyd`（Windows）或 `DIR/NAME.abi3.so`，路径写到 stdout。把 `DIR` 放进 `sys.path` 就能 `import NAME`。
 
@@ -583,7 +585,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 **`DIR` 里的文件**
 
 - `Cargo.toml`：和 `tenonc build` 的一样，另外是 `cdylib`，并依赖 `tenon-py`（来处和 `tenon-lang` 相同，`default-features = false`，开 `extension-module`）和 `pyo3`（`abi3-py38`）。
-- `src/lib.rs`：登记的代码加上 `#[pymodule]`：`tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`。
+- `src/lib.rs`：登记的代码加上 `#[pymodule]`：`tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])`。
 - `build.rs`：加上 macOS 链接扩展模块要的参数（`pyo3_build_config::add_extension_module_link_args`）。
 - `pyproject.toml`。
 

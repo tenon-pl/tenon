@@ -1,0 +1,36 @@
+# Run by tests/sys.rs and, compiled, by tenon-rust's tests/build.rs in a directory with a read-only file
+# locked.txt, the file bytes.bin, which is no UTF-8, and the directory sub; prog.txt is what it writes.
+(import sys)
+(import text)
+
+(def (size r:(result num text)) (case (ok n) (show n) (err e) e r))
+(def (shown r:(result text text)) (case (ok s) "[" + s + "]" (err e) e r))
+
+(print "args" (length args) args)
+(print "stdin" (shown stdin) (shown (stdin)))
+
+(print (size (write "a.txt" "a\tb\n中")) (shown (read "a.txt")))
+(print (size (write "a.txt" "one\n")) (size (append "a.txt" "")) (size (append "a.txt" "two\n")) (shown (read "a.txt")))
+(print (size (append "new.txt" "x")) (shown (read "new.txt")) (size (write "sub/in.txt" "")) (shown (read "sub/in.txt")))
+(print (lines (must (read "crlf.txt"))) (length (must (read "crlf.txt"))))
+
+(print (shown (read "nosuch.txt")))
+(print (shown (read "nosuch/a.txt")))
+(print (shown (read "a.txt/b")))
+(print (shown (read "sub")))
+(print (shown (read "bytes.bin")))
+(print (size (write "nosuch/a.txt" "x")))
+(print (size (write "sub" "x")))
+(print (size (write "locked.txt" "x")))
+(print (size (append "nosuch/a.txt" "x")))
+(print (size (append "sub" "x")))
+(print (size (append "locked.txt" "x")) (shown (read "locked.txt")))
+
+(def (save p:text) (check (write p "saved")))
+(check (write "b.txt" "1"))
+(check (write "b.txt" "2"))
+(save "c.txt")
+(print (must (read "b.txt")) (must (read "c.txt")))
+(print (list.map must (list.map read ["b.txt", "c.txt"])))
+(save "nosuch/c.txt")
+(print "not reached")

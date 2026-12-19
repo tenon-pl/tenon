@@ -1,0 +1,43 @@
+==== command
+tenon repl < tests/golden/fixtures/repl/sys.txt
+==== exit
+0
+==== stdout
+> (read "a")
+> (import sys)
+> :browse sys
+# The program's arguments, without its name.
+(extern (sys.args) [text])
+# read, its value what ok makes of the content or err of the text that says why not.
+(extern (sys.read_with ok:text->a err:text->a path:text) a)
+# write, as read_with.
+(extern (sys.write_with ok:num->a err:text->a path:text s:text) a)
+# append, as read_with.
+(extern (sys.append_with ok:num->a err:text->a path:text s:text) a)
+# stdin, as read_with; name is what the text of an error calls it.
+(extern (sys.stdin_with ok:text->a err:text->a name:text) a)
+# Ends the run with the error msg.
+(extern (sys.fail_with msg:text) a)
+(type (result a e) <ok: a | err: e>)
+# defined by def:
+(sys.read path:text) (sys.result text text)
+(sys.write path:text s:text) (sys.result num text)
+(sys.append path:text s:text) (sys.result num text)
+(sys.stdin) (sys.result text text)
+(sys.must r:(sys.result a b)) a where b: show
+(sys.check r:(sys.result a b)) where b: show
+> :i read
+read is a function of module sys
+# The content of the file path, UTF-8, as it is.
+# (read path:text) (result text text)
+(def (sys.read path:text) (read_with ok err path))
+> (read "tests/golden/no-such.txt")
+> (case (ok s) s (err e) e (read "tests/golden/no-such.txt"))
+"cannot read tests/golden/no-such.txt: not found"
+> (must (read "tests/golden/no-such.txt"))
+> (print args)
+==== stderr
+<repl>:1:2: unknown name read; read is sys.read, which this program does not import: (import sys)
+<repl>:1:1: the session writes its value: (result text text) has no show: write (impl (show (result a b)) ...)
+<repl>:1:1: cannot read tests/golden/no-such.txt: not found
+[]

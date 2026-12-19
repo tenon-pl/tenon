@@ -54,7 +54,7 @@ pub fn compile_with(c: &Compiled, budget: Budget) -> Result<String, Error> {
 /// error to stderr, as `tenon` does.
 pub fn main_source(module: &str) -> String {
     format!(
-        "#![allow({ALLOW})]\nmod program {{\n{module}\n}}\n\nfn main() -> std::process::ExitCode {{\n    tenon_lang::shell::end(tenon_lang::rt::run(&tenon_lang::Options::default(), program::run))\n}}\n"
+        "#![allow({ALLOW})]\nmod program {{\n{module}\n}}\n\nfn main() -> std::process::ExitCode {{\n    let options = tenon_lang::Options {{ args: Some(tenon_lang::shell::args().into()), ..Default::default() }};\n    tenon_lang::shell::end(tenon_lang::rt::run(&options, program::run))\n}}\n"
     )
 }
 

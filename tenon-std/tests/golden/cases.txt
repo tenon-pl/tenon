@@ -43,7 +43,7 @@ tests/golden/fixtures/repl/std.txt
 -e "(print 1) |> 2"
 -e "(assert 0 1)"
 -e "(assert (1 == 2) (show 5))"
-# Wrong usage.
+# Wrong usage; what follows a program is its arguments.
 -x
 repl now
 a.tn b.tn
@@ -65,3 +65,9 @@ tests/golden/fixtures/repl/positions.txt
 [full]
 # A run error and a check error in a file are at its path; stdin is <stdin>.
 tests/golden/fixtures/positions.tn
+# The program's arguments, those that start with - too.
+tests/golden/fixtures/args.tn x -e "two words" ""
+
+[repl]
+# The module sys.
+tests/golden/fixtures/repl/sys.txt

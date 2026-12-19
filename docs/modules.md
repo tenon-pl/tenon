@@ -68,6 +68,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 | `f64` | `round`, `floor`, `ceil` | std (`tenon-std/src/f64.tn`); not opened in every program: read in by `import` |
 | `text` | `length`, `split`, `join`, `find`, `slice` | std (`tenon-std/src/text.tn`); not opened in every program: read in by `import` |
 | `dict` | the foreign type `dict`, `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | std (`tenon-std/src/dict.tn`); not opened in every program: read in by `import` |
+| `sys` | the type `(result a e)` and its tags `ok` and `err`, `read`, `write`, `append`, `stdin`, `args`, `must`, `check` | the library `sys` (`tenon-std/src/sys.tn`), where the host installs it; read in by `import` |
 | host modules | what the sources the host registers declare and define | the host (registered as open in every program, or read in by `import`, [Programs](program.md#library) section 2) |
 
 <a id="import"></a>
@@ -170,6 +171,7 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'` (also `3d starts with a digit`, `case is a word of the language`, `it has an empty part`)
 - `import nosuch: no source is registered as nosuch, and there is no file nosuch.tn`
+- `import sys: this host does not provide the module sys (files, standard input and arguments)`: a module of a library that this host leaves out ([How a host registers](host.md) section 2.1)
 - `import x: no source is registered as x; a registered source imports only registered sources`
 - `import list: every program opens list`
 - `import f64: the source registered as f64 and the file f64.tn are both module f64`

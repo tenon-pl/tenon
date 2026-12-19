@@ -79,6 +79,7 @@ pub struct Library {
     host: bool,
     sources: Vec<(&'static str, &'static str, &'static str, Option<std::path::PathBuf>)>,
     opens: Vec<&'static str>,
+    optional: Vec<(&'static str, &'static str)>,
     types: Vec<RustType>,
     defs: Vec<(Full, Impl)>,
     on_start: Option<OnStart>,
@@ -89,6 +90,7 @@ impl Library {
         Library {
             sources: self.sources.clone(),
             opens: self.opens.clone(),
+            optional: self.optional.clone(),
             types: self.types.iter().map(RustType::copy).collect(),
             defs: self.defs.clone(),
             on_start: self.on_start.clone(),
@@ -104,6 +106,7 @@ impl Library {
             host: false,
             sources: Vec::new(),
             opens: Vec::new(),
+            optional: Vec::new(),
             types: Vec::new(),
             defs: Vec::new(),
             on_start: None,
@@ -149,6 +152,13 @@ impl Library {
         if !self.opens.contains(&module) {
             self.opens.push(module);
         }
+        self
+    }
+
+    /// The module `module` is of a library a host may add or leave out: where it is left out, an
+    /// import of it says that the host does not provide it, and what it is, `about`.
+    pub fn optional(&mut self, module: &'static str, about: &'static str) -> &mut Library {
+        self.optional.push((module, about));
         self
     }
 
@@ -464,11 +474,17 @@ impl Source {
     }
 }
 
+fn left_out(optional: &[(&'static str, &'static str)], module: &str) -> Option<String> {
+    let (_, about) = optional.iter().find(|(m, _)| *m == module)?;
+    Some(format!("import {module}: this host does not provide the module {module} ({about})"))
+}
+
 /// The libraries installed.
 pub struct Registry {
     names: Vec<&'static str>,
     sources: Vec<Arc<Source>>,
     opened: Vec<Sym>,
+    optional: Vec<(&'static str, &'static str)>,
     defs: FastMap<Full, Impl>,
     /// The modules of the sources of the libraries registered without code.
     declared: Vec<&'static str>,
@@ -486,6 +502,7 @@ impl Registry {
             names: Vec::new(),
             sources: Vec::new(),
             opened: Vec::new(),
+            optional: Vec::new(),
             defs: FastMap::default(),
             declared: Vec::new(),
             hosts: Vec::new(),
@@ -502,6 +519,7 @@ impl Registry {
         for lib in libs {
             self.names.push(lib.name);
             self.opened.extend(lib.opens.iter().map(|m| Sym::of_static(m)));
+            self.optional.extend(lib.optional);
             for (module, text, about, file) in lib.sources {
                 if lib.declared {
                     self.declared.push(module);
@@ -526,6 +544,7 @@ impl Registry {
             names: self.names.iter().copied().filter(|n| !libs.contains(n)).collect(),
             sources: self.sources.iter().filter(|s| kept(s.module)).cloned().collect(),
             opened: self.opened.iter().copied().filter(|m| kept(m)).collect(),
+            optional: self.optional.clone(),
             defs: self.defs.iter().filter(|(f, _)| kept(&f.module)).map(|(f, i)| (*f, i.clone())).collect(),
             declared: self.declared.iter().copied().filter(|m| kept(m)).collect(),
             hosts: self.hosts.iter().copied().filter(|m| kept(m)).collect(),
@@ -548,6 +567,12 @@ impl Registry {
     /// The modules every program opens, in the order of the libraries and of their `opens`.
     pub(crate) fn opened(&self) -> &[Sym] {
         &self.opened
+    }
+
+    /// The error of an import of `module`, of no installed library, where it is one a host leaves out
+    /// (`Library::optional`).
+    pub(crate) fn left_out(&self, module: &str) -> Option<String> {
+        left_out(&self.optional, module)
     }
 
     /// The modules the registered source of `module` opens.
@@ -1022,7 +1047,8 @@ fn check_imports(libs: &[Library], items: &[Items]) -> Result<(), CheckError> {
         for (item, m) in &items.imports {
             if place(*m).is_none() && installed_now().is_none_or(|r| r.source(m.as_str()).is_none()) {
                 let at = item.rfind(m.as_str()).and_then(|k| Written::within(&named(lib, module, text), &item[k..k + m.len()]));
-                return Err(CheckError::about(at.as_ref(), format!("import {m}: no source is registered as {m}; a registered source imports only registered sources")));
+                let said = libs.iter().find_map(|l| left_out(&l.optional, m)).or_else(|| installed_now()?.left_out(m));
+                return Err(CheckError::about(at.as_ref(), said.unwrap_or_else(|| format!("import {m}: no source is registered as {m}; a registered source imports only registered sources"))));
             }
         }
     }

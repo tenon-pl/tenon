@@ -1,0 +1,25 @@
+args 3 [x, -y, z w]
+stdin [first
+second
+] []
+7 [a	b
+中]
+4 0 4 [one
+two
+]
+1 [x] 0 []
+[a, b] 6
+cannot read nosuch.txt: not found
+cannot read nosuch/a.txt: not found
+cannot read a.txt/b: not found
+cannot read sub: is a directory
+cannot read bytes.bin: not UTF-8
+cannot write nosuch/a.txt: not found
+cannot write sub: is a directory
+cannot write locked.txt: permission denied
+cannot append to nosuch/a.txt: not found
+cannot append to sub: is a directory
+cannot append to locked.txt: permission denied [kept]
+2 saved
+[2, saved]
+cannot write nosuch/c.txt: not found

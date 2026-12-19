@@ -4,7 +4,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 
 另见：《[交互式会话](repl_cn.md)》；Rust 一侧的接口见《[宿主怎样登记](host_cn.md)》；《[用 Rust 库：tenonc](tenonc_cn.md)》。
 
-- 它编出只装 std 的模块 `tenon`（第 2 节）。
+- 它编出模块 `tenon`，只装 std，Python 程序要求时加上模块 `sys`（第 2 节）。
 - 它给出 Rust 函数 `tenon_py::module(m, libs)`：宿主在自己的 `#[pymodule]` 里调它，做出装了自己的库的模块（第 5 节）。
 
 <a id="build"></a>
@@ -58,6 +58,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 | `check(source)` | 读、查 `source`，不跑；给出警告的列表（`list[str]`） |
 | `Program(source)` | 读、查一次（模块 `program`），可以跑多次。`warnings`：警告的列表；`value_type`：程序的值的类型，照语言的写法（`"(num, num?, [num])"`），没有值时 `None`；`run(max_depth=None, output=None)`：跑一次，给出程序的值 |
 | `Session()` | 交互式会话（第 4 节） |
+| `use_sys(args=None)` | 让程序可以导入模块 `sys`；`args` 是之后跑的每个程序的参数（[见下](#sys)） |
 | `Error` | 读、查、跑的错误（`tenon_lang::Error`），文本是命令行 `tenon` 为它写的那一行，带着位置：`<source>:1:1: no` |
 | `Foreign`、`Function`、`Tagged` | 值的类（第 3 节） |
 
@@ -66,6 +67,19 @@ crate `tenon-py` 把语言做成 Python 模块。
 - `max_depth` 是嵌套调用的最多层数，默认 2000（《[程序](program_cn.md#run-api)》 第 3 节）。
 - 警告不写到 stderr：`check` 给出，`Program.warnings`、`Session.warnings` 留着；`run` 丢掉它们。
 - `output=` 是一个可调用对象时，它是这次运行的输出口（`Options::output`）：每次写到输出口调用它一次，给出写的文本。不给时写到 `sys.stderr`。
+
+<a id="sys"></a>
+**文件、标准输入和参数**
+
+- Python 程序调用 `use_sys()` 之前，程序不能导入模块 `sys`（《[标准库](std_cn.md#sys)》 第 10 节）：`import sys: this host does not provide the module sys (files, standard input and arguments)`。
+- `use_sys` 写在第一个程序或会话之前，模块在那时为整个进程装上它的库；第一次调用晚于它时抛出 `Error`。再次调用改变之后跑的程序的参数。
+- `args` 是 `str` 的列表，不写时是空的。`stdin` 读进程的标准输入，不是 `sys.stdin`：Python 预先读走的就没有了。
+
+```python
+import tenon
+tenon.use_sys(["notes.txt"])
+tenon.run('(import sys)\n(must (write (else "" (list.index 0 args)) "one"))')   # 3
+```
 
 <details>
 <summary>例子</summary>
@@ -210,6 +224,7 @@ fn toy_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 - 模块 `tenon` 给的 `libs` 只有 `tenon_std::library()` 一个。
 - `module(m, libs)` 装上 `libs()` 给出的库（`tenon_lang::install`，失败时 `ImportError`），把第 2 节的名字加进 `m`。
 - `Session()` 用 `libs()` 再给的库开始会话。
+- `module_with_sys(m, libs)` 是带函数 `use_sys` 的 `module`，模块 `tenon` 和 `tenonc python` 做的模块由它做出。它在第一个程序或会话时装上库，那时失败是 `Error`；调用过 `use_sys` 时在它们之后装上 `tenon_std::sys::library()`。总要有 `sys` 的宿主把它写进 `module` 的 `libs`，这时它的程序没有参数。
 - 类和 `Error` 的 `__module__` 都是 `tenon`。
 
 **`default-features = false`**

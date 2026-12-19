@@ -7,6 +7,7 @@ See also: [Evaluation](evaluation.md) for how functions connect into a pipeline;
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
 - Each of their sources imports the modules it uses (`(import num)`), as every registered source does, and they import each other in no cycle: `num` and `opt` import nothing, the others import `num`, and `text` and `dict` also `io` and `list` ([Names and modules](modules.md#import) section 3).
 - Every program that has it installed opens the first five ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `f64`, `text` and `dict` are not opened: a program writes `(import f64)` or `(import @qualified f64)` (sections 7 to 9).
+- The crate `tenon-std` also has the module `sys` (files, standard input, arguments), a library of its own that a host adds or leaves out (section 10).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
 
@@ -1267,5 +1268,234 @@ members = (of (list.map (id, 1) ["b", "a", "b"]))
 - `of needs ord for a type nothing tells: write the type of a parameter or a variable, as in x:TYPE`: `(print (of []))`; `m:(dict num text) = (of [])` tells it
 - `get takes d:(dict text a) here, for d:(dict a b); (of [(1, 2)]) gives (dict num num)`: `(get "a" (of [(1, 2)]))`
 - `length is list.length (l:[a]) num or dict.length (d:(dict a b)) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import dict)`
+
+</details>
+
+<a id="sys"></a>
+## 10. Module sys
+
+Files, standard input and the program's arguments; what can fail gives a `result`, and the program decides what to do about it.
+
+- This module is a library of its own, `tenon_std::sys::library()`, which a host adds or leaves out. The command `tenon`, the programs of `tenonc build` and the commands of `tenonc tenon` have it. A Rust host adds it beside `tenon_std::library()`, a Python program turns it on ([Python bindings](python.md#sys) section 2), and the web has none.
+- No program opens it: a program writes `(import sys)`, or `(import @qualified sys)` and then full names.
+
+```text
+(type (result a e) <ok: a | err: e>)
+(sys.read path:text) (result text text)
+(sys.write path:text s:text) (result num text)
+(sys.append path:text s:text) (result num text)
+(sys.stdin) (result text text)
+(sys.args) [text]
+(sys.must r:(result a e)) a where e: show
+(sys.check r:(result a e)) where e: show
+```
+
+| Function | Meaning |
+|---|---|
+| `(read PATH)` | The whole content of the file `PATH`, which is UTF-8 |
+| `(write PATH S)` | Makes `S` the whole content of `PATH`, which is made where it is not there; `ok` carries the number of bytes written |
+| `(append PATH S)` | Adds `S` at the end of `PATH`, which is made where it is not there; `ok` carries the number of bytes added |
+| `stdin` | What is left of standard input, to its end, which is UTF-8; `""` once it is at its end |
+| `args` | The arguments the program is given, in order, without its name ([Programs](program.md#command) section 4) |
+| `(must R)` | The value of `ok`; for `err` the run ends, its error what `show` writes of what it carries, a text as it is |
+| `(check R)` | No value; for `err` the run ends as with `must` |
+
+- **No failure ends the run but through `must` and `check`.** A file that is not there, a directory, a full disk, content that is no UTF-8: each gives `err` and a text that names the operation and the path, such as `cannot read data.txt: not found`.
+- **A `result` is not passed over in silence.** It has no `show`, so a program whose value it is, and a `print` of it, are check errors; a step that drops it has a warning ([Evaluation](evaluation.md#passing) section 2). Take it apart by `case`, or give it to `must` or `check`.
+- Content is read and written as it is: no line end is changed. `text.lines` leaves out a return before a line end, so the lines of a file that holds `a`, return, line end, `b`, return, line end are `[a, b]`.
+- A path counts from the current directory.
+- What `err` carries may be of any type, so a program's own functions can give a `result` with reasons of their own. `must` and `check` need `show` of it; without one it is a check error that names the type: `must: stop has no show: write (impl (show stop) ...)`.
+
+This program, `prog.tn`, uses each way of taking a `result`:
+
+```text
+(import sys)
+(import text)
+(def (first_line p:text) (case (ok s) (else "" (list.index 0 (lines s))) (err why) why (read p)))
+(check (write "notes.txt" "one\ntwo\n"))
+(check (append "notes.txt" "three\n"))
+(print (first_line "notes.txt"))
+(print (first_line "nosuch.txt"))
+(print (must (append "notes.txt" "four\n")))
+(must (read "nosuch.txt"))
+```
+
+It writes:
+
+```text
+one
+cannot read nosuch.txt: not found
+5
+prog.tn:9:1: cannot read nosuch.txt: not found
+```
+
+This one sorts the lines of standard input into the file its argument names:
+
+```text
+(import sys)
+(import text)
+(print args)
+p = (else "out.txt" (list.index 0 args))
+sorted = (join "\n" (sort (lines (must stdin)))) + "\n"
+(print (must (write p sorted)) "bytes to" p)
+```
+
+`printf 'b\na\n' | tenon prog.tn notes.txt` writes:
+
+```text
+[notes.txt]
+4 bytes to notes.txt
+```
+
+<a id="stop-at-err"></a>
+#### Stopping a pipeline at the first `err`
+
+Two junctions of the program's own make a pipeline skip the steps after the first `err`. `sys` does not define them, since they change what `|>` means.
+
+`lift` is for a step that gives a plain value, `pass` for one that gives a `result`. Here `go` is `(go p:text) (result num text)`:
+
+```text
+(import sys)
+(import text)
+(def @junction (apply step x) (step x))
+(def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+(def (num_of s:text) (case (some n) (ok n) none (err "not a number") (parse (trim s))))
+(def (half n:num) (if (n % 2 == 0) (ok (n / 2)) (err "odd") 0))
+(def (plus1 n:num) n + 1)
+(def (go p:text) p |> read |> num_of |> plus1 |> half |> plus1)
+(def (said r:(result num text)) (case (ok n) (show n) (err why) why r))
+(check (write "41.txt" "41\n"))
+(check (write "42.txt" "42\n"))
+(print (said (go "41.txt")))
+(print (said (go "42.txt")))
+(print (said (go "nosuch.txt")))
+(print ("42.txt" |> go |> (case (ok n) n (err _) 0)))
+(print ("41.txt" |> go |> must))
+```
+
+It writes:
+
+```text
+22
+odd
+cannot read nosuch.txt: not found
+0
+22
+```
+
+- The value of such a pipeline is one `result`, whether its last step gives one or a plain value. Take it apart at the end: `|> (case (ok n) n (err _) 0)` for a value in its place, `|> must` to end the run. A step that takes the whole `result`, as these and a `def` of `r:(result _ _)` do, still gets it whole.
+- `|> print` gets the whole `result` too, which has no `show`.
+- A step whose parameter takes any type, such as `id` or `(def (same x) x)`, is a check error, since `apply` and `lift` both fit: `id gets (result num text) by @junction apply and @junction lift alike: write (id X), X the whole (result num text)`. Write the type of its parameter.
+- Only this pipeline is left, not the function around it.
+- For `X?` the same two, with `|> (else 0)` at the end; `opt.then` does one such step without a junction (section 2):
+
+```text
+(def @junction (lift step o:_?) (case (some v) (opt.some (step v)) none none o))
+(def @junction (pass step:_->_? o:_?) (case (some v) (step v) none none o))
+```
+
+What `err` carries may be a type of the program's own, and something may have to be done after the steps whether they are done or stopped. Here `run` closes what `work` opened, and `answer` chooses what each reason gives:
+
+```text
+(import sys)
+(import text)
+
+# Why a run of the steps stopped, with what each reason needs.
+(type stop <missing: text | bad_line: (num, text) | too_big: num>)
+
+(def @junction (apply step x) (step x))
+(def @junction (lift step r:(result _ _)) (case (ok v) (ok (step v)) (err e) (err e) r))
+(def @junction (pass step:_->(result _ _) r:(result _ _)) (case (ok v) (step v) (err e) (err e) r))
+(def (map_err f r:(result _ _)) (case (ok v) (ok v) (err e) (err (f e)) r))
+
+# The steps.
+(def (open p:text) (print "open" p) |> (map_err missing (read p)))
+(def (add_line r:(result num stop) l:(num, text))
+  (at, s) = l |> (case (ok n) (case (some k) (ok (n + k)) none (err (bad_line (at + 1, s))) (parse s)) (err e) (err e) r))
+(def (total s:text) (fold add_line (ok 0) (enumerate (lines s))))
+(def (times k:num n:num) n * k)
+(def (limit n:num) (if (n > 100) (err (too_big n)) (ok n) 0))
+
+# The steps in a row; the first that stops is the last that runs.
+(def (work p:text k:num) p |> open |> total |> (times k) |> limit)
+
+# The work, then the release, whether it is done or stopped.
+(def (run p:text k:num) r = (work p k) |> (print "close" p) |> r)
+
+# What each way to stop gives.
+(def (answer r:(result num stop))
+  (case (ok n) n
+        (err (missing _)) 0
+        (err (bad_line (at, s))) ((print "line" at "is no number:" s) |> -1)
+        (err (too_big _)) 100
+        r))
+
+(check (write "a.txt" "3\n4\n"))
+(check (write "bad.txt" "3\nx7\n"))
+(print (answer (run "a.txt" 2)))
+(print (answer (run "none.txt" 2)))
+(print (answer (run "bad.txt" 2)))
+(print (answer (run "a.txt" 50)))
+```
+
+It writes:
+
+```text
+open a.txt
+close a.txt
+14
+open none.txt
+close none.txt
+0
+open bad.txt
+close bad.txt
+line 2 is no number: x7
+-1
+open a.txt
+close a.txt
+100
+```
+
+- A stop is a value, no exception: the steps after it are skipped, and what is written after the pipeline, as `(print "close" p)` in `run`, always runs.
+- `answer` names every reason. The check gives an error that names the one it forgets: `case on (result a stop) has no branch for (err too_big): write (err too_big) BODY, or _ BODY`.
+- An `assert`, a `must` or a `check` that fails in a step ends the run at once, and nothing after it runs, no release either. Use them only after the release.
+- The steps of one pipeline have one type of reason. `read` gives a text and the other steps a `stop`, so `open` makes the text a `stop` by the program's own `map_err`. Without it `pass` does not fit the step after `read`, `lift` does, and a `result` comes to be inside a `result`; the check gives an error at the next use that does not fit: `times takes n:num; here it gets (result (result num stop) text)`. After a last step there is none, and only the type shows it.
+
+<details>
+<summary>Details</summary>
+
+**Reasons**
+
+- The text of an `err` is the operation (`cannot read`, `cannot write`, `cannot append to`), the path as written (`stdin` for standard input), and the reason. These reasons are the same on every platform; any other is the system's own text:
+
+| Reason | When |
+|---|---|
+| `not found` | no such file, or no such directory on the way to it, also for `write` and `append` |
+| `permission denied` | the system does not let the program |
+| `is a directory` | the path is one |
+| `not UTF-8` | the content read is no UTF-8 text |
+
+- After a `write` or `append` that failed, nothing is promised about what the file holds.
+
+**`must` and `check`**
+
+- In a run in process the error is at the call of `must` or `check`; a compiled program writes the text alone, as for any failure of a library function ([Checks and warnings](errors.md#runtime) section 2).
+- `check` has no value, so as a step it passes on the `result` it was given ([Evaluation](evaluation.md#passing) section 2). Where no later statement gives a value, `(write p s) |> check` so leaves the program a `result` as its value, which is a check error. Write `(check (write p s))`.
+
+**Standard input**
+
+- Each evaluation of `stdin` reads: the second gives `""`. `tenon -` reads the program from standard input to its end, so there it gives `""` at once. In `tenon repl` fed by a file or a pipe it takes the lines that are left.
+
+**Other names**
+
+- The module also declares the functions the others are made of, which a program need not use. `read_with`, `write_with`, `append_with` and `stdin_with` are given what to do with the value and with the text of a failure: `(read_with ok err path)` is `(read path)`. `fail_with` ends the run with a text.
+- The Rust code is in `tenon_std::sys`.
+
+**Errors**
+
+- `import sys: this host does not provide the module sys (files, standard input and arguments)`: the host leaves it out
+- `unknown name read; read is sys.read, which this program does not import: (import sys)`: `read` written with no import
+- `the program writes its value (read "a"): (result text text) has no show: write (impl (show (result a b)) ...)`: a `result` nothing takes apart
 
 </details>

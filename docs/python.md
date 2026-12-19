@@ -4,7 +4,7 @@ The crate `tenon-py` makes the language a Python module.
 
 See also: [Interactive sessions](repl.md); [How a host registers](host.md) for the Rust side; [Using Rust libraries: tenonc](tenonc.md).
 
-- It builds the module `tenon`, which installs only std (section 2).
+- It builds the module `tenon`, which installs only std, and the module `sys` where the Python program asks for it (section 2).
 - It provides the Rust function `tenon_py::module(m, libs)`: a host calls it in its own `#[pymodule]` to make a module with its own libraries installed (section 5).
 
 <a id="build"></a>
@@ -58,6 +58,7 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 | `check(source)` | Reads and checks `source` without running it; gives the list of warnings (`list[str]`) |
 | `Program(source)` | Reads and checks once (module `program`); can run many times. `warnings`: the list of warnings; `value_type`: the type of the program's value, as the language writes it (`"(num, num?, [num])"`), `None` when there is no value; `run(max_depth=None, output=None)`: runs once and gives the program's value |
 | `Session()` | An interactive session (section 4) |
+| `use_sys(args=None)` | Lets programs import the module `sys`; `args` are the arguments of every program run after it ([below](#sys)) |
 | `Error` | An error from reading, checking or running (`tenon_lang::Error`); its text is the line the command `tenon` writes for it, with its position: `<source>:1:1: no` |
 | `Foreign`, `Function`, `Tagged` | Classes for values (section 3) |
 
@@ -66,6 +67,19 @@ Module `tenon` gives functions to check and run a source, and classes for progra
 - `max_depth` is the largest number of nested calls, 2000 by default ([Programs](program.md#run-api) section 3).
 - Warnings are not written to stderr: `check` gives them, and `Program.warnings` and `Session.warnings` keep them; `run` drops them.
 - When `output=` is a callable, it is the output of this run (`Options::output`): it is called once for each write to the output, with the text written. When it is not given, output goes to `sys.stderr`.
+
+<a id="sys"></a>
+**Files, standard input and arguments**
+
+- A program cannot import the module `sys` ([The standard library (std)](std.md#sys) section 10) until the Python program calls `use_sys()`: `import sys: this host does not provide the module sys (files, standard input and arguments)`.
+- `use_sys` comes before the first program or session, at which the module installs its libraries for the whole process; where its first call comes later, it raises `Error`. Called again, it changes the arguments of the programs run from then on.
+- `args` is a list of `str`, empty when left out. `stdin` reads the process's standard input, not `sys.stdin`: what Python has read ahead is gone.
+
+```python
+import tenon
+tenon.use_sys(["notes.txt"])
+tenon.run('(import sys)\n(must (write (else "" (list.index 0 args)) "one"))')   # 3
+```
 
 <details>
 <summary>Examples</summary>
@@ -210,6 +224,7 @@ fn toy_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 - Module `tenon` gives a `libs` list with only `tenon_std::library()`.
 - `module(m, libs)` installs the libraries `libs()` gives (`tenon_lang::install`; `ImportError` on failure) and adds the names of section 2 to `m`.
 - `Session()` starts a session with the libraries `libs()` gives again.
+- `module_with_sys(m, libs)` is `module` with the function `use_sys`; the module `tenon` and those of `tenonc python` are made by it. It installs the libraries at the first program or session, where a failure is an `Error`, and after them `tenon_std::sys::library()` where `use_sys` was called. A host that always wants `sys` adds it to the `libs` of `module`; its programs then have no arguments.
 - The `__module__` of the classes and of `Error` is `tenon`.
 
 **`default-features = false`**

@@ -32,7 +32,7 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args = tenon_lang::shell::args();
     let command = match args.first().map(String::as_str) {
         Some("build") => Command::Build,
         Some("tenon") => Command::Tenon,
@@ -101,7 +101,7 @@ fn main() -> ExitCode {
 /// imports installed, and the file's name without `.tn`.
 fn read(file: &str) -> Result<(tenon_lang::Compiled, String), Error> {
     let path = Path::new(file);
-    let mut libs = vec![tenon_std::library()];
+    let mut libs = vec![tenon_std::library(), tenon_std::sys::library()];
     libs.extend(tenon_rust::file_libraries(path)?);
     tenon_lang::install(libs)?;
     let text = std::fs::read_to_string(path).map_err(|e| Error::new(format!("cannot read {file}: {}", e.kind())))?;
@@ -148,9 +148,9 @@ fn check_package(name: &str, said: &str) -> Result<(), Error> {
 /// (default `./NAME`) and builds it; gives the path of its executable.
 fn tenon_crate(files: &[String], name: &str, out: Option<&str>, release: bool) -> Result<PathBuf, Error> {
     check_package(name, &format!("--name {name}"))?;
-    let (items, libs) = registered(files)?;
+    let (items, libs) = registered(files, true)?;
     let main = format!(
-        "#![allow({})]\n\n{items}fn main() -> std::process::ExitCode {{\n    let args: Vec<String> = std::env::args().skip(1).collect();\n    tenon_lang::shell::main(vec![{libs}], &args)\n}}\n",
+        "#![allow({})]\n\n{items}fn main() -> std::process::ExitCode {{\n    tenon_lang::shell::main(vec![{libs}], &tenon_lang::shell::args())\n}}\n",
         tenon_rust::ALLOW
     );
     cargo_build(name, out, &Kind::Bin(main), release)
@@ -164,17 +164,17 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
     if !ident {
         return Err(Error::new(format!("--name {name}: a Python module's name is ASCII letters, digits and _, not starting with a digit")));
     }
-    let (items, libs) = registered(files)?;
+    let (items, libs) = registered(files, false)?;
     let lib = format!(
-        "#![allow({})]\n\nuse pyo3::prelude::*;\n\n{items}#[pymodule]\n#[pyo3(name = \"{name}\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {{\n    tenon_py::module(m, || vec![{libs}])\n}}\n",
+        "#![allow({})]\n\nuse pyo3::prelude::*;\n\n{items}#[pymodule]\n#[pyo3(name = \"{name}\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {{\n    tenon_py::module_with_sys(m, || vec![{libs}])\n}}\n",
         tenon_rust::ALLOW
     );
     cargo_build(name, out, &Kind::Python(lib), release)
 }
 
 /// The registration of the libraries the files `files` are or import, installed here: its items
-/// (`library_K()` per library, `K` from 0) and the expression of every library to install, std first.
-fn registered(files: &[String]) -> Result<(String, String), Error> {
+/// (`library_K()` per library, `K` from 0) and the expression of every library to install, std first, then `sys` where asked for.
+fn registered(files: &[String], sys: bool) -> Result<(String, String), Error> {
     let paths: Vec<&Path> = files.iter().map(Path::new).collect();
     let found = tenon_lang::library_files(&paths)?;
     if found.is_empty() {
@@ -182,6 +182,11 @@ fn registered(files: &[String]) -> Result<(String, String), Error> {
     }
     let texts: Vec<String> = found.iter().map(|f| f.text.replace("\r\n", "\n")).collect();
     let mut libs = vec![tenon_std::library()];
+    let mut calls = vec!["tenon_std::library()".to_string()];
+    if sys {
+        libs.push(tenon_std::sys::library());
+        calls.push("tenon_std::sys::library()".into());
+    }
     for (f, text) in found.iter().zip(&texts) {
         let module: &'static str = f.module.clone().leak();
         let mut lib = tenon_lang::Library::declared(module);
@@ -191,7 +196,7 @@ fn registered(files: &[String]) -> Result<(String, String), Error> {
     tenon_lang::install(libs)?;
     let sources: Vec<tenon_rust::Source> = found.iter().zip(&texts).map(|(f, text)| tenon_rust::Source { module: &f.module, file: &f.path, text }).collect();
     let items = tenon_rust::registration(&sources)?;
-    let calls: Vec<String> = std::iter::once("tenon_std::library()".to_string()).chain((0..found.len()).map(|k| format!("library_{k}()"))).collect();
+    calls.extend((0..found.len()).map(|k| format!("library_{k}()")));
     Ok((items, calls.join(", ")))
 }
 

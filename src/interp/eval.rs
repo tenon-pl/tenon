@@ -101,6 +101,11 @@ impl<'a> Cx<'a> {
             None => crate::shell::note(format_args!("{text}")),
         }
     }
+
+    /// The run's arguments (`Options::args`).
+    pub fn args(&self) -> Rc<[String]> {
+        ARGS.with(|a| a.borrow().clone()).unwrap_or_default()
+    }
 }
 
 /// A value a run owns, or borrows from the run that started it.
@@ -667,19 +672,30 @@ type States = Vec<(TypeId, Rc<dyn Any>)>;
 
 thread_local! {
     static OUTPUT: RefCell<Output> = const { RefCell::new(None) };
+    static ARGS: RefCell<Args> = const { RefCell::new(None) };
 }
 
-/// `f` with the output channel `out`; `None` keeps the channel of the run under way.
-pub(crate) fn with_output<R>(out: Output, f: impl FnOnce() -> R) -> R {
-    struct Back(Option<Output>);
-    impl Drop for Back {
+/// The run's arguments: `None` is none.
+pub(crate) type Args = Option<Rc<[String]>>;
+
+/// `f` with the output channel and the arguments of `options`; where it has none, those of the run
+/// under way stay.
+pub(crate) fn with_options<R>(options: &crate::interp::run::Options, f: impl FnOnce() -> R) -> R {
+    struct Back<T: 'static>(&'static LocalKey<RefCell<Option<T>>>, Option<Option<T>>);
+    impl<T> Back<T> {
+        fn put(key: &'static LocalKey<RefCell<Option<T>>>, v: Option<T>) -> Back<T> {
+            Back(key, v.map(|v| key.with(|k| k.replace(Some(v)))))
+        }
+    }
+    impl<T> Drop for Back<T> {
         fn drop(&mut self) {
-            if let Some(o) = self.0.take() {
-                OUTPUT.with(|p| *p.borrow_mut() = o);
+            if let Some(v) = self.1.take() {
+                self.0.with(|k| *k.borrow_mut() = v);
             }
         }
     }
-    let _back = Back(out.map(|o| OUTPUT.with(|p| p.replace(Some(o)))));
+    let _output = Back::put(&OUTPUT, options.output.clone());
+    let _args = Back::put(&ARGS, options.args.clone());
     f()
 }
 

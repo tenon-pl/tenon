@@ -481,6 +481,7 @@ It compiles the program into a crate and builds it.
 - It writes `DIR/Cargo.toml` and `DIR/src/main.rs`, runs `cargo rustc --release` in `DIR` (`--debug` drops `--release`), and on success writes the path of the executable to stdout.
 - Without `-o`, `DIR` is the package name (the program file's name without `.tn`) in the current directory.
 - The executable runs the program, writes values to stdout by their `show`, and writes errors to stderr with exit code 1, as `tenon` does where it succeeds and where an `assert` fails (`prog.tn:6:16: MESSAGE`, the place of the `assert` in the file `tenonc` was given); a library's own failure is its message alone ([Checks and warnings](errors.md#runtime) section 2). So it does also where a stream is closed or cannot be written ([Programs](program.md#command) section 4).
+- The executable's arguments are the program's (`prog ARG...`), and it has the module `sys` ([The standard library (std)](std.md#sys) section 10).
 - `tenonc FILE.tn [-o OUT.rs] [--ir] [--main]` installs the libraries the same way and writes only the program's Rust module (`--main`: `main.rs`; `--ir`: the IR), without making a crate ([How a host registers](host.md#tenonc) section 10.1).
 
 <details>
@@ -529,7 +530,7 @@ It builds a `tenon` with std and these libraries installed, which runs programs 
 
 - The libraries are each `FILE` itself (when it is a library source) and the library sources it imports, each file once. A library is the module its path names: one a program imports, its path from that program's directory, as when the program runs; a `FILE` that is itself a library source, its path from the current directory (`tenonc tenon lib/regex.tn` registers module `lib.regex`), an error when the path leaves the current directory or is no module's name. One file under two names is an error, also across the `FILE`s.
 - The crate and the executable are named `NAME`, `tenon` when left out.
-- It is used like `tenon`: `NAME FILE`, `-e SOURCE`, `-`, `repl` (`shell::main`, [How a host registers](host.md) section 6).
+- It is used like `tenon`: `NAME FILE ARG...`, `-e SOURCE ARG...`, `- ARG...`, `repl`, with the module `sys` (`shell::main`, [How a host registers](host.md) section 6).
 - A program imports these libraries by their module names (`(import regex)`); where its path names the file a library was read from (recognized by canonical path), that name must be the library's, else it is an error.
 - It reads the installed copy of the source; a changed library source needs a rebuild.
 
@@ -570,6 +571,7 @@ It builds a Python module with std and these libraries installed, used like the 
 
 - The libraries, the registration code and the in-process calls are as for `tenonc tenon` (section 6.2).
 - The module and the crate are named `NAME`, `tenon` when left out. When the module `tenon` is already installed in the same virtualenv, write `--name`.
+- The module `sys` is off until the Python program turns it on (`NAME.use_sys()`, [Python bindings](python.md#sys) section 2), so a library source given here does not import it.
 - It builds with `cargo rustc --release` (without `--release` under `--debug`), and needs no maturin.
 - The built library is copied to `DIR/NAME.pyd` (Windows) or `DIR/NAME.abi3.so`, and its path is written to stdout. Put `DIR` in `sys.path` to `import NAME`.
 
@@ -583,7 +585,7 @@ It builds a Python module with std and these libraries installed, used like the 
 **Files in `DIR`**
 
 - `Cargo.toml`: the same as for `tenonc build`, except that it is a `cdylib` and also depends on `tenon-py` (from the same place as `tenon-lang`, `default-features = false`, with `extension-module` on) and `pyo3` (`abi3-py38`).
-- `src/lib.rs`: the registration code plus a `#[pymodule]`: `tenon_py::module(m, || vec![tenon_std::library(), library_0(), ...])`.
+- `src/lib.rs`: the registration code plus a `#[pymodule]`: `tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])`.
 - `build.rs`: adds the arguments macOS needs to link an extension module (`pyo3_build_config::add_extension_module_link_args`).
 - `pyproject.toml`.
 

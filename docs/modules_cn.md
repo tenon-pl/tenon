@@ -68,6 +68,7 @@
 | `f64` | `round`、`floor`、`ceil` | std（`tenon-std/src/f64.tn`）；不是每个程序都打开，由 `import` 读入 |
 | `text` | `length`、`split`、`join`、`find`、`slice` | std（`tenon-std/src/text.tn`）；不是每个程序都打开，由 `import` 读入 |
 | `dict` | 外部类型 `dict`，`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | std（`tenon-std/src/dict.tn`）；不是每个程序都打开，由 `import` 读入 |
+| `sys` | 类型 `(result a e)` 和它的标签 `ok`、`err`，`read`、`write`、`append`、`stdin`、`args`、`must`、`check` | 库 `sys`（`tenon-std/src/sys.tn`），宿主装了它才有；由 `import` 读入 |
 | 宿主的模块 | 宿主登记的源声明、定义的 | 宿主（登记成每个程序都打开的，或由 `import` 读入，《[程序](program_cn.md#library)》 第 2 节） |
 
 <a id="import"></a>
@@ -170,6 +171,7 @@ keep = 2
 - `expected (import MODULE), @qualified after import: (import m "m.tn")`
 - `import my-lib: a module's name is names joined by '.', and my-lib has '-'`（还有 `3d starts with a digit`、`case is a word of the language`、`it has an empty part`）
 - `import nosuch: no source is registered as nosuch, and there is no file nosuch.tn`
+- `import sys: this host does not provide the module sys (files, standard input and arguments)`：这个宿主没有装的库的模块（《[宿主怎样登记](host_cn.md)》 第 2.1 节）
 - `import x: no source is registered as x; a registered source imports only registered sources`
 - `import list: every program opens list`
 - `import f64: the source registered as f64 and the file f64.tn are both module f64`

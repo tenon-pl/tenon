@@ -5,6 +5,13 @@
 //! implemented for), and the Rust types of their foreign types. The `tenon` command
 //! (`src/bin/tenon.rs`) runs programs with it alone.
 
+/// The function `$f` of std's Rust with its path, for `Library::typed`.
+macro_rules! named {
+    ($($f:tt)*) => {
+        tenon_lang::Named { f: $($f)*, path: concat!("tenon_std::", stringify!($($f)*)) }
+    };
+}
+
 pub mod dict;
 pub mod float;
 pub mod int;
@@ -13,6 +20,7 @@ pub mod list;
 pub mod num;
 pub mod opt;
 pub mod pipe;
+pub mod sys;
 pub mod text;
 
 use tenon_lang::Value;
@@ -40,12 +48,8 @@ pub(crate) const SOURCES: [(&str, &str); 8] = [
     ("dict", include_str!("dict.tn")),
 ];
 
-/// The function `$f` of std's Rust with its path, for `Library::typed`.
-macro_rules! named {
-    ($($f:tt)*) => {
-        tenon_lang::Named { f: $($f)*, path: concat!("tenon_std::", stringify!($($f)*)) }
-    };
-}
+/// The module of the library `sys::library`, and what it is.
+pub(crate) const SYS: (&str, &str) = ("sys", "files, standard input and arguments");
 
 /// The language's modules every program opens.
 const OPENED: [&str; 5] = ["opt", "list", "pipe", "num", "io"];
@@ -140,6 +144,7 @@ pub fn library() -> Library {
     for module in OPENED {
         l.opens(module);
     }
+    l.optional(SYS.0, SYS.1);
     int_types!(l, num i64, u8 u8, u16 u16, u32 u32, u64 u64, i8 i8, i16 i16, i32 i32,);
     int_literals!(l, u8 u16 u32 u64 i8 i16 i32);
     l.carried::<f64>("f64", "f64", Carrier::Float);

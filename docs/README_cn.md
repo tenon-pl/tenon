@@ -216,6 +216,8 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `f64`：`round`、`floor`、`ceil` | [std_cn.md #f64](std_cn.md#f64) |
 | `text`：`length`、`split`、`join`、`find`、`slice` | [std_cn.md #text](std_cn.md#text) |
 | `dict`：`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | [std_cn.md #dict](std_cn.md#dict) |
+| `sys`：文件、标准输入、参数，`result`、`must`、`check` | [std_cn.md #sys](std_cn.md#sys) |
+| 管线在第一个 `err` 处停下 | [std_cn.md #stop-at-err](std_cn.md#stop-at-err) |
 | 调用 Rust 库：库的源、例子 | [tenonc_cn.md #sources](tenonc_cn.md#sources) |
 | Tenon 类型接得上的 Rust 参数、结果 | [tenonc_cn.md #types](tenonc_cn.md#types) |
 | Rust 参数：嵌套的值、`&dyn Display`、`&dyn Debug`、`@closure` 回调、`@mut`、`@rust TYPE` | [tenonc_cn.md #params](tenonc_cn.md#params) |

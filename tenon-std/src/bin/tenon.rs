@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
 fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    tenon_lang::shell::main(vec![tenon_std::library()], &args)
+    tenon_lang::shell::main(vec![tenon_std::library(), tenon_std::sys::library()], &tenon_lang::shell::args())
 }
