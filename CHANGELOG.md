@@ -14,10 +14,10 @@
   one in its patterns where the `def` used something defined after the tag.
 - `(v, k) = ...` in a branch of `case` that binds `v` now gives that `v` a new value; it bound another variable
   that nothing read.
-- Among functions of one name of several opened modules, one is ruled out only where no types for what is still
-  unknown let it fit: `(def (f x) (tw x x))`, where one `tw` takes `x:num y:num` and the other `f:num->num x:num`,
-  was taken as the first and is now an error that asks which, as with `x:num` written. A `num?` fits no `num??`
-  there.
+- Among functions of one name of several opened modules, one is ruled out only where an argument, the value
+  before or the result surely fits it in no way: `(def (f x) (tw x x))`, where one `tw` takes `x:num y:num` and
+  the other `f:num->num x:num`, was taken as the first and is now an error that asks which, as with `x:num`
+  written. A `num?` fits no `num??` there.
 - A literal argument chooses among functions of one name as a variable of its type does: with `(f l:[num])` and
   `(f o:[text]?)` opened, `(f ["a"])` is the second. One that fit only since its elements went through a
   `@convert` each, as `[1]` for a `[num?]`, is now an error beside a function that takes a list through one.

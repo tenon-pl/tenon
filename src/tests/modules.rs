@@ -124,3 +124,45 @@ fn names_chosen_by_types_nested_take_work_in_proportion() {
     let (one, two) = (looks(100) - start, looks(200) - start);
     assert!(two <= 2 * one + one / 4, "{one} looks for 100 calls, {two} for 200");
 }
+
+/// Many arguments of unknown type at one use of such a name, whose parameters share a type variable that the
+/// last two fit in no way together: no way of one is tried with each of another, also where the calls nest.
+#[test]
+fn many_arguments_of_unknown_type_take_work_in_proportion() {
+    super::install();
+    let name = format!("tenon_many_{}", std::process::id());
+    let dir = std::env::current_dir().unwrap().join(&name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let each = |n: usize, f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<Vec<_>>().join(" ");
+    let tried = |n: usize, functions: bool, converts: bool, nested: usize| {
+        let (ty, of) = if functions { ("num->[_]", "(x{} 1)") } else { ("[_]", "x{}") };
+        let x = |i: usize| of.replace("{}", &i.to_string());
+        let same = each(n - 1, &|i| format!("({} == {}) |>", x(i), x(i + 1)));
+        let module = format!("m{n}_{functions}_{converts}_{nested}");
+        for (f, q, e) in [("a", "[[_]]", "[p]"), ("b", "[[[_]]]", "[[p]]")] {
+            let params = each(n, &|i| format!("x{i}:{ty}"));
+            let text = format!("(def (h {params} p:[_] q:{q}) ({} == p) |> {same} ({e} == q) |> 1)\n", x(0));
+            std::fs::write(dir.join(format!("{module}{f}.tn")), text).unwrap();
+        }
+        let us = each(n, &|i| format!("u{i}"));
+        let call = (0..nested).fold("v".to_string(), |e, _| format!("(h {us} v {e})"));
+        let defs = if converts { "(def @convert (one x) (list.one x))\n(def @convert (some x) (opt.some x))\n" } else { "" };
+        let src = format!("(import {name}.{module}a)\n(import {name}.{module}b)\n{defs}(def (w {us} v) {call})\n1\n");
+        let before = crate::sema::solve::TRIED.with(std::cell::Cell::get);
+        let e = crate::interp::run::run(src, &Default::default()).map(|_| ()).expect_err("no one function").to_string();
+        let expected = if converts { "the types do not tell which" } else { "fits none of its functions" };
+        assert!(e.contains(expected), "{e}");
+        crate::sema::solve::TRIED.with(std::cell::Cell::get) - before
+    };
+    let mut found = Vec::new();
+    for functions in [false, true] {
+        for converts in [false, true] {
+            found.push((tried(20, functions, converts, 1), tried(40, functions, converts, 1)));
+        }
+        found.push((tried(4, functions, true, 10), tried(4, functions, true, 20)));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    for (one, two) in &found {
+        assert!(*two <= 2 * one + one / 4, "trials for a number and for twice that: {found:?}");
+    }
+}

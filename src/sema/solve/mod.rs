@@ -10,7 +10,7 @@
 //! - `roles.rs`: which `@junction` and `@convert` may be the one.
 //! - `types.rs`: types, unification.
 //! - `needs.rs`: which implementations cannot be there.
-//! - `search.rs`: whether one of several functions of one name fits its use in some way.
+//! - `search.rs`: whether one of several functions of one name surely does not fit its use.
 //! - `pairs.rs`: questions about two types alone.
 //!
 //! The implementations a call needs decide no type, but that a function of several of one name is out
@@ -39,6 +39,8 @@ use std::sync::Arc;
 thread_local! {
     /// The times a constraint was looked at, by all solvers.
     pub(crate) static LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The trials made, by all solvers (`Types::trial`).
+    pub(crate) static TRIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 pub(crate) use pairs::{fits, meet, unifiable};
@@ -106,6 +108,14 @@ pub(crate) struct Choice {
     pub(crate) plain: Vec<bool>,
     /// It gives no value, so a call of it goes nowhere.
     pub(crate) nothing: bool,
+}
+
+impl Choice {
+    /// Whether what the function taken as the parameter `k` gives is declared a type variable.
+    fn gives_plain(&self, k: usize) -> bool {
+        let Ty::Tuple(all) = &self.types else { return false };
+        matches!(&all[k], Ty::Fn(_, r) if matches!(**r, Ty::Var(_)))
+    }
 }
 
 /// What rules out a function of a `Pick`.

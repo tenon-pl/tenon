@@ -65,7 +65,7 @@ impl Solver {
             let (free, blocked): (Vec<Id>, Vec<Id>) = ids.into_iter().partition(|id| !self.waits_for_others(*id));
             let plain = |id: &Id| matches!(&self.all[id.0 as usize].kind, Kind::Pick(p) if p.plain.get().is_some());
             if free.is_empty() || !free.iter().any(plain) && blocked.iter().any(plain) {
-                return blocked;
+                return [free, blocked].concat();
             }
             self.hold_up(blocked);
             return free;
@@ -229,7 +229,14 @@ impl Solver {
                     return batch.into_iter().for_each(|id| self.fail(id, Fault::UntoldName));
                 }
                 found.into_iter().for_each(|(id, k)| self.done(id, Outcome::Picked(k), reads));
-                batch.into_iter().for_each(|id| self.look_at(id));
+                // Those whose types that told something of are looked at again; the others wait on.
+                for id in batch {
+                    let c = &mut self.all[id.0 as usize];
+                    if c.outcome.is_none() {
+                        c.blocked = false;
+                        self.stuck.push(Reverse((Rank::Pick, c.at, id, c.turn)));
+                    }
+                }
             }
             Rank::Constant => self.constants(batch, reads),
             Rank::Untold => {

@@ -276,7 +276,7 @@ impl Solver {
                 }
                 if let Some(Some(g)) = p.gives_alike.get(k) {
                     let fits = match t.function(params[k]).map(|(_, r)| r) {
-                        Some(r) => goes(t, *g, params[k], false) || goes(t, *g, r, false),
+                        Some(r) => goes(t, *g, params[k], false) || goes(t, *g, r, c.gives_plain(k)),
                         None => goes(t, *g, params[k], c.plain[k]),
                     };
                     if !fits {

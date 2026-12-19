@@ -429,10 +429,10 @@ impl ImplDef {
     /// Of one made by `@derive`, the implementations it takes for what the tags carry, but those for the types
     /// its letters stand for.
     pub(crate) fn carried(&self) -> Vec<Arc<ImplDef>> {
-        let mut out = Vec::new();
+        let (mut met, mut out) = (Vec::new(), Vec::new());
         for m in self.methods() {
             if let Method::Derived { tags, .. } = m {
-                tags.iter().filter_map(|t| t.carries.as_ref()).for_each(|t| used(&self.tr, t, &mut out));
+                tags.iter().filter_map(|t| t.carries.as_ref()).for_each(|t| used(&self.tr, t, &mut met, &mut out));
             }
         }
         out
@@ -1208,20 +1208,29 @@ fn need(t: &Arc<Trait>, ty: &Ty, set: &mut Wheres, who: &(impl std::fmt::Display
 
 /// Adds to `out` the implementations `ob` takes, but those its caller gives it.
 pub(crate) fn used_by(ob: &Ob, out: &mut Vec<Arc<ImplDef>>) {
+    let mut met = Vec::new();
     match &ob.want {
-        Want::Trait(t) => used(t, &ob.args[0], out),
-        Want::Compare => core(Core::Eq).iter().for_each(|t| used(t, &ob.args[0], out)),
-        Want::Def(w) => w.get().iter().for_each(|(k, t)| used(t, &ob.args[*k as usize], out)),
+        Want::Trait(t) => used(t, &ob.args[0], &mut met, out),
+        Want::Compare => core(Core::Eq).iter().for_each(|t| used(t, &ob.args[0], &mut met, out)),
+        Want::Def(w) => w.get().iter().for_each(|(k, t)| used(t, &ob.args[*k as usize], &mut met, out)),
     }
 }
 
-fn used(t: &Arc<Trait>, ty: &Ty, out: &mut Vec<Arc<ImplDef>>) {
+/// `used_by` for an implementation of `t` for `ty`; `met`, the types with parameters looked at before.
+fn used(t: &Arc<Trait>, ty: &Ty, met: &mut Vec<(Arc<Trait>, Ty)>, out: &mut Vec<Arc<ImplDef>>) {
     crate::interp::eval::deep(|| {
         if let (Ty::Tuple(ts), Some(_)) = (ty, t.core) {
-            return ts.iter().for_each(|u| used(t, u, out));
+            return ts.iter().for_each(|u| used(t, u, met, out));
         }
         let Some((imp, args)) = find(t, ty) else { return };
-        imp.context().iter().filter_map(|(j, s)| Some((s, args[*j as usize].as_ref()?))).for_each(|(s, u)| used(s, u, out));
+        let context = imp.context();
+        if !context.is_empty() {
+            if met.iter().any(|(s, u)| s == t && u == ty) {
+                return;
+            }
+            met.push((t.clone(), ty.clone()));
+        }
+        context.iter().filter_map(|(j, s)| Some((s, args[*j as usize].as_ref()?))).for_each(|(s, u)| used(s, u, met, out));
         out.push(imp);
     })
 }

@@ -973,6 +973,8 @@ impl Types {
 
     /// What `f` finds, the store after it as before.
     pub(super) fn trial<R>(&mut self, f: impl FnOnce(&mut Types) -> R) -> R {
+        #[cfg(test)]
+        super::TRIED.with(|n| n.set(n.get() + 1));
         let m = self.mark();
         self.trials += 1;
         let r = f(self);
