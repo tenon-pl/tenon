@@ -649,7 +649,9 @@ xs |> (lim 2 grow) |> (print cap)    # 写出 2，给出 [3, 5, 3, 5]：`lim` �
 
 - 一项在它的函数体用到的、同一个文本里的全局变量之后读：读它或给它赋值都算用到。参数，和 `case` 的模式在它的分支里绑定的名字，是局部的名字，不算用到后面才定义的全局变量：`(def (total p) (case (a, n) a + n p))` 之后写 `(print (total (1, 2)))`，再写 `n = 5`，不是环。
 - `impl` 的方法用到的，`@junction` 和 `@convert` 的函数体用到的，用到这个 `impl`、这个交接或转换的地方都用到：那里调用的方法或运算符、`print`、内置函数、别的函数、`@derive` 造出的 `impl`。文本里没有名字说出这种用法，由类型检查找出，错误是那一步的：`(impl (eq box) (def (== a b) n == n))` 之后写 `(print ((box 1) == (box 1)))`，再写 `n = 0`，报 `(print ((box 1) == (box 1))) reads n before it is defined`。程序的值在它的各步都运行完以后才写出。
-- 全局变量的定义和函数体在它们所在的位置检查，这时写在它们上面、函数体却用到下面才定义的全局变量的 `@junction` 或 `@convert` 还没读入。有一个在那里合适时，错误说出它和那个变量：有 `(def @convert (one x) (list.take n (list.one x)))` 和 `(def (tl l:[num]) l)` 时，`n = 1` 之前的 `m = (tl 3)` 报 `m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item`。
+- `@junction` 或 `@convert` 下面的各项都可以用它，不管它的函数体用到什么，后面才定义的函数和全局变量也可以：有 `(def @convert (one x) (h x))` 和 `(def (tl l:[num]) l)` 时，`m = (tl 3)` 和 `(def (u x:num) (tl x))` 可以写在 `(def (h x) (list.one x))` 上面。`h` 读 `n` 时，`n = 1` 写在 `u` 下面也对；`n = 1` 上面用到 `one` 的一步是上一条的错误：`m = (tl 3) reads n before it is defined`。
+  - 函数体用到的，直接用到或经过函数、全局变量的定义用到，不用这个 `@junction` 或 `@convert`，也不用它下面那些函数体用到了文本里第一个这类定义之后才定义的东西的：否则两者互相用到。那里的 `(def (h x) (list.take (list.length (tl 3)) (list.one x)))` 报 `def (h x): tl takes l:[num]; 3 gives num`。
+  - `import` 在它上面的语句和全局变量的定义之后读。函数体用到 `import` 下面的函数或变量时，`import` 上面的先于两者读：那里一个要用这个 `@convert` 的定义是错误，并说出该移动什么，如 `m = (tl 3) takes @convert one, which uses what is defined below the import at prog.tn:4:1: write that import before this item`。
 
 **不带 `@inline` 的 `def` 按全名是全局的，调用时才取定义**
 

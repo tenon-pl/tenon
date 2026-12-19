@@ -76,7 +76,7 @@ o = (list.index 5 l)                            # num?，none
 
 - 一步读它自己定义的名字：`n = n * 2 reads n, the name it defines`（`m.n = n * 2`，模块 `m` 里有 `n = 2`）
 - 一步读一个定义在它之后执行的变量：替换的定义在被替换的位置执行，所以模块 `m` 里有 `p = 1`，接着是 `q = 2` 时，`m.p = q * 2` 报 `p = q * 2 reads q before it is defined`
-- 一项那里合适的 `@junction` 或 `@convert` 用到这一项下面才定义的全局变量：`m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
+- `import` 上面一个全局变量的定义，`@junction` 或 `@convert` 在那里合适，函数体却用到这个 `import` 下面的东西：`m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item`，用到函数时是 `m = (tl 3) takes @convert one, which uses what is defined below the import at prog.tn:4:1: write that import before this item`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
 - 没有定义过的变量是未知的名字：`(print keep2)` 报 `unknown name keep2; did you mean keep?`
 - 两项经由全局变量互相用到，如 `(def (f n:num) n + x)` 之后的 `x = (f 1)`：`this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other`（《[函数定义](functions_cn.md#redefinition-recursion)》 第 6 节）
 

@@ -149,6 +149,14 @@ pub(crate) fn define(i: usize) {
     });
 }
 
+/// Takes back the last `define`, that of the variable of the full name `f`.
+pub(crate) fn undefine(f: Full) {
+    crate::parse::names::parsed_mut(|p| {
+        p.vars.truncate(p.vars.len() - 1);
+        p.space.undefine(f.module, f.name);
+    });
+}
+
 /// The position of the variable of the full name `f`, given one when it has
 /// none, and recorded as defined by the parse under way.
 pub(crate) fn global_slot(f: Full) -> usize {

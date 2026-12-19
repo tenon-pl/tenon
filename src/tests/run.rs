@@ -747,3 +747,27 @@ fn the_tests_of_a_case_grow_with_its_branches() {
     let (one, two) = (cases(40), cases(80));
     assert!(one > 0 && two * 10 <= one * 21, "{one} then {two}");
 }
+
+#[test]
+fn the_order_of_items_goes_by_each_use_a_bounded_number_of_times() {
+    super::install();
+    // Every definition of a variable is needed by the first item and reads the value before it.
+    let source = |n: usize| {
+        let mut items = vec!["(def @convert (one x) (h0 x))".to_string(), "(def (tl l:[num]) l)".into(), "(def @junction (apply step x) (step x))".into(), "(def (inc x:num) x + 1)".into()];
+        for i in 0..n {
+            items.extend([format!("(def (u{i} x:num) (tl x))"), format!("{i}"), format!("n{i} = inc"), format!("k{i} = 1")]);
+        }
+        items.extend((0..n).map(|i| format!("(def (h{i} x) (list.take (n{i} + k{i}) ({} x)))", if i + 1 < n { format!("h{}", i + 1) } else { "list.one".into() })));
+        items.push("(print (u0 3))".into());
+        items.join("\n")
+    };
+    let uses = |n: usize| {
+        let before = crate::parse::source::ORDERED.get();
+        let p = passes(&source(n));
+        let uses = crate::parse::source::ORDERED.get() - before;
+        execute(&p, &Options::default()).unwrap();
+        uses
+    };
+    let (one, two) = (uses(50), uses(100));
+    assert!(two * 10 <= one * 21, "{one} then {two}");
+}

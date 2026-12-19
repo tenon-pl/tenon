@@ -509,13 +509,13 @@ n = 1
 # expect stderr: [3]
 
 # ---
-# An item whose types are told where it stands names the one it would take.
+# So with the definition of a variable and with a function that one calls, whose types are told before it.
 (def @convert (one x) (list.take n (list.one x)))
 (def (tl l:[num]) l)
 m = (tl 3)
 n = 1
 
-# expect error: 4:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 4:1: m = (tl 3) reads n before it is defined
 
 # ---
 (def @junction (apply step x) (step (x + n)))
@@ -523,7 +523,7 @@ n = 1
 m = (3 |> inc)
 n = 1
 
-# expect error: 3:11: m = (3 |> inc) takes @junction apply, which uses n before it is defined: define n before this item
+# expect error: 3:1: m = (3 |> inc) reads n before it is defined
 
 # ---
 (def @convert (one x) (list.take n (list.one x)))
@@ -531,7 +531,7 @@ n = 1
 m:[num] = 3
 n = 1
 
-# expect error: 3:11: m:[num] = 3 takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 3:1: m:[num] = 3 reads n before it is defined
 
 # ---
 (def @convert (one x) (list.take n (list.one x)))
@@ -540,7 +540,7 @@ n = 1
 m = (u 3)
 n = 1
 
-# expect error: 3:20: def (u x) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 4:5: m = (u 3) reads n before it is defined
 
 # ---
 (def @convert (one x) (list.take n (list.one x)))
@@ -551,7 +551,7 @@ n = 1
 (print (mm (q1 1)))
 n = 1
 
-# expect error: 5:43: def (mm x) in (impl (tr q)) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 6:8: (print (mm (q1 1))) reads n before it is defined
 
 # ---
 # Through a function,
@@ -561,7 +561,7 @@ n = 1
 m = (tl 3)
 n = 1
 
-# expect error: 5:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 5:1: m = (tl 3) reads n before it is defined
 
 # ---
 # or by assigning it.
@@ -570,7 +570,7 @@ n = 1
 m = (tl 3)
 n = 1
 
-# expect error: 4:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 4:1: m = (tl 3) assigns n before it is defined
 
 # ---
 # Where both a @junction and a @convert are, it names the first.
@@ -581,10 +581,10 @@ m = (3 |> tl)
 o = 2
 n = 1
 
-# expect error: 5:11: m = (3 |> tl) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 5:1: m = (3 |> tl) reads o before it is defined
 
 # ---
-# Only one that fits is named.
+# Only what the one that fits uses is read.
 (def @convert (one x) (list.take n (list.one x)))
 (def (tl l:[num]) l)
 (def @junction (apply step x) (step (x + o)))
@@ -593,19 +593,19 @@ m = (3 |> inc)
 o = 2
 n = 1
 
-# expect error: 6:11: m = (3 |> inc) takes @junction apply, which uses o before it is defined: define o before this item
+# expect error: 6:1: m = (3 |> inc) reads o before it is defined
 
 # ---
-# Another error in the item does not hide it.
+# Another error in the item comes first.
 (def @convert (one x) (list.take n (list.one x)))
 (def (tl l:[num]) l)
 m = ((tl 3), ("a" + 1))
 n = 1
 
-# expect error: 4:10: m = ((tl 3), ("a" + 1)) takes @convert one, which uses n before it is defined: define n before this item
+# expect error: 4:21: m = ((tl 3), ("a" + 1)): "a" + 1 has operands of two types: text and num
 
 # ---
-# One that does not fit, and one written after the item, are not named.
+# One that does not fit, and one written after the definition of a variable, are not taken.
 (def @convert (one x) (list.take n (list.one x)))
 (def (tl l:[text]) l)
 m = (tl 3)
@@ -620,6 +620,247 @@ m = (tl 3)
 n = 1
 
 # expect error: 2:9: m = (tl 3): tl takes l:[num]; 3 gives num
+
+# ---
+# What a @junction or a @convert uses may be defined below the items that take it: a function,
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+m = (tl 3)
+(print (tl 4) (u 5) m)
+(def (h x) (list.one x))
+
+# expect stderr: [4] [5] [3]
+
+# ---
+(def @junction (apply step x) (ap step x))
+(def (inc x:num) x + 1)
+(def (u x:num) x |> inc)
+m = (3 |> inc)
+(print (4 |> inc) (u 5) m)
+(def (ap step x) (step x))
+
+# expect stderr: 5 6 4
+
+# ---
+# one that others call, also each other,
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+(def (u x:num) (v x 1))
+(def (h x) (h1 x 2))
+(def (v x:num k:num) (if (k == 0) (tl x) (u2 x (k - 1)) 0))
+(def (u2 x:num k:num) (v x k))
+(def (h1 x k:num) (h2 x (k == 0)))
+(def (h2 x c:num) (if c (list.one x) (h1 x 0) 0))
+m = (tl 3)
+(print (u 5) m)
+
+# expect stderr: [5] [3]
+
+# ---
+# a global variable,
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+(trait (tr a) (mm x:a) [num])
+(type q <q1: num>)
+(impl (tr q) (def (mm x) (case (q1 k) (tl k) x)))
+(def @inline (w x) (tl x))
+n = 1
+(print (u 3) (mm (q1 4)) (w 5))
+
+# expect stderr: [3] [4] [5]
+
+# ---
+# one a function uses, whose definition calls a function and reads another variable.
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+(def (h x) (list.take n (list.one x)))
+k = 1
+(def (inc x:num) x + 1)
+n = (inc k)
+(print (u 3))
+
+# expect stderr: [3]
+
+# ---
+# The steps run in the order of the text: those above the definition that use no such function are right.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+(def (inc x:num) x + 1)
+(print "a" (inc 1))
+k = (inc 2)
+(def (seen x:num) (print "seen" x))
+(seen k)
+n = k
+(print (u 3) n)
+
+# expect stderr: a 2
+# expect stderr: seen 3
+# expect stderr: [3] 3
+
+# ---
+# The definition reads the value the statements above it leave,
+(def @junction (apply step x) (step x))
+(def @convert (one x) (list.take n (list.one x)))
+(def (inc x:num) x + 1)
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+6
+n = inc
+(print (u 3) n)
+
+# expect stderr: [3] 7
+# expect value: 6
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def @junction (apply step x) (step x))
+(def (inc x:num) x + 1)
+(def (tl l:[num]) l)
+6
+o = inc
+n = (inc o)
+(def (u x:num) (tl x))
+(print (u 3) n o)
+
+# expect stderr: [3] 8 7
+# expect value: 6
+
+# ---
+# or a local variable they bind.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+2 |> x = 1
+n = x
+(print (u 3))
+
+# expect stderr: [3]
+# expect value: 2
+
+# ---
+# Its name is none above it,
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(print n)
+n = 1
+
+# expect error: 4:8: unknown name n
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+m = (2 + n)
+n = 1
+
+# expect error: 3:10: m = (2 + n): unknown name n
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+2 |> n = 3
+n = 1
+
+# expect error: 4:1: n = 1: n is a local variable of the statements before; NAME = VALUE defines a global variable
+
+# ---
+# where that of an opened module is meant.
+(import imports.again)
+(def @convert (one x) (list.take keep (list.one x)))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+(print keep)
+m = keep
+keep = 1
+(print (u 3) keep m imports.again.keep)
+
+# expect stderr: 7
+# expect stderr: [3] 1 7 7
+
+# ---
+# A literal is of the type the text gives it there.
+(import toy)
+(type t <a: num>)
+(def @convert (mk x) (h x))
+(def (of y:t) (case (a n) n y))
+m = (of 3)
+(literal integer w toy.sym_of)
+(def (h x) (a (x + (list.length [1w]))))
+(print m)
+
+# expect stderr: 4
+
+# ---
+# One that another needs is seen where the other is.
+(def @convert (one x) (h x))
+(def @convert (some x) (mk x))
+(def (tl l:[num]) l)
+(def (to o:num?) o)
+(def (u x:num) ((tl x), (to x)))
+(def (mk x) (opt.some x))
+(def (h x) (list.one x))
+(print (u 3))
+
+# expect stderr: ([3], 3)
+
+# ---
+# The definition of a variable that one needs takes one that needs nothing.
+(def @convert (one x) (list.take n (list.one x)))
+(def @junction (apply step x) (step x))
+(def (inc x:num) x + 1)
+(def (tl l:[num]) l)
+n = (2 |> inc)
+(print (tl n))
+
+# expect stderr: [3]
+
+# ---
+# What one uses takes none of those below the ones above it: the two would use each other.
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+(def (h x) (list.take (list.length (tl 3)) (list.one x)))
+
+# expect error: 4:40: def (h x): tl takes l:[num]; 3 gives num
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+n = (list.length (tl 3))
+
+# expect error: 3:22: n = (list.length (tl 3)): tl takes l:[num]; 3 gives num
+
+# ---
+# So with what stands above an import that gives names to what it uses.
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+m = (tl 3)
+(import imports.again)
+(def (h x) (list.one x))
+
+# expect error: 4:9: m = (tl 3) takes @convert one, which uses what is defined below the import at <test>:5:1: write that import before this item
+
+# ---
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+(import imports.again)
+m = (tl 3)
+(def (u x:num) (tl x))
+(def (h x) (list.take keep (list.one x)))
+(print m (u 4))
+
+# expect stderr: [3] [4]
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+m = (tl 3)
+(import imports.again)
+n = 1
+
+# expect error: 3:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
 
 # ---
 # An impl counts wherever the text writes it: for the definition of a global variable,

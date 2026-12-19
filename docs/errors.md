@@ -76,7 +76,7 @@ These are errors at check time, whether the step reads the name directly or in t
 
 - A step reads the name it defines itself: `n = n * 2 reads n, the name it defines` (`m.n = n * 2`, where the module `m` has `n = 2`)
 - A step reads a variable whose definition runs after it: a replacing definition runs at the position of the one it replaces, so where a module `m` has `p = 1` and then `q = 2`, `m.p = q * 2` reports `p = q * 2 reads q before it is defined`
-- An item that a `@junction` or a `@convert` would fit whose body uses a global variable defined below the item: `m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item` ([Function definitions](functions.md#redefinition-recursion) section 6)
+- The definition of a global variable above an `import` that a `@junction` or a `@convert` would fit whose body uses something below that `import`: `m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item`, or of a function `m = (tl 3) takes @convert one, which uses what is defined below the import at prog.tn:4:1: write that import before this item` ([Function definitions](functions.md#redefinition-recursion) section 6)
 - A variable never defined is an unknown name: `(print keep2)` reports `unknown name keep2; did you mean keep?`
 - Two items that use each other through a global variable, as `x = (f 1)` after `(def (f n:num) n + x)`: `this item uses the item at prog.tn:1:1, which uses it: only functions (def without @inline) may use each other` ([Function definitions](functions.md#redefinition-recursion) section 6)
 

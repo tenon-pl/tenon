@@ -59,6 +59,10 @@ pub struct Space {
     pub(crate) at: Place,
     /// The number the next text read is given.
     pub(crate) next_text: usize,
+    /// The variables defined by an item read ahead of some above it, with the place of that item among those
+    /// of its text; one past `held_from` is no name.
+    pub(crate) held: FastMap<Full, usize>,
+    pub(crate) held_from: usize,
 }
 
 /// A tag: its alias, its place in it, and the place of the item that defines them.
@@ -207,6 +211,8 @@ impl Default for Space {
             opened_at: Vec::new(),
             at: (usize::MAX, 0),
             next_text: 0,
+            held: FastMap::default(),
+            held_from: usize::MAX,
         }
     }
 }
@@ -422,9 +428,19 @@ impl Space {
         })
     }
 
+    /// Whether a definition read gives the module `m` the name `n`.
+    fn defines(&self, m: Sym, n: Sym) -> bool {
+        self.defined.get(&n).is_some_and(|ms| ms.contains(&m)) && !self.holds(m, n)
+    }
+
+    /// Whether `m.n` is a variable defined below the item read (`held`).
+    fn holds(&self, m: Sym, n: Sym) -> bool {
+        self.held_from != usize::MAX && self.held.get(&Full::new(m, n)).is_some_and(|k| *k > self.held_from)
+    }
+
     /// Whether the module `m` has the name `n`: a built-in declared there, or a definition.
     pub fn has(&self, m: Sym, n: Sym) -> bool {
-        self.defined.get(&n).is_some_and(|ms| ms.contains(&m)) || self.is_loaded(m) && crate::host::builtins::modules_of(n).contains(&m)
+        self.defines(m, n) || self.is_loaded(m) && crate::host::builtins::modules_of(n).contains(&m)
     }
 
     /// Whether this is the space of a program that has imported, defined and declared nothing yet,
@@ -445,6 +461,14 @@ impl Space {
         RESOLVED.with(|r| r.borrow_mut().forget(m, n));
         if !self.defined.get(&n).is_some_and(|ms| ms.contains(&m)) {
             std::sync::Arc::make_mut(&mut self.defined).entry(n).or_default().push(m);
+        }
+    }
+
+    /// Takes back `define` of `n` by `m`, the last one.
+    pub(crate) fn undefine(&mut self, m: Sym, n: Sym) {
+        RESOLVED.with(|r| r.borrow_mut().forget(m, n));
+        if let Some(ms) = std::sync::Arc::make_mut(&mut self.defined).get_mut(&n) {
+            ms.retain(|o| *o != m);
         }
     }
 
@@ -602,7 +626,7 @@ impl Space {
         let defined = self.defined.get(&n).map_or(&[][..], Vec::as_slice);
         let built = crate::host::builtins::modules_of(n);
         let any = !defined.is_empty() || !built.is_empty();
-        self.first(move |m| any && (defined.contains(&m) || built.contains(&m) && self.is_loaded(m)))
+        self.first(move |m| any && (defined.contains(&m) && !self.holds(m, n) || built.contains(&m) && self.is_loaded(m)))
     }
 
     /// Whether a module seen here has `n`.
@@ -652,7 +676,7 @@ impl Space {
     /// The names of the module `m`, built in or defined, in the order of their texts.
     fn members(&self, m: Sym) -> Vec<Sym> {
         let mut out: Vec<Sym> = crate::host::builtins::all().iter().filter(|s| m == s.module.as_str() && !s.is_op()).map(|s| s.name).collect();
-        out.extend(self.defined.iter().filter(|(_, ms)| ms.contains(&m)).map(|(n, _)| *n));
+        out.extend(self.defined.iter().filter(|(n, ms)| ms.contains(&m) && !self.holds(m, **n)).map(|(n, _)| *n));
         out.sort_by(|a, b| a.as_str().cmp(b.as_str()));
         out
     }

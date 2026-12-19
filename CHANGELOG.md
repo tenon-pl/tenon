@@ -26,8 +26,10 @@
   the program may call each other, and an item between two definitions of an `@inline` function of another module
   takes the one before it also where it reads a global variable defined later.
 - A global variable that only a definition of another module's function reads is no longer reported as never read.
-- An item that a `@junction` or a `@convert` above it would fit, whose body uses a global variable defined below the
-  item, is an error that names both; it was the type error of an item that none fits.
+- The items below a `@junction` or a `@convert` take it also where its body uses a function or a global variable
+  defined below them, which was the type error of an item that none fits. A step above the definition of a variable
+  that such a body reads is the error of one that reads it before it is defined. What a body uses takes neither it
+  nor one below it whose body uses something defined below the first one.
 - What a type needs of the implementations is looked up once for each trait and type: where the `impl`s for `(box a)`
   of two traits each need both of `a`, every level of a nested type doubled the time to check, run and compile.
 - An `impl` written after the definition of a global variable that needs it counts for it, as for a statement.
