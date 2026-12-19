@@ -597,7 +597,12 @@ Where a name written without a module is a function of several opened modules, t
   3. First count those that fit with no `@convert` and no `@junction`. Where none does, count those that fit with at most one `@convert` for each argument and the value before handed on by a `@junction` (sections 3.2 and 3.3).
   4. The use is the one left among the first of these that has any. It is decided as soon as only one is left; one that does not fit stays out.
 - A written argument that reads no value, a variable or a call with all its arguments written (`t`, `(wrap n)`), is tried by what it gives: a parameter that takes a value takes that value, and one that takes a function takes the function that gives it, whatever that function is given (section 8). So with `(def (wrap n:num) n > 0)`, `(filter (wrap n))` fits `list.filter`, whose `c:a->num` the `num` fits, and not a `filter` of a `text`, in a `def` as at the top level. An argument that reads the value it is given, as `(index 0)` or `(id > 1)`, or the name of a function alone, is tried once the place it goes to is known.
-- `where` rules nothing out: what a function needs of the implementations is looked up once the types are decided, as for any call.
+- A function with a `where` ([Traits and impls](traits.md#constraints) section 3) does not fit where the types known so far, those of step 3 each time, tell that an impl it needs cannot be there:
+  - A type made by a known constructor has no impl of the trait: a function type, a list for `ord`, a type definition without one. So `(min [3, 1, 2])` is `list.min`: `num.min (x:a y:a) a where a: ord` would take a list for `x`. This holds whatever the parts still unknown are: no `[a]` has `ord`.
+  - Or it has one, which needs an impl of its parts that cannot be there in the same way: `[t]` has `eq` only where `t` does.
+  - A type not known yet, or a type variable of a signature, which can have the constraint, rules nothing out.
+  - Every `impl` that the source text writes counts, before the use or after it. What an `impl` of the same text needs of the parameters of its type is told only once the text is read ([Traits and impls](traits.md#when) section 4), so that rules nothing out; what a `@derive` needs is told by the type.
+  - Nothing else about the impls counts: where several functions are left, each with its impls there, it is an error as below.
 - Several still left once all the types are known is an error that names them: nothing is chosen by the order of the modules, by the module or by which is more specific.
 - It is decided within the item, or the group of `def`s that call each other (section 3.5), by the types of all of it. A `def` that uses such a name is never itself one of several: what nothing in its group tells is an error that asks for a type or a full name.
 - While it waits, a value of unknown type does not take the type of a parameter of one of these functions (section 3.5): only the types decide.
@@ -625,10 +630,19 @@ xs |> min              # the first: a list is no tuple (a, a)
 (print (min xs))       # the first: with no value before, the second is a function, and print takes none
 ```
 
+std's `list.min (l:[a]) a? where a: ord` and `num.min (x:a y:a) a where a: ord` are two such functions, which every program opens:
+
+```tenon
+x = (min [3, 1, 2])              # num.min needs ord for a list, so list.min: some 1
+(def (least l:[_]) (min l))      # (least l:[a]) a? where a: ord
+(def (both f) (min f))           # error: def (both f): min is ... here, and the types do not tell which: write one of them, or f:TYPE
+```
+
 **Errors**
 
 - `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`: `(def (f x) (length x))` after `(import text)`; the uses of `f` do not count.
 - `wide fits none of its functions here: m.wide (x:num) [num] takes x:num, and it gets [num]; n.wide (x:text) [text] takes x:text, and it gets [num]`: `(wide [1])`; one reason for each, four at most, then how many others.
+- `min fits none of its functions here: list.min (l:[a]) a? where a: ord needs ord, and t has no ord; num.min (x:a y:a) a where a: ord needs ord, and [t] has no ord`: `x = (min l)`, `l` a list of a `(type t <a: num>)` without `ord`. The type named is the one without the impl, which may be a part of what the function takes. Where a function is chosen before the type is known, as it is the only one left, the error is that of its full name: `list.min: t has no ord: write (impl (ord t) ...)`.
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
 - `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`: `(sym "a") |> wide`
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m` ([Names and modules](modules.md#lookup) section 4).

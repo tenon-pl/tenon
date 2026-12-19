@@ -308,6 +308,7 @@ impl Compiled {
             for o in &owners {
                 o.wheres.set_pending(false);
             }
+            impls.iter().for_each(|i| i.set_pending(false));
             r.map_err(|e| e.map(crate::types::settled_text))
         })
     }
@@ -399,8 +400,10 @@ impl Compiled {
             Some(ItemWord::Extern) => return Err(NO_EXTERN.into()),
             Some(ItemWord::Def) => return self.form(item, toks, defs, lets),
             Some(ItemWord::Type) => {
-                let derived = crate::types::sums::item(item, toks, defs, lets.registered())?;
-                lets.impls.extend(derived);
+                for i in crate::types::sums::item(item, toks, defs, lets.registered())? {
+                    i.set_pending(true);
+                    lets.impls.push(i);
+                }
                 return Ok(());
             }
             Some(ItemWord::Trait) => return crate::types::traits::trait_item(item, toks, defs, lets.registered()),
@@ -481,6 +484,7 @@ impl Compiled {
             }
             lets.owe(o);
         }
+        r.imp.set_pending(true);
         lets.impls.push(r.imp);
         Ok(())
     }
@@ -1054,6 +1058,66 @@ struct Source {
     /// A copy of a part of a source, at no position.
     copy: bool,
     lines: std::sync::OnceLock<Lines>,
+    impls: std::sync::OnceLock<ImplHeads>,
+}
+
+/// The heads of the `impl`s a text writes, and the types and traits it defines, each with its place among
+/// the items.
+#[derive(Clone, Default)]
+struct ImplHeads {
+    /// By the names of the trait and of the type without a module, the type's empty where it is written by a
+    /// notation.
+    heads: FastMap<(Sym, Sym), Vec<ImplHead>>,
+    types: FastMap<Sym, usize>,
+}
+
+/// The place of an `impl`, and its trait and type as written.
+#[derive(Clone)]
+struct ImplHead {
+    at: usize,
+    tr: Sym,
+    ty: Sym,
+}
+
+impl ImplHeads {
+    fn of(text: &str) -> ImplHeads {
+        let mut out = ImplHeads::default();
+        for (k, (_, item)) in items_of(text).unwrap_or_default().into_iter().enumerate() {
+            match item_word(item) {
+                Some(ItemWord::Impl) => {
+                    let head = crate::types::traits::impl_head_part(item);
+                    let read = lex(head).and_then(|toks| super::reader::impl_head(&toks, head));
+                    if let Ok((_, tr, ty)) = read {
+                        let short = |w: Sym| super::names::split_sym(w).map_or(w, |(_, n)| n);
+                        let inner = ty.strip_prefix('(').map_or(ty.as_str(), |t| t.trim_start());
+                        let named = inner.split(|c: char| c.is_whitespace() || c == ')').next().filter(|w| w.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.'));
+                        let name = named.map_or(Sym::EMPTY, |w| short(Sym::of(w)));
+                        out.heads.entry((short(tr), name)).or_default().push(ImplHead { at: k, tr, ty });
+                    }
+                }
+                Some(ItemWord::Type | ItemWord::Trait) => {
+                    for d in lex(item).map(|toks| Once::of(item, &toks)).unwrap_or_default() {
+                        if let Once::Type(f) = d {
+                            out.types.insert(f.name, k);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+/// Whether the source text being read writes an `impl`, read yet or not, of the trait `tr` for the type `ty`,
+/// which `is` tells of those as written. One after a type or trait of the same name that the text defines is
+/// of that, which may not be read yet.
+pub(crate) fn writes_impl(is: impl Fn(Sym, Sym) -> bool, tr: Full, ty: Full) -> bool {
+    let Some(text) = READING.with_borrow(|r| r.clone()) else { return false };
+    let all = text.0.impls.get_or_init(|| ImplHeads::of(&text));
+    let own = super::names::own();
+    let hidden = |w: Sym, f: Full, k: usize| f.module != own && super::names::split_sym(w).is_none() && all.types.get(&f.name).is_some_and(|j| *j < k);
+    [ty.name, Sym::EMPTY].iter().filter_map(|n| all.heads.get(&(tr.name, *n))).flatten().any(|h| !hidden(h.tr, tr, h.at) && !hidden(h.ty, ty, h.at) && is(h.tr, h.ty))
 }
 
 /// Where the lines of a text start, and its bytes that continue a character, each in increasing order.
@@ -1065,12 +1129,12 @@ struct Lines {
 
 impl Text {
     fn of(text: std::borrow::Cow<'static, str>) -> Text {
-        Text(std::sync::Arc::new(Source { text, name: None, copy: false, lines: Default::default() }))
+        Text(std::sync::Arc::new(Source { text, name: None, copy: false, lines: Default::default(), impls: Default::default() }))
     }
 
     /// A text made by the language, at no position.
     pub(crate) fn made(text: String) -> Text {
-        Text(std::sync::Arc::new(Source { text: std::borrow::Cow::Owned(text), name: None, copy: true, lines: Default::default() }))
+        Text(std::sync::Arc::new(Source { text: std::borrow::Cow::Owned(text), name: None, copy: true, lines: Default::default(), impls: Default::default() }))
     }
 
     /// The text named `name`, as its positions are written; a path's separators are `/` on every

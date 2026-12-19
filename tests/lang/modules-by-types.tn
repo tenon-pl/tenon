@@ -401,8 +401,8 @@ names |> length |> print
 # expect value: 3
 
 # ---
-# What a function needs of the implementations rules it out nowhere: once chosen it is looked up
-# as for any call.
+# One left is the use as soon as it is the only one, before the elements of the list tell that they
+# have no show; a list known before rules both out.
 (import imports.flow)
 (import imports.pick_a)
 (import imports.pick_b)
@@ -410,6 +410,15 @@ names |> length |> print
 (print (desc [inc1]))
 
 # expect error: 7:9: imports.pick_a.desc: num->num has no show: function values have no impls
+
+# ---
+(import imports.flow)
+(import imports.pick_a)
+(import imports.pick_b)
+l = [inc1]
+(print (desc l))
+
+# expect error: 5:9: desc fits none of its functions here: imports.pick_a.desc (l:[a]) [text] needs show, and num->num has no show; imports.pick_b.desc (x:num) text takes x:num, and it gets [num->num]
 
 # ---
 # The example of docs/evaluation.md section 3.7.
@@ -450,3 +459,181 @@ also:[num]->[num] = (v 1)
 (def (g n:num) (filter (f64 n)))
 
 # expect error: 3:17: def (g n): filter fits none of its functions here: list.filter (c:a->num l:[a]) [a] takes c:a->num, and it gets f64; imports.pick_c.filter (s:text) text takes s:text, and it gets f64
+
+# ---
+# A function that needs an implementation that the type has none of is none of them: pick_d's tally and
+# held need mass, which num and lists have, and pick_e's need ord and show.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(print (tally ["a"]) (tally [[1], [2, 3]]) (held (some "a")) (list.map tally [["a"]]))
+(def (f l:[text]) l |> tally)
+(def (g l) (tally l) + (list.length (list.concat l ["c"])))
+(print (f ["a", "b"]) (g ["c"]))
+
+# expect stderr: 101 6 101 [101]
+# expect stderr: 102 103
+# expect signature g: (g l:[text]) num
+
+# ---
+# num has both, so nothing tells which.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(print (tally [1]))
+
+# expect error: 5:9: tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+
+# ---
+# Nor does a type variable, which can have the constraint.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(def (f l:[_]) (tally l))
+
+# expect error: 5:17: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+
+# ---
+# The type has no mass where what it holds has none, and lists have no ord.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+l = [["a"]]
+(print (tally l))
+
+# expect error: 6:9: tally fits none of its functions here: imports.pick_d.tally (l:[a]) num needs mass, and text has no mass; imports.pick_e.tally (l:[a]) num needs ord, and [text] has no ord
+
+# ---
+# An impl of the program counts wherever it is written: after the uses,
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type t <a: num>)
+(def (f l:[t]) (tally l))
+l = [(a 1)]
+(print (tally l) (f [(a 2)]) (held (some (a 3))) (l |> tally))
+(impl (mass t) (def (mass_of x) (case (a v) v * 10 x)))
+
+# expect stderr: 10 20 30 10
+
+# ---
+# and before them.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type t <a: num>)
+(impl (mass t) (def (mass_of x) (case (a v) v * 10 x)))
+(def (f l:[t]) (tally l))
+l = [(a 1)]
+(print (tally l) (f [(a 2)]) (held (some (a 3))) (l |> tally))
+
+# expect stderr: 10 20 30 10
+
+# ---
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type t <a: num>)
+(def (f l:[t]) (tally l))
+
+# expect error: 5:17: def (f l): tally fits none of its functions here: imports.pick_d.tally (l:[a]) num needs mass, and t has no mass; imports.pick_e.tally (l:[a]) num needs ord, and t has no ord
+
+# ---
+# What an impl needs of the parameters of its type is told once its source is read, so in that source
+# it rules nothing out, whether written after the use
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type (w a) <w: a>)
+(def (f l:[(w text)]) (tally l))
+(print (f [(w "a")]))
+(impl (mass (w a)) (def (mass_of x) (case (w v) (mass_of v) x)))
+(impl (ord (w a)) (def (< x y) 0) (def (<= x y) 1))
+
+# expect error: 7:24: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+
+# ---
+# or before it.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type (w a) <w: a>)
+(impl (mass (w a)) (def (mass_of x) (case (w v) (mass_of v) x)))
+(impl (ord (w a)) (def (< x y) 0) (def (<= x y) 1))
+(def (f l:[(w text)]) (tally l))
+(print (f [(w "a")]))
+
+# expect error: 8:24: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+
+# ---
+# In a later source it does.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type (w a) <w: a>)
+(impl (mass (w a)) (def (mass_of x) (case (w v) (mass_of v) x)))
+(impl (ord (w a)) (def (< x y) 0) (def (<= x y) 1))
+# --- later text
+(def (f l:[(w text)]) (tally l))
+(print (f [(w "a")]))
+
+# expect stderr: 101
+
+# ---
+# What a derived one needs is known from the type: here that the function has ord.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type @derive ord (w a) <w: (a, num)>)
+(type @derive ord (v a) <v: (w a) | more: ((v a), num)>)
+(impl (mass (v a)) (def (mass_of x) 7))
+(def (inc n:num) n + 1)
+(def (f l:[(v (num->num))]) (tally l))
+(print (f [(v (w (inc, 1)))]))
+
+# expect stderr: 7
+
+# ---
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(type @derive ord (w a) <w: (a, num)>)
+(impl (mass (w a)) (def (mass_of x) 7))
+(def (f l:[(w num)]) (tally l))
+
+# expect error: 6:23: def (f l): tally is imports.pick_d.tally (l:[a]) num or imports.pick_e.tally (l:[a]) num here, and the types do not tell which: write one of them
+
+# ---
+# An impl is of the type it names: here of the program's own opt, not of X?, which is std's and has show.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(def (f o:text??) (held o))
+(type (opt a) <nothing | just: a>)
+(impl (mass (opt a)) (def (mass_of x) 1))
+(print (f (some (some "x"))))
+
+# expect stderr: 101
+
+# ---
+# So it is with the types that a @convert or a @junction gives, where none fits as it is: text has no
+# mass.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+(def (f x:text) x |> held)
+(def (g x:text) x |> (held + 1))
+(print (held "a") (tally "a") (f "a") (g "a"))
+(print ("a" |> held) ("a" |> tally) ([(1, 2), (4, 3)] |> min))
+
+# expect stderr: 101 101 101 102
+# expect stderr: 101 101 (1, 2)
+
+# ---
+# Chosen by that, the function is read as its full name is.
+(import imports.flow)
+(import imports.pick_d)
+(import imports.pick_e)
+[["a"], ["b"]] |> tally
+
+# expect error: 5:19: imports.pick_e.tally gets [[text]] by @junction apply and @junction map alike: write (imports.pick_e.tally X), X the whole [[text]]

@@ -663,7 +663,7 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 <summary>Details</summary>
 
 - The Rust code is in `tenon_std::list`; `fold` takes `Step<(B, A), B>`, the tuple of the two parameters of its function (section 1.2).
-- `list.min` and `list.max` take one parameter and `num.min` and `num.max` two, so `(min [3, 1])` is the list's and `(min 3 1)` num's; `xs |> min`, where the list fills the missing parameters, is the list's too, since a list is no pair. In a `def` whose parameter has no written type, `(min l)` is an error that asks for the type or the full name.
+- `list.min` and `list.max` take one parameter and `num.min` and `num.max` two, so `(min 3 1)` is num's. `(min [3, 1])` is the list's wherever it is written, since `num.min` would need `ord` for a list, and so is `xs |> min`, where the list fills the missing parameters. In a `def` whose parameter has no written type, `(min l)` is an error that asks for the type or the full name.
 
 **Errors**
 

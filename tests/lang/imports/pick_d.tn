@@ -1,0 +1,7 @@
+# A trait, and functions that need it, of names that imports/pick_e.tn has too: what each needs tells
+# them apart (tests/lang/modules-by-types.tn).
+(trait (mass a) @pure (mass_of x:a) num)
+(impl (mass num) (def (mass_of x) x))
+(impl (mass [a]) (def (mass_of l) (list.sum (list.map mass_of l))))
+(def (tally l:[_]) (mass_of l))
+(def (held o:_?) (case (some v) (mass_of v) none 0 o))

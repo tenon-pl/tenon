@@ -234,7 +234,7 @@ fn deep_types_that_differ_inside() {
 
 /// The functions `(x:num) num` and `(x:text) text` of one name.
 fn two_functions() -> Vec<super::super::Choice> {
-    ["(num, num)", "(text, text)"].iter().map(|t| super::super::Choice { types: ty(t, &mut Vec::new()), left: 0, many: None, plain: vec![false], nothing: false }).collect()
+    ["(num, num)", "(text, text)"].iter().map(|t| super::super::Choice { types: ty(t, &mut Vec::new()), needs: Vec::new(), left: 0, many: None, plain: vec![false], nothing: false }).collect()
 }
 
 /// A use of a name of two functions on each step of a chain, each taking what the one before gives,

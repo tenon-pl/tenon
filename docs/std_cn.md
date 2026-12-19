@@ -663,7 +663,7 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 <summary>细节</summary>
 
 - Rust 代码在 `tenon_std::list`；`fold` 收 `Step<(B, A), B>`，是它的函数的两个参数的元组（第 1.2 节）。
-- `list.min`、`list.max` 有一个参数，`num.min`、`num.max` 有两个，所以 `(min [3, 1])` 是列表的，`(min 3 1)` 是 num 的；列表填缺的参数的 `xs |> min` 也是列表的，因为列表不是一对。参数没写类型的 `def` 里，`(min l)` 报错，要写类型或全名。
+- `list.min`、`list.max` 有一个参数，`num.min`、`num.max` 有两个，所以 `(min 3 1)` 是 num 的。`(min [3, 1])` 不管写在哪里都是列表的，因为 `num.min` 会要列表有 `ord`；列表填缺的参数的 `xs |> min` 也是列表的。参数没写类型的 `def` 里，`(min l)` 报错，要写类型或全名。
 
 **报错**
 

@@ -597,7 +597,12 @@ l |> (double + 1)          # [11, 15]：map
   3. 先算不经 `@convert`、不经 `@junction` 就合适的那些。一个都没有时，再算每个实参至多经一个 `@convert`、前面的值经 `@junction` 交过去就合适的那些（第 3.2、3.3 节）。
   4. 这处用法是第一个非空的那一层里剩下的那一个。只剩一个时立刻定下；不合适的一直排除在外。
 - 不读值的写出的实参，变量或写全了实参的调用（`t`、`(wrap n)`），按它给出的试：收值的参数收这个值，收函数的参数收给出这个值的函数，不管那个函数收到什么（第 8 节）。所以有 `(def (wrap n:num) n > 0)` 时，`(filter (wrap n))` 合 `list.filter`，`num` 合它的 `c:a->num`，不合 `text` 的 `filter`，在 `def` 里和顶层都一样。读它收到的值的实参，如 `(index 0)`、`(id > 1)`，或单独一个函数名，到它去的地方的类型知道了才试。
-- `where` 不排除任何一个：函数要的实现在类型定下后才找，和任何调用一样。
+- 带 `where` 的函数（《[trait 和实现](traits_cn.md#constraints)》 第 3 节），到此为止知道的类型（第 3 步每一级各自的类型）说明它要的某个 impl 不可能有时，就不合适：
+  - 已知的构造子造出的类型没有这个 trait 的 impl：函数类型，`ord` 的列表，没有写 impl 的类型定义。所以 `(min [3, 1, 2])` 是 `list.min`：`num.min (x:a y:a) a where a: ord` 的 `x` 会是一个列表。还不知道的部分是什么都一样：`[a]` 一律没有 `ord`。
+  - 或者有 impl，但它要的、组成部分的 impl 同样不可能有：`t` 有 `eq` 时 `[t]` 才有。
+  - 还不知道的类型，和签名里的类型变量（它可以带上约束），不排除任何一个。
+  - 这个源文本写的每个 `impl` 都算，写在用处之前或之后都一样。同一个文本里的 `impl` 对它的类型的参数要什么，读完整个文本才定（《[trait 和实现](traits_cn.md#when)》 第 4 节），所以不用来排除；`@derive` 要什么由类型说明。
+  - impl 的其他方面都不算：剩下几个、各自要的 impl 都有时，是下面的错误。
 - 类型都知道以后还剩几个，是错误，报错列出它们：不按模块的先后、不按模块、也不按哪个更具体来选。
 - 在一项里、或一组互相调用的 `def` 里（第 3.5 节），按其中全部的类型定下。用到这种名字的 `def` 本身不会成为几个之一：组里什么都说不出的，报错要写类型或全名。
 - 等着的时候，类型未知的值不取这些函数的参数的类型（第 3.5 节）：只由类型来定。
@@ -625,10 +630,19 @@ xs |> min              # 第一个：列表不是元组 (a, a)
 (print (min xs))       # 第一个：前面没有值，第二个是函数，而 print 不收函数
 ```
 
+std 的 `list.min (l:[a]) a? where a: ord` 和 `num.min (x:a y:a) a where a: ord` 就是这样两个函数，每个程序都打开它们：
+
+```tenon
+x = (min [3, 1, 2])              # num.min 要列表有 ord，所以是 list.min：some 1
+(def (least l:[_]) (min l))      # (least l:[a]) a? where a: ord
+(def (both f) (min f))           # 错误：def (both f): min is ... here, and the types do not tell which: write one of them, or f:TYPE
+```
+
 **报错**
 
 - `length is list.length (l:[a]) num or text.length (s:text) num here, and the types do not tell which: write one of them, or x:TYPE`：`(import text)` 后的 `(def (f x) (length x))`；`f` 的用法不算。
 - `wide fits none of its functions here: m.wide (x:num) [num] takes x:num, and it gets [num]; n.wide (x:text) [text] takes x:text, and it gets [num]`：`(wide [1])`；每个一条原因，至多四个，再写还有几个。
+- `min fits none of its functions here: list.min (l:[a]) a? where a: ord needs ord, and t has no ord; num.min (x:a y:a) a where a: ord needs ord, and [t] has no ord`：`x = (min l)`，`l` 是没有 `ord` 的 `(type t <a: num>)` 的列表。写出的是没有 impl 的那个类型，它可以是函数所收的类型的一部分。类型还不知道时就只剩一个、已经选定的，报的是写它全名时的错误：`list.min: t has no ord: write (impl (ord t) ...)`。
 - `pair fits none of its functions here: m.pair (x:num y:num) num takes 2 arguments, and it gets 3; n.pair (x:text) text takes 1 argument, and it gets 3`
 - `wide fits none of its functions here: m.wide (x:num) [num] lacks x:num, and the value before is sym; ...`：`(sym "a") |> wide`
 - `length is list.length and m.length; m.length has a parameter with no written type (n), so the types do not choose between them: write the full name, or the type of n in m`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。

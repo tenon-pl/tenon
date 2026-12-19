@@ -9,11 +9,13 @@
 //! - `stuck.rs`: what is decided where they do not.
 //! - `roles.rs`: which `@junction` and `@convert` may be the one.
 //! - `types.rs`: types, unification.
+//! - `needs.rs`: which implementations cannot be there.
 //! - `pairs.rs`: questions about two types alone.
 //!
-//! The implementations a call needs decide no type: the check keeps them and looks them up once
-//! this is done.
+//! The implementations a call needs decide no type, but that a function of several of one name is out
+//! where none can be there (`needs.rs`): the check keeps them and looks them up once this is done.
 
+mod needs;
 mod pairs;
 mod roles;
 mod run;
@@ -24,6 +26,7 @@ mod types;
 
 use crate::hash::FastMap;
 use crate::types::Ty;
+use crate::types::traits::Trait;
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -86,8 +89,11 @@ pub(crate) struct Pick {
 /// The types of one of the functions a `Pick` chooses among, as its signature declares them.
 #[derive(Clone, Debug)]
 pub(crate) struct Choice {
-    /// Its parameters, the last one last, then its result, in one tuple.
+    /// Its parameters, the last one last, its result, then the type variable of each of `needs`, in one
+    /// tuple.
     pub(crate) types: Ty,
+    /// The traits its type variables need.
+    pub(crate) needs: Vec<Arc<Trait>>,
     /// How many parameters the use lacks.
     pub(crate) left: usize,
     /// From this argument on, each goes to its `TYPE...` parameter, which is not looked at.
@@ -99,7 +105,7 @@ pub(crate) struct Choice {
 }
 
 /// What rules out a function of a `Pick`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Why {
     /// The argument at this place fits no parameter there.
     Arg(usize),
@@ -107,6 +113,9 @@ pub(crate) enum Why {
     Before,
     /// What it gives, or the function of what it lacks, fits not where the use goes.
     Used,
+    /// It needs the first trait, and the type has no implementation of the second, which is the same or
+    /// one that the implementation for a type made of that type needs.
+    Needs(Arc<Trait>, Arc<Trait>, Ty),
 }
 
 /// What `Solver::field` asks.
@@ -304,6 +313,8 @@ pub(crate) struct Solver {
     untold: Vec<Id>,
     /// The types that need a trait, which no function type has.
     traited: Vec<T>,
+    /// The types without unknowns found to lack no implementation of a trait (`needs.rs`).
+    met: needs::Met,
     /// The times a constraint was looked at.
     #[cfg(test)]
     looks: usize,
@@ -342,6 +353,7 @@ impl Solver {
         self.loose.clear();
         self.untold.clear();
         self.traited.clear();
+        self.met.clear();
         Some(self)
     }
 

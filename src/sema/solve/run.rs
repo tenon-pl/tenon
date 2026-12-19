@@ -219,16 +219,17 @@ impl Solver {
     }
 
     /// Which function of `p` its use is: the one left that fits with no `@convert` and no `@junction`, else
-    /// the one left that fits with them; those that fit neither way are out for good.
+    /// the one left that fits with them; those that fit neither way are out for good. One does not fit where
+    /// an implementation it needs cannot be there.
     #[cold]
     fn look_pick(&mut self, p: &Pick) -> Look {
         let mut out = p.out.borrow().clone();
         let (mut plain, mut joined) = (Vec::new(), Vec::new());
         for k in (0..p.all.len()).filter(|k| out[*k].is_none()).collect::<Vec<_>>() {
             let c = &p.all[k];
-            match self.fits(p, c, false) {
+            match self.fits(p, c, false).and_then(|()| self.needs_met(p, c, false)) {
                 Ok(()) => plain.push(k),
-                Err(_) => match self.fits(p, c, true) {
+                Err(_) => match self.fits(p, c, true).and_then(|()| self.needs_met(p, c, true)) {
                     Ok(()) => joined.push(k),
                     Err(why) => out[k] = Some(why),
                 },
@@ -254,7 +255,7 @@ impl Solver {
         self.types.trial(|t| {
             let all = t.fresh(&c.types);
             let parts = t.parts(all).to_vec();
-            let (params, result) = parts.split_at(parts.len() - 1);
+            let (params, result) = parts.split_at(parts.len() - 1 - c.needs.len());
             let result = result[0];
             let goes = |t: &mut super::Types, from: T, to: T, plain: bool| {
                 if t.trial(|t| t.unify(from, to).is_ok()) {
@@ -312,15 +313,7 @@ impl Solver {
                     }
                     result
                 }
-                (_, None) => {
-                    let f = t.func(lacked, result);
-                    let tupled = t.tuple(lacked);
-                    let tupled = t.func(&[tupled], result);
-                    match lacked.len() > 1 && t.trial(|t| t.unify(f, p.used).is_err()) {
-                        true => tupled,
-                        false => f,
-                    }
-                }
+                (_, None) => lacking(t, lacked, result, p.used),
             };
             let called = c.left == 0 || p.before.is_some();
             if c.nothing && called {
@@ -732,6 +725,18 @@ impl Solver {
             l.pop();
         }
         l.iter().rev().any(|g| Some(*g) != but && all[g.0 as usize].outcome.is_none())
+    }
+}
+
+/// The function of the parameters `lacked` that gives `result`, as it goes to `used`: of the tuple of them
+/// where that of each does not.
+pub(super) fn lacking(t: &mut super::Types, lacked: &[T], result: T, used: T) -> T {
+    let f = t.func(lacked, result);
+    let tupled = t.tuple(lacked);
+    let tupled = t.func(&[tupled], result);
+    match lacked.len() > 1 && t.trial(|t| t.unify(f, used).is_err()) {
+        true => tupled,
+        false => f,
     }
 }
 

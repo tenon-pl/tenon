@@ -610,6 +610,11 @@ impl Types {
         self.head(t).is_none()
     }
 
+    /// Whether `t` is known to hold no unknown.
+    pub(super) fn closed(&self, t: T) -> bool {
+        self.nodes[self.root(t).0 as usize].closed
+    }
+
     pub(super) fn is_wrong(&self, t: T) -> bool {
         matches!(self.head(t), Some(Head::Wrong))
     }
@@ -974,6 +979,14 @@ impl Types {
         self.trials -= 1;
         self.back(m);
         r
+    }
+
+    /// `t`, a type of the trial under way, written out; none of `written` is of types gone after it.
+    pub(super) fn shown(&self, t: T) -> Ty {
+        let kept = self.written.take();
+        let out = Written::new(self, 0).ty(t);
+        self.written.replace(kept);
+        out
     }
 
     /// From here on only unknowns not made yet are bound, until the trial ends.

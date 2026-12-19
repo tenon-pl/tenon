@@ -78,8 +78,14 @@ fn choice(f: &Fun, left: usize) -> crate::sema::solve::Choice {
     let params: Vec<Ty> = s.params.iter().chain(&s.last).map(|p| p.ty.clone()).collect();
     let plain = params.iter().map(|t| matches!(t, Ty::Var(_))).collect();
     let many = s.params.iter().position(|p| p.rep == Rep::Many);
-    let types = Ty::Tuple(params.into_iter().chain([s.result.clone()]).collect());
-    crate::sema::solve::Choice { types, left, many, plain, nothing: s.gives_nothing() }
+    let wheres = match f {
+        Fun::Def(c) => c.def.wheres.get(),
+        _ => s.wheres.clone(),
+    };
+    let vars = wheres.iter().map(|(k, _)| Ty::Var(*k));
+    let types = Ty::Tuple(params.into_iter().chain([s.result.clone()]).chain(vars).collect());
+    let needs = wheres.iter().map(|(_, t)| t.clone()).collect();
+    crate::sema::solve::Choice { types, needs, left, many, plain, nothing: s.gives_nothing() }
 }
 
 /// The type a place of a binding takes, and those of the places in it.

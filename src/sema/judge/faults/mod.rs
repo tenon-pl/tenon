@@ -446,6 +446,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                     let lacked: Vec<String> = params[params.len() - left..].iter().map(|q| format!("{}:{}", q.name, q.ty)).collect();
                     format!("{c} lacks {}, and the value before is {}", lacked.join(" "), self.ty(b))
                 }
+                Some(Why::Needs(needs, has, of)) => format!("{c} needs {}, and {of} has no {}", needs.shown(), has.shown()),
                 _ if left > 0 && p.before.is_none() => format!("{c} is a function here, where {used} is taken"),
                 _ => format!("{c} gives {}, where {used} is taken", s.result),
             });

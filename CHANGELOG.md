@@ -42,7 +42,9 @@
 - Where a name written without a module is a function of several opened modules, each a `def` or an `extern`
   with the types of all its parameters written, the types of each use choose one (`docs/evaluation.md` section
   3.7): by the count of the arguments, then by those that fit with no `@convert` and no `@junction`, then by
-  those that fit through them; the arguments, the value before a step and where the use goes count. With
+  those that fit through them; the arguments, the value before a step and where the use goes count. A function
+  does not fit where its `where` needs an impl that the types known cannot have: `x = (min [3, 1, 2])` is
+  `list.min` and not `num.min`, as no list has `ord`. With
   `(import text)`, `(length "abc")` is `text.length` and `names |> length` is `list.length`. Nothing is chosen by
   order or specificity: where the types of the item or group do not tell, it is an error that lists the
   functions (`the types do not tell which`), and where none fits, one that gives each one's reason

@@ -137,3 +137,87 @@
 (print (find 1) (slice 1) (enumerate 1) (list.find 1 [5]) (list.slice 0 1 [5]) (list.enumerate [5]))
 
 # expect stderr: 2 3 4 5 [5] [(0, 5)]
+
+# ---
+# min and max of two values need ord, which no list has, so one list alone is list's: at the top level,
+# as a step, in a def that writes the list's type in part, where a function is taken.
+(import imports.flow)
+x = (min [3, 1, 2])
+y = ([3, 1, 2] |> max)
+z = (max ["a", "b"])
+(def (f l:[num]) (min l))
+(def (g l:[_]) (max l))
+(def (h l:[text]) l |> min |> (else "none"))
+(print x y z (f [2, 1]) (g ["b", "c"]) (h ["e", "d"]) (h empty))
+(print (list.map min [[2, 1], [4, 3]]) (list.filter_map max [["a", "b"], empty]))
+(print (min [(2, 1), (1, 2)]) (min (2, 1) (1, 2)))
+
+# expect stderr: 1 3 b 1 c d none
+# expect stderr: [1, 3] [b]
+# expect stderr: (1, 2) (1, 2)
+# expect signature f: (f l:[num]) num?
+# expect signature g: (g l:[a]) a? where a: ord
+
+# ---
+# One choice in another, and a function of one value left for a type that has ord.
+(import imports.flow)
+x = (max (else 0 (min [3, 1, 2])) (else 0 (max [0, 2])))
+(def (f a:[_] b:[_]) (min [(min a), (min b)]))
+up:num->num = (max 2)
+(def (g n:num) n |> (min 5))
+(print x (up 1) (up 3) (g 7))
+
+# expect error: 4:22: def (f a b): list.min: a? has no ord: write (impl (ord a?) ...)
+
+# ---
+(import imports.flow)
+x = (max (else 0 (min [3, 1, 2])) (else 0 (max [0, 2])))
+(def (f a:[_] b:[_]) (min (list.filter_map min [a, b])))
+up:num->num = (max 2)
+(def (g n:num) n |> (min 5))
+(print x (up 1) (up 3) (g 7) (f [5, 4] [3, 6]))
+
+# expect stderr: 2 2 3 5 3
+
+# ---
+# A list of lists has no least one, nor has a function.
+l = [[1], [2]]
+(print (min l))
+
+# expect error: 3:9: min fits none of its functions here: list.min (l:[a]) a? where a: ord needs ord, and [num] has no ord; num.min (x:a y:a) a where a: ord is a function here, where a value is taken
+
+# ---
+(def (inc n:num) n + 1)
+l = [inc]
+x = (max l)
+
+# expect error: 3:6: x = (max l): max fits none of its functions here: list.max (l:[a]) a? where a: ord needs ord, and num->num has no ord; num.max (x:a y:a) a where a: ord needs ord, and [num->num] has no ord
+
+# ---
+# A type of the program with ord, its impl written last, and one without.
+(type size <size: num>)
+(def (least l:[size]) (min l))
+(def (of o) (case (some (size n)) n none 0 o))
+(print (of (least [(size 2), (size 1)])) (of (max [(size 3), (size 4)])) (of (some (min (size 5) (size 6)))))
+(impl (ord size) (def (< x y) (case (size n) (case (size m) n < m y) x)) (def (<= x y) (case (size n) (case (size m) n <= m y) x)))
+
+# expect stderr: 1 4 5
+
+# ---
+(type size <size: num>)
+l = [(size 3)]
+x = (min l)
+
+# expect error: 3:6: x = (min l): min fits none of its functions here: list.min (l:[a]) a? where a: ord needs ord, and size has no ord; num.min (x:a y:a) a where a: ord needs ord, and [size] has no ord
+
+# ---
+# contains needs eq of what the list holds.
+(import text)
+(type @derive eq (box a) <box: a>)
+(def (inc n:num) n + 1)
+(def (in_boxes x:num l:[(box num)]) (contains (box x) l))
+b = (box inc)
+(print (in_boxes 1 [(box 1)]) (contains [1] [[1]]))
+(print (contains b [b]))
+
+# expect error: 8:9: contains fits none of its functions here: list.contains (x:a l:[a]) num where a: eq needs eq, and num->num has no eq; text.contains (part:text s:text) num takes part:text, and it gets (box (num->num))

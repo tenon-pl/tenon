@@ -259,7 +259,7 @@ pub(crate) struct Impls {
 
 /// What makes a type an implementation can be for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Con {
+pub(crate) enum Con {
     Foreign(super::Elem),
     Sum(Full),
 }
@@ -270,6 +270,13 @@ impl Con {
             Ty::Foreign(e, _) => Some(Con::Foreign(*e)),
             Ty::Sum(s) | Ty::Rec(s) => Some(Con::Sum(s.def)),
             _ => None,
+        }
+    }
+
+    fn full(self) -> Full {
+        match self {
+            Con::Foreign(e) => e.full(),
+            Con::Sum(f) => f,
         }
     }
 }
@@ -306,7 +313,11 @@ impl Impls {
 
     /// The implementations of `t` whose type the constructor of `ty` makes, in the order read.
     fn of<'a>(&'a self, t: &Trait, ty: &Ty) -> impl Iterator<Item = &'a Arc<ImplDef>> {
-        Con::of(ty).and_then(|c| self.places.get(&(Full::new(t.module, t.name), c))).into_iter().flatten().map(|k| &self.all[*k as usize])
+        Con::of(ty).into_iter().flat_map(|c| self.made_by(t, c))
+    }
+
+    fn made_by<'a>(&'a self, t: &Trait, con: Con) -> impl Iterator<Item = &'a Arc<ImplDef>> {
+        self.places.get(&(t.full_name(), con)).into_iter().flatten().map(|k| &self.all[*k as usize])
     }
 }
 
@@ -326,6 +337,8 @@ pub struct ImplDef {
     pub seq: u64,
     /// The constraints on the letters the methods need, settled with the source it is in.
     context: WhereCell,
+    /// Of one made by `@derive`, what `context_for` finds before that.
+    derives: OnceLock<Wheres>,
     /// Made by `@derive` on the alias of its type.
     pub derived: bool,
     /// Where the definition of the type that derives it is written.
@@ -445,6 +458,11 @@ impl ImplDef {
     /// Its context: what the methods need of the types its letters stand for.
     pub fn context(&self) -> Wheres {
         self.context.get()
+    }
+
+    /// Whether its source has yet to settle its context.
+    pub(crate) fn set_pending(&self, pending: bool) {
+        self.context.set_pending(pending);
     }
 
     /// The context the methods need now, as far as their constraints are settled.
@@ -1205,6 +1223,61 @@ pub(crate) fn find(t: &Arc<Trait>, ty: &Ty) -> Option<(Arc<ImplDef>, Vec<Option<
     })
 }
 
+/// What the implementation of `t` for the types `con` makes needs of the types its letters stand for; none
+/// where there is no such implementation and the source text under way writes none. That of an `impl` of
+/// this text is told only once the text is read, so it needs nothing here.
+pub(crate) fn context_for(t: &Arc<Trait>, con: Con) -> Option<Wheres> {
+    context_in(t, con, &mut Vec::new())
+}
+
+/// `context_for`, `under` the derived implementations whose contexts are being found.
+fn context_in(t: &Arc<Trait>, con: Con, under: &mut Vec<Arc<ImplDef>>) -> Option<Wheres> {
+    if crate::parse::source::writes_impl(|tr, ty| heads(t, con, tr, ty), t.full_name(), con.full()) {
+        return Some(Vec::new());
+    }
+    let i = crate::parse::names::with(|s| s.impls.made_by(t, con).next().cloned())?;
+    Some(match i.context.0.pending() {
+        false => i.context(),
+        true if !i.derived || under.iter().any(|u| Arc::ptr_eq(u, &i)) => Vec::new(),
+        true => {
+            if let Some(w) = i.derives.get() {
+                return Some(w.clone());
+            }
+            under.push(i.clone());
+            let mut out = Vec::new();
+            if let Some(Method::Derived { tags, .. }) = i.methods().first() {
+                tags.iter().filter_map(|t| t.carries.as_ref()).for_each(|c| letters_in(t, c, &mut out, under));
+            }
+            under.pop();
+            i.derives.get_or_init(|| sorted(out)).clone()
+        }
+    })
+}
+
+/// Adds to `out` what an implementation of `t` for `ty` needs of the variables in `ty`.
+fn letters_in(t: &Arc<Trait>, ty: &Ty, out: &mut Wheres, under: &mut Vec<Arc<ImplDef>>) {
+    crate::interp::eval::deep(|| match (ty, Con::of(ty)) {
+        (Ty::Var(k), _) => out.push((*k, t.clone())),
+        (Ty::Tuple(ts), _) if t.core.is_some() => ts.iter().for_each(|u| letters_in(t, u, out, under)),
+        (Ty::Foreign(_, args), Some(c)) => carried(t, c, args, out, under),
+        (Ty::Sum(s) | Ty::Rec(s), Some(c)) => carried(t, c, &s.args, out, under),
+        _ => {}
+    })
+}
+
+fn carried(t: &Arc<Trait>, con: Con, args: &[Ty], out: &mut Wheres, under: &mut Vec<Arc<ImplDef>>) {
+    for (k, s) in context_in(t, con, under).unwrap_or_default() {
+        if let Some(u) = args.get(k as usize) {
+            letters_in(&s, u, out, under);
+        }
+    }
+}
+
+/// Whether `(impl (TR TY) ...)`, read here, is of `t` for the types `con` makes.
+fn heads(t: &Trait, con: Con, tr: Sym, ty: Sym) -> bool {
+    lookup(tr).is_ok_and(|u| u.is_some_and(|u| *u == *t)) && Ty::parse_sym(ty, Some(&mut Vec::new())).is_ok_and(|ty| Con::of(&ty) == Some(con))
+}
+
 /// Whether `ty` is `head` with its variables standing for the types `got` gives them.
 pub(crate) fn matches(head: &Ty, ty: &Ty, got: &mut Vec<Option<Ty>>) -> bool {
     if crate::interp::eval::stack_low() {
@@ -1860,7 +1933,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     }
     let waits = installed.filter(|_| crate::parse::source::prelude_names_read().is_none() && !crate::host::registry::is_checking());
     if let Some(lazy) = waits.and_then(|i| lazy_methods(i, &written, head_text, own)) {
-        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, from: None, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+        let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::new(), lazy: Some(SyncArc::new(lazy)), item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derives: OnceLock::new(), derived: false, from: None, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
         LAZY.lock().unwrap_or_else(|e| e.into_inner()).push(imp.clone());
         put(&imp);
         return Ok(Read { imp, defs: Vec::new() });
@@ -1903,7 +1976,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         out.push((def.clone(), Owner { what, wheres: def.wheres.clone(), obs: d.obs, before, at: def.at.clone() }));
         methods.push(Method::Def { def, vars, cell: Default::default() });
     }
-    let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derived: false, from: None, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
+    let imp = Arc::new(ImplDef { tr, module: own, head, letters, methods: OnceLock::from(methods), lazy: None, item: crate::parse::source::written(item), at, seq, context: WhereCell::default(), derives: OnceLock::new(), derived: false, from: None, marked, structural: OnceLock::new(), _count: crate::interp::live::Counted::new(crate::interp::live::Kind::ImplDef) });
     put(&imp);
     Ok(Read { imp, defs: out })
 }
@@ -2111,6 +2184,7 @@ pub(crate) fn derive(w: Sym, alias: &str, head: &Ty, letters: &[Sym], tags: &[De
         at: crate::parse::names::with(|s| s.at),
         seq: next_seq(),
         context: WhereCell::default(),
+        derives: OnceLock::new(),
         derived: true,
         from: Some(from.clone()),
         marked: false,
