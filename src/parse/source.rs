@@ -353,43 +353,75 @@ impl Compiled {
 
     fn apply_ordered(&mut self, items: &[(usize, &str)], mut lexed: Vec<Lexed<'_>>, text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
         let (groups, together, new, deps) = order(items, &lexed, defs, &|m, t| defines_tag(m, t, lets.root.as_deref(), lets.registered())).map_err(|(k, e)| (k, e.at(Some(&written(items[k].1)))))?;
+        let later = Later::of(items, &groups).filter(|_| !lets.trying && !lets.registered());
+        let mut before = later.as_ref().map(|_| Box::new((self.clone(), defs.clone(), Lets { trying: true, ..lets.clone() }, PARSED.with(|p| p.borrow().clone()))));
         // After the imports the text starts with, which may be libraries (`import`).
+        let anew = if later.is_some() { new.clone() } else { Vec::new() };
         let mut new = Some(new);
         let mut first = None;
         let mut failed: Vec<bool> = Vec::new();
-        for (g, together) in together.into_iter().enumerate() {
+        for (g, &alike) in together.iter().enumerate() {
             let group = groups.get(g);
             // After an error, an item that uses one that failed is not read.
             if first.is_some() && group.iter().any(|k| deps.get(*k).iter().any(|j| failed[*j])) {
                 group.iter().for_each(|k| failed[*k] = true);
                 continue;
             }
-            if !(group.len() == 1 && items[group[0]].1.starts_with("(import"))
-                && let Some(new) = new.take()
-            {
-                for f in new {
-                    lets.reserved.entry(f).or_default().push_back(self.defs.len());
-                    self.push_def(std::sync::Arc::new(Def::placeholder(f.name, f.module)));
-                }
-            }
-            let local = group.iter().find_map(|&k| lets.top.takes_name(items[k].1, lexed[k].as_deref().ok()?).map(|e| (k, e)));
-            let r = match local {
-                Some(e) => Err(e),
-                None if together => super::names::hiding(Default::default(), || self.forms(group, items, &lexed, text_at, defs, lets)),
-                None => {
-                    let k = group[0];
-                    super::names::read_at((text_at, k));
-                    self.item(items[k].1, lexed[k].as_deref().ok(), defs, lets).map_err(|e| (super::names::with(|s| s.at.1), e))
-                }
-            };
+            self.reserve(items, group, &mut new, lets);
+            let r = self.group(group, alike, items, &lexed, text_at, defs, lets);
             group.iter().for_each(|k| lexed[*k] = Ok(Default::default()));
             if let Err((k, e)) = r {
                 failed.resize(items.len(), false);
                 group.iter().for_each(|k| failed[*k] = true);
-                first.get_or_insert((k, e.at(Some(&written(items[k].1)))));
+                let e = e.at(Some(&written(items[k].1)));
+                let e = match (&later, before.take()) {
+                    (Some(later), Some(before)) => {
+                        let order = Ordered { items, groups: &groups, together: &together, new: &anew, deps: &deps, text_at };
+                        later.explain(&order, g, k, &e, *before).unwrap_or(e)
+                    }
+                    _ => e,
+                };
+                first.get_or_insert((k, e));
             }
         }
         first.map_or(Ok(()), Err)
+    }
+
+    /// Keeps the places of the functions `new` in the program before the first group `group` that is no import.
+    fn reserve(&mut self, items: &[(usize, &str)], group: &[usize], new: &mut Option<Vec<Full>>, lets: &mut Lets) {
+        if group.len() == 1 && items[group[0]].1.starts_with("(import") {
+            return;
+        }
+        for f in new.take().into_iter().flatten() {
+            lets.reserved.entry(f).or_default().push_back(self.defs.len());
+            self.push_def(std::sync::Arc::new(Def::placeholder(f.name, f.module)));
+        }
+    }
+
+    /// Every group of `o` but `g` with the items `included`, whatever errors they give, and then `g`.
+    fn read_last(&mut self, o: &Ordered<'_>, g: usize, included: &dyn Fn(&usize) -> bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
+        let lexed: Vec<Lexed<'_>> = o.items.iter().map(|(_, s)| lex(s).map(std::borrow::Cow::Owned)).collect();
+        let mut new = Some(o.new.to_vec());
+        for other in (0..o.groups.len()).filter(|h| *h != g).filter(|h| o.groups.get(*h).iter().all(included)) {
+            self.reserve(o.items, o.groups.get(other), &mut new, lets);
+            let _ = self.group(o.groups.get(other), o.together[other], o.items, &lexed, o.text_at, defs, lets);
+        }
+        self.group(o.groups.get(g), o.together[g], o.items, &lexed, o.text_at, defs, lets)
+    }
+
+    /// The items `group`, read together where `together`.
+    #[allow(clippy::too_many_arguments)]
+    fn group(&mut self, group: &[usize], together: bool, items: &[(usize, &str)], lexed: &[Lexed<'_>], text_at: usize, defs: &mut Defs, lets: &mut Lets) -> Result<(), (usize, CheckError)> {
+        let local = group.iter().find_map(|&k| lets.top.takes_name(items[k].1, lexed[k].as_deref().ok()?).map(|e| (k, e)));
+        match local {
+            Some(e) => Err(e),
+            None if together => super::names::hiding(Default::default(), || self.forms(group, items, lexed, text_at, defs, lets)),
+            None => {
+                let k = group[0];
+                super::names::read_at((text_at, k));
+                self.item(items[k].1, lexed[k].as_deref().ok(), defs, lets).map_err(|e| (super::names::with(|s| s.at.1), e))
+            }
+        }
     }
 
     /// One top-level item; an error a lookup of a name met ends it (`names::checked`).
@@ -1954,6 +1986,113 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
     Ok((groups, together, new.collect(), deps))
 }
 
+/// The items of a source text, and what `order` gives of them.
+struct Ordered<'a> {
+    items: &'a [(usize, &'a str)],
+    groups: &'a Lists,
+    together: &'a [bool],
+    new: &'a [Full],
+    deps: &'a Lists,
+    text_at: usize,
+}
+
+/// Whether `item` is the definition of a `@junction` or a `@convert`.
+fn role_item(item: &str) -> bool {
+    matches!(item_word(item), Some(ItemWord::Def)) && lex(item).is_ok_and(|toks| super::reader::head_at(&toks, item).is_some_and(|(h, _)| h.role.is_some()))
+}
+
+/// The first definition of a global variable below the item `k` that the body of the item `j` uses, itself or
+/// through the functions it calls.
+fn defined_below(o: &Ordered<'_>, j: usize, k: usize) -> Option<usize> {
+    let mut seen = vec![false; o.items.len()];
+    let (mut left, mut found) = (vec![j], None);
+    while let Some(i) = left.pop() {
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        match item_word(o.items[i].1) {
+            Some(ItemWord::Def | ItemWord::Impl) => left.extend(o.deps.get(i)),
+            None if i > k => found = Some(found.map_or(i, |f: usize| f.min(i))),
+            _ => {}
+        }
+    }
+    found
+}
+
+/// What reading a source text starts from: the program, its names, the rest of the parse and the globals.
+type Start = (Compiled, Defs, Lets, Option<Parsed>);
+
+/// The `@junction` and `@convert` items that are read after an item below them, by what their bodies use.
+struct Later {
+    roles: Vec<usize>,
+    /// The place in the order each item is read at.
+    read: Vec<usize>,
+}
+
+impl Later {
+    fn of(items: &[(usize, &str)], groups: &Lists) -> Option<Later> {
+        let mut read = vec![0; items.len()];
+        (0..groups.len()).for_each(|g| groups.get(g).iter().for_each(|k| read[*k] = g));
+        // The first place in the order that an item from each on is read at.
+        let mut least = items.len();
+        let mut roles = Vec::new();
+        for k in (0..items.len()).rev() {
+            if least < read[k] && role_item(items[k].1) {
+                roles.push(k);
+            }
+            least = least.min(read[k]);
+        }
+        roles.reverse();
+        Some(Later { roles, read }).filter(|l| !l.roles.is_empty())
+    }
+
+    /// The error of the group `g`, whose item `k` gave `e`, where a definition above it that is read later,
+    /// since it uses a global variable defined below, would mend the place of `e`; `start` is
+    /// the program before the text.
+    fn explain(&self, o: &Ordered<'_>, g: usize, k: usize, e: &CheckError, start: Start) -> Option<CheckError> {
+        let within = |k: &usize| {
+            let item = written(o.items[*k].1);
+            let (_, from, to) = item.parts();
+            e.place().is_some_and(|at| (from..to).contains(&at.parts().1))
+        };
+        let k = o.groups.get(g).iter().copied().find(within).unwrap_or(k);
+        if matches!(item_word(o.items[k].1), Some(ItemWord::Import)) {
+            return None;
+        }
+        let uses: Vec<(usize, usize)> = self.roles.iter().filter(|j| **j < k && self.read[**j] > g).filter_map(|&j| Some((j, defined_below(o, j, k)?))).collect();
+        let mends = |with: &[(usize, usize)]| !with.is_empty() && {
+            let (mut passes, mut defs, mut lets, globals) = start.clone();
+            let included = |k: &usize| self.read[*k] < g || !role_item(o.items[*k].1) || with.iter().any(|(j, _)| j == k);
+            let read = || passes.read_last(o, g, &included, &mut defs, &mut lets);
+            match parsing(&mut globals.unwrap_or_default(), read) {
+                Ok(()) => true,
+                Err((_, again)) => again.place() != e.place(),
+            }
+        };
+        if !mends(&uses) {
+            return None;
+        }
+        let mut needed = uses;
+        for j in (0..needed.len()).rev() {
+            let mut fewer = needed.clone();
+            fewer.remove(j);
+            if mends(&fewer) {
+                needed = fewer;
+            }
+        }
+        let (j, global) = needed[0];
+        let toks = lex(o.items[j].1).ok()?;
+        let (head, _) = super::reader::head_at(&toks, o.items[j].1)?;
+        let what = match item_word(o.items[k].1) {
+            Some(_) => e.message().split_once(": ")?.0.to_string(),
+            None => shown(o.items[k].1),
+        };
+        let variable = top_assignment(o.items[global].1)?.name;
+        let text = format!("{what} takes {} {}, which uses {variable} before it is defined: define {variable} before this item", head.role?.attr(), head.name);
+        Some(CheckError::about(e.place(), text))
+    }
+}
+
 /// Lists of numbers kept one after another in one list, so that making one allocates nothing:
 /// list `k` is `items[starts[k]..starts[k + 1]]`.
 struct Lists {
@@ -2108,6 +2247,8 @@ pub(crate) struct Lets {
     /// read (`traits::solve`).
     pub(crate) owners: Vec<crate::types::traits::Owner>,
     pub(crate) impls: Vec<std::sync::Arc<crate::types::traits::ImplDef>>,
+    /// The text is read again only to tell what an error is about (`Later::explain`).
+    pub(crate) trying: bool,
 }
 
 /// A source being imported.

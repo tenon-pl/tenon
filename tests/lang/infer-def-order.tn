@@ -509,6 +509,119 @@ n = 1
 # expect stderr: [3]
 
 # ---
+# An item whose types are told where it stands names the one it would take.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+m = (tl 3)
+n = 1
+
+# expect error: 4:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+(def @junction (apply step x) (step (x + n)))
+(def (inc x:num) x + 1)
+m = (3 |> inc)
+n = 1
+
+# expect error: 3:11: m = (3 |> inc) takes @junction apply, which uses n before it is defined: define n before this item
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+m:[num] = 3
+n = 1
+
+# expect error: 3:11: m:[num] = 3 takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(def (u x:num) (tl x))
+m = (u 3)
+n = 1
+
+# expect error: 3:20: def (u x) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(trait (tr a) (mm x:a) [num])
+(type q <q1: num>)
+(impl (tr q) (def (mm x) (case (q1 k) (tl k) x)))
+(print (mm (q1 1)))
+n = 1
+
+# expect error: 5:43: def (mm x) in (impl (tr q)) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+# Through a function,
+(def (h x) (list.take n (list.one x)))
+(def @convert (one x) (h x))
+(def (tl l:[num]) l)
+m = (tl 3)
+n = 1
+
+# expect error: 5:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+# or by assigning it.
+(def @convert (one x) n = 2 |> (list.one x))
+(def (tl l:[num]) l)
+m = (tl 3)
+n = 1
+
+# expect error: 4:9: m = (tl 3) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+# Where both a @junction and a @convert are, it names the first.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(def @junction (apply step x) (step (x + o)))
+m = (3 |> tl)
+o = 2
+n = 1
+
+# expect error: 5:11: m = (3 |> tl) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+# Only one that fits is named.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(def @junction (apply step x) (step (x + o)))
+(def (inc x:num) x + 1)
+m = (3 |> inc)
+o = 2
+n = 1
+
+# expect error: 6:11: m = (3 |> inc) takes @junction apply, which uses o before it is defined: define o before this item
+
+# ---
+# Another error in the item does not hide it.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+m = ((tl 3), ("a" + 1))
+n = 1
+
+# expect error: 4:10: m = ((tl 3), ("a" + 1)) takes @convert one, which uses n before it is defined: define n before this item
+
+# ---
+# One that does not fit, and one written after the item, are not named.
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[text]) l)
+m = (tl 3)
+n = 1
+
+# expect error: 4:9: m = (tl 3): tl takes l:[text]; 3 gives num
+
+# ---
+(def (tl l:[num]) l)
+m = (tl 3)
+(def @convert (one x) (list.take n (list.one x)))
+n = 1
+
+# expect error: 2:9: m = (tl 3): tl takes l:[num]; 3 gives num
+
+# ---
 # An impl counts wherever the text writes it: for the definition of a global variable,
 (type t <a: num>)
 x = (list.max [(a 3)])

@@ -26,6 +26,8 @@
   the program may call each other, and an item between two definitions of an `@inline` function of another module
   takes the one before it also where it reads a global variable defined later.
 - A global variable that only a definition of another module's function reads is no longer reported as never read.
+- An item that a `@junction` or a `@convert` above it would fit, whose body uses a global variable defined below the
+  item, is an error that names both; it was the type error of an item that none fits.
 - An `impl` written after the definition of a global variable that needs it counts for it, as for a statement.
 - A top-level step that uses an `impl`, a `@junction` or a `@convert` before the definition of a global variable
   that its body reads or assigns is an error of the check, which was an internal error when the program ran.
