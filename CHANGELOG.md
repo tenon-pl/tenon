@@ -9,6 +9,10 @@
   junctions of a file could change or break its importer. A file or a host's source that gives its junctions to others
   now writes `@export` on each. Two equal definitions are an error only where both count in one module. Where one that
   would fit does not count, the error says which, why and what to write.
+- An error of an `extern` that writes a type of its library names that type; it was
+  `the table of declarations is needed while it is read`, with no place.
+- A debug build no longer panics where a program defines a `@junction` or a `@convert` of another module anew after a
+  module that took it was read.
 - A string literal writes a line end as `\n` and a tab as `\t`.
 - The module `sys` reads and writes files (`read`, `write`, `append`), standard input (`stdin`) and the program's
   arguments (`args`). What can fail gives a `(result a e)`, `<ok: a | err: e>`, `e` a text; `must` and `check` end the

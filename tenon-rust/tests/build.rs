@@ -601,7 +601,6 @@ fn a_function_of_another_type_than_the_rust_function_takes_is_named() {
         let types: Vec<&str> = f.rsplit_once("->").unwrap().0.split("->").collect();
         let params: Vec<String> = types.iter().enumerate().map(|(k, t)| format!("x{k}:{t}")).collect();
         prog += &format!("(def (d_{name} {}) {gives})\n(print (1 |> ({name} {}d_{name})))\n", params.join(" "), if first.is_empty() { "" } else { "inc " });
-        let f = f.replace("light", "generic.light");
         errors.push(format!(
             "generic.{name}: the Rust function aware_lib::steps::{path} does not fit the declaration ({name} {first}f:{f}{dots} x:num) num: its parameter for f:{f} takes `{takes}`, \
              and the function is passed as `{passed}`, which takes and gives values as compiled code holds them (tenonc.md 3.1)"
@@ -706,7 +705,7 @@ fn library_types_of_one_rust_type_do_not_run_in_process() {
 fn a_sum_holding_a_value_held_in_an_rc_does_not_run_in_process() {
     let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args(["tenon", "unfit_sum.tn", "--name", "unfit_sum", "-o"]).arg(root().join("../target/tenon-rust-build/unfit_sum")).current_dir(root().join("tests/plain")));
     assert!(!out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "unfit_sum.count: a value of type [unfit_sum.counted] does not run in process");
+    assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), "unfit_sum.count: a value of type [counted] does not run in process");
 }
 
 #[test]
@@ -726,10 +725,10 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
         ("fn_opt", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num->num)?]) num)\n", "fn_opt.count: a value of type [(num->num)?] does not run in process"),
         ("fn_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[[num->num]]) num)\n", "fn_list.count: a value of type [[num->num]] does not run in process"),
         ("fn_tuple", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num, num->num)]) num)\n", "fn_tuple.count: a value of type [(num, num->num)] does not run in process"),
-        ("fn_sum", "(rust plain_lib::generic)\n# One value or none.\n(type (one a) <the: a | none>)\n# The number of xs.\n(extern (count xs:[(one (num->num))]) num)\n", "fn_sum.count: a value of type [(fn_sum.one (num->num))] does not run in process"),
-        ("fn_tag", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: num->num | off>)\n# The number of xs.\n(extern (count xs:[sw]) num)\n", "fn_tag.count: a value of type [fn_tag.sw] does not run in process"),
-        ("fn_tag_deep", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: (num, [(num->num)?]) | off>)\n# Its last.\n(extern (last xs:[num]) sw?)\n", "fn_tag_deep.last: a value of type fn_tag_deep.sw? does not run in process"),
-        ("fn_stream", "(import num)\n(rust plain_lib::generic)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n# x twice.\n(extern (twice x:stream) [num])\n", "fn_stream.twice: a value of type fn_stream.stream does not run in process"),
+        ("fn_sum", "(rust plain_lib::generic)\n# One value or none.\n(type (one a) <the: a | none>)\n# The number of xs.\n(extern (count xs:[(one (num->num))]) num)\n", "fn_sum.count: a value of type [(one (num->num))] does not run in process"),
+        ("fn_tag", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: num->num | off>)\n# The number of xs.\n(extern (count xs:[sw]) num)\n", "fn_tag.count: a value of type [sw] does not run in process"),
+        ("fn_tag_deep", "(import num)\n(rust plain_lib::generic)\n# A switch.\n(type sw <on: (num, [(num->num)?]) | off>)\n# Its last.\n(extern (last xs:[num]) sw?)\n", "fn_tag_deep.last: a value of type sw? does not run in process"),
+        ("fn_stream", "(import num)\n(rust plain_lib::generic)\n# A stream.\n(type stream <done | more: (num, num->stream)>)\n# x twice.\n(extern (twice x:stream) [num])\n", "fn_stream.twice: a value of type stream does not run in process"),
         ("fn_result", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[num]) (num->num)?)\n", "fn_result.count: a value of type (num->num)? does not run in process"),
         ("inline_sum", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[<a | z>]) num)\n", "inline_sum/inline_sum.tn:3:20: count: a sum type is defined by (type NAME <a | z>) and written by its name, in xs:[<a | z>]"),
     ];

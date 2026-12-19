@@ -658,7 +658,7 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         l.typed("t1.f", typed!(tail_first));
     };
     type Case = (&'static str, fn(&mut Library), &'static str);
-    let cases: [Case; 30] = [
+    let cases: [Case; 31] = [
         ("(rust host)
 # f.
 (extern (tail_first @tail p:a->a x:a) a)", |l| {
@@ -697,6 +697,11 @@ fn install_reports_tail_parameters_that_do_not_fit() {
         ("(rust host)
 # f.
 (extern (f @mut n:num x:num) (num, text))", tail, "t/t1.tn:3:30: f: @mut n: the function gives n after the call, num, or its own result with it, (R, num)"),
+        ("(rust host)
+(type lamp <on: num | off>)
+(type (pair_of a) <both: a | neither>)
+# f.
+(extern (f @mut l:(pair_of lamp)) num)", tail, "t/t1.tn:5:35: f: @mut l: the function gives l after the call, (pair_of lamp), or its own result with it, (R, (pair_of lamp))"),
         ("(rust host)
 # f.
 (extern (f @rust u64 p:a->a x:a) a)", tail, "t/t1.tn:3:22: f: @rust p: only a value parameter is @rust, and p is a function"),

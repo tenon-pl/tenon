@@ -197,7 +197,10 @@ pub fn lookup(w: &str) -> Result<Option<Arc<Alias>>, String> {
 
 /// How the alias of full name `f` is written here.
 pub fn shown_alias(f: Full) -> String {
-    crate::parse::names::with(|s| s.shown_type(f))
+    match super::declared::own() {
+        Some(_) => super::declared::shown(f),
+        None => crate::parse::names::with(|s| s.shown_type(f)),
+    }
 }
 
 /// The constructor of the tag of full name `f`.
