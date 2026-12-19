@@ -619,6 +619,33 @@ fn a_structural_impl_for_a_type_without_clone_is_refused() {
     }
 }
 
+/// A method of an impl that does not fit its trait is an error at its place, used or not.
+#[test]
+fn a_method_that_does_not_fit_its_trait_is_named() {
+    let base = root().join("../target/tenon-rust-build/methods");
+    std::fs::create_dir_all(&base).unwrap();
+    let declared = |sig: &str| format!("(extern @rust tenon_lang::rt::eq @pure {sig}): the method == of (eq length) is declared (== x:length y:length) num");
+    let cases = [
+        ("parameter_type", "@pure (== x:length y:num) num", "5:19", declared("(== x:length y:num) num")),
+        ("parameter_count", "@pure (== x:length) num", "5:19", declared("(== x:length) num")),
+        ("result_type", "@pure (== x:length y:length) text", "5:19", declared("(== x:length y:length) text")),
+        ("not_pure", "(== x:length y:length) num", "5:19", "(impl (eq length)): == is @pure in eq, and its extern is not".to_string()),
+        ("extra", "@pure (== x:length y:length) num) (extern @rust a::b @pure (same x:length) num", "5:112", "same is no method of eq; its methods: ==".to_string()),
+        ("attribute", "@at @pure (== x:length y:length) num", "5:19", "==: the extern of a method takes the attributes @prefix, @pure and @rust; found @at".to_string()),
+    ];
+    let impls = cases.map(|(name, sig, at, e)| (name, format!("(impl (eq length) (extern @rust tenon_lang::rt::eq {sig}))"), at, e));
+    let missing = ("missing", "(impl (eq length))".to_string(), "5:1", "(impl (eq length)) has no ==: write (def (== x y) ...)".to_string());
+    for (name, imp, at, e) in impls.into_iter().chain([missing]) {
+        std::fs::write(base.join(format!("{name}.tn")), format!("(import num)\n(rust plain_lib::lengths)\n# A length.\n(foreign @rust plain_lib::lengths::Length length obj)\n{imp}\n(import io)\n")).unwrap();
+        std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n1\n")).unwrap();
+        for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn")), ("python", format!("{name}.tn"))] {
+            let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
+            assert!(!out.status.success(), "{command} {name}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), format!("{name}/{name}.tn:{at}: {e}"), "{command} {name}");
+        }
+    }
+}
+
 /// Where a Rust library function has a tuple of more than 12 positions that is not converted,
 /// `tenonc` names the parameter or the result.
 #[test]

@@ -406,6 +406,7 @@ t = (tally 1)
 ```
 
 - trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。
+- `extern` 的参数和结果是 trait 的方法对这个类型的参数和结果。写成别的，是 `tenonc` 每个命令的错误，程序用没用到这个实现都一样：`point/point.tn:9:18: (extern @rust tenon_lang::rt::eq @pure (== p:point q:num) num): the method == of (eq point) is declared (== x:point y:point) num`。
 - 有了 `eq`，列表的 `distinct`、`==` 都能用于这个类型（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
 - `impl` 不写 `@structural`（《[trait 和实现](traits_cn.md)》 第 2 节）：比较、写出这样的值时都运行它的函数，值在列表、选项、元组和 derive 的和类型里时也是。
 - 给没有 `@clone` 的 `obj` 类型的 `eq`、`show` 实现标 `@structural`，是 `tenonc` 的错误，程序用没用到这个实现都一样：

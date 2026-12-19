@@ -109,6 +109,11 @@
 - Programs compiled to Rust take a library's own Rust type carried by `word`, `float` or `str` in a sum type, in a
   global variable and under a `@structural` `eq`, which rustc refused before. A host does not read a global variable
   that holds such a value, but for one of a `word` type itself.
+- An `extern` method of a library's `impl` that does not fit its trait (its parameters, result, `@pure`, attributes
+  or code) is an error at its place in the source, whether or not the program uses the impl, of every command of
+  `tenonc` and of a program that imports the library; before, `tenonc` ended with a Rust panic. `install` gives its
+  line, and `check` checks the methods of impls too. In a release build whose libraries all have code, such a
+  method in a source every program opens fails when a program calls it, where it panicked.
 
 ## 0.1.0
 

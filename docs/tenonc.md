@@ -406,6 +406,7 @@ For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of th
 ```
 
 - Trait methods are `@pure`, so the `extern` of the implementation must be `@pure` too.
+- The `extern` has the parameters and result of the trait's method for the type. Another is an error of every `tenonc` command, whether or not the program uses the impl: `point/point.tn:9:18: (extern @rust tenon_lang::rt::eq @pure (== p:point q:num) num): the method == of (eq point) is declared (== x:point y:point) num`.
 - With `eq`, the list's `distinct` and `==` both work for the type ([Traits and impls](traits.md#builtin-traits) section 7).
 - The `impl` is written without `@structural` ([Traits and impls](traits.md) section 2), and its function runs wherever such a value is compared or written, inside lists, options, tuples and derived sum types too.
 - `@structural` on an impl of `eq` or `show` for an `obj` type without `@clone` is an error of `tenonc`, whether or not the program uses the impl:

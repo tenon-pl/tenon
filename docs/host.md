@@ -628,7 +628,7 @@ Run numbers are not part of the language: a host that needs to keep records per 
 
 **`check(libs)`**
 
-- Does the same checks without installing: the name checks, then it reads the `extern` declarations of `libs` with the types and traits of the **installed** libraries and checks the code.
+- Does the same checks without installing: the name checks, then it reads the `extern` declarations of `libs`, methods of `impl`s too, with the types and traits of the **installed** libraries and checks the code.
 
 <details>
 <summary>Details</summary>
@@ -643,12 +643,12 @@ Run numbers are not part of the language: a host that needs to keep records per 
 - `installed()` gives the registry `Registry`; when nothing is installed it panics.
 - The registry is set before code is checked; when the check fails, the registry stays and `install` returns an error.
 
-**`impl` methods are read on first use**
+**When the methods of an `impl` are read**
 
-- For an `impl` in the source of a module every program opens whose methods are all `extern`, `install` reads its head and checks the method names and count. Of each `extern` method it reads only the name, the `@rust` path and the `where`.
-- The method itself (how the parameters and result are written, the signature's types, whether it matches the trait's signature, `@pure`, code, Rust path) is read only when some method of this impl is first used (run, lowered to IR), with the names as they were when the `impl` was read.
-- The context of the impl comes directly from the `where` of the `extern`s, without reading the methods.
-- Debug builds read them all at the end of `install`, and errors are `install` errors (`the source of w: (impl (show w) ...): ...`). In release builds, and for a module a program imports, whose `impl`s are read at that import, the errors panic on first use (a mistake by the library author, which tests in debug find).
+- A method of an `impl` that does not fit its trait is an error of the library's source, whether or not a program uses the `impl`: its parameters, result, `@pure`, attributes, `where`, code and Rust path are checked with it.
+- `install` reads the `impl`s of the sources every program opens (`the source of w: line 5: ...`). Those of any other source are read where a program imports it, an error at its place (`lib/w.tn:5:16: ...`).
+- A release build whose libraries all have code starts faster: of an `impl` whose methods are all `extern`, in a source every program opens, `install` reads the head, the names and number of the methods, and each `extern`'s name, `@rust` path and `where`. The rest is read when a method of it is first used, with the names as they were when the `impl` was read.
+- There, a method that does not fit fails when a program calls it, with the error `install` gives in a debug build. `ir::lower`, `ir::compile` and `check` read every method first, and give the error. A host tests its libraries in a debug build or with `check`.
 - Things that list method declarations by name or module (`ir::extern_methods`, `ir::module_externs`, `:browse` of `tenon repl`) read them all first, in the order the `impl`s were read.
 
 **`check(libs)`**
@@ -699,6 +699,7 @@ The consistency checks and their error reports (`NAME` is the library name, `t` 
 | A full name is declared once | `library t: t1.f is declared twice` |
 | An `extern` whose name is no Rust name, or a Rust keyword without a raw form, writes `@rust PATH` | `extern @prefix ~: ~ is no Rust name: write @rust PATH`, `extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
 | An `extern` has at most twenty parameters, its constraints counted | `the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
+| Each `extern` method of an `impl` fits the trait's: parameters, result, `@pure`, and no method missing or extra | `the source of w: line 5: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text`, `... (impl (eq w)): == is @pure in eq, and its extern is not`, `... (impl (ord w)) has no <=: write (def (<= x y) ...)`, `... same is no method of eq; its methods: ==` |
 | The code of a full name is registered once | `library t: the code of t1.f is registered twice` |
 | Each piece of code has an `extern` in this library | `library t: the code of t1.g is registered, and its sources declare no extern t1.g` |
 | Each `extern` (methods of an `impl` too) has code | `library t: extern t1.f has no code: register it`, `library t: extern t1.(show num).show has no code: register it` |

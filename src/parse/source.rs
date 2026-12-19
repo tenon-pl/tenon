@@ -754,10 +754,7 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
             if !lets.imported.contains(&key) {
                 let m = Sym::of_static(s.module);
                 let r = passes.read_module(m, key, &registered_text(s), m.to_string(), true, true, &mut defs, &mut lets);
-                r.map_err(|e| match e.place().and_then(|w| w.position()) {
-                    Some(at) => format!("the source of {m}: line {}: {}", at.line(), e.message()),
-                    None => format!("the source of {m}: {}", e.message()),
-                })?;
+                r.map_err(|e| in_source(m, e))?;
             }
         }
         Ok::<_, String>(())
@@ -767,6 +764,14 @@ fn read_prelude_sources() -> Result<(Compiled, Defs), String> {
     (p.default_globals, p.default_defs) = (globals.vars.len(), passes.defs.len());
     (p.program, p.globals, p.defs, p.def_at, p.seqs) = (passes.program, globals, passes.defs, passes.def_at, passes.seqs);
     Ok((p, defs))
+}
+
+/// The error `e` of the registered source of `module`, as `install` writes it: with its line.
+pub(crate) fn in_source(module: Sym, e: CheckError) -> String {
+    match e.place().and_then(|w| w.position()) {
+        Some(at) => format!("the source of {module}: line {}: {}", at.line(), e.message()),
+        None => format!("the source of {module}: {}", e.message()),
+    }
 }
 
 /// The prelude, or the error of reading the sources the installed libraries open.

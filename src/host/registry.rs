@@ -803,30 +803,33 @@ fn build() -> Result<(), String> {
         check_code(&b.sig, *full, &b.imp, &installed().paths)?;
     }
     crate::parse::source::read_prelude()?;
-    // A release build reads the methods of the implementations of registered sources when first
-    // asked for; a debug build reads them here, so a library's errors in them show at install.
-    if cfg!(debug_assertions) {
+    // Reading the methods of std's implementations would lengthen the start of a program by half,
+    // so a release build that runs programs leaves them until first asked for.
+    if cfg!(debug_assertions) || !installed().declared.is_empty() {
         crate::types::traits::read_all()?;
     }
     Ok(())
 }
 
 /// Checks the libraries `libs` as `install` does without installing them, the declarations of
-/// their `extern` items read with the types and traits of the libraries installed.
+/// their `extern` items and methods read with the types and traits of the libraries installed.
 pub fn check(libs: &[Library]) -> Result<(), Error> {
     let (sources, paths, _) = check_names(libs).map_err(Error::new)?;
     let mut items = sources.iter();
     for lib in libs {
-        for (module, ..) in &lib.sources {
-            let sigs = super::builtins::sigs_of(items.next().expect("the items of each source"), Sym::of_static(module));
-            for (sig, full) in sigs.map_err(|e| Error::new(format!("the source of {module}: {e}")))? {
-                let sig: &'static Sig = Box::leak(Box::new(sig));
-                let imp = match lib.declared {
-                    true => &Impl::Declared,
-                    false => &lib.defs.iter().find(|(n, _)| *n == full).expect("its code").1,
-                };
-                check_code(sig, full, imp, &paths).map_err(Error::new)?;
+        let code = |full: Full| match lib.declared {
+            true => &Impl::Declared,
+            false => &lib.defs.iter().find(|(n, _)| *n == full).expect("its code").1,
+        };
+        for (module, text, ..) in &lib.sources {
+            let at = |e: String| Error::new(format!("the source of {module}: {e}"));
+            let (items, module) = (items.next().expect("the items of each source"), Sym::of_static(module));
+            for (sig, full) in super::builtins::sigs_of(items, module).map_err(at)? {
+                check_code(&sig, full, code(full), &paths).map_err(Error::new)?;
             }
+            let own = crate::types::declared::of_items(items, module).map_err(at)?;
+            let code = |sig: &Sig| check_rust(sig, sig.full_name(), code(sig.full_name()), &paths);
+            crate::types::declared::reading_opens(module, Some(own.into()), items.opens.as_slice().into(), || crate::types::traits::check_impls(items, text, module, code)).map_err(at)?;
         }
     }
     Ok(())

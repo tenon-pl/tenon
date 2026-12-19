@@ -628,7 +628,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 
 **`check(libs)`**
 
-- 做同样的检查但不安装：名字的检查，再用**已装的**库的类型和 trait 读 `libs` 的 `extern` 声明、核对代码。
+- 做同样的检查但不安装：名字的检查，再用**已装的**库的类型和 trait 读 `libs` 的 `extern` 声明（`impl` 的方法也算）、核对代码。
 
 <details>
 <summary>细节</summary>
@@ -643,12 +643,12 @@ pub fn scopes(cx: &Cx) -> i64 {
 - `installed()` 给出登记表 `Registry`；没装时 panic。
 - 登记表在核对代码之前就设好了，核对失败时表留着，`install` 返回错误。
 
-**`impl` 的方法在第一次用到时才读**
+**`impl` 的方法什么时候读**
 
-- 每个程序都打开的模块的源里方法全是 `extern` 的 `impl`，`install` 读它的头、核对方法的名字和个数。每个 `extern` 方法只读名字、`@rust` 的路径和 `where`。
-- 方法本身（参数和结果的写法、签名的类型、和 trait 的签名对不对得上、`@pure`、代码、Rust 路径）在第一次用到这个实现的某个方法时才读（运行、降成 IR），用读 `impl` 那一刻的名字读。
-- 实现的上下文直接由 `extern` 的 `where` 得出，不读方法。
-- debug 构建在 `install` 末尾把它们全读一遍，错误是 `install` 的错误。报错如 `the source of w: (impl (show w) ...): ...`。release 构建里，以及程序导入的模块（它的 `impl` 在导入时才读），错误在第一次用到时 panic（写库的人的错，测试在 debug 里发现）。
+- `impl` 的方法和 trait 对不上，是库的源的错误，程序用没用到这个 `impl` 都一样：参数、结果、`@pure`、属性、`where`、代码和 Rust 路径一起核对。
+- 每个程序都打开的源，`install` 读它的 `impl`（`the source of w: line 5: ...`）。别的源在程序导入它时读，错误带位置（`lib/w.tn:5:16: ...`）。
+- release 构建里，装的库都有代码时，启动更快：每个程序都打开的源里方法全是 `extern` 的 `impl`，`install` 只读它的头、方法的名字和个数，以及每个 `extern` 的名字、`@rust` 的路径和 `where`。其余的在第一次用到它的某个方法时才读，用读 `impl` 那一刻的名字读。
+- 这时对不上的方法在程序调用它时失败，报的是 debug 构建里 `install` 报的错误。`ir::lower`、`ir::compile` 和 `check` 先读全部方法，给出这个错误。宿主用 debug 构建或 `check` 测试它的库。
 - 按名字或模块列出方法声明的（`ir::extern_methods`、`ir::module_externs`、`tenon repl` 的 `:browse`）先全读，次序照 `impl` 读入的次序。
 
 **`check(libs)`**
@@ -699,6 +699,7 @@ pub fn scopes(cx: &Cx) -> i64 {
 | 一个全名只声明一次 | `library t: t1.f is declared twice` |
 | 名字不是 Rust 的名字、或是没有原始写法的 Rust 关键字的 `extern` 写出 `@rust PATH` | `extern @prefix ~: ~ is no Rust name: write @rust PATH`、`extern self: self is a Rust keyword with no raw form r#self: write @rust PATH` |
 | 一个 `extern` 至多二十个参数，约束算在内 | `the source of t1: line 2: f: an extern takes at most 20 parameters, its constraints counted; found 21` |
+| `impl` 的每个 `extern` 方法和 trait 的对得上：参数、结果、`@pure`，方法不缺也不多 | `the source of w: line 5: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text`、`... (impl (eq w)): == is @pure in eq, and its extern is not`、`... (impl (ord w)) has no <=: write (def (<= x y) ...)`、`... same is no method of eq; its methods: ==` |
 | 一个全名的代码只登记一次 | `library t: the code of t1.f is registered twice` |
 | 每份代码都有本库的 `extern` | `library t: the code of t1.g is registered, and its sources declare no extern t1.g` |
 | 每个 `extern`（`impl` 的方法也是）都有代码 | `library t: extern t1.f has no code: register it`、`library t: extern t1.(show num).show has no code: register it` |

@@ -54,12 +54,12 @@ const CASES: &[Case] = &[
     Case { name: "blank_in_a_type", sources: &[("w", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import w)\n(def (f x) x)", error: "lib/w.tn:2:20: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
     Case { name: "blank_in_a_type_of_a_dotted_module", sources: &[("w.v", "# T.\n(type (t a) <x: a->_>)\n")], opens: &[], first: false, program: "(import w.v)\n(def (f x) x)", error: "lib/w/v.tn:2:20: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
     case("blank_in_a_trait", &[("w", "(rust host)\n# Eg.\n(trait @rust host::Eg (eg a) @pure (m x:_) num)\n")], "the source of w: line 3: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type"),
-    Case { name: "blank_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:_) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @pure (show x:_) text)): _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
-    Case { name: "tail_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @tail x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @pure (show @tail x:w) text)): show: @tail: the parameters of a method take no attributes but @signed and @nonzero" },
-    Case { name: "at_on_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @at @pure (show x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @at @pure (show x:w) text)): show: the extern of a method takes the attributes @prefix, @pure and @rust; found @at" },
-    Case { name: "literal_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @literal x) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @pure (show @literal x) text)): show: @literal: the parameters of a method take no attributes but @signed and @nonzero" },
-    Case { name: "signed_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @signed x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (show w) (extern @pure (show @signed x:w) text)): show: @signed x: only the operand of a prefix operator, of a foreign type, is @signed" },
-    Case { name: "nonzero_of_a_type_the_trait_writes", sources: &[("w", "(import num)\n(rust host)\n# A w.\n(foreign w obj)\n# Cuts.\n(trait @rust host::Cut (cut a) @pure (cut x:a n:num) a)\n(impl (cut w) (extern @pure (cut x:w @nonzero n:num) w))\n")], opens: &["w"], first: false, program: "", error: "the source of w: (impl (cut w) (extern @pure (cut x:w @nonzero n:num) w)): cut: @nonzero n: trait cut writes num for this parameter, and a literal tells the implementation only where it writes a" },
+    Case { name: "blank_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show x:_) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: line 5: _ in a type is a part the check infers, written for a parameter of a def or a variable; a definition writes the whole type" },
+    Case { name: "tail_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @tail x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: line 5: show: @tail: the parameters of a method take no attributes but @signed and @nonzero" },
+    Case { name: "at_on_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @at @pure (show x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: line 5: show: the extern of a method takes the attributes @prefix, @pure and @rust; found @at" },
+    Case { name: "literal_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @literal x) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: line 5: show: @literal: the parameters of a method take no attributes but @signed and @nonzero" },
+    Case { name: "signed_in_an_impl_method", sources: &[("w", "(import io)\n(rust host)\n# A w.\n(foreign w obj)\n(impl (show w) (extern @pure (show @signed x:w) text))\n")], opens: &["w"], first: false, program: "", error: "the source of w: line 5: show: @signed x: only the operand of a prefix operator, of a foreign type, is @signed" },
+    Case { name: "nonzero_of_a_type_the_trait_writes", sources: &[("w", "(import num)\n(rust host)\n# A w.\n(foreign w obj)\n# Cuts.\n(trait @rust host::Cut (cut a) @pure (cut x:a n:num) a)\n(impl (cut w) (extern @pure (cut x:w @nonzero n:num) w))\n")], opens: &["w"], first: false, program: "", error: "the source of w: line 7: cut: @nonzero n: trait cut writes num for this parameter, and a literal tells the implementation only where it writes a" },
     case("blank_parameter_of_a_foreign_type", &[("w", "# W.\n(foreign (w _) obj)\n")], "library lib: the source of w: line 2: expected a type parameter or ) in (foreign (w ...), found _, a word of the language, which is no name"),
     Case {
         name: "where_names_another_source",
@@ -244,7 +244,7 @@ const CASES: &[Case] = &[
         opens: &["w"],
         first: false,
         program: "",
-        error: "the source of w: (impl (show w) (extern @pure (show x:num) text)): (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text",
+        error: "the source of w: line 5: (extern @pure (show x:num) text): the method show of (show w) is declared (show x:w) text",
     },
     Case {
         name: "impl_method_names",
@@ -263,6 +263,28 @@ const CASES: &[Case] = &[
         error: "(f x:{*} y:{%}) num",
     },
 ];
+
+/// Implementations of registered sources that do not fit their traits: a name, the items after
+/// `METHODS`, the place and the error.
+const METHOD_CASES: &[(&str, &str, &str, &str)] = &[
+    ("parameter_type", "(impl (eq w) (extern @rust a::b @pure (== x:w y:num) num))", "6:14", "(extern @rust a::b @pure (== x:w y:num) num): the method == of (eq w) is declared (== x:w y:w) num"),
+    ("parameter_count", "(impl (eq w) (extern @rust a::b @pure (== x:w) num))", "6:14", "(extern @rust a::b @pure (== x:w) num): the method == of (eq w) is declared (== x:w y:w) num"),
+    ("result_type", "(impl (eq w) (extern @rust a::b @pure (== x:w y:w) text))", "6:14", "(extern @rust a::b @pure (== x:w y:w) text): the method == of (eq w) is declared (== x:w y:w) num"),
+    ("no_result", "(impl (eq w) (extern @rust a::b @pure (== x:w y:w)))", "6:14", "(extern @rust a::b @pure (== x:w y:w)): the method == of (eq w) is declared (== x:w y:w) num"),
+    ("several_arguments", "(impl (show w) (extern @pure (show x:w...) text))", "6:16", "(extern @pure (show x:w...) text): the method show of (show w) is declared (show x:w) text"),
+    ("not_pure", "(impl (eq w) (extern @rust a::b (== x:w y:w) num))", "6:14", "(impl (eq w)): == is @pure in eq, and its extern is not"),
+    ("second_of_two", "(impl (ord w)\n  # Before.\n  (extern @rust a::b @pure (< x:w y:w) num)\n  (extern @rust a::b @pure (<= x:w) num))", "9:3", "(extern @rust a::b @pure (<= x:w) num): the method <= of (ord w) is declared (<= x:w y:w) num"),
+    ("missing", "(impl (ord w) (extern @rust a::b @pure (< x:w y:w) num))", "6:1", "(impl (ord w)) has no <=: write (def (<= x y) ...)"),
+    ("extra", "(impl (eq w) (extern @rust a::b @pure (== x:w y:w) num) (extern @pure (same x:w) num))", "6:72", "same is no method of eq; its methods: =="),
+    ("attribute", "(impl (eq w) (extern @rust a::b @at @pure (== x:w y:w) num))", "6:14", "==: the extern of a method takes the attributes @prefix, @pure and @rust; found @at"),
+    ("where_letter", "(impl (eq w) (extern @rust a::b @pure (== x:w y:w) num where b: eq))", "6:14", "b in where is no type variable of (extern @rust a::b @pure (== x:w y:w) num where b: eq)"),
+    ("where_trait", "(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: nosuch))\n# A v.\n(foreign (v a) obj)", "6:18", "unknown trait nosuch"),
+    ("where_trait_declared_after", "(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: weighed))\n# A v.\n(foreign (v a) obj)\n# Weighed.\n(trait (weighed a) (weigh x:a) num)", "6:18", "unknown trait weighed"),
+    ("where_trait_without_rust", "# Weighed.\n(trait (weighed a) (weigh x:a) num)\n# A v.\n(foreign (v a) obj)\n(impl (eq (v a)) (extern @rust a::b @pure (== x:(v a) y:(v a)) num where a: weighed))", "10:18", "(extern @pure (w.(eq (v a)).== x:(v a) y:(v a)) num where a: weighed): trait w.weighed declares no Rust trait: write (trait @rust PATH (weighed a) ...) in its source"),
+];
+
+/// The items before those of a case of `METHOD_CASES`.
+const METHODS: &str = "(import io)\n(import num)\n(rust host)\n# A w.\n(foreign w obj)\n";
 
 #[test]
 fn what_is_installed_is_asked_for_after_install() {
@@ -320,4 +342,64 @@ fn install_reports_sources_that_do_not_fit() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Runs this test binary again for the test `test` with `CASE` set to `name`: what it writes after
+/// `INSTALL: `.
+fn written_by(test: &str, name: &str) -> String {
+    let out = std::process::Command::new(std::env::current_exe().unwrap()).args([test, "--exact", "--nocapture", "--test-threads=1"]).env(CASE, name).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    stdout.lines().find_map(|l| l.split_once("INSTALL: ").map(|(_, e)| e.to_string())).unwrap_or_else(|| format!("{stdout}{}", String::from_utf8_lossy(&out.stderr)))
+}
+
+/// `install` reports them where every program opens the source, else the program that imports it,
+/// used or not.
+#[test]
+fn methods_that_do_not_fit_their_trait_are_reported() {
+    const TEST: &str = "methods_that_do_not_fit_their_trait_are_reported";
+    if let Ok(name) = std::env::var(CASE) {
+        let (name, opened) = name.split_once(' ').unwrap();
+        let (_, items, ..) = METHOD_CASES.iter().find(|c| c.0 == name).expect("a case");
+        let mut l = Library::declared("lib");
+        l.source("w", format!("{METHODS}{items}\n").leak(), "a test");
+        if opened == "opened" {
+            l.opens("w");
+        }
+        let r = tenon_lang::install(vec![tenon_std::library(), l]).and_then(|_| tenon_lang::Program::new().read("(import w)\n1".to_string()).map(|_| ()));
+        println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| shown(&e)));
+        return;
+    }
+    for (name, _, at, e) in METHOD_CASES {
+        let line = at.split(':').next().unwrap();
+        assert_eq!(written_by(TEST, &format!("{name} opened")), format!("the source of w: line {line}: {e}"), "{name}");
+        assert_eq!(written_by(TEST, &format!("{name} imported")), format!("lib/w.tn:{at}: {e}"), "{name}");
+    }
+}
+
+fn shown_w(_: i64) -> String {
+    "w".into()
+}
+
+/// Of a library with code whose source every program opens, a release build reports it where a
+/// program calls the method.
+#[test]
+fn a_method_with_code_that_does_not_fit_is_reported() {
+    const TEST: &str = "a_method_with_code_that_does_not_fit_is_reported";
+    const SOURCE: &str = "(import io)\n(import num)\n(rust install_errors)\n# A w.\n(type w <wa | wb>)\n(impl (show w) (extern @pure @rust install_errors::shown_w SIG))\n";
+    let cases = [
+        ("signature", "(show x:num) text", "(extern @pure @rust install_errors::shown_w (show x:num) text): the method show of (show w) is declared (show x:w) text"),
+        ("code", "(show x:w) text", "(extern @pure (w.(show w).show x:w) text): install_errors::shown_w (fn(i64) -> alloc::string::String) takes a word as parameter 1"),
+    ];
+    if let Ok(name) = std::env::var(CASE) {
+        let (_, sig, _) = cases.iter().find(|c| c.0 == name).expect("a case");
+        let mut l = Library::new("lib");
+        l.source("w", SOURCE.replace("SIG", sig).leak(), "a test").opens("w");
+        l.typed("w.(show w).show", tenon_lang::typed!(shown_w));
+        let r = tenon_lang::install(vec![tenon_std::library(), l]).and_then(|_| tenon_lang::run("(print wa)", &tenon_lang::Options::default()).map(|_| ()));
+        println!("INSTALL: {}", r.err().map_or_else(|| "fits".into(), |e| e.message().to_string()));
+        return;
+    }
+    for (name, _, e) in cases {
+        assert_eq!(written_by(TEST, name), format!("the source of w: line 6: {e}"), "{name}");
+    }
 }

@@ -23,6 +23,7 @@ pub(super) const FREE: u32 = 1 << 20;
 
 /// Lowers the checked program `c`: its top level and every function it may call, polymorphic.
 pub fn lower(c: &Compiled) -> Result<Program, Error> {
+    crate::types::traits::read_all().map_err(Error::new)?;
     let mut st = State::new(c);
     st.all_globals(c);
     let (st, r) = lower_main(c, st);
@@ -35,6 +36,7 @@ pub fn lower(c: &Compiled) -> Result<Program, Error> {
 /// function that is reached, of the top level or of a function without type variables, once
 /// for each list of types it is called with; a type no code tells made `Nothing`.
 pub(super) fn mono_with(c: &Compiled, exports: &[&str]) -> Result<Program, Error> {
+    crate::types::traits::read_all().map_err(Error::new)?;
     let mut st = State::new(c);
     st.all_globals(c);
     let names = st.names.clone();

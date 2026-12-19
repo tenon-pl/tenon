@@ -422,6 +422,30 @@ fn install_checks_the_rust_paths_the_sources_declare() {
 }
 
 #[test]
+fn check_reads_the_methods_of_impls() {
+    let declared = |methods: &str| {
+        install();
+        let mut l = Library::declared("t");
+        l.source("t1", format!("# Before.\n(impl (eq sym)\n  {methods}){OPENS}").leak(), "a test");
+        tenon_lang::check(&[l]).err().map_or_else(|| "fits".into(), |e| e.to_string())
+    };
+    assert_eq!(declared("(extern @rust a::b @pure (== x:sym y:sym) num)"), "fits");
+    for (methods, e) in [
+        ("(extern @rust a::b @pure (== x:sym y:num) num)", "line 3: (extern @rust a::b @pure (== x:sym y:num) num): the method == of (eq sym) is declared (== x:sym y:sym) num"),
+        ("(extern @rust a::b @pure (== x:sym) num)", "line 3: (extern @rust a::b @pure (== x:sym) num): the method == of (eq sym) is declared (== x:sym y:sym) num"),
+        ("(extern @rust a::b @pure (== x:sym y:sym) text)", "line 3: (extern @rust a::b @pure (== x:sym y:sym) text): the method == of (eq sym) is declared (== x:sym y:sym) num"),
+        ("(extern @rust a::b (== x:sym y:sym) num)", "line 3: (impl (eq sym)): == is @pure in eq, and its extern is not"),
+        ("(extern @rust a::b @pure (same x:sym) num)", "line 2: same is no method of eq; its methods: =="),
+        ("", "line 2: (impl (eq sym)) has no ==: write (def (== x y) ...)"),
+    ] {
+        assert_eq!(declared(methods), format!("the source of t1: {e}"));
+    }
+    let show = "(rust host)\n(impl (show sym) (extern @pure @rust host::sized (show x:sym) text))";
+    let e = checked(show, |l| { l.typed("t1.(show sym).show", typed!(sized)); });
+    assert!(e.starts_with("the source of t1: line 2: (extern @pure (t1.(show sym).show x:sym) text): host::sized (") && e.ends_with(") gives a word"), "{e}");
+}
+
+#[test]
 fn install_checks_the_rust_paths_of_foreign_types() {
     struct Thing;
     impl tenon_lang::Foreign for Thing {
