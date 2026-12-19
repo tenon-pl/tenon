@@ -407,6 +407,22 @@ t = (tally 1)
 
 - trait 的方法是 `@pure` 的，实现的 `extern` 也要写 `@pure`。
 - 有了 `eq`，列表的 `distinct`、`==` 都能用于这个类型（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节）。
+- `impl` 不写 `@structural`（《[trait 和实现](traits_cn.md)》 第 2 节）：比较、写出这样的值时都运行它的函数，值在列表、选项、元组和 derive 的和类型里时也是。
+- 给没有 `@clone` 的 `obj` 类型的 `eq`、`show` 实现标 `@structural`，是 `tenonc` 的错误，程序用没用到这个实现都一样：
+
+  ```text
+  M.(eq length): @structural says the impl compares as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)
+  ```
+
+<details>
+<summary>细节</summary>
+
+- 对外部类型，这个标注说实现给出的和它的 Rust 类型的 `Foreign::same`、`Foreign::show` 给出的一样，所以不运行实现。`tenonc` 不问 Rust 类型有没有实现 `Foreign`：实现了而声明时没有写 `@clone` 的也拒绝。
+- 对 `show`，错误里的 `compares` 换成 `writes`。带参数的类型一样拒绝（`M.(eq (pair a))`）。
+- `@clone` 的类型实现了 `Foreign`，可以标；载体是 `word`、`float`、`str` 的类型也可以，标注说值按它是的数或文本比较、写出。
+- 宿主自己的库不在此列（《[宿主怎样登记](host_cn.md)》 第 7 节）：它们登记的类型实现了 `Foreign`。
+
+</details>
 
 <a id="commands"></a>
 ## 6. 命令

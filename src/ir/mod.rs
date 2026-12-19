@@ -613,6 +613,13 @@ impl Program {
         self.names.enter(f)
     }
 
+    /// The `extern` methods of the implementations written `@structural` in the sources it reads,
+    /// used or not, in the order read: the role of the trait, the method's full name and the type
+    /// implemented.
+    pub fn structural_methods(&self) -> Vec<(Role, Full, Ty)> {
+        self.with_names(lower::structural_methods)
+    }
+
     /// The function `f`.
     pub fn function(&self, f: FnId) -> &FnDef {
         &self.fns[f as usize]

@@ -496,6 +496,51 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
     }
 }
 
+/// `==` and `show` of a type that does not implement `Foreign` run its impls, also inside lists,
+/// options, tuples and sums; those of a `@clone` type may be `@structural`.
+#[test]
+fn a_library_type_is_compared_and_written_by_its_impls() {
+    const LENGTHS: &str = "1 0 0 1\n1 0 1 0 1 0\n1 2\n1m [1m] (1m, 1) 1m\n1 0 1 5c [5c]\n";
+    const SUMS: &str = "1 0 1 0\n1 0\n(box 1m) (node [(leaf (1m, 1))])\n";
+    let (_, exe) = build("lengths_prog");
+    assert_eq!(failing(&exe, &[]), format!("{LENGTHS}no length\n"));
+    let (_, tenon) = tenonc("tenon", "tests/plain/lengths_prog.tn", &["--name", "tenon-lengths"], "tenon-lengths", "tenon-lengths");
+    assert_eq!(failing(&tenon, &["tests/plain/lengths_prog.tn"]), format!("{LENGTHS}lengths_prog.tn:12:1: lengths.(show length).show: no length\n"));
+    assert_eq!(failing(&tenon, &["tests/plain/lengths_sums.tn"]), format!("{SUMS}lengths_sums.tn:10:1: lengths.(show length).show: no length\n"));
+}
+
+/// `@structural` on an impl for a library type without `@clone` is an error, used or not.
+#[test]
+fn a_structural_impl_for_a_type_without_clone_is_refused() {
+    let base = root().join("../target/tenon-rust-build/structural");
+    std::fs::create_dir_all(&base).unwrap();
+    let eq = "(impl @structural (eq t) (extern @rust tenon_lang::rt::eq @pure (== x:t y:t) num))\n";
+    let show = "(impl @structural (show t) (extern @rust tenon_lang::rt::display @pure (show x:t) text))\n";
+    let eq_of = "(impl @structural (eq (p a)) (extern @rust plain_lib::none::same @pure (== x:(p a) y:(p a)) num where a: eq))\n";
+    let show_of = "(impl @structural (show (p a)) (extern @rust plain_lib::none::shown @pure (show x:(p a)) text))\n";
+    let cases = [
+        ("eq_used", eq, "((new) == (new))", "eq t", "compares"),
+        ("eq_unused", eq, "1", "eq t", "compares"),
+        ("show_used", show, "(new)", "show t", "writes"),
+        ("show_unused", show, "1", "show t", "writes"),
+        ("eq_of_used", eq_of, "((new_of) == (new_of))", "eq (p a)", "compares"),
+        ("eq_of_unused", eq_of, "1", "eq (p a)", "compares"),
+        ("show_of_used", show_of, "(new_of)", "show (p a)", "writes"),
+        ("show_of_unused", show_of, "1", "show (p a)", "writes"),
+    ];
+    for (name, marked, prog, head, does) in cases {
+        let error = format!("{name}.({head}): @structural says the impl {does} as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)");
+        let types = "# A type.\n(foreign @rust plain_lib::none::T t obj)\n# One.\n(extern (new) t)\n# A type with a parameter.\n(foreign @rust plain_lib::none::P<$a> (p a) obj)\n# One.\n(extern (new_of) (p num))\n";
+        std::fs::write(base.join(format!("{name}.tn")), format!("(import num)\n(import io)\n(rust plain_lib::none)\n{types}{marked}")).unwrap();
+        std::fs::write(base.join(format!("{name}_prog.tn")), format!("(import {name})\n{prog}\n")).unwrap();
+        for (command, file) in [("build", format!("{name}_prog.tn")), ("tenon", format!("{name}.tn")), ("python", format!("{name}.tn"))] {
+            let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).args([command, &file, "-o"]).arg(base.join(command).join(name)).current_dir(&base));
+            assert!(!out.status.success(), "{command} {name}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr).trim_end(), error, "{command} {name}");
+        }
+    }
+}
+
 /// Where a Rust library function has a tuple of more than 12 positions that is not converted,
 /// `tenonc` names the parameter or the result.
 #[test]

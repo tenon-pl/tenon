@@ -1,0 +1,10 @@
+(import lengths)
+
+(type @derive eq @derive show box <box: length | empty>)
+(type @derive eq @derive show tree <node: [tree] | leaf: (length, num)>)
+x = (metres 1.0)
+y = (metres (0.0 / 0.0))
+(print ((box x) == (box x)) ((box y) == (box y)) ((leaf (x, 1)) == (leaf (x, 1))) ((leaf (y, 1)) == (leaf (y, 1))))
+(print ((node (list.one (leaf (x, 1)))) == (node (list.one (leaf (x, 1))))) ((node (list.one (leaf (y, 1)))) == (node (list.one (leaf (y, 1))))))
+(print (box x) (node (list.one (leaf (x, 1)))))
+(print (box y))

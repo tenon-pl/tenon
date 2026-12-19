@@ -99,6 +99,10 @@
   arguments, `tenonc` says so with both ways to write them.
 - `tenonc tenon` and `tenonc python` take a library's functions that convert literals (`@literal`), as `tenonc
   build` does, and `tenonc build` takes every result from them it takes from other functions, such as a `Vec`.
+- `tenonc` refuses `@structural` on an impl of `eq` or `show` for a library's `obj` type without `@clone`, whose Rust
+  type need not implement `Foreign`: write the impl without the mark. Before, `tenonc build` failed on `==` with
+  an error of rustc, and in process a value could equal itself where the impl says it does not, and the error of
+  a `show` was written as the value.
 
 ## 0.1.0
 

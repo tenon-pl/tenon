@@ -393,6 +393,11 @@ impl ImplDef {
         self.from.as_ref().unwrap_or(&self.item)
     }
 
+    /// Whether its source writes `@structural`.
+    pub(crate) fn marked(&self) -> bool {
+        self.marked
+    }
+
     /// Its methods, in the order of its trait's.
     pub(crate) fn methods(&self) -> &[Method] {
         self.methods.get_or_init(|| {

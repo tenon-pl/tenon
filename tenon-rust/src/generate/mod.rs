@@ -49,6 +49,7 @@ pub fn generate_with(p: &Program, budget: Budget) -> R<String> {
     if p.stage != Stage::Owned {
         return Err("the program is not compiled to its owned form".into());
     }
+    calls::check_structural(p)?;
     p.with_names(|| Gen::new(p, budget).run())
 }
 

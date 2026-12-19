@@ -1,0 +1,10 @@
+# An impl written @structural for a type of plain-lib (tests/plain-lib) without @clone.
+
+(import num)
+
+(crate "plain-lib" @path "../plain-lib")
+(rust plain_lib::lengths)
+
+# A length.
+(foreign @rust plain_lib::lengths::Length length obj)
+(impl @structural (eq length) (extern @rust tenon_lang::rt::eq @pure (== x:length y:length) num))

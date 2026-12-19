@@ -43,6 +43,52 @@ const HOST: &str = "\
 (extern (low @rust u8 n:num) num)
 ";
 
+const JAR: &str = "\
+(import num)
+(import io)
+(rust crate)
+# A jar.
+(foreign @rust crate::Jar jar obj)
+# A jar of n.
+(extern @rust crate::jar (jar n:num) jar)
+(impl @structural (eq jar) (extern @rust crate::same @pure (== x:jar y:jar) num))
+(impl @structural (show jar) (extern @rust crate::shown @pure (show x:jar) text))
+";
+
+#[derive(Clone)]
+struct Jar(i64);
+
+impl tenon_lang::Foreign for Jar {
+    const NAME: &'static str = "jar";
+    fn same(&self, o: &Jar) -> bool {
+        self.0 == o.0
+    }
+    fn show(&self) -> String {
+        format!("jar {}", self.0)
+    }
+}
+
+fn jar(n: i64) -> Jar {
+    Jar(n)
+}
+
+fn same(a: &Jar, b: &Jar) -> i64 {
+    tenon_lang::Foreign::same(a, b) as i64
+}
+
+fn shown(a: &Jar) -> String {
+    tenon_lang::Foreign::show(a)
+}
+
+/// A program compiled on the library `lib` of the source `JAR`.
+fn on_jars(mut lib: tenon_lang::Library) -> Result<(), tenon_lang::Error> {
+    lib.source("jars", JAR, "");
+    tenon_lang::install(vec![tenon_std::library(), lib])?;
+    let c = tenon_rust::read("(import jars)\n(print ((jar 1) == (jar 1)) (jar 2))")?;
+    assert!(tenon_rust::compile(&c)?.contains("rt::Same::same("));
+    Ok(())
+}
+
 fn cases(name: &str) -> Result<(), tenon_lang::Error> {
     let build = |programs: &[(&str, &str)], registration| {
         tenon_rust::build(tenon_rust::Build {
@@ -61,6 +107,16 @@ fn cases(name: &str) -> Result<(), tenon_lang::Error> {
             tenon_lang::install(vec![tenon_std::library(), lib])?;
             tenon_rust::host_registration(&["bare"]).map(drop)
         }
+        "jars_declared_by_a_host" => on_jars(tenon_lang::Library::declared_host("jars")),
+        "jars_of_a_host" => {
+            let mut lib = tenon_lang::Library::new("jars");
+            lib.foreign::<Jar>(tenon_lang::rust_path!(crate::Jar));
+            lib.typed("jars.jar", tenon_lang::Named { f: jar, path: tenon_lang::rust_path!(crate::jar) });
+            lib.typed("jars.(eq jar).==", tenon_lang::Named { f: same, path: tenon_lang::rust_path!(crate::same) });
+            lib.typed("jars.(show jar).show", tenon_lang::Named { f: shown, path: tenon_lang::rust_path!(crate::shown) });
+            on_jars(lib)
+        }
+        "jars_declared" => on_jars(tenon_lang::Library::declared("jars")),
         "no_program" => build(&[("gone", "gone.tn")], None),
         "bad_program" => build(&[("bad", "bad.tn")], None),
         "no_out_dir" => build(&[], None),
@@ -140,6 +196,9 @@ pub(crate) fn register(l: &mut tenon_lang::Library) {
         ("no_program", true, "cannot read gone.tn: entity not found"),
         ("bad_program", true, "bad.tn:1:2: unknown name nope; did you mean none?"),
         ("no_path", true, "the foreign type bare.thing declares no Rust path"),
+        ("jars_declared_by_a_host", true, ""),
+        ("jars_of_a_host", true, ""),
+        ("jars_declared", true, "jars.(eq jar): @structural says the impl compares as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)"),
         ("no_out_dir", false, "OUT_DIR is not set: build runs in a build script"),
     ] {
         assert_eq!(run(name, out_dir).1, e, "{name}");

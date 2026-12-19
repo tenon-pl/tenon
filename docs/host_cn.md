@@ -1045,6 +1045,7 @@ pub fn show_sym(s: &Sym) -> String {
 - `type_name(&self)` 默认是 `NAME`。只有一个 Rust 类型装几种类型的值时另给（`rt::Held`，第 10.1 节）。
 - `@structural` 说代码就是它们，运行时于是直接调 `Value::same`、`Foreign::show`，不经代码（`distinct` 的快路，《[trait 和实现](traits_cn.md)》 第 2、7 节）。
 - 比较、写出有别的规则的不标。
+- 只由源声明的库不给自己没有 `@clone` 的 `obj` 类型标，那些类型不一定实现 `Foreign`；`tenonc` 拒绝那里的标注（《[用 Rust 库：tenonc](tenonc_cn.md#traits)》 第 5 节）。
 
 `Obj` 是共享的外部值：`Obj::new(v)`、`get::<T>()`、`only()`（别处没有持有它）、`same(o)`（总是按 `Foreign::same`，同编译后的代码的比较）、`show()`、`type_name()`。
 

@@ -1,0 +1,14 @@
+# A coin of aware-lib (tests/aware-lib), a @clone type, compared and written as its `Foreign` does.
+
+(import num)
+(import io)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib)
+
+# A coin.
+(foreign @clone @rust aware_lib::Coin coin obj)
+# A coin of n cents.
+(extern (coin n:num) coin)
+(impl @structural (eq coin) (extern @rust aware_lib::same @pure (== x:coin y:coin) num))
+(impl @structural (show coin) (extern @rust aware_lib::written @pure (show x:coin) text))

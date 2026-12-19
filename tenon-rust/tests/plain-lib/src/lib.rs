@@ -973,3 +973,20 @@ pub mod kinds {
         0
     }
 }
+
+/// A type whose `==` and `show` are not those of every value: `tests/plain/lengths.tn`.
+pub mod lengths {
+    #[derive(PartialEq)]
+    pub struct Length(f64);
+
+    pub fn metres(x: f64) -> Length {
+        Length(x)
+    }
+
+    pub fn shown(l: &Length) -> Result<String, &'static str> {
+        match l.0.is_nan() {
+            true => Err("no length"),
+            false => Ok(format!("{}m", l.0)),
+        }
+    }
+}

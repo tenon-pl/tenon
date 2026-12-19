@@ -1,0 +1,12 @@
+(import lengths)
+(import marked)
+
+x = (metres 1.0)
+y = (metres (0.0 / 0.0))
+(print (x == x) (y == y) (x == y) ((metres 1.0) == x))
+(print ((list.one x) == (list.one x)) ((list.one y) == (list.one y)) ((x, 1) == (x, 1)) ((y, 1) == (y, 1)) ((some x) == (some x)) ((some y) == (some y)))
+(print (length (distinct (list.concat (list.one x) (list.one x)))) (length (distinct (list.concat (list.one y) (list.one y)))))
+(print x (list.one x) (x, 1) (some x))
+c = (coin 5)
+(print (c == (coin 5)) (c == (coin 6)) ((list.one c) == (list.one c)) c (list.one c))
+(print (list.one y))

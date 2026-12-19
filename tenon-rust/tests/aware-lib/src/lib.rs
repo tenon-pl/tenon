@@ -69,6 +69,14 @@ pub fn coin(n: i64) -> Coin {
     Coin(n)
 }
 
+pub fn same(a: &Coin, b: &Coin) -> i64 {
+    tenon_lang::Foreign::same(a, b) as i64
+}
+
+pub fn written(c: &Coin) -> String {
+    tenon_lang::Foreign::show(c)
+}
+
 pub fn cents(c: &Coin) -> i64 {
     c.0
 }

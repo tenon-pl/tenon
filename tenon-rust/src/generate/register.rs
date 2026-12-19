@@ -9,7 +9,7 @@ use std::fmt::Write;
 use tenon_lang::{Carrier, Full, Sym};
 use tenon_lang::ir::*;
 use super::{Budget, Gen, R};
-use super::calls::{check_library, given, holds_long, mut_index, mutable_arg, mutable_call, on_host, out_expr, pass_expr};
+use super::calls::{check_library, check_structural, given, holds_long, mut_index, mutable_arg, mutable_call, on_host, out_expr, pass_expr};
 use super::tuples::{joined, tuple_of, tuple_ty};
 use super::types::has_vars;
 
@@ -28,6 +28,7 @@ pub fn registration(sources: &[Source]) -> Result<String, tenon_lang::Error> {
     let modules: Vec<&str> = sources.iter().map(|s| s.module).collect();
     let c = read_impls(&modules)?;
     let p = tenon_lang::ir::compile(&c)?;
+    check_structural(&p).map_err(tenon_lang::Error::new)?;
     p.with_names(|| libraries(&mut Gen::new(&p, Budget::DEFAULT), sources)).map_err(tenon_lang::Error::new)
 }
 

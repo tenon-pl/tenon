@@ -1045,6 +1045,7 @@ pub fn show_sym(s: &Sym) -> String {
 - `type_name(&self)` is `NAME` by default. It is given otherwise only when one Rust type holds values of several types (`rt::Held`, section 10.1).
 - `@structural` says the code is just those, so at run time `Value::same` and `Foreign::show` are called directly, not through the code (the fast path of `distinct`, [Traits and impls](traits.md) sections 2 and 7).
 - Types whose comparison or writing has other rules are not marked.
+- A library declared by its source alone does not mark its `obj` types without `@clone`, which need not implement `Foreign`; `tenonc` refuses the mark there ([Using Rust libraries: tenonc](tenonc.md#traits) section 5).
 
 `Obj` is a shared foreign value: `Obj::new(v)`, `get::<T>()`, `only()` (nothing else holds it), `same(o)` (always by `Foreign::same`, as compiled code compares), `show()`, `type_name()`.
 

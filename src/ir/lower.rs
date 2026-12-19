@@ -837,6 +837,18 @@ pub fn extern_methods(full: Full, m: usize) -> Vec<(Full, Ty)> {
     crate::types::traits::extern_methods_of(&t.name).into_iter().filter(|s| of(s)).map(|s| (s.full_name(), s.params.first().or(s.last.as_ref()).map_or(&s.result, |p| &p.ty).clone())).collect()
 }
 
+/// `Program::structural_methods` of the program whose names the parse under way has.
+pub(super) fn structural_methods() -> Vec<(Role, Full, Ty)> {
+    let marked: Vec<_> = crate::parse::names::with(|s| s.impls.iter().filter(|i| i.marked()).cloned().collect());
+    let mut out = Vec::new();
+    for i in marked {
+        if let ([Method::Extern { sig, .. }], Some(r)) = (i.methods(), role(&i.tr)) {
+            out.push((r, sig.full_name(), i.head.clone()));
+        }
+    }
+    out
+}
+
 /// The `@rust Option` type definition; `None` where no installed source declares one.
 pub fn opt_def() -> Option<Full> {
     crate::types::sums::rust_option().map(|p| p.alias)

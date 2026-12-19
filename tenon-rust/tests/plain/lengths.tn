@@ -1,0 +1,15 @@
+# A type of plain-lib (tests/plain-lib) that does not know Tenon: a length of NaN metres does not
+# equal itself, and writing it is an error.
+
+(import num)
+(import io)
+
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib::lengths)
+
+# A length.
+(foreign @rust plain_lib::lengths::Length length obj)
+# x metres.
+(extern (metres x:f64) length)
+(impl (eq length) (extern @rust tenon_lang::rt::eq @pure (== x:length y:length) num))
+(impl (show length) (extern @rust plain_lib::lengths::shown @pure (show x:length) text))

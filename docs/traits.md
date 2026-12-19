@@ -172,6 +172,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 - It declares that the impl is the same as comparing or writing the value by its structure: numbers by value (floats by IEEE 754 `==`: `NaN` equals no value, `0.0` equals `-0.0`), text as is, lists element by element, `X?` and other sum types by tag and the value held, a host's foreign values by the host's own comparison and writing.
 - With parameters, it holds when the impls for those parameters are structural too (`(impl @structural (eq [a]) ...)`).
 - The core relies on the mark (section 7) and does not check it; the library that registers it guarantees it.
+- An `obj` type without `@clone` of a library declared by its source alone is not marked: its Rust type need not implement `Foreign`, so the mark would say nothing. `tenonc` refuses it ([Using Rust libraries: tenonc](tenonc.md#traits) section 5).
 - It marks only impls of traits with `@equality` or `@display`, whose method is an `extern`. Programs cannot write `extern`, so only registered sources mark impls; impls without the mark are not structural.
 
 **The context of an impl**

@@ -407,6 +407,22 @@ For a type that implements `PartialEq`, `Display` or `Debug`, the `extern` of th
 
 - Trait methods are `@pure`, so the `extern` of the implementation must be `@pure` too.
 - With `eq`, the list's `distinct` and `==` both work for the type ([Traits and impls](traits.md#builtin-traits) section 7).
+- The `impl` is written without `@structural` ([Traits and impls](traits.md) section 2), and its function runs wherever such a value is compared or written, inside lists, options, tuples and derived sum types too.
+- `@structural` on an impl of `eq` or `show` for an `obj` type without `@clone` is an error of `tenonc`, whether or not the program uses the impl:
+
+  ```text
+  M.(eq length): @structural says the impl compares as tenon_lang::Foreign does, which a library type without @clone need not implement: write the impl without @structural (tenonc.md 5)
+  ```
+
+<details>
+<summary>Details</summary>
+
+- For a foreign type the mark says that the impl gives what `Foreign::same` or `Foreign::show` of its Rust type gives, so the impl is not run. `tenonc` does not ask whether the Rust type implements `Foreign`: one that does and is declared without `@clone` is refused too.
+- For `show` the error says `writes` in place of `compares`. Types with parameters are refused alike (`M.(eq (pair a))`).
+- The mark is taken on a `@clone` type, which implements `Foreign`, and on a type with the carrier `word`, `float` or `str`, where it says that the values are compared and written as the number or the text they are.
+- A host's own libraries are not concerned ([How a host registers](host.md) section 7): the types they register implement `Foreign`.
+
+</details>
 
 <a id="commands"></a>
 ## 6. Commands

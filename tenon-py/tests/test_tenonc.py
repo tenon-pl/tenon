@@ -170,3 +170,12 @@ def test_a_rust_function_that_does_not_fit_is_named():
         f"unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)",
     ]
     assert errors[-1].startswith("cargo build of ") and errors[-1].endswith("py-unfit-generic failed: 3 errors")
+
+
+def test_a_structural_impl_for_a_type_without_clone_is_refused():
+    out = tenonc_python("unfit_structural.tn", "unfit_structural_py", "py-unfit-structural")
+    assert out.returncode != 0
+    assert out.stderr.strip() == (
+        "unfit_structural.(eq length): @structural says the impl compares as tenon_lang::Foreign does, which a library type "
+        "without @clone need not implement: write the impl without @structural (tenonc.md 5)"
+    )
