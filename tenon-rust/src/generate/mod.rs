@@ -29,6 +29,7 @@ use tenon_lang::ir::*;
 use types::{Types, copy, word};
 use dicts::Dm;
 use body::Fc;
+use calls::out_expr;
 use uses::{cycles, given_new};
 mod height;
 
@@ -266,7 +267,7 @@ impl<'p> Gen<'p> {
             };
             let v = match &host.sig {
                 Some(s) => self.result(&s.result, &l.ty, &call, true)?,
-                None => format!("rt::Back::back({call})"),
+                None => out_expr(&l.ty, &call, l.callee.name),
             };
             writeln!(reset, "    let v: {t} = {v};\n    L{i}.with(|l| {});", cell.put("l", "Some(v)")).unwrap();
         }

@@ -149,6 +149,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
 | `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as the Rust type of its type (above), a text as `String` or `PathBuf`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |
+| `@literal s`, the text of a literal ([Lexical structure and syntax](syntax.md#literals) section 8) | `&str`; the result is taken as any function's (section 3.2) |
 | function `@tail p:A->B` | a `TailParam<A'>` of a library written for Tenon, which gives `Tail<A'>` ([How a host registers](host.md) section 3) |
 | a sum other than `X?` (`light`, of `(type light <red \| green: num>)`) | a type parameter of a generic Rust function, where the other parameters fix it: `&[T]`, `&T`, `Vec<T>`; the generated code holds the sum as an `enum` of its own, which the library cannot name |
 
@@ -307,6 +308,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` it is generic, and rustc cannot infer its type arguments: write them on the path (...), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1) `` | the same of any other function with a value parameter not written `@rust TYPE` |
 | `` its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` names a type the value is not passed as (section 3.1) |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | takes another type than the `@rust TYPE` of the parameter |
+| `` its parameter for @literal s is `String`, and the text of a literal is `&str` (tenonc.md 3.1) `` | converts a literal and takes another type than `&str` |
 | `` it is generic: write its type arguments on the path ... `` | generic, with no type arguments written on the path, and no parameter `@rust TYPE` could be written on (`fn width<T>() -> i64`) |
 | `` its result borrows a parameter, which is not supported (...) `` | gives a borrowed value that does not live to the end of the call's statement |
 | `` the number of its parameters is not the declaration's N (...) `` | a different number of parameters |

@@ -1,0 +1,11 @@
+(import plain)
+(import literals)
+(import @qualified words)
+
+one = 12_ds
+(def (add3 n:num) n + 3_ds)
+(print 12_ds 0xff_ds one (12_ds + 1) (add3 21_ds) (most 1) (12_ds == 21_ds))
+(print (count 4t) (count 4t) (list.map count [1t, 2t, 1t]) ((count 7t), 1))
+(print 102pl 12told 0x1_told 50.0pc (1.5pc * 2.0) 3.4p)
+(print {1_ds, 12_ds} ({} + {(count 1t)}) (length {1pl, 20pl}))
+(print (words.letters (words.abc)) (words.shown (words.abc)) (words.more 1))

@@ -277,6 +277,56 @@ pub mod shapes {
     }
 }
 
+/// Functions that `tests/plain/literals.tn` and `words.tn` declare as converting literals.
+pub mod literals {
+    use super::{Point, Tally};
+
+    /// The number of hexadecimal digits after `0x`, else of decimal ones, each worth its value.
+    pub fn digit_sum(digits: &str) -> Result<i64, String> {
+        let (digits, base) = digits.strip_prefix("0x").map_or((digits, 10), |d| (d, 16));
+        match digits.chars().filter_map(|c| c.to_digit(base)).sum::<u32>() {
+            0 => Err("its digits are all 0".into()),
+            n => Ok(n as i64),
+        }
+    }
+
+    pub fn tally(digits: &str) -> Result<Tally, std::num::ParseIntError> {
+        digits.parse().map(|n| Tally { n })
+    }
+
+    pub fn percent(digits: &str) -> f64 {
+        digits.parse::<f64>().unwrap_or(0.0) / 100.0
+    }
+
+    pub fn point(digits: &str) -> Option<Point> {
+        let (x, y) = digits.split_once('.')?;
+        Some(Point { x: x.parse().ok()?, y: y.parse().ok()? })
+    }
+
+    pub fn places(digits: &str) -> Vec<i64> {
+        digits.chars().filter_map(|c| c.to_digit(10)).map(i64::from).collect()
+    }
+
+    pub fn told(digits: &str) -> (&str, i64) {
+        (digits, digits.len() as i64)
+    }
+
+    /// A word, which a string literal is.
+    pub struct Word(String);
+
+    pub fn word(s: &str) -> Result<Word, String> {
+        if s.contains(' ') { Err(format!("{s:?} is several words")) } else { Ok(Word(s.to_string())) }
+    }
+
+    pub fn letters(w: &Word) -> i64 {
+        w.0.chars().count() as i64
+    }
+
+    pub fn text_of(w: &Word) -> &str {
+        &w.0
+    }
+}
+
 /// Functions that `tests/plain/ops.tn` declares as operators.
 pub mod ops {
     use super::{Point, Tally};

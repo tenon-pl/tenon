@@ -96,7 +96,7 @@ fn libraries(g: &mut Gen, sources: &[Source]) -> R<String> {
 /// given the run's context, which it hands on as compiled code does (`on_host`): an item's
 /// arguments given (`rt::Taken`), a method's borrowed; a function argument run in process
 /// (`RunStep`), passed as an `rt::StepFn` or, `@closure`, as a Rust closure, those of a parameter
-/// written `...` as a slice of `Step`s; a `@tail` parameter as the library function's own
+/// written `...` as a slice of `Step`s; a `@literal` parameter the literal's text; a `@tail` parameter as the library function's own
 /// `TailParam`, its `Tail` made the language's.
 fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) -> R<String> {
     let unsupported = |what: &str| Err(format!("{full}: {what} does not run in process"));
@@ -157,6 +157,11 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                     args.push(format!("|{}| {{ let x: {pa} = {x}; match tenon_lang::Step::call(x{k}, cx, rt::Conv::value(&x)) {{ Ok(v) => {{ let v: {pr} = rt::Conv::of_taken(&v, true); {back} }} Err(e) => rt::fail(e) }} }}", ys.join(", ")));
                 }
             }
+            continue;
+        }
+        if p.literal == Some(tenon_lang::OfLiteral::Text) {
+            head.push(format!("x{k}: &str"));
+            args.push(format!("x{k}"));
             continue;
         }
         let t = rust_type(&p.ty)?;

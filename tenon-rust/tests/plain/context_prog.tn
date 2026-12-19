@@ -16,6 +16,6 @@
 (print (deeper tell_deeper 5))
 (print (unused inc 1) (applied inc 1) (chosen inc dbl 5) (deeper choose 5) (chosen_by past3 inc dbl 5) (chosen_by past3 inc dbl 2))
 (print ("a" <+> "b") ("a" <-> "b") (<+>1) (sum20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20))
-(print (long 3) ((long 3) == (long 3)) (distinct [(long 1), (long 2), (long 1)]))
+(print (long 3) 4m ((long 3) == 3m) (distinct [(long 1), (long 2), (long 1)]))
 (print (heavy 3) ((heavy 3) == (heavy 3)) ((heavy 3) == (heavy 4)) [(heavy 1)])
 (print (deeper even 3))

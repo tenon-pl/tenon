@@ -109,6 +109,10 @@ pub fn length(cx: &Cx, n: i64) -> Length {
     Length(n + depth(cx))
 }
 
+pub fn length_of_digits(cx: &Cx, digits: &str) -> Result<Length, std::num::ParseIntError> {
+    digits.parse().map(|n: i64| Length(n + depth(cx)))
+}
+
 pub fn show_length(cx: &Cx, l: &Length) -> String {
     format!("{}m at {}", l.0, depth(cx))
 }

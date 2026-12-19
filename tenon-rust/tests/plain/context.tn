@@ -11,6 +11,7 @@
 
 (infix left 5 <+> <->)
 (prefix 7 <+>)
+(literal integer m context.length_of_digits)
 
 # How many calls of deeper the call is in.
 (extern (depth) num)
@@ -63,6 +64,8 @@
 (foreign @rust aware_lib::context::Length length obj)
 # A length of n and the depth.
 (extern @rust aware_lib::context::length (long n:num) length)
+# The length of a literal.
+(extern @pure (length_of_digits @literal digits) length)
 (impl (show length) (extern @rust aware_lib::context::show_length @pure (show l:length) text))
 (impl (eq length) (extern @rust aware_lib::context::eq_length @pure (== a:length b:length) num))
 # A weight.

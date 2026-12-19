@@ -362,6 +362,9 @@ fn written(sig: &tenon_lang::Sig) -> String {
         .iter()
         .chain(&sig.last)
         .map(|p| {
+            if p.literal == Some(tenon_lang::OfLiteral::Text) {
+                return format!("@literal {}", p.name);
+            }
             let at = if p.tail { "@tail " } else if p.closure { "@closure " } else if p.mutable { "@mut " } else { "" };
             let rust = p.rust.map(|t| format!("@rust {t} ")).unwrap_or_default();
             format!("{at}{rust}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
@@ -388,7 +391,11 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let msg = m["message"].as_str().unwrap_or_default();
     let code = m["code"]["code"].as_str().unwrap_or_default();
     let arg = c.args.iter().position(|&(s, e)| s <= at && at < e);
-    let shown = |p: &tenon_lang::Param| format!("its parameter for {}:{}", p.name, p.ty);
+    let literal = |p: &tenon_lang::Param| p.literal == Some(tenon_lang::OfLiteral::Text);
+    let shown = |p: &tenon_lang::Param| match literal(p) {
+        true => format!("its parameter for @literal {}", p.name),
+        false => format!("its parameter for {}:{}", p.name, p.ty),
+    };
     let at_param = arg.and_then(|k| param_of(sig, k));
     let params = || sig.params.iter().chain(&sig.last);
     let closures: Vec<&tenon_lang::Param> = params().filter(|p| p.closure).collect();
@@ -428,6 +435,8 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         format!("{param} is written @rust {t}, and there is no such Rust type ({msg})")
     } else if let (Some((t, _)), "E0308", Some(ty)) = (named, code, expected_ty) {
         format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
+    } else if let (true, "E0308", Some(ty)) = (at_param.is_some_and(literal), code, expected_ty) {
+        format!("{param} is `{ty}`, and the text of a literal is `&str` (tenonc.md 3.1)")
     } else if let (Some((t, tenon)), Some(_)) = (named, passed().or_else(|| bound("Owned"))) {
         format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
     } else if let (true, Some(ty)) = (mutable, not_mut) {

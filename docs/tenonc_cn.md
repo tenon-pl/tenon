@@ -149,6 +149,7 @@ r = (compile "a+b")
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
 | `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是它的类型的 Rust 类型（见上），文本是 `String` 或 `PathBuf`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |
+| `@literal s`，字面量的文本（《[词法和语法](syntax_cn.md#literals)》 第 8 节） | `&str`；结果同别的函数的一样收（第 3.2 节） |
 | 函数 `@tail p:A->B` | 为 Tenon 写的库的 `TailParam<A'>`，函数给出 `Tail<A'>`（《[宿主怎样登记](host_cn.md)》 第 3 节） |
 | `X?` 以外的和类型（`light`，由 `(type light <red \| green: num>)` 定义） | 泛型 Rust 函数的类型参数，由别的形状定下：`&[T]`、`&T`、`Vec<T>`；生成的代码把和类型存成自己的 `enum`，库写不出它的名字 |
 
@@ -307,6 +308,7 @@ M.NAME: the Rust function PATH does not fit the declaration (NAME PARAM:TYPE ...
 | `` it is generic, and rustc cannot infer its type arguments: write them on the path (...), or @rust TYPE before the parameter whose type is one of them (tenonc.md 3.1) `` | 别的、有没写 `@rust TYPE` 的值参数的函数，同上 |
 | `` its parameter for s:text is written @rust i64, which text is not passed as (tenonc.md 3.1) `` | `@rust TYPE` 给出的类型不是这个值能交成的（第 3.1 节） |
 | `` its parameter for s:text is `&str`, and it is written @rust String (tenonc.md 3.1) `` | 收的类型不是参数的 `@rust TYPE` |
+| `` its parameter for @literal s is `String`, and the text of a literal is `&str` (tenonc.md 3.1) `` | 转换字面量的函数，收的不是 `&str` |
 | `` it is generic: write its type arguments on the path ... `` | 泛型，路径上没写类型实参，也没有可以写 `@rust TYPE` 的参数（`fn width<T>() -> i64`） |
 | `` its result borrows a parameter, which is not supported (...) `` | 给出的借用值活不到调用语句结束 |
 | `` the number of its parameters is not the declaration's N (...) `` | 参数个数不同 |

@@ -1,0 +1,15 @@
+# The module unfit_literals: functions of plain-lib (tests/plain-lib) that do not convert literals.
+
+(import num)
+(import io)
+
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib)
+
+(literal integer s1 unfit_literals.shout)
+(literal integer s2 unfit_literals.pair)
+
+# The text in capitals, taken as a String.
+(extern @pure (shout @literal s) text)
+# The text in capitals and its length, declared giving a number.
+(extern @pure @rust plain_lib::shapes::pair (pair @literal s) num)

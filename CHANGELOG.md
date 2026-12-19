@@ -97,6 +97,8 @@
 - `tenonc tenon` and `tenonc python` take a library function that takes the run's context (`&Cx`) whatever its
   parameters, as `tenonc build` does; before, only one that also had a function parameter. Where rustc cannot infer a generic function's type
   arguments, `tenonc` says so with both ways to write them.
+- `tenonc tenon` and `tenonc python` take a library's functions that convert literals (`@literal`), as `tenonc
+  build` does, and `tenonc build` takes every result from them it takes from other functions, such as a `Vec`.
 
 ## 0.1.0
 

@@ -1,0 +1,34 @@
+# The module literals: functions of plain-lib (tests/plain-lib) that convert literals.
+
+(import num)
+(import io)
+(import list)
+(import opt)
+(import plain)
+
+(crate "plain-lib" @path "../plain-lib" @feature "halves" @no_default_features)
+(rust plain_lib::literals)
+
+(literal integer ds literals.digit_sum)
+(literal integer t literals.tally)
+(literal integer pl literals.places)
+(literal integer told literals.told)
+(literal float pc literals.percent)
+(literal float p literals.point)
+(literal "{_}" list.empty list.push)
+
+# The sum of the digits; an error where it is 0.
+(extern @pure (digit_sum @literal digits) num)
+# A tally of the number.
+(extern @pure (tally @literal digits) tally)
+# The digits, each a number.
+(extern @pure (places @literal digits) [num])
+# The digits as written, and how many characters.
+(extern @pure (told @literal digits) (text, num))
+# A hundredth of the number.
+(extern @pure (percent @literal digits) f64)
+# The point of the digits before and after the point.
+(extern @pure (point @literal digits) point?)
+
+# A def of the library that writes literals of its own.
+(def (most n:num) n + 90_ds + (count 5t))

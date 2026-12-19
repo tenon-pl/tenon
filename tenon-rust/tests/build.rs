@@ -210,12 +210,26 @@ fn a_library_written_for_tenon_takes_steps_compiled_and_in_process() {
     assert_eq!(ran(&tenon, &["tests/plain/aware_prog.tn"]), AWARE);
 }
 
+/// The literals a library declares, converted by its functions, compiled and in process.
+#[test]
+fn literals_of_a_library_are_converted_compiled_and_in_process() {
+    const LITERALS: &str = "3 30 3 4 6 15 1\n4 4 [1, 2, 1] (7, 1)\n[1, 0, 2] (12, 2) (0x1, 3) 0.5 0.03 <3 4>\n[1, 3] [1] 2\n3 a\"c 5\n";
+    let (_, exe) = build("literals_prog");
+    assert_eq!(ran(&exe, &[]), LITERALS);
+    let (_, tenon) = tenonc("tenon", "tests/plain/literals_prog.tn", &["--name", "tenon-literals"], "tenon-literals", "tenon-literals");
+    assert_eq!(ran(&tenon, &["tests/plain/literals_prog.tn"]), LITERALS);
+    // A literal its function refuses is an error when the compiled program starts, in process when it is read.
+    let (_, exe) = build("literals_refused");
+    assert_eq!(failing(&exe, &[]), "its digits are all 0\n");
+    assert_eq!(failing(&tenon, &["tests/plain/literals_refused.tn"]), "literals_refused.tn:3:13: 0_ds: literals.digit_sum: its digits are all 0\n");
+}
+
 /// Functions that take the run's context and functions that do not, compiled and in process.
 #[test]
 fn functions_take_the_context_or_not_compiled_and_in_process() {
     const CONTEXT: &str = "0 7 depth 0\nmark 0\ntop 0\nSome(\"s\") [1, 2]\n3 3 2 2 one (2, [1]) 3\n\
         mark 1\nin 1\n1 depth 1 103 4 ab1 11 2m at 1\n6\nmark 2\nin 2\n2 depth 2 203 5 ab2 21 3m at 2\n7\n\
-        1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n";
+        1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 4m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n";
     let (_, exe) = build("context_prog");
     assert_eq!(failing(&exe, &[]), format!("{CONTEXT}3 is odd at depth 1\n"));
     let (_, tenon) = tenonc("tenon", "tests/plain/context_prog.tn", &["--name", "tenon-context"], "tenon-context", "tenon-context");
@@ -379,6 +393,20 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("unfit_generic.width: {unfit}::width does not fit the declaration (width) num: it is generic: write its type arguments on the path (`@rust PATH::<T>`)"),
         ]
     );
+}
+
+/// The function of a literal takes the text as `&str`, compiled and in process.
+#[test]
+fn a_function_of_literals_that_does_not_fit_is_named() {
+    for command in ["build", "tenon"] {
+        assert_eq!(
+            tenonc_errors(command, "tests/plain/unfit_literals_prog.tn", &format!("unfit-literals-{command}")),
+            [
+                "unfit_literals.shout: the Rust function plain_lib::shout does not fit the declaration (shout @literal s) text: its parameter for @literal s is `String`, and the text of a literal is `&str` (tenonc.md 3.1)",
+                "unfit_literals.pair: the Rust function plain_lib::shapes::pair does not fit the declaration (pair @literal s) num: it gives `(String, i64)`, which is not taken as num (tenonc.md 3.2)",
+            ]
+        );
+    }
 }
 
 #[test]

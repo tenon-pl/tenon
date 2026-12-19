@@ -137,6 +137,14 @@ def test_a_library_written_for_tenon_takes_steps(monkeypatch):
     assert [(x.type_name, str(x)) for x in (c, d, t)] == [("coin", "5c"), ("coin", "5c"), ("twin", "twin")]
 
 
+def test_literals_of_a_library_are_converted(monkeypatch):
+    literals = module_of("literals_prog.tn", "literals_py", "py-literals")
+    monkeypatch.chdir(PLAIN)
+    assert literals.run("(import literals)\n(12_ds, 102pl, 50.0pc, (most 1))") == (3, [1, 0, 2], 0.5, 15)
+    with pytest.raises(literals.Error, match="0_ds: literals.digit_sum: its digits are all 0"):
+        literals.run("(import literals)\n0_ds")
+
+
 def test_functions_take_the_context_or_not(monkeypatch):
     context = module_of("context_prog.tn", "context_py", "py-context")
     monkeypatch.chdir(PLAIN)

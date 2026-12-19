@@ -1256,6 +1256,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 - Each wrapper takes the run's context first and calls the Rust function through `rt::host`, as compiled code does, so the function takes `&Cx` or not by its own signature; one with a `@closure` parameter is called directly and takes none (section 10.6). Outside any run (`show` and `==` of `Held`, above) the context is a new one, with an empty state stack.
 - A function parameter takes a `&RunStep<Value, Value>` (one of `...` a slice of them): the wrapper passes an `rt::StepFn` converting through `rt::Conv` (`...`: a slice of `&dyn Step`), or, `@closure`, a Rust closure as compiled code does (below).
 - A `@tail` parameter takes a `TailParam<Value>` and passes the library function `rt::tail_as(p)`, the same position as its own `TailParam`; the wrapper gives `Tail<Value>`, the function's `Tail` with its value converted (`rt::tail_value`).
+- A `@literal` parameter takes the literal's text, `&str`, and passes it as it is.
 - A sum other than `X?` is the `enum` compiled code writes for its shape (section 10.3), written once before the wrappers, with its `rt::Conv`; the wrappers read the program of `(import @qualified M)` above compiled to the IR, so they write the same Rust types as compiled code.
 - Foreign types of carriers other than `obj`, `obj` types with type parameters and without `@clone`, type variables, constraints, and sums holding a function or a foreign value held in an `Rc` (their `enum` has no `rt::Conv`) are an error (below).
 
@@ -1376,6 +1377,7 @@ assert_eq!(got, "print: 5 255 -1 -5 18446744073709551615\nmemo hits: 0\n");
 - `run_with(cx, &settings)`:
   1. puts every global variable back in the unbound state;
   2. converts the program's number literals with a suffix and string literals: once per function of a `(literal ...)` item that calls it, stored in thread-local cells and cloned when read; if one fails, the run ends with its error;
+     the function is given `&str`, and its result is converted as that of any call (section 10.6);
   3. opens the outermost scope;
   4. calls the installed libraries' `on_start` (`rt::start(&GLOBALS)`; `Start::global` gives those of `GLOBALS`; not called when the process has not called `install`);
   5. runs the program top to bottom;
