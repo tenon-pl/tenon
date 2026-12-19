@@ -1,3 +1,6 @@
 (import unfit_type)
 
 (print (use_pair (new_pair)) (use_triple (new_triple)) (use_figure (new_figure)) (use_path (new_path)) (use_point_word (new_point_word)) (use_count_word (new_count_word)) (use_count_float (new_count_float)) (use_count_text (new_count_text)) (use_point_clone (new_point_clone)) (use_pair_of (new_pair_of)))
+(type r <one: num | two>)
+(def (of r:r) (case (one n) n two 0 r))
+(print (of (one 1)) (of two))

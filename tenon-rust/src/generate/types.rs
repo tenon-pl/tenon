@@ -185,8 +185,7 @@ pub(super) struct Declared {
 }
 
 impl Declared {
-    /// The item checking that the type fits its declaration, on a line of its own, whose errors
-    /// `diagnose` reads; `in_process` for code registering it, where one Rust type holds the
+    /// The item checking that the type fits its declaration, whose errors `diagnose` reads; `in_process` for code registering it, where one Rust type holds the
     /// values of one foreign type held in an `Rc`, and a `@clone` one is named as it says itself.
     pub(super) fn check(&self, in_process: bool) -> String {
         let Declared { full, path } = self;
@@ -207,7 +206,7 @@ impl Declared {
     }
 }
 
-/// How the line of a `Declared::check` starts.
+/// How a `Declared::check` starts.
 pub(crate) const CHECK: &str = "const _: () = { type T = ";
 
 impl<'p> Gen<'p> {

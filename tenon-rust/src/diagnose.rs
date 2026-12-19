@@ -92,14 +92,12 @@ impl Check<'_> {
     }
 }
 
-/// Every check of a foreign type in `text`, each on a line of its own.
+/// Every check of a foreign type in `text`, up to the `}` that closes it.
 fn checks(text: &str) -> Vec<Check<'_>> {
     let mut out = Vec::new();
-    let mut start = 0;
-    for line in text.split_inclusive('\n') {
-        let span = (start, start + line.len());
-        start = span.1;
-        let Some(rest) = line.strip_prefix(CHECK) else { continue };
+    for (start, _) in text.match_indices(CHECK) {
+        let span = (start, close_brace(text.as_bytes(), start));
+        let rest = &text[start + CHECK.len()..span.1];
         let (Some((path, _)), Some((_, name))) = (rest.split_once(';'), rest.rsplit_once("::<T>(\"")) else { continue };
         let Some(full) = name.split('"').next().and_then(Full::find) else { continue };
         out.push(Check { span, full, path });
