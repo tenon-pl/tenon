@@ -117,6 +117,9 @@
 - `check` judges libraries as `install` would beside those installed: it finds types and traits in all the libraries
   it is given, where it knew only the installed ones and refused a constraint on a trait of the library itself, and
   reads every source whole, its `impl`s and `def`s too, as a program that imports it.
+- A word in an `impl` that is none of its methods, as in `(impl (eq t) junk (def (== x y) 1))`, or anything after
+  the `impl` on its line, is an error at its place, in programs and in library sources; before, it was ignored. This
+  holds for a `where` written after the methods too: an `impl`'s constraints are inferred.
 
 ## 0.1.0
 

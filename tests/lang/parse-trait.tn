@@ -222,3 +222,192 @@
 1
 
 # expect error: 2:8: trait same2: @equality is written only in the sources the language and the host register
+
+# ---
+# An impl holds only its methods after its head: anything else is an error where it stands, before,
+# between and after them.
+(type t <a | b>)
+(impl (eq t) junk 5 (def (== x y) 1))
+(print (a == b))
+
+# expect error: 4:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk
+
+# ---
+(type t <a | b>)
+(impl (ord t)
+  (def (< x y) 0)
+  and # a comment (
+  (def (<= x y) 1))
+
+# expect error: 4:3: expected (def (METHOD PARAM ...) BODY) in (impl (ord t)), found and
+
+# ---
+(type t <a | b>)
+(impl (eq t) (def (== x y) 1) 5)
+
+# expect error: 2:31: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found 5
+
+# ---
+(type t <a | b>)
+(impl (eq t) "a (b" (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found "a (b"
+
+# ---
+(type t <a | b>)
+(impl (eq t) 1.5x (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found 1.5x
+
+# ---
+(type t <a | b>)
+(impl (eq t) @pure (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found @
+
+# ---
+(type t <a | b>)
+(impl (eq t) x:num (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found x
+
+# ---
+(type t <a | b>)
+(impl (eq t) -> (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found ->
+
+# ---
+(type t <a | b>)
+(impl (eq t) |> (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found |>
+
+# ---
+(type t <a | b>)
+(impl (eq t) = (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found =
+
+# ---
+(type t <a | b>)
+(impl (eq t) , (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found ,
+
+# ---
+(type t <a | b>)
+(impl (eq t) .f (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found .f
+
+# ---
+(type t <a | b>)
+(impl (eq t) ... (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found ...
+
+# ---
+(type t <a | b>)
+(impl (eq t) num.+ (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found num.+
+
+# ---
+(type t <a | b>)
+(impl (eq t) - (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found -
+
+# ---
+(type t <a | b>)
+(impl (eq t) [ ] (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found [
+
+# ---
+(type t <a | b>)
+(impl (eq t) { } (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found {
+
+# ---
+(type t <a | b>)
+(impl (eq t) [(def (f x) 1)] (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found [
+
+# ---
+(type t <a | b>)
+(impl (eq t) 'a (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found 'a
+
+# ---
+(type t <a | b>)
+(impl (eq t) a::b (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found a::b
+
+# ---
+(type t <a | b>)
+(impl (eq t) def (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found def
+
+# ---
+(type t <a | b>)
+(impl (eq t) () (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found ()
+
+# ---
+(type t <a | b>)
+(impl (eq t) (foo) (def (== x y) 1))
+
+# expect error: 2:14: expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found (foo)
+
+# ---
+# The text of a token that does not read is an error there too.
+(type t <a | b>)
+(impl (eq t) ` (def (== x y) 1))
+
+# expect error: 3:14: unexpected character '`' in pipeline
+
+# ---
+(type t <a | b>)
+(impl (eq t) (def (== x y) 1)) "abc
+
+# expect error: 2:32: unclosed string: "abc
+
+# ---
+# Nothing follows an impl on its line.
+(type t <a | b>)
+(impl (eq t) (def (== x y) 1)) 5
+
+# expect error: 3:32: unexpected 5 after the pipeline
+
+# ---
+(type t <a | b>)
+(impl (eq t) (def (== x y) 1)) |> print
+
+# expect error: 2:32: unexpected |> after the pipeline
+
+# ---
+(type t <a | b>)
+(impl (eq t) (def (== x y) 1)) (def (f x) x)
+
+# expect error: 2:32: unexpected ( after the pipeline
+
+# ---
+# The constraints of an impl are inferred, not written.
+(trait (eg a) (m x:a) num)
+(impl (eg [a]) (def (m x) 1) where a: eg)
+
+# expect error: 3:30: expected (def (METHOD PARAM ...) BODY) in (impl (eg [a])), found where
+
+# ---
+# A trait holds only its methods.
+(trait (eg a) junk (m x:a) num)
+
+# expect error: 2:15: expected ( of a signature after (trait, found junk

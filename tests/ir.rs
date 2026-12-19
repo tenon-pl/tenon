@@ -296,7 +296,7 @@ fn a_function_called_with_ever_larger_types_is_an_error() {
         let src = format!(
             "(type (pair a b) <pr: (a, b)>)\n(trait (grow a) (grow n:num x:a) num)\n\
              (def (next n x) (if (n == 0) 0 (grow (n - 1) x) n))\n(impl (grow num) (def (grow n x) (next n {grown})))\n\
-             (impl (grow (pair a b)) (def (grow n x) (next n {grown})) where a: grow, b: grow)\n(next 3 1)"
+             (impl (grow (pair a b)) (def (grow n x) (next n {grown})))\n(next 3 1)"
         );
         let mut prog = Program::new();
         let (c, _) = prog.read(src).and_then(|_| prog.finish()).unwrap_or_else(|e| panic!("{e}"));

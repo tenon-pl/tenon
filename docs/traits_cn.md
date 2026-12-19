@@ -141,6 +141,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 
 - `(TRAIT TYPE)` 写 trait 和实现它的类型。`TYPE` 是一个类型构造子带各不相同的参数：`num`、`text`、外部类型 `(table k v)`（测试登记的），类型定义 `result`、`(list a)`、`(opt a)`（写作 `a?`，两种写法是同一个头），列表 `[a]`。不能是 `(opt num)`、`(table a a)`、单独的参数、函数类型或元组。里面是看得见的类型的名字就是那个类型：`(type t ...)` 之后 `(impl (eq t) ...)` 是 `t` 的实现，`(opt t)` 里的 `t` 不是参数；别的不带模块的名字是参数，怎么拼都行（`(impl (eq [elem]) ...)`）。
 - trait 的每个方法恰好一个实现，写成 `def`：名字是方法名，参数个数同方法的签名，没有属性。只有前缀的方法写 `@prefix`（`(def @prefix (- x) ...)`）。
+- `(TRAIT TYPE)` 之后只写方法：别的词或式子在它的位置报错。
 - 参数的类型是方法的签名代入 `TYPE` 之后的类型：`(impl (pretty (opt a)) ...)` 里 `(pretty x)` 的 `x` 是 `(opt a)`。给参数写的类型就是这个类型，任何一部分可以写 `_`（`(def (pretty x:_?) ...)`，《[词法和语法](syntax_cn.md#inferred-parts)》 第 4 节）；名字怎么读由写法定，所以方法在那里取函数时，`f:_` 也是值。函数体要给出方法的结果类型。
 - 实现可以要它的参数有别的 trait 的实现：`(impl (pretty (opt a)))` 的函数体调用 `(pretty v)`，`v` 的类型是 `a`，所以要 `a: pretty`。这个上下文由推断推出，不写。
 - `impl` 只能写在 trait 所在的模块，或类型所在的模块；一个 trait 对一个类型只有一个实现。
@@ -209,6 +210,7 @@ trait 名是类型名，每个方法是 trait 所在模块的函数。
 - `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`；缺前缀的方法时 `(impl (arith money)) has no -: write (def @prefix (- x) ...)`；写了 trait 没有的方法时 `+ is no method of arith; its methods: - * / % @prefix -`
 - `k is no method of pretty; its methods: pretty`
 - `(impl (pretty (opt a))) writes pretty twice`
+- `expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk`（`(impl (eq t) junk (def (== x y) 1))`，位置在 `junk`）；`unexpected 5 after the pipeline`（`(impl ...) 5`）
 - `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`
 - `def (m x) in (impl (eg num)): parameter x:text is num in (impl (eg num))`
 - `def (m x) in (impl (eg num)): the def of a method has no attributes`
@@ -348,6 +350,7 @@ trait 和实现的错误都在检查时报，求值不出错。
 | `impl` 写的模块 | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
 | 一个类型两个实现 | `tr t is implemented in imports.tr_of_program and in program: one impl for a type`、`show t is made by @derive and written again: one impl for a type`、`(impl (show t)) is defined again in module program, and differently: it is @structural` |
 | 方法缺、多、重复 | `(impl (eg num)) has no n: write (def (n x) ...)`、`k is no method of eg; its methods: m`、`(impl (eg num)) writes m twice` |
+| `impl` 里写了别的 | `expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk` |
 | 方法的 `def` | `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`、`... parameter x:text is num in (impl (eg num))`、`... the def of a method has no attributes`、`def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?` |
 | `@pure` 的方法不纯 | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |
 | 没有实现 | `def (f x): pretty: text has no pretty: write (impl (pretty text) ...)`、`pretty: num? has no pretty: write (impl (pretty a?) ...)`、`pretty: [num] has no pretty: write (impl (pretty [a]) ...)` |

@@ -1277,7 +1277,7 @@ fn read_names(
         let spaced = whole.as_deref().map_or_else(|| crate::types::traits::spaced(item), crate::types::traits::spaced_tokens);
         // Without a string, the parentheses of the tokens are those of the text.
         let texts = (whole.is_none() || spaced || item.contains('"')).then(|| crate::types::traits::inner_items(item, 1));
-        let ranges = whole.as_deref().map(|t| crate::types::traits::inner_token_ranges(t, 1)).filter(|p| texts.as_ref().is_none_or(|s| p.len() == s.len()));
+        let (ranges, stray) = whole.as_deref().map(|t| crate::types::traits::inner_token_ranges(t, 1)).filter(|(p, _)| texts.as_ref().is_none_or(|s| p.len() == s.len())).unzip();
         let parts: Option<Vec<&[crate::parse::lexer::Token<'static>]>> = ranges.as_ref().map(|rs| rs.iter().map(|r| &whole.as_deref().expect("the tokens of the parts")[r.clone()]).collect());
         let count = parts.as_ref().map_or_else(|| texts.as_ref().map_or(0, Vec::len), Vec::len);
         let mut read = Vec::new();
@@ -1316,7 +1316,8 @@ fn read_names(
         }
         drop(parts);
         let read = match (whole, ranges) {
-            (Some(toks), Some(parts)) => Some(ImplRead { toks, attrs, tr: written_tr, head, parts, externs: read, spaced }),
+            // With a stray token it is read again, for the error at its place.
+            (Some(toks), Some(parts)) if stray.flatten().is_none() => Some(ImplRead { toks, attrs, tr: written_tr, head, parts, externs: read, spaced }),
             _ => None,
         };
         items.impl_read.push(read);

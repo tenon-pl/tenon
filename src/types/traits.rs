@@ -1614,11 +1614,15 @@ pub(crate) fn inner_items(item: &str, skip: usize) -> Vec<&str> {
             }
             b')' => {
                 depth -= 1;
-                if depth == 1 {
-                    seen += 1;
-                    if seen > skip {
-                        out.push(&item[start..=i]);
+                match depth {
+                    0 => break,
+                    1 => {
+                        seen += 1;
+                        if seen > skip {
+                            out.push(&item[start..=i]);
+                        }
                     }
+                    _ => {}
                 }
             }
             _ => {}
@@ -1647,12 +1651,22 @@ pub(crate) fn starts_extern(toks: &[Token<'_>]) -> bool {
 
 /// The tokens of the items `inner_items` finds in the item lexed as `toks`.
 pub(crate) fn inner_tokens<'a, 's>(toks: &'a [Token<'s>], skip: usize) -> Vec<&'a [Token<'s>]> {
-    inner_token_ranges(toks, skip).into_iter().map(|r| &toks[r]).collect()
+    inner_token_ranges(toks, skip).0.into_iter().map(|r| &toks[r]).collect()
 }
 
-/// The places in `toks` of `inner_tokens`.
-pub(crate) fn inner_token_ranges(toks: &[Token<'_>], skip: usize) -> Vec<std::ops::Range<usize>> {
+/// A token of an item that is in none of its `inner_tokens`, by its place: between them, or
+/// after the item's end.
+#[derive(Clone, Copy)]
+pub(crate) enum Stray {
+    Between(usize),
+    After(usize),
+}
+
+/// The places in `toks` of `inner_tokens`, and the first token after the skipped items that is in
+/// none of them.
+pub(crate) fn inner_token_ranges(toks: &[Token<'_>], skip: usize) -> (Vec<std::ops::Range<usize>>, Option<Stray>) {
     let (mut out, mut depth, mut start, mut seen) = (Vec::new(), 0i32, 0, 0);
+    let mut stray = None;
     for (i, t) in toks.iter().enumerate() {
         match t.tok {
             Tok::Open => {
@@ -1663,17 +1677,25 @@ pub(crate) fn inner_token_ranges(toks: &[Token<'_>], skip: usize) -> Vec<std::op
             }
             Tok::Close => {
                 depth -= 1;
-                if depth == 1 {
-                    seen += 1;
-                    if seen > skip {
-                        out.push(start..i + 1);
+                match depth {
+                    0 => {
+                        stray = stray.or((i + 1 < toks.len()).then_some(Stray::After(i + 1)));
+                        break;
                     }
+                    1 => {
+                        seen += 1;
+                        if seen > skip {
+                            out.push(start..i + 1);
+                        }
+                    }
+                    _ => {}
                 }
             }
+            _ if depth == 1 && seen >= skip && stray.is_none() => stray = Some(Stray::Between(i)),
             _ => {}
         }
     }
-    out
+    (out, stray)
 }
 
 /// An implementation read: it, and the definitions of its methods written as `def`, which the
@@ -1691,22 +1713,17 @@ pub(crate) struct Read {
 pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::sema::defs::Defs, slot: usize, registered: bool, used: &mut Vec<Sym>) -> Result<Read, CheckError> {
     // What `install` read of an item of a registered source: its head and parts as read here.
     let installed = toks.filter(|_| registered).and_then(|t| crate::host::registry::impl_read(t, item));
-    let (toks, (attrs, tname, head_text)) = match installed {
-        Some((r, _)) => (Some(&r.toks[..]), (r.attrs.clone(), r.tr, r.head)),
+    let lexed;
+    let toks = match toks {
+        Some(t) => t,
         None => {
-            let head_part = impl_head_part(item);
-            // Where a string in the head could set its parentheses apart from the text's, the parts are lexed apart.
-            let toks = toks.filter(|_| !head_part.contains('"'));
-            let lexed;
-            let head_toks = match toks {
-                Some(t) => t,
-                None => {
-                    lexed = crate::parse::lexer::lex(head_part)?;
-                    &lexed[..]
-                }
-            };
-            (toks, crate::parse::reader::impl_head(head_toks, if toks.is_some() { item } else { head_part })?)
+            lexed = crate::parse::lexer::lex(item)?;
+            &lexed[..]
         }
+    };
+    let (attrs, tname, head_text) = match installed {
+        Some((r, _)) => (r.attrs.clone(), r.tr, r.head),
+        None => crate::parse::reader::impl_head(toks, item)?,
     };
     let own = crate::parse::names::own();
     // Where the head writes the trait (0) and the type (1), found again for an error.
@@ -1776,39 +1793,48 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
     };
     let names: Vec<&str> = tr.methods.iter().map(|b| b.name.as_str()).collect();
     let mut written: Vec<Option<WrittenMethod<'_, '_>>> = vec![None; tr.methods.len()];
-    let texts = std::cell::OnceCell::new();
-    let text = |j: usize| texts.get_or_init(|| inner_items(item, 1))[j];
+    let expected = || format!("expected (def (METHOD PARAM ...) BODY) in {}", shown());
+    let ranges;
     let parts = match installed {
-        Some((r, _)) => Some(r.parts.iter().map(|p| &r.toks[p.clone()]).collect()),
-        None => toks.map(|t| inner_tokens(t, 1)),
+        Some((r, _)) => &r.parts,
+        None => {
+            let stray;
+            (ranges, stray) = inner_token_ranges(toks, 1);
+            if let Some(Stray::Between(i) | Stray::After(i)) = stray {
+                let found = crate::parse::lexer::show_tok(Some(&toks[i].tok));
+                let e = match stray {
+                    Some(Stray::Between(_)) => format!("{}, found {found}", expected()),
+                    _ => format!("unexpected {found} after the pipeline"),
+                };
+                return Err(CheckError::about(Some(&crate::parse::source::written(&item[toks[i].start as usize..toks[i].end as usize])), e));
+            }
+            &ranges
+        }
     };
+    let text = |j: usize| &item[toks[parts[j].start].start as usize..toks[parts[j].end - 1].end as usize];
     let spaced = match installed {
         Some((r, _)) => r.spaced,
-        None => toks.is_none_or(spaced_tokens),
+        None => spaced_tokens(toks),
     };
-    let is_extern = |j: usize, stoks: &[Token<'_>]| match parts.is_some() && !spaced {
-        true => starts_extern(stoks),
-        false => text(j).starts_with("(extern"),
+    let is_extern = |j: usize, stoks: &[Token<'_>]| match spaced {
+        true => text(j).starts_with("(extern"),
+        false => starts_extern(stoks),
     };
     let mut read = installed.map(|(r, _)| r.externs.iter());
-    let count = parts.as_ref().map_or_else(|| texts.get_or_init(|| inner_items(item, 1)).len(), Vec::len);
-    for j in 0..count {
-        let stoks = match &parts {
-            Some(p) => std::borrow::Cow::Borrowed(p[j]),
-            None => std::borrow::Cow::Owned(crate::parse::lexer::lex(text(j))?),
-        };
-        let found = || format!("expected (def (METHOD PARAM ...) BODY) in {}, found {}", shown(), crate::parse::source::shown(text(j)));
+    for (j, p) in parts.iter().enumerate() {
+        let stoks = &toks[p.clone()];
+        let found = || CheckError::about(Some(&crate::parse::source::written(text(j))), format!("{}, found {}", expected(), crate::parse::source::shown(text(j))));
         let (method, prefix) = match stoks.get(1).map(|t| &t.tok) {
             Some(Tok::Name(k)) if *k == "def" || *k == "extern" => {
-                let i = crate::parse::reader::after_attrs(&stoks, 2);
+                let i = crate::parse::reader::after_attrs(stoks, 2);
                 let prefix = stoks[2..i].windows(2).any(|w| matches!(w[0].tok, Tok::At) && matches!(&w[1].tok, Tok::Name(a) if *a == "prefix"));
                 match (stoks.get(i).map(|t| &t.tok), stoks.get(i + 1).map(|t| &t.tok)) {
                     (Some(Tok::Open), Some(Tok::Name(n))) => (*n, false),
                     (Some(Tok::Open), Some(Tok::Sym(n, _))) => (*n, prefix),
-                    _ => return Err(found().into()),
+                    _ => return Err(found()),
                 }
             }
-            _ => return Err(found().into()),
+            _ => return Err(found()),
         };
         let is = |n: &str| match prefix {
             true => n.strip_suffix(crate::parse::lexer::PREFIX_MARK) == Some(method),
@@ -1826,7 +1852,7 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
         if written[k].is_some() {
             return Err(CheckError::about(Some(&crate::parse::source::written(method)), format!("{} writes {} twice", shown(), name())));
         }
-        let e = match is_extern(j, &stoks) {
+        let e = match is_extern(j, stoks) {
             true => read.as_mut().and_then(Iterator::next),
             false => None,
         };
@@ -1847,15 +1873,11 @@ pub(crate) fn impl_item(item: &str, toks: Option<&[Token<'_>]>, defs: &crate::se
             let name = crate::parse::lexer::written_name(&b.name);
             return Err(format!("{} has no {name}: write (def {head} ...)", shown()).into());
         };
-        if is_extern(j, &stoks) {
+        if is_extern(j, stoks) {
             if !registered {
                 return Err(CheckError::about(Some(&crate::parse::source::written(text(j))), crate::parse::lexer::NO_EXTERN));
             }
-            let src = match &stoks {
-                std::borrow::Cow::Borrowed(_) => item,
-                std::borrow::Cow::Owned(_) => text(j),
-            };
-            methods.push(extern_method(|| text(j), &stoks, src, &b.sig, &head, &letters, &tr, head_text, &own, (seq, k))?);
+            methods.push(extern_method(|| text(j), stoks, item, &b.sig, &head, &letters, &tr, head_text, &own, (seq, k))?);
             continue;
         }
         let sig = instance(&b.sig, &head);
@@ -1907,7 +1929,7 @@ fn kept_wheres(e: &crate::sema::defs::Def, was: &[u32], vars: &[u32]) -> WhereCe
 
 /// A method an `impl` item writes: the place of its part, its tokens and, for an `extern` one
 /// `install` read, that.
-type WrittenMethod<'a, 's> = (usize, std::borrow::Cow<'a, [Token<'s>]>, Option<&'a crate::parse::reader::ExternHead>);
+type WrittenMethod<'a, 's> = (usize, &'a [Token<'s>], Option<&'a crate::parse::reader::ExternHead>);
 
 /// The methods of an `impl` item of a registered source to be read when first asked for, where
 /// each is an `extern` that `install` read, its tokens and text the installed source's: for each

@@ -141,6 +141,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 
 - `(TRAIT TYPE)` writes the trait and the type that implements it. `TYPE` is a type constructor with distinct parameters: `num`, `text`, the foreign type `(table k v)` (registered by the tests), the type definitions `result`, `(list a)`, `(opt a)` (written `a?`; the two forms are the same head), the list `[a]`. It cannot be `(opt num)`, `(table a a)`, a parameter alone, a function type or a tuple. A name in it that names a visible type is that type: after `(type t ...)`, `(impl (eq t) ...)` is an impl for `t`, and `t` is no parameter in `(opt t)`; any other name without a module is a parameter, of any spelling (`(impl (eq [elem]) ...)`).
 - Exactly one implementation of each method of the trait, written as a `def`: the name is the method name, the parameter count is that of the method's signature, and there are no attributes. Only prefix methods write `@prefix` (`(def @prefix (- x) ...)`).
+- An impl holds nothing but its methods after `(TRAIT TYPE)`: any other word or form there is an error where it stands.
 - The parameter types are the method's signature with `TYPE` put in: in `(impl (pretty (opt a)) ...)`, the `x` of `(pretty x)` is `(opt a)`. A type written for one is that type, with `_` for any part of it (`(def (pretty x:_?) ...)`, [Lexical structure and syntax](syntax.md#inferred-parts) section 4); how the name is read depends on what is written, so `f:_` is a value also where the method takes a function. The body must give the method's result type.
 - An impl can need impls of other traits for its parameters: the body of `(impl (pretty (opt a)))` calls `(pretty v)`, where `v` has type `a`, so it needs `a: pretty`. This context is inferred, not written.
 - An `impl` is written in the module of the trait or the module of the type, and a trait has only one impl for a type.
@@ -209,6 +210,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 - `(impl (pretty (opt a))) has no pretty: write (def (pretty x) ...)`; for a missing prefix method, `(impl (arith money)) has no -: write (def @prefix (- x) ...)`; for a method the trait does not have, `+ is no method of arith; its methods: - * / % @prefix -`
 - `k is no method of pretty; its methods: pretty`
 - `(impl (pretty (opt a))) writes pretty twice`
+- `expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk` (`(impl (eq t) junk (def (== x y) 1))`, at `junk`); `unexpected 5 after the pipeline` (`(impl ...) 5`)
 - `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`
 - `def (m x) in (impl (eg num)): parameter x:text is num in (impl (eg num))`
 - `def (m x) in (impl (eg num)): the def of a method has no attributes`
@@ -348,6 +350,7 @@ All errors about traits and impls are reported at check time; evaluation does no
 | module an `impl` is written in | `(impl (sized text)) is written in module program; an impl is written in the module of sized (sized) or of text (io)` |
 | two impls for one type | `tr t is implemented in imports.tr_of_program and in program: one impl for a type`, `show t is made by @derive and written again: one impl for a type`, `(impl (show t)) is defined again in module program, and differently: it is @structural` |
 | methods missing, extra, repeated | `(impl (eg num)) has no n: write (def (n x) ...)`, `k is no method of eg; its methods: m`, `(impl (eg num)) writes m twice` |
+| anything else in an `impl` | `expected (def (METHOD PARAM ...) BODY) in (impl (eq t)), found junk` |
 | a method's `def` | `def (m x y) in (impl (eg num)): m takes 1 argument: (m x:num) num`, `... parameter x:text is num in (impl (eg num))`, `... the def of a method has no attributes`, `def (pretty x) in (impl (pretty (opt a))): the body of pretty takes num?, where pretty in (impl (pretty (opt a))) takes a?` |
 | impure `@pure` method | `(impl (sized num)): size_of is @pure in sized, and its body is not pure` |
 | no impl | `def (f x): pretty: text has no pretty: write (impl (pretty text) ...)`, `pretty: num? has no pretty: write (impl (pretty a?) ...)`, `pretty: [num] has no pretty: write (impl (pretty [a]) ...)` |

@@ -184,7 +184,7 @@ xs = (list.concat (list.one (full 1)) (list.one (full 2)))
 (import imports.flow)
 (trait (app a) (app f:num->num x:a) a)
 (impl (app num) (def (app f x) (f x)))
-(impl (app [a]) (def (app f x) (list.map (app f) x)) where a: app)
+(impl (app [a]) (def (app f x) (list.map (app f) x)))
 (print (app (id + 1) 4) (app (id + 1) (list.one 4)))
 
 # expect stderr: 5 [5]
