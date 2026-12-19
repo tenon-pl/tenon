@@ -636,6 +636,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
   - 数是去掉后缀和 `_` 的数字，照写的样子（`"123"`、`"0xff"`、`"2.0e-3"`），负号是字面量的一部分时前面有 `-`（`"-128"`）；没有不带后缀的数的范围限制，`99999999999999999999s` 也读得进来；
   - 字符串是去掉转义后的内容。
 - 字符串的 `FN` 要给出 `TYPE`。
+- 一个字面量只有一个类型，所以 `FN` 的结果不带类型变量：那里写了不是类型名的名字就是错误。
 - 带 `@literal` 参数的函数程序不能调用，所以字面量的文本在程序里写不出来。
 
 **范围检查**
@@ -679,6 +680,7 @@ f:_->num = (id + 1)                                            # f 是 num->num
 - `of_literal: the function that converts literals is written MODULE.FN`（`(literal integer w of_literal)`）
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
+- `the source of units: line 4: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
 - `of_literal converts literals; a program does not call it`：名字查找查到这种函数
 - `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
 - `push: the functions that build a bracket literal are written MODULE.FN`

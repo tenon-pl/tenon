@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A name that names no type in the result of a function that converts literals is an error of `install`; a literal of it
+  ended the check with a panic.
 - An unclosed parenthesis or string and a `)` too many are errors at their place, `PATH:LINE:COL`, in every command
   and file: in a library source `tenonc` and `install` named no line. The place of an unclosed parenthesis is the
   first one left open, not the start of its item, and only its line is written.

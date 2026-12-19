@@ -143,6 +143,10 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
     if params.iter().any(|p| p.literal == Some(OfLiteral::Text)) && (params.len() != 1 || !pure || result.is_none() || op.is_some()) {
         return Err(format!("{name}: a function with a @literal parameter is @pure, takes that one parameter and gives a value"));
     }
+    if let (Some(OfLiteral::Text), Some(v)) = (params.first().and_then(|p| p.literal), vars.first()) {
+        let near = crate::types::near_type(v).map(|n| format!("; did you mean {n}?")).unwrap_or_default();
+        return Err(format!("{name}: unknown type {v}: the type of a literal has no type variables{near}"));
+    }
     params.iter().try_for_each(|p| literal_fits(&name, p, op))?;
     for p in params.iter().filter(|p| p.closure) {
         let n = &p.name;

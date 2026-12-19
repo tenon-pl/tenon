@@ -636,6 +636,7 @@ With std, each line run on its own:
   - for a number, the digits without the suffix and `_`, as written (`"123"`, `"0xff"`, `"2.0e-3"`), after a `-` where the sign is part of the literal (`"-128"`); there is no range limit as for numbers without a suffix, so `99999999999999999999s` can be read too;
   - for a string, its content with escapes removed.
 - A string's `FN` must give `TYPE`.
+- A literal has one type, so `FN`'s result has no type variables: a name there that names no type is an error.
 - A program cannot call a function with an `@literal` parameter, so the text of a literal cannot be written in a program.
 
 **Range checks**
@@ -679,6 +680,7 @@ With std, each line run on its own:
 - `of_literal: the function that converts literals is written MODULE.FN` (`(literal integer w of_literal)`)
 - `(literal integer w io.print): io.print converts no literals: a function that does is a @pure extern with one @literal parameter`
 - `(literal string num io.of_literal): io.of_literal gives text, not num`
+- `the source of units: line 4: metres: unknown type lenght: the type of a literal has no type variables; did you mean length?`
 - `of_literal converts literals; a program does not call it`: when name lookup finds such a function
 - `(literal "[_ ^ _]" ...): a bracket literal is written "[_]" or "{_}"`
 - `push: the functions that build a bracket literal are written MODULE.FN`

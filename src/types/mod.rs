@@ -1136,6 +1136,12 @@ impl Ty {
 /// The types a program writes: the names but of the types with a notation, then how types are
 /// built of them, the notations first.
 pub(crate) fn known_types() -> String {
+    let built: Vec<String> = notation::notations().iter().map(notation::Notation::shown).chain(["(A, B) and A->B".to_string()]).collect();
+    format!("{}, {}", seen_types().join(" "), built.join(", "))
+}
+
+/// The types seen here by name, with their parameters (`(table k v)`), but those with a notation.
+pub(crate) fn seen_types() -> Vec<String> {
     let seen = |(i, t): &(usize, &ForeignType)| crate::parse::names::sees_module(t.module) && notation::of_foreign(Elem(*i as u8)).is_none();
     let written = |(i, t): (usize, &ForeignType)| match t.params.is_empty() {
         true => Elem(i as u8).shown(),
@@ -1143,8 +1149,16 @@ pub(crate) fn known_types() -> String {
     };
     let mut foreign: Vec<String> = foreign_types().iter().enumerate().filter(seen).map(written).collect();
     foreign.extend(declared::seen().unwrap_or_else(|| crate::parse::names::with(|s| s.seen_aliases())));
-    let built: Vec<String> = notation::notations().iter().map(notation::Notation::shown).chain(["(A, B) and A->B".to_string()]).collect();
-    format!("{}, {}", foreign.join(" "), built.join(", "))
+    foreign
+}
+
+/// The type that `name`, which names none seen here, may be meant for: the foreign type of that name in a module not
+/// opened, else one seen here whose name is near.
+pub(crate) fn near_type(name: &str) -> Option<String> {
+    let other = foreign_types().iter().find(|t| t.name == name).map(|t| Full::new(t.module, t.name).to_string());
+    let seen = seen_types();
+    let names = seen.iter().map(|t| t.trim_start_matches('(').split(' ').next().unwrap_or_default());
+    other.or_else(|| crate::sema::warn::nearest(name, names).map(String::from))
 }
 
 /// `what` after its article: `an` before a, e, i or o and before an f read as a letter (`an f64`),
