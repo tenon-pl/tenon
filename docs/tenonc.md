@@ -146,7 +146,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | tuple | a tuple, each position as in this table |
 | a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T`, one carried by `word`, `float` or `str` as `T` or `&T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
-| function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
+| function `f:A->B` without `@closure` | `&S` where `S: Step<A, B>` or `S: Cond<A>`, or `&dyn Step<A, B>`, `&dyn Cond<A>`, of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
 | function parameter written `f:A->B...` | `&[&dyn Step<A, B>]`, or `&[S]` where `S: Step<A, B>`, of any number of functions, none included |
 | `@mut x:T` | `&mut T'`, `T'` a Rust type made of the value: a number as the Rust type of its type (above), a text as `String`, `PathBuf` or `Arc<str>`, `[X]` as `Vec<X'>`, `X?` as `Option<X'>`, a tuple by position, a library type `T` as `T` (section 4) |
 | `@rust TYPE x:T` | `TYPE` (a Rust type of this table for `T`), or a type parameter or `impl Trait` that `TYPE` satisfies; `@mut @rust TYPE x:T`: `&mut TYPE`, or `&mut impl Trait` |

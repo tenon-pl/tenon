@@ -53,6 +53,8 @@
 (extern (chars_of @rust &str s:text) num)
 # f of x one deeper.
 (extern (deeper f:num->num x:num) num)
+# g of f of x.
+(extern (called f:num->num g:num->num x:num) num)
 # x.
 (extern (unused f:num->num x:num) num)
 # f of x, and 1.

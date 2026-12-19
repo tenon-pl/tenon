@@ -69,6 +69,10 @@ pub fn deeper<S: Step<i64, i64>>(cx: &Cx, f: &S, x: i64) -> Result<i64, Error> {
     cx.with_state(Rc::new(Depth(depth(cx) + 1)), || f.call(cx, x))
 }
 
+pub fn called(cx: &Cx, f: &dyn Step<i64, i64>, g: &dyn Step<i64, i64>, x: i64) -> Result<i64, Error> {
+    g.call(cx, f.call(cx, x)?)
+}
+
 pub fn unused<S: Step<i64, i64>>(_: &S, x: i64) -> i64 {
     x
 }

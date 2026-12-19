@@ -146,7 +146,7 @@ r = (compile "a+b")
 | 元组 | 元组，每个位置照上表 |
 | 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T`，载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
-| 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
+| 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `&S`（`S: Step<A, B>` 或 `S: Cond<A>`），或 `&dyn Step<A, B>`、`&dyn Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
 | 写成 `f:A->B...` 的函数参数 | `&[&dyn Step<A, B>]`，或 `S: Step<A, B>` 的 `&[S]`，函数个数不限，可以一个也没有 |
 | `@mut x:T` | `&mut T'`，`T'` 是由值做成的 Rust 类型：数是它的类型的 Rust 类型（见上），文本是 `String`、`PathBuf` 或 `Arc<str>`，`[X]` 是 `Vec<X'>`，`X?` 是 `Option<X'>`，元组按位置，库的类型 `T` 是 `T`（第 4 节） |
 | `@rust TYPE x:T` | `TYPE`（本表里 `T` 的一种 Rust 类型），或 `TYPE` 满足的类型参数、`impl Trait`；`@mut @rust TYPE x:T`：`&mut TYPE` 或 `&mut impl Trait` |

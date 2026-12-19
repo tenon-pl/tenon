@@ -26,6 +26,8 @@
 (extern @rust aware_lib::misread::only (only_closure @closure p:num->num x:num) num)
 # @tail on a function that is called, the context taken.
 (extern (plain @tail f:num->num x:num) num)
+# @tail on a function that is called as `&dyn Step`, the context taken.
+(extern @rust aware_lib::context::called (called_tail @tail f:num->num g:num->num x:num) num)
 # @tail on both functions, which are called.
 (extern (plain_two @tail f:num->num @tail g:num->num x:num) num)
 # @tail on one function of two that are called.

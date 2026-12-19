@@ -229,7 +229,7 @@ fn literals_of_a_library_are_converted_compiled_and_in_process() {
 fn functions_take_the_context_or_not_compiled_and_in_process() {
     const CONTEXT: &str = "0 7 depth 0\nmark 0\ntop 0\nSome(\"s\") [1, 2]\n3 3 2 2 one (2, [1]) 3\n\
         mark 1\nin 1\n1 depth 1 103 4 ab1 11 2m at 1\n6\nmark 2\nin 2\n2 depth 2 203 5 ab2 21 3m at 2\n7\n\
-        1 3 10 6 6 4\nab0 ab 1 210\n3m at 0 4m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n\
+        1 3 10 6 6 4 12\nab0 ab 1 210\n3m at 0 4m at 0 1 [1m at 0, 2m at 0]\n3kg 1 0 [1kg]\n\
         (0, [2, 1]) [1, 2, 0] [0, 1, 2] [(a, 0), (b, 0)]\n(1, [2, 1]) [1, 2, 1] [10, 11, 12] [(a, 1), (b, 1)]\n1 AB ab\n1\n";
     let (_, exe) = build("context_prog");
     assert_eq!(failing(&exe, &[]), format!("{CONTEXT}3 is odd at depth 1\n"));
@@ -489,12 +489,14 @@ fn a_tail_parameter_that_does_not_fit_is_named() {
         ("mixed_both", "misread::mixed", "(mixed_both @tail f:num->num @tail p:num->num x:num) num", "f:num->num", LEAVE),
         ("only_closure", "misread::only", "(only_closure @closure p:num->num x:num) num", "p:num->num", "is a tail function (`TailParam`): write @tail in place of @closure"),
         ("plain", "misread::plain", "(plain @tail f:num->num x:num) num", "f:num->num", LEAVE),
+        ("called_tail", "context::called", "(called_tail @tail f:num->num g:num->num x:num) num", "f:num->num", LEAVE),
         ("plain_two", "misread::plain_two", "(plain_two @tail f:num->num @tail g:num->num x:num) num", "f:num->num", LEAVE),
         ("plain_two", "misread::plain_two", "(plain_two @tail f:num->num @tail g:num->num x:num) num", "g:num->num", LEAVE),
         ("plain_second", "misread::plain_two", "(plain_second f:num->num @tail g:num->num x:num) num", "g:num->num", LEAVE),
         ("closed", "misread::closed", "(closed @tail f:num->num x:num) num", "f:num->num", "is @tail, and the Rust function takes a Rust closure (`impl Fn`): write @closure in place of @tail"),
         ("added", "misread::added", "(added @tail f:num->num x:num) num", "f:num->num", "is @tail, and the Rust function takes `i64`, not a function"),
         ("timed", "times", "(timed @tail f:num->num x:num) num", "f:num->num", "is @tail, and the Rust function takes `&[&dyn Step<i64, i64>]`, functions it calls itself: leave out @tail and write ... after the type"),
+        ("pick_text", "misread::pick", "(pick_text k:text p:num->num q:num->num x:num) num", "k:text", "is `i64`, which the value is not passed as (tenonc.md 3.1)"),
         ("pick_text", "misread::pick", "(pick_text k:text p:num->num q:num->num x:num) num", "p:num->num", MARK),
         ("pick_text", "misread::pick", "(pick_text k:text p:num->num q:num->num x:num) num", "q:num->num", MARK),
         ("only_text", "misread::only", "(only_text @tail p:text->text x:text) text", "p:text->text", "is `TailParam<i64>`, and the value it is called on is held as `Arc<str>`"),

@@ -22,6 +22,7 @@
   not `(pair x:a y:a z:a)`.
 - A library function declared `fs:A->B...` that takes `&[&dyn Step<A, B>]` is called with one function too, and one
   that takes the run's context and a `&mut [T]` or `&mut str` (`@mut @rust Vec<T>`, `@mut @rust String`) builds.
+- A library function that takes the run's context and a function as `&dyn Step<A, B>` builds.
 - A library function that takes the run's context may give what borrows it, such as an `impl Iterator`.
 - `tenon_lang::rt::eq`, `rt::display` and `rt::debug` of an `impl` are called for a `@clone` type, and one carried by
   `word`, `float` or `str`, as they are written in the docs, without the type argument on the path.

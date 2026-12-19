@@ -551,10 +551,10 @@ pub(super) fn on_host(cx: &str, path: &str, args: &[String], coerced: bool) -> S
     format!("rt::host{holes}({cx}, {path}, {})", tuple(args))
 }
 
-/// Whether a parameter of `sig` is written `@mut @rust TYPE`, whose `&mut TYPE` a function may take
-/// as a `&mut` slice or `str` (`on_host`).
+/// Whether a Rust function may take a parameter of `sig` by a coercion (`on_host`): one written
+/// `@mut @rust TYPE` as a `&mut` slice or `str`, a function it calls itself as `&dyn Step`.
 pub(super) fn has_coerced(sig: &tenon_lang::Sig) -> bool {
-    sig.params.iter().chain(&sig.last).any(|p| p.mutable && p.rust.is_some())
+    sig.params.iter().chain(&sig.last).any(|p| p.mutable && p.rust.is_some() || matches!(p.ty, Ty::Fn(..)) && !p.tail && !p.closure)
 }
 
 /// The call of the Rust library function at `path` of the `extern` item `name` on the Rust

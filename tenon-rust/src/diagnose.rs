@@ -505,7 +505,7 @@ fn parameter_at_fault(sig: &Sig, p: &Param, ty: &Ty, param: &str, takes: &RustTy
             (false, true) => Some(format!("{param} is a tail function (`TailParam`): write @tail before it")),
             (true, false) if takes.head == "_" => None,
             (true, false) if steps => Some(format!("{param} is @tail, and the Rust function takes `{t}`, functions it calls itself: leave out @tail and write ... after the type")),
-            (true, false) if takes.open() => Some(format!("{param} is @tail, and the Rust function takes no tail function (`TailParam`) but one it calls itself: leave out @tail")),
+            (true, false) if takes.open() || takes.head == "&" && takes.args[0].head == "dyn" && t.contains("Step<") => Some(format!("{param} is @tail, and the Rust function takes no tail function (`TailParam`) but one it calls itself: leave out @tail")),
             (true, false) => Some(format!("{param} is @tail, and the Rust function takes `{t}`, not a function")),
             (false, false) if p.closure || takes.may_be(given?) => None,
             (false, false) if steps => Some(format!("{param} is one function, and the Rust function takes `{t}`: write ... after the type")),
