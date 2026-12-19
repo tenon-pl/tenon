@@ -1,0 +1,3 @@
+# Needs ord for a type t of its own, which has none: see infer-def-order.tn.
+(type t <a: num>)
+(def (worst l:[t]) (list.max l))

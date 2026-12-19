@@ -201,7 +201,7 @@ An impl is a top-level item, which any source can write, giving each method of o
 
 **Order and printing**
 
-- In one source the order of `impl` and `def` does not matter: constraints are fixed after the whole source is read (section 4). An `impl` must be written after its trait.
+- In one source the order of `impl` and `def` does not matter: constraints are fixed after the whole source is read (section 4). So it is with the order of `impl`s and statements or definitions of global variables: `x = (list.max [(a 3)])` may stand before `(impl (ord t) ...)`. An `impl` must be written after its trait.
 - A printed program writes its traits and `impl`s as written, after the type definitions and before the `def`s.
 
 **Errors**

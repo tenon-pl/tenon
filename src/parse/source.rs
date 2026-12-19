@@ -622,6 +622,8 @@ impl Compiled {
         self.seqs.push(module);
         let outer_top = std::mem::replace(&mut lets.top, TopNames::start(self.seqs.len()));
         let seq = self.seqs.len();
+        // The `impl`s of the text that imports it are none of its own.
+        let _reading = Reading(READING.take());
         let r = self.apply_source(text, defs, lets).and_then(|_| self.check_module(seq, defs));
         lets.top = outer_top;
         lets.importing.pop();

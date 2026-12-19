@@ -1181,7 +1181,11 @@ fn need(t: &Arc<Trait>, ty: &Ty, set: &mut Wheres, who: &(impl std::fmt::Display
     if let (Ty::Tuple(ts), Some(_)) = (ty, t.core) {
         return ts.iter().try_for_each(|u| need(t, u, set, who));
     }
-    let (imp, args) = find_for(t, ty, who)?;
+    let (imp, args) = match find(t, ty) {
+        Some(f) => f,
+        None if Con::of(ty).is_some_and(|c| writes(t, c)) => return Ok(()),
+        None => find_for(t, ty, who)?,
+    };
     imp.context().iter().try_for_each(|(j, s)| need(s, letter(&args, *j, s, who)?, set, who))
 }
 
@@ -1242,7 +1246,7 @@ pub(crate) fn context_for(t: &Arc<Trait>, con: Con) -> Option<Wheres> {
 
 /// `context_for`, `under` the derived implementations whose contexts are being found.
 fn context_in(t: &Arc<Trait>, con: Con, under: &mut Vec<Arc<ImplDef>>) -> Option<Wheres> {
-    if crate::parse::source::writes_impl(|tr, ty| heads(t, con, tr, ty), t.full_name(), con.full()) {
+    if writes(t, con) {
         return Some(Vec::new());
     }
     let i = crate::parse::names::with(|s| s.impls.made_by(t, con).next().cloned())?;
@@ -1281,6 +1285,11 @@ fn carried(t: &Arc<Trait>, con: Con, args: &[Ty], out: &mut Wheres, under: &mut 
             letters_in(&s, u, out, under);
         }
     }
+}
+
+/// Whether the source text under way writes an `impl` of `t` for the types `con` makes, read yet or not.
+fn writes(t: &Trait, con: Con) -> bool {
+    crate::parse::source::writes_impl(|tr, ty| heads(t, con, tr, ty), t.full_name(), con.full())
 }
 
 /// Whether `(impl (TR TY) ...)`, read here, is of `t` for the types `con` makes.
