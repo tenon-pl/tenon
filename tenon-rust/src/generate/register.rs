@@ -110,6 +110,13 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     let method = full.name().starts_with('(');
     let tails = params.iter().any(|p| p.tail);
     let rust_type = |g: &mut Gen, t: &Ty| rust_type(g, sig, t).map_err(|e| format!("{full}: {e}"));
+    let taken = |g: &mut Gen, ps: &[Ty]| -> R<String> {
+        let ts: Vec<String> = ps.iter().map(|t| rust_type(g, t)).collect::<R<_>>()?;
+        Ok(match ts.len() {
+            1 => ts[0].clone(),
+            _ => tuple_ty(&ts),
+        })
+    };
     let mut head = vec!["cx: &tenon_lang::Cx".to_string()];
     let mut body = String::new();
     let mut args = Vec::new();
@@ -117,17 +124,13 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     for (k, p) in params.iter().enumerate() {
         if p.tail {
             head.push(format!("x{k}: tenon_lang::TailParam<tenon_lang::Value>"));
-            args.push(format!("rt::tail_as(x{k})"));
+            args.push(format!("rt::tail_as::<_, {}>(x{k})", taken(g, p.ty.params_of().0)?));
             continue;
         }
         if let Ty::Fn(..) = &p.ty {
             let run = "&tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>";
             let (ps, r) = p.ty.params_of();
-            let ts: Vec<String> = ps.iter().map(|t| rust_type(g, t)).collect::<R<_>>()?;
-            let pa = match ts.len() {
-                1 => ts[0].clone(),
-                _ => tuple_ty(&ts),
-            };
+            let pa = taken(g, ps)?;
             let pr = rust_type(g, r)?;
             let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, tenon_lang::Step::id(f, cx), move |cx: &tenon_lang::Cx| tenon_lang::Step::name(f, cx))");
             match (p.rep, p.closure) {
@@ -145,7 +148,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
                 (_, true) => {
                     closures = true;
                     head.push(format!("x{k}: {run}"));
-                    let ys: Vec<String> = (0..ts.len()).map(|j| format!("y{j}")).collect();
+                    let ys: Vec<String> = (0..ps.len()).map(|j| format!("y{j}")).collect();
                     let outs: Vec<String> = ys.iter().map(|y| format!("rt::Out::out({y})")).collect();
                     let x = match outs.len() {
                         1 => outs[0].clone(),
