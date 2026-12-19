@@ -35,7 +35,7 @@ PLACELESS = re.compile(r"^library \w+: .* is declared twice$|@structural says|ho
 # The place of an error in a source, of one a program imports or of one installed (docs/errors.md section 0).
 PLACED = re.compile(r"(?:\S*/)?(\w+)\.tn:(\d+):\d+: |(?:library \w+: )?the source of (\w+): line (\d+): ")
 # What a reason of docs/tenonc.md section 3.3 does not name: parts of the code that tenonc writes.
-INTERNAL = re.compile(r"Host<|StepFn|Rc<|: (tenon_lang::)?Foreign`|rt::[A-Z](?!ord|loat)")
+INTERNAL = re.compile(r"Host<|StepFn|Form(ed|Out|Part|Deep|Owned)<|AsIs<|Carrying<|Rc<|: (tenon_lang::)?Foreign`|rt::[A-Z](?!ord|loat)")
 CARGO = re.compile(r"\s*(Compiling|Finished|Blocking|Locking|Adding|Updating|Checking) ")
 NAMED = re.compile(r"(?:@prefix )?l\d+[xs]?\.")
 

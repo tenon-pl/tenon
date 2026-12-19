@@ -16,7 +16,7 @@ FIGURE = f"Box<dyn {CRATE}::util::Figure>"
 INTS = {"num": "i64", "u8": "u8", "u16": "u16", "u32": "u32", "u64": "u64", "i8": "i8", "i16": "i16", "i32": "i32"}
 FLOATS = {"f64": "f64", "f32": "f32"}
 NUMBERS = INTS | FLOATS
-PLAIN = {"obj": ["std::time::Duration", "String", "Vec<i64>", "i64", FIGURE], "word": ["i64", "u16", "i8"], "float": ["f64", "f32"], "str": [ARC]}
+PLAIN = {"obj": ["std::time::Duration", "String", "Vec<i64>", "i64", FIGURE], "word": ["i64", "u16", "i8"], "float": ["f64", "f32"], "str": [ARC, "String"]}
 # What a fallible function fails for, and the number a float type makes a NaN of.
 BAD, NAN = 13, 11
 SYMBOLS = ["<+>", "<~>", "<*>", "<.>", "<|>", "<&>", "</>", "<!>", "~~", "^^", "<=+>", "+++", "<->"]
@@ -136,14 +136,6 @@ def held(t):
     return holds(t, lambda t: t.kind == "own" and t.of[0].held)
 
 
-def deep(t):
-    """Whether a library type by word, float or str is inside a list or an option that is in another, or
-    in a tuple in one."""
-    carried = lambda t: holds(t, lambda t: t.kind == "own" and t.of[0].carrier != "obj")
-    inside = lambda t: t.kind in ("list", "opt") and t.of[0].kind in ("list", "opt", "tup") and carried(t)
-    return holds(t, inside)
-
-
 def has(t, trait):
     """Whether `t` has an impl of `trait`: eq, show or ord."""
     match t.kind:
@@ -203,8 +195,7 @@ def passed(r, t):
             if x == TEXT:
                 return r.choice(["Vec<&str>", "Vec<String>", f"Vec<{PATHBUF}>", "&[&str]", "&[String]", f"Vec<{ARC}>", f"&[{ARC}]"])
             if x.kind == "own":
-                # Gap: a list of a type that is not held in an Rc is not passed as Vec<&T>.
-                lists = ["Vec<{}>", "&[{}]"] + ["Vec<&{}>"] * (x.of[0].held or r.gap())
+                lists = ["Vec<{}>", "&[{}]"] + ["Vec<&{}>"] * x.of[0].held
                 return r.choice(["Option<&{}>", "Option<{}>"] if opt else lists).format(x.of[0].path)
             return r.choice(["Option<{}>"] if opt else ["Vec<{}>", "&[{}]"]).format(inner(r, x))
     return r.choice(["", "", "&"]) + NUMBERS[t.kind]
@@ -386,14 +377,11 @@ class Library:
             return Ty("opt", (self.ty(depth - 1, sums),))
         return Ty("tup", tuple(self.ty(depth - 1, sums) for _ in range(self.r.choice([2, 2, 3]))))
 
-    def signature_ty(self, given=False):
-        """The type of a parameter, or where `given` of a result."""
+    def signature_ty(self):
+        """The type of a parameter or of a result."""
         if self.chance(0.02):
             return Ty("tup", (NUM,) * 13)
-        # Gap: such a type is not passed.
-        while deep(t := self.ty()) and not given and not self.r.gap():
-            pass
-        return t
+        return self.ty()
 
     # The types of the library.
 
@@ -419,8 +407,7 @@ class Library:
         self.add(f"(extern @pure (look{name} x:{name}) num)", f"pub fn look{name}(x: {by}) -> i64 {{ x.dig() }}", [f"look{name}"])
         self.owns.append(o)
         code = lambda f: f"{self.rust}::{f}_{name}"
-        # Gap: for a type that is not held in an Rc, the path is to name it.
-        of_rt = lambda f: f"tenon_lang::rt::{f}" + (f"::<{FIGURE[4:-1]}>" if figure else f"::<{o.path}>" if not o.held and not r.gap() else "")
+        of_rt = lambda f: f"tenon_lang::rt::{f}" + (f"::<{FIGURE[4:-1]}>" if figure else f"::<{o.path}>" * self.chance(0.2))
         marked = lambda how: " @structural" if not o.held and how and self.chance(0.5) else ""
         if self.chance(0.75) and not figure:
             o.eq = True
@@ -488,8 +475,8 @@ class Library:
             out += f"impl tenon_lang::rt::Float for {s} {{ fn from_float(x: f64) -> {s} {{ {s}(x as {fields}) }} fn float(self) -> f64 {{ self.0 as f64 }} }}\n"
         elif carrier == "str":
             out += f"impl From<&str> for {s} {{ fn from(x: &str) -> {s} {{ {s}(x.into()) }} }}\n"
-        # Gap: the docs do not say that such a type needs this one too.
-        if carrier != "obj" and not self.r.gap(0.1):
+        # A library may convert its type itself.
+        if carrier != "obj" and self.chance(0.1):
             out += f"impl tenon_lang::rt::Out<{s}> for {s} {{ fn out(x: {s}) -> {s} {{ x }} }}\n"
         elif clone:
             text = 'format!("{self:?}")' if shown_as == "float" else "self.to_string()"
@@ -603,7 +590,7 @@ class Library:
         kinds = {"plain": 50, "mut": 14, "closure": 12, "step": 10, "tail": 6, "many": 5, "borrow": 6, "dict": 4}
         r, kind = self.r, self.r.choices(list(kinds), list(kinds.values()))[0]
         name, module = self.fresh("m"), "x" * (self.split and self.chance(0.6))
-        result = None if self.chance(0.06) else self.signature_ty(given=True)
+        result = None if self.chance(0.06) else self.signature_ty()
         n = r.choice([0, 1, 1, 2, 2, 3]) if kind == "plain" else r.choice([0, 1, 1, 2])
         if kind == "plain" and self.chance(0.03):
             n = r.randint(12, 19)
@@ -619,14 +606,14 @@ class Library:
                 params[-1] = Param(f"a{n}", t, f"a{n}:{tn(t)}", compiled(t), f"a{n}.dig()")
                 result, gives, make = t, compiled(t), f"a{n}"
         elif kind == "borrow":
-            param, result, gives, make = self.borrowed(n, context)
+            param, result, gives, make = self.borrowed(n)
             params.append(param)
             generics.append("'a")
         elif kind == "mut":
             result = result if self.chance(0.5) else None
             changes = []
             for k in range(n, n + r.choice([1, 1, 2])):
-                param, change = self.mutable_param(k, context)
+                param, change = self.mutable_param(k)
                 params.append(param)
                 after += change + " "
                 changes.append(param.ty)
@@ -660,8 +647,7 @@ class Library:
                 params.insert(at, Param("f", None, f"f:{tn(a)}->{tn(b)}", "&S", "0", fn=((a,), b)))
             elif kind == "many":
                 step = f"tenon_lang::Step<{compiled(a)}, {compiled(b)}>"
-                # Gap: where one function is written it is no `&dyn Step`.
-                generics += [f"S: {step}"] * (not r.gap())
+                generics += [f"S: {step}"] * self.chance(0.5)
                 body = "let mut h = h; for f in fs { h = mix(&[h, f.call(cx, Make::make(h))?.dig()]); } "
                 params.insert(at, Param("fs", None, f"fs:{tn(a)}->{tn(b)}...", "&[S]" if generics else f"&[&dyn {step}]", "fs.len() as i64", fn=((a,), b)))
             else:
@@ -671,8 +657,8 @@ class Library:
         if kind in ("plain", "mut", "borrow") and len(params) in (1, 2) and self.symbols and self.chance(0.3):
             op = self.symbols.pop()
         if gives is None:
-            # Gap: `impl Iterator` borrows the run's context or the closure, where the function takes one.
-            gives = given(r, result, top=not (context or kind == "closure") or r.gap()) if result else "()"
+            # Gap: `impl Iterator` borrows the closure, where the function takes one.
+            gives = given(r, result, top=kind != "closure" or r.gap()) if result else "()"
             make = made(gives) if result else ""
         declared = declared or result
         mutable, after = "\u00a7" in after, after.replace("\u00a7", "")
@@ -698,20 +684,14 @@ class Library:
         self.add(text, rust, [op or name], module=module)
         self.functions.append(Function(op or name, tuple(params), declared, op, bad and bad.name))
 
-    def mutable_param(self, k, context):
-        """A `@mut` parameter, of a function that takes the run's `context` or not, and the Rust that
-        changes it."""
-        # Gap: a type by word, float or str is not changed.
-        while holds(t := self.ty(), lambda x: x.kind == "own" and x.of[0].carrier != "obj") and not self.r.gap():
-            pass
+    def mutable_param(self, k):
+        """A `@mut` parameter, and the Rust that changes it."""
+        t = self.ty()
         rust = form = owned(self.r, t)
         attribute, change = "", f"*a{k} = Make::make(h + {k});"
         if self.chance(0.2) and "(" not in form:
             attribute = f"@rust {form} "
-            # Gap: a function that takes the context does not fit with `&mut str` or `&mut [T]`.
-            if context and not self.r.gap():
-                pass
-            elif form == "String":
+            if form == "String":
                 rust, change = "str", f"a{k}.make_ascii_uppercase();"
             elif form.startswith("Vec<"):
                 rust, change = f"[{form[4:-1]}]", f"a{k}.reverse();"
@@ -720,17 +700,15 @@ class Library:
     def function_ty(self, rust, gives=False):
         """A type that a function parameter takes or, where `gives`, gives; where not `rust`, as compiled
         code holds it."""
-        owns = [Ty("own", (o,)) for o in self.owns if o.carrier == "obj" and (rust or o.clone)]
+        owns = [Ty("own", (o,)) for o in self.owns if rust or not o.held]
         if rust and not gives:
-            while holds(t := self.ty(1), lambda x: x.kind == "own" and x.of[0].carrier != "obj"):
-                pass
-            return t
+            return self.ty(1)
         flat = [NUM, NUM, TEXT, Ty("f64"), *owns]
         t = self.r.choice(flat)
         in_tuple = self.r.choice([x for x in flat if not held(x)])
         return self.r.choice([t, t, t, Ty("list", (t,)), Ty("opt", (t,)), Ty("tup", (in_tuple, TEXT))])
 
-    def borrowed(self, k, context):
+    def borrowed(self, k):
         """A parameter that the result borrows, the result's type and Rust type, and the Rust that gives it."""
         t, rust = self.r.choice([(NUM, "i64"), (TEXT, "String")])
         xs, texts = Ty("list", (t,)), Ty("list", (TEXT,))
@@ -747,11 +725,11 @@ class Library:
             (xs, f"&'a [{rust}]", xs, f"impl Iterator<Item = &'a {rust}>", "a.iter().rev()"),
         ]
         for o in self.owns:
-            if o.clone:
+            if not o.held:
                 t = Ty("own", (o,))
                 forms.append((t, f"&'a {o.path}", t, f"&'a {o.path}", "a"))
                 forms.append((Ty("list", (t,)), f"&'a [{o.path}]", Ty("opt", (t,)), f"Option<&'a {o.path}>", "a.first()"))
-        ty, rust, result, gives, make = self.r.choice([f for f in forms if not context or not f[3].startswith("impl") or self.r.gap()])
+        ty, rust, result, gives, make = self.r.choice(forms)
         return Param(f"a{k}", ty, f"a{k}:{tn(ty)}", rust, f"a{k}.dig()"), result, gives, re.sub(r"(?<!')\ba\b", f"a{k}", make)
 
     def add_generic_function(self):
@@ -788,9 +766,9 @@ class Library:
 
     def add_literal(self):
         name, suffix, kind = self.fresh("j"), self.fresh("q"), self.r.choice(["integer", "integer", "float"])
-        t = self.signature_ty(given=True)
+        t = self.signature_ty()
         context = self.chance(0.2)
-        rust = given(self.r, t, top=not context or self.r.gap())
+        rust = given(self.r, t)
         make = made(rust)
         if self.chance(0.5):
             rust, make = f"Result<{rust}, String>", f'if h == {BAD} {{ return Err("no number".into()) }} Ok({make})'
