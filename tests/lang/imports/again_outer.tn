@@ -1,0 +1,4 @@
+# A module that defines a function of another again, with a global variable of its own after it.
+(import imports.again)
+(def (imports.again.step n:num) n * scale)
+scale = 10

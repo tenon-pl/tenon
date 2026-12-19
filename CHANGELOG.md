@@ -21,6 +21,11 @@
 - A literal argument chooses among functions of one name as a variable of its type does: with `(f l:[num])` and
   `(f o:[text]?)` opened, `(f ["a"])` is the second. One that fit only since its elements went through a
   `@convert` each, as `[1]` for a `[num?]`, is now an error beside a function that takes a list through one.
+- A definition of a function, junction or conversion of an imported module sees the global variables defined after
+  it in its text, as any `def` does: `(def (m.step n:num) n * k)` before `k = 5` was an error. It and functions of
+  the program may call each other, and an item between two definitions of an `@inline` function of another module
+  takes the one before it also where it reads a global variable defined later.
+- A global variable that only a definition of another module's function reads is no longer reported as never read.
 - An `impl` written after the definition of a global variable that needs it counts for it, as for a statement.
 - A top-level step that uses an `impl`, a `@junction` or a `@convert` before the definition of a global variable
   that its body reads or assigns is an error of the check, which was an internal error when the program ran.

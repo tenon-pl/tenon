@@ -227,8 +227,15 @@ impl Compiled {
             defs.insert(*name, Named::of(run, def.params.clone(), def.clone()));
             Ok((slot, def))
         };
-        for (i, slot) in slots.iter_mut().enumerate().skip(inline) {
-            *slot = declare(self, i, false, defs, lets)?.0;
+        // One defined before keeps its signature, by which the group calls it.
+        let mut again = vec![false; items_read.len()];
+        for i in inline..items_read.len() {
+            let earlier = defs.get_full(items_read[i].2).map(|n| n.def.as_ref().and_then(|d| d.slot));
+            again[i] = earlier.is_some();
+            slots[i] = match earlier.flatten() {
+                Some(slot) => slot,
+                None => declare(self, i, false, defs, lets)?.0,
+            };
         }
         for (k, _) in &roles {
             super::names::read_at((text_at, *k));
@@ -251,7 +258,7 @@ impl Compiled {
             super::names::read_at((text_at, *k));
             let before = items_read[..inline].partition_point(|(j, ..)| j < k);
             let seen = seen[before].as_ref().expect("the functions declared before");
-            let mut r = super::names::checked(|| defs::read(item, toks(*k).expect("lexed before"), items[*k].1, seen, false)).map_err(|e| (*k, e))?;
+            let mut r = super::names::checked(|| defs::read(item, toks(*k).expect("lexed before"), items[*k].1, seen, again[i])).map_err(|e| (*k, e))?;
             r.declared = declared.get(i).cloned().flatten();
             reads.push(r);
         }
@@ -278,7 +285,7 @@ impl Compiled {
         }
         for (i, ((k, ..), d)) in items_read.iter().zip(definitions).enumerate() {
             let d = d.settled(&settled).map_err(|e| (*k, e))?;
-            let def = self.define(d, true, defs, lets).map_err(|e| (*k, e))?;
+            let def = self.define(d, !again[i], defs, lets).map_err(|e| (*k, e))?;
             if let Some(d) = declared.get(i).and_then(|d| d.as_ref()) {
                 let _ = d.real.set(def);
             }
@@ -1618,14 +1625,14 @@ enum Defines {
 /// The names `f` finds among those the bodies of the item `toks`, a `def`, an `impl`, a statement or the
 /// definition of a variable, use and do not bind themselves, `tag` telling which names are tags; none where a
 /// body does not read.
-fn used_in(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: &dyn Fn(&str) -> Option<Full>) -> Option<FastMap<Full, ()>> {
+fn used_in<'n>(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: impl Fn(&str) -> &'n [Full]) -> Option<FastMap<Full, ()>> {
     let mut out = FastMap::default();
     let parts = match item_word(item) {
         Some(ItemWord::Impl) => crate::types::traits::inner_token_ranges(toks, 1).0,
         Some(_) => std::iter::once(0..toks.len()).collect(),
         None => {
             let p = super::reader::statement(toks, item).ok()?;
-            p.names_used(&mut Default::default(), tag, &mut |n| out.extend(f(&n).map(|f| (f, ()))));
+            p.names_used(&mut Default::default(), tag, &mut |n| out.extend(f(&n).iter().map(|f| (*f, ()))));
             return Some(out);
         }
     };
@@ -1633,9 +1640,60 @@ fn used_in(item: &str, toks: &[Token<'_>], tag: &dyn Fn(Sym) -> bool, f: &dyn Fn
         let (params, body) = super::reader::params_and_body(&toks[p], item)?;
         let mut own = crate::sema::scope::Values::default();
         params.into_iter().for_each(|n| own.push(n));
-        body.names_used(&mut own, tag, &mut |n| out.extend(f(&n).map(|f| (f, ()))));
+        body.names_used(&mut own, tag, &mut |n| out.extend(f(&n).iter().map(|f| (*f, ()))));
     }
     Some(out)
+}
+
+/// The names the items of a source text define, found as the text writes them.
+struct DefinedNames {
+    own: Sym,
+    all: Vec<Full>,
+    /// The places in `all`, by module and name.
+    names: FastMap<(&'static str, &'static str), usize>,
+    /// Those of opened modules by the name alone, where the text's own module has none.
+    opened: FastMap<&'static str, Vec<Full>>,
+    /// The first bytes of the modules, and of the names written without one.
+    firsts: [bool; 256],
+    bare_firsts: [bool; 256],
+}
+
+impl DefinedNames {
+    /// `imported` gives the modules the text opens.
+    fn of<I: Iterator<Item = Sym>>(own: Sym, all: Vec<Full>, imported: impl Fn() -> I) -> DefinedNames {
+        let names = all.iter().enumerate().map(|(i, f)| ((f.module.as_str(), f.name.as_str()), i)).collect();
+        let mut d = DefinedNames { own, all: Vec::new(), names, opened: FastMap::default(), firsts: [false; 256], bare_firsts: [false; 256] };
+        let mut opened = None;
+        for f in &all {
+            d.firsts[f.module.as_bytes().first().map_or(b'.', |b| *b) as usize] = true;
+            let seen = f.module == own || {
+                let opened = opened.get_or_insert_with(|| super::names::with(|s| s.opened.iter().copied().chain(imported()).map(|m| (m, ())).collect::<FastMap<Sym, ()>>()));
+                let seen = opened.contains_key(&f.module) && !super::names::own_has(f.name);
+                if seen {
+                    d.opened.entry(f.name.as_str()).or_default().push(*f);
+                }
+                seen
+            };
+            if seen && !f.name.is_empty() {
+                d.bare_firsts[f.name.as_bytes()[0] as usize] = true;
+            }
+        }
+        d.all = all;
+        d
+    }
+
+    fn get(&self, w: &str) -> &[Full] {
+        let key = match super::names::qualified(w) {
+            Some(_) if !self.firsts[w.as_bytes()[0] as usize] => return &[],
+            Some(mn) => mn,
+            None if !w.is_empty() && !self.bare_firsts[w.as_bytes()[0] as usize] => return &[],
+            None => (self.own.as_str(), w),
+        };
+        match self.names.get(&key) {
+            Some(i) => std::slice::from_ref(&self.all[*i]),
+            None => self.opened.get(w).map_or(&[], Vec::as_slice),
+        }
+    }
 }
 
 /// Whether the module `module`, not read yet, defines the tag `tag`.
@@ -1654,7 +1712,7 @@ fn defines_tag(module: Sym, tag: Sym, root: Option<&std::path::Path>, in_registe
 /// each item uses. The functions (`def` without `@inline`) of the text are seen from every
 /// item, and a global variable's definition from the bodies of `def`s; statements, definitions
 /// of variables and imports keep their order, and an `@inline` function is seen from the items
-/// after it, an item before it that uses one of an earlier text read first. Where an item defines
+/// after it, an item before it that uses one of an earlier text or of another module read first. Where an item defines
 /// what one before it does (`Once`), and where items other than functions use each other, an
 /// error for one of them. `defines_tag` tells the tags of a module not read yet. Two `impl`s of a trait for a type are found where their types are read
 /// (`traits::impl_item`).
@@ -1669,13 +1727,17 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
     let mut params: Vec<Vec<Sym>> = Vec::with_capacity(n);
     let mut once: FastMap<Once, usize> = FastMap::default();
     let mut roles = Vec::with_capacity(n);
+    let mut import = false;
     for (k, (_, item)) in items.iter().enumerate() {
         let toks = lexed[k].as_deref().unwrap_or(&[]);
         let mut own_params = Vec::new();
         let mut role = false;
         let mut defines = Vec::new();
         let word = item_word(item);
+        // A function of a module an import before may read in: whether it does is known once that is read.
+        let redefined = |f: Full| Some(f).filter(|f| import && !super::names::with(|s| s.own == f.module || s.is_loaded(f.module)));
         let (kind, start) = if matches!(word, Some(ItemWord::Import)) {
+            import = true;
             (Defines::Import, 0)
         } else if matches!(word, Some(ItemWord::Impl)) {
             (Defines::Impl, 0)
@@ -1685,7 +1747,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
                     let full = super::names::written_full(h.name);
                     role = h.role.is_some();
                     defines.push(if role { Once::Role(full) } else { Once::Name(full) });
-                    match super::names::defined(h.name) {
+                    match redefined(full).map_or_else(|| super::names::defined(h.name), Ok) {
                         Ok(f) => {
                             own_params = h.params;
                             (if h.kind == DefKind::Run { Defines::Function(f) } else { Defines::Inline(f) }, at)
@@ -1740,24 +1802,13 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
             _ => {}
         }
     }
-    // Only the names the items define matter here, found by the texts of their module and name.
-    let names: FastMap<(&'static str, &'static str), Full> = functions.keys().chain(globals.keys()).chain(inline.keys()).map(|f| ((f.module.as_str(), f.name.as_str()), *f)).collect();
-    let (mut firsts, mut own_firsts) = ([false; 256], [false; 256]);
-    for f in names.values() {
-        firsts[f.module.as_bytes().first().map_or(b'.', |b| *b) as usize] = true;
-        if f.module == own && !f.name.is_empty() {
-            own_firsts[f.name.as_bytes()[0] as usize] = true;
-        }
-    }
-    let defined = |w: &str| {
-        let key = match super::names::qualified(w) {
-            Some(_) if !firsts[w.as_bytes()[0] as usize] => return None,
-            Some(mn) => mn,
-            None if !w.is_empty() && !own_firsts[w.as_bytes()[0] as usize] => return None,
-            None => (own.as_str(), w),
-        };
-        names.get(&key).copied()
-    };
+    let all: Vec<Full> = functions.keys().chain(globals.keys()).chain(inline.keys()).copied().collect();
+    let imported = || (0..n).filter(|j| kinds[*j] == Defines::Import).filter_map(|j| import_of(items[j].1).ok()).filter(|(_, qualified)| !qualified).map(|(m, _)| m);
+    let operators = all.iter().any(|f| super::lexer::is_operator_name(&f.name));
+    let names = DefinedNames::of(own, all, imported);
+    let defined = |w: &str| names.get(w);
+    // A function of another module has its signature, which a definition here keeps, from that module.
+    let known = |f: &Full| f.module != own || defs.get_full(*f).is_some();
     // Whether the name `n` in a pattern of the item `k` is a tag (`Space::pattern_tag`).
     let tag = |k: usize, n: Sym| {
         let opened = || (0..k).filter(|j| kinds[*j] == Defines::Import).filter_map(|j| import_of(items[j].1).ok()).filter(|(_, qualified)| !qualified);
@@ -1765,9 +1816,8 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
             true => super::names::with(|s| s.tags.contains_key(&Full::new(m, n))),
             false => defines_tag(m, n),
         };
-        defined(&n).is_some() && (super::names::with(|s| s.pattern_tag(n)).is_ok_and(|t| t.is_some()) || opened().any(|(m, _)| has(m)))
+        !defined(&n).is_empty() && (super::names::with(|s| s.pattern_tag(n)).is_ok_and(|t| t.is_some()) || opened().any(|(m, _)| has(m)))
     };
-    let operators = names.values().any(|f| super::lexer::is_operator_name(&f.name));
     let mentions: Vec<Vec<Full>> = (0..n)
         .map(|k| {
             // An implementation whose methods are all `extern` uses nothing a body would.
@@ -1788,7 +1838,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
             let mut prefixed = String::new();
             for t in body {
                 match &t.tok {
-                    Tok::Name(m) => ns.extend(defined(m).filter(|_| !local(m))),
+                    Tok::Name(m) if !local(m) => ns.extend(defined(m)),
                     Tok::Sym(m, _) if operators => {
                         ns.extend(defined(m));
                         prefixed.clear();
@@ -1802,7 +1852,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
             let binds = kinds[k] == Defines::Impl || body.iter().any(|t| matches!(t.tok, Tok::Name("case") | Tok::Colon));
             let reads = matches!(kinds[k], Defines::Function(_) | Defines::Inline(_) | Defines::Impl | Defines::Global(_)) || item_word(items[k].1).is_none();
             if binds && reads && !ns.is_empty()
-                && let Some(used) = used_in(items[k].1, toks, &|n| tag(k, n), &defined)
+                && let Some(used) = used_in(items[k].1, toks, &|n| tag(k, n), defined)
             {
                 ns.retain(|m| used.contains_key(m) || super::lexer::is_operator_name(&m.name) || kinds[k] == Defines::Global(*m));
             }
@@ -1852,14 +1902,14 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
         }
         for m in &mentions[k] {
             if let Some(&j) = functions.get(m)
-                && defs.get_full(*m).is_none()
+                && !known(m)
                 && (j != k || matches!(kinds[k], Defines::Function(_)))
             {
                 deps.push(j);
             }
             match inline.get(m) {
                 Some(&j) if j < k => deps.push(j),
-                Some(_) if body && defs.get_full(*m).is_none() => {
+                Some(_) if body && !known(m) => {
                     let what = match matches!(&kinds[k], Defines::Inline(f) if f == m) {
                         true => "it cannot call itself: define it without @inline",
                         false => {
@@ -1870,14 +1920,14 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
                     let e = format!("{} is @inline, a macro put in place where it is written", m.name);
                     let toks = lexed[k].as_deref().unwrap_or(&[]);
                     let used = toks[starts[k].min(toks.len())..].iter().find_map(|t| match t.tok {
-                        Tok::Name(w) | Tok::Sym(w, _) if defined(w) == Some(*m) => Some(written(w)),
+                        Tok::Name(w) | Tok::Sym(w, _) if defined(w).contains(m) => Some(written(w)),
                         _ => None,
                     });
                     return Err((k, CheckError::about(used.as_ref(), format!("{e}, so {what}"))));
                 }
                 _ => {}
             }
-            if body && let Some(&j) = globals.get(m) {
+            if body && m.module == own && let Some(&j) = globals.get(m) {
                 deps.push(j);
             }
         }
@@ -1895,7 +1945,7 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, defines_tag:
         together.push(both);
     }
     let new = kinds.iter().zip(&roles).filter_map(|(d, role)| match d {
-        Defines::Function(f) | Defines::Inline(f) => {
+        Defines::Function(f) | Defines::Inline(f) if f.module == own => {
             let earlier = if *role { defs.get_role(*f) } else { defs.get_full(*f) };
             earlier.is_none().then_some(*f)
         }

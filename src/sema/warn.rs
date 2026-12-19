@@ -97,7 +97,8 @@ impl Compiled {
         for t in self.program.iter().skip(self.defaults).filter(|t| t.seq == 0) {
             reads(if let Pipe::Bind(Slot::Global(_), v, ..) = &*t.pipe { v } else { &t.pipe });
         }
-        self.defs.iter().filter(|d| d.module == *own).for_each(|d| _ = reads(&d.body));
+        let redefined = self.redefined.iter().map(|i| &self.defs[*i]);
+        self.defs[self.default_defs..].iter().chain(redefined).for_each(|d| _ = reads(&d.body));
         defined.into_iter().filter(|i| !read.contains(i)).map(|i| var(i).shown()).collect()
     }
 }

@@ -318,7 +318,8 @@ m.keep = 5
 - The rules of a redefinition:
   - the signature or the kind of value does not change;
   - it is replaced in place;
-  - binding is late: calls inside that module also take the new definition.
+  - binding is late: calls inside that module also take the new definition;
+  - a body may use a global variable of its own text defined later, as that of any `def` ([Function definitions](functions.md#redefinition-recursion) section 6): the definition of `m.step` may read a `k` whose `k = 5` is below it. A step before `k = 5` that calls it, also through a function of `m`, is an error: `(print (twice 3)) reads k before it is defined`.
 - Builtin functions cannot be redefined, by their full names either. Without a module, a `def` or global variable with a builtin function's name is a name of this module (section 4), which hides the builtin function. The words of the language (`def`, `case`, `type`, ...) are no names ([Lexical structure and syntax](syntax.md#lexical) section 1).
 
 **Errors**

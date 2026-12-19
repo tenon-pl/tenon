@@ -1,0 +1,11 @@
+# Definitions that tests/lang/modules-again.tn defines again.
+(def (step n:num) n + 1)
+(def (twice n:num) (step n) * 2)
+(def @inline (sq x) x * x)
+(def (squared n:num) (sq n))
+keep = 7
+(def (kept n:num) n + keep)
+(type box <bx: num>)
+(def @convert (boxed x:num) (bx x))
+(def (open b:box) (case (bx n) n b))
+(def @junction (over step l) (list.map step l))

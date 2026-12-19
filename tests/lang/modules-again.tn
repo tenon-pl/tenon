@@ -1,0 +1,218 @@
+# Functions of an imported module defined again, whose bodies read global variables defined after them.
+(import imports.again)
+(def (imports.again.step n:num) n * program.k)
+k = 5
+(print (imports.again.twice 3) (step 3))
+
+# expect stderr: 30 15
+
+# ---
+(import @qualified imports.again)
+(def (imports.again.step n:num) n * k)
+k = 5
+(print (imports.again.twice 3))
+
+# expect stderr: 30
+
+# ---
+# In a module that another imports, and from one that imports that.
+(import imports.again_outer)
+(print (imports.again.twice 3))
+
+# expect stderr: 60
+
+# ---
+(import imports.again_outer)
+(def (imports.again.step n:num) n * k)
+k = 5
+(print (imports.again.twice 3))
+
+# expect stderr: 30
+
+# ---
+# A registered module.
+(import toy)
+(def (toy.steps g) g |> (if (k == 5) (upper) id))
+k = 5
+(print (toy.pipeline [(sym "a")]))
+
+# expect stderr: [A]
+
+# ---
+# Used before the variable is defined.
+(import imports.again)
+(def (imports.again.step n:num) n * k)
+(print (twice 3))
+k = 5
+
+# expect error: 4:8: (print (twice 3)) reads k before it is defined
+
+# ---
+(import imports.again)
+(def (imports.again.step n:num) n * k)
+(print (step 3))
+k = 5
+
+# expect error: 3:8: (print (step 3)) reads k before it is defined
+
+# ---
+(import imports.again)
+(def (imports.again.step n:num) n * k)
+j = (twice 3)
+k = 5
+
+# expect error: 3:5: j = (twice 3) reads k before it is defined
+
+# ---
+# The program's own functions and the one defined again call each other.
+(import imports.again)
+(def (f n:num) (n == k) || (imports.again.step (n - 1)))
+(def (imports.again.step n:num) (f n))
+k = 5
+(print (twice 8))
+
+# expect stderr: 2
+
+# ---
+(import imports.again)
+(def (imports.again.step n:num) (n == k) || (imports.again.step (n - 1)))
+k = 5
+(print (twice 8))
+
+# expect stderr: 2
+
+# ---
+# An @inline function: the items after it use it, and those before it the earlier one.
+(import imports.again)
+(def (before n:num) (sq n) + k)
+(def (before_full n:num) (imports.again.sq n) + k)
+(def @inline (imports.again.sq x) x * k)
+(def (after n:num) (sq n) + k)
+k = 5
+(print (before 3) (before_full 3) (after 3) (squared 3))
+
+# expect stderr: 14 14 20 9
+
+# ---
+(import imports.again)
+(def @inline (imports.again.sq x) x * k)
+(print (sq 3))
+k = 5
+
+# expect error: 3:1: this item uses the item at <test>:2:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+# A function of the program's own hides it, so that none of its uses is one of the module's.
+(import imports.again)
+(def @inline (imports.again.sq x) x * k)
+(def (sq x:num) x)
+(print (sq 3))
+k = 5
+(print (imports.again.sq 3))
+
+# expect stderr: 3
+# expect stderr: 15
+
+# ---
+(import @qualified imports.again)
+(def @inline (imports.again.sq x) x * k)
+sq = 1
+(print sq)
+k = 5
+(print (imports.again.sq 3))
+
+# expect stderr: 1
+# expect stderr: 15
+
+# ---
+# One defined again in a group read together keeps its signature.
+(import imports.again)
+(def (imports.again.step n:num) (sq (b n)))
+(def @inline (imports.again.sq x) x * 3)
+(def (b n:num) (sq n))
+(print (twice 3))
+
+# expect stderr: 162
+
+# ---
+(import imports.again)
+(def (imports.again.step n:text) (n == "") || (sq (b n)))
+(def @inline (imports.again.sq x) x * 3)
+(def (b n:text) (sq (n == "")))
+
+# expect error: 2:1: step is defined at imports/again.tn:2:1 as (step n:num) num; a later definition replaces it only with the same signature, not (step n:text) num
+
+# ---
+(import imports.again)
+(def @convert (imports.again.boxed x:num) (bx (x * k)))
+k = 5
+(print (open 3))
+
+# expect stderr: 15
+
+# ---
+(import imports.again)
+(def @convert (imports.again.boxed x:num) (bx (x * k)))
+(print (open 3))
+k = 5
+
+# expect error: 3:1: (print (open 3)) reads k before it is defined
+
+# ---
+(import imports.again)
+(def @junction (imports.again.over step l) (list.map step (list.take k l)))
+k = 2
+[1, 2, 3] |> (id + 1)
+
+# expect value: [2, 3]
+
+# ---
+# A global variable.
+(import imports.again)
+(def (f n:num) n + keep + k)
+(print (kept 1) (f 1))
+imports.again.keep = 3
+k = 5
+
+# expect error: 4:1: this item uses the item at <test>:3:1, which uses it: only functions (def without @inline) may use each other
+
+# ---
+(import imports.again)
+(def (f n:num) n + keep)
+(print (kept 1) (f 1))
+imports.again.keep = 3
+
+# expect stderr: 4 4
+
+# ---
+(import imports.again)
+imports.again.keep = k
+k = 5
+
+# expect error: 2:22: imports.again.keep = k: unknown name k
+
+# ---
+# A module not read in, and a name the module has not.
+(def (imports.again.step n:num) n * k)
+k = 5
+(import imports.again)
+
+# expect error: 2:7: def (imports.again.step n): no module imports.again
+
+# ---
+(import imports.again)
+(def (imports.again.stop n:num) n * k)
+k = 5
+
+# expect error: 2:7: def (imports.again.stop n): imports.again has no stop: a program defines new names only in its own module
+
+# ---
+# A variable read only there is read.
+(import imports.again)
+k = 5
+j = 6
+(def (imports.again.step n:num) n * k)
+(print (twice 3))
+
+# expect stderr: 30
+# expect warning: j is defined and never read
