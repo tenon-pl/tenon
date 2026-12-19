@@ -27,7 +27,10 @@ PROG = (
 )
 
 # What tests/plain/aware_prog.tn writes.
-AWARE = "3 12 6 10\n[4, 6] 12 15 2 0 5\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\ninc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n"
+AWARE = (
+    "3 12 6 10\n[4, 6] 12 15 2 0 5\n[4] [] [4, 4, 6] 3 0 6 inc 3 inc dbl 3 3\n[8, 9]\n7 (5, 0) 5 <5c> [Coin(5), Coin(7)]\n5 8\n"
+    "inc = inc inc / dbl (inc |> dbl) / inc inc ? (id + k)\n517 1378\n3 {a: 1, b: 2} 10\n"
+)
 
 
 def tenonc_python(source, name, dir):
@@ -152,11 +155,24 @@ def test_functions_take_the_context_or_not(monkeypatch):
     with pytest.raises(context.Error, match="context.even: 3 is odd at depth 1"):
         context.run((PLAIN / "context_prog.tn").read_text(), output=out.append)
     assert "".join(out).startswith("0 7 depth 0\nmark 0\ntop 0\n")
+    assert "".join(out).endswith(
+        "(0, [2, 1]) [1, 2, 0] [0, 1, 2] [(a, 0), (b, 0)]\n(1, [2, 1]) [1, 2, 1] [10, 11, 12] [(a, 1), (b, 1)]\n1 AB ab\n1\n"
+    )
     s = context.Session()
     s.feed("(import context)")
     a, b, c, w = s.feed("((long 3), (long 3), (long 4), (heavy 2))")
     assert (str(a), str(w)) == ("3m at 0", "2kg")
     assert a == b and a != c
+
+
+def test_a_type_copied_by_clone_is_compared_and_written_by_rust_s_traits(monkeypatch):
+    eqs = module_of("eqs_prog.tn", "eqs_py", "py-eqs")
+    monkeypatch.chdir(PLAIN)
+    out = []
+    eqs.run((PLAIN / "eqs_prog.tn").read_text(), output=out.append)
+    assert "".join(out) == '1 0 1 0 1 1 2\n1 0 1\n#1 [#1] (#1, Note("a")) Note("a") (box #1) [(box Note("a"))] #1\n1 a 4\n'
+    a, b, n = eqs.run('(import eqs)\n((mark 1), (mark 1), (note "a"))')
+    assert (a == b, str(a), str(n)) == (True, "#1", 'Note("a")')
 
 
 def test_a_rust_function_that_does_not_fit_is_named():
