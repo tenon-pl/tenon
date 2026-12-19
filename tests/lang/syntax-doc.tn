@@ -1,15 +1,29 @@
 # The rules of docs/syntax.md not covered by the other language files, in the order of the doc.
 # From # to the end of a line is a comment; in a string #, parentheses, ; and symbols are text.
-# Only \" and \\ are escapes.
+# \", \\, \n and \t are the escapes.
 x = 3 # a comment
 (print x "a # b; (c)" "say \"hi\"" "back\\slash")
 
 # expect stderr: 3 a # b; (c) say "hi" back\slash
 
 # ---
+(import text)
+(print "a\tb\nc" (length "\n\t") (length "\\n") (split "\n" "a\nb") (lines "a\nb\n") ("\n" == "\\n"))
+
+# expect stderr: a	b
+# expect stderr: c 2 2 [a, b] [a, b] 0
+
+# ---
 (print "a\q")
 
-# expect error: 1:8: unknown escape \q in a string: only \" and \\ are read
+# expect error: 1:8: unknown escape \q in a string: only \", \\, \n and \t are read
+
+# ---
+# A string ends on its line.
+(print "a\
+b")
+
+# expect error: 2:8: unclosed string: "a\
 
 # ---
 # A run of symbols is one token: !- and ,- are operator names here.

@@ -44,7 +44,7 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   ```
 - **Numbers** (integer literals): decimal digits, or hex digits after `0x` (`0x1f`). A part that follows the digits directly and starts with a letter or `_` is a **suffix**: `3u8`; one that starts with `a`–`f` must be separated by `_`. A number without a suffix is a `num` (a `u64`).
 - **Floats** (float literals): decimal digits, `.`, decimal digits, with digits needed on both sides of the point, and an optional exponent: `1.5`, `2.0e-3`, `1.5_f32`. A float without a suffix is an `f64`. There are no negative literals: `-1.5` and `-1` are the prefix `-` applied (section 5).
-- A **string** is written in double quotes: `"n is at most 6"`. Only two escapes are known: `\"` is a quote and `\\` is a backslash. Strings do not span lines; std gives them the type `text`.
+- A **string** is written in double quotes: `"n is at most 6"`. It knows four escapes: `\"` is a quote, `\\` a backslash, `\n` a line end and `\t` a tab. Strings do not span lines; std gives them the type `text`.
 - `inf` and `nan` are `extern`s of module `num`.
 - A **bracket literal** writes a value by its elements, separated by commas, between `[ ]` or `{ }`: `[1, 2, 3]`, `[]`. What it builds is given by the `(literal ...)` item of its pair (section 8): std makes `[...]` a list, `[]` the empty list `empty`; std gives `{...}` no meaning.
 
@@ -56,6 +56,7 @@ Each line run on its own:
 ```tenon
 (print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # writes 31 3 1500.0 0.002 1.5
 (print "a # b; (c)" "say \"hi\"")       # writes a # b; (c) say "hi"
+"a\tb\n"                                # "a\tb\n"
 x=-1                                    # error: =- is no infix operator here: no visible (infix ...) declares it
 x = 1_000                               # error: 1_000: a suffix is a name after the digits, and _ does not group digits
 ```
@@ -157,7 +158,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `9223372036854775808: number too large; num literals are at most 9223372036854775807`; `-9223372036854775809: number too small; num literals are at least -9223372036854775808`; `0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline` (`1.`); `expected a name or (, found .` (`.5`)
-- `unknown escape \q in a string: only \" and \\ are read`: any `\` other than `\"` and `\\`
+- `unknown escape \q in a string: only \", \\, \n and \t are read`: any `\` other than in those four
 - `unclosed string`: a string not closed at the end of the line
 - `unclosed form: (print (1`: a parenthesis not closed at the end of the source, the first such one
 - `unexpected ): it closes no (`: a `)` after the item it would close is closed

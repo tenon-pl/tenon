@@ -1179,7 +1179,6 @@ s = "name: 中文"
 
 - `length`、`find`、`slice` 都从头走过文本，花费随文本的长度增长。
 - 文本的 `reverse`、`take`、`drop`、`slice`、`find`、`contains`、`starts_with`、`ends_with` 和 `list` 的并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`，`(take 2 "abc")` 是 `text.take`。没写 `(import text)` 时只有 `list` 的。没写类型的参数只由这样的函数收时，`def` 要写出它的类型：写了 `(import text)` 后 `(def (first2 s) (take 2 s))` 报错。
-- 字符串字面量里没有换行（没有转义写得出），所以 `lines` 拆开的是宿主给的文本。
 - 比内存能装的还长的 `repeat` 会用尽内存，这结束进程，同 `list.range`（第 3 节）。
 
 <details>

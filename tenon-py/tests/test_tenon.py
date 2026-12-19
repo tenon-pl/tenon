@@ -14,6 +14,7 @@ import tenon
 def test_values():
     assert tenon.run("1 + 2") == 3
     assert tenon.run('"a"') == "a"
+    assert tenon.run(r'"a\n\t\\\""') == 'a\n\t\\"'
     assert tenon.run("(concat (one 1) (one 2))") == [1, 2]
     assert tenon.run("(1, \"x\")") == (1, "x")
     assert tenon.run("(index 5 (one 1))") is None

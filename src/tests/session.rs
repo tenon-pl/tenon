@@ -23,6 +23,7 @@ fn each_item_continues_from_the_value_before() {
     assert_eq!(shown(&mut s, "k = 5"), "", "an assignment gives no value");
     assert_eq!(shown(&mut s, "inc"), "24", "an assignment passes the value on");
     assert_eq!(shown(&mut s, "\"a\""), "\"a\"", "a text is quoted");
+    assert_eq!(shown(&mut s, r#""a\n\t\\\"""#), r#""a\n\t\\\"""#, "with the escapes it is written with");
     assert_eq!(shown(&mut s, "((inc 1), \"b\")"), "(2, b)");
 }
 

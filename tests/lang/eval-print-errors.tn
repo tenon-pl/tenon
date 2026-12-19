@@ -39,9 +39,9 @@ x3 |> main |> time_limit = 0 |> (assert 0 "past the limit too")
 
 # ---
 (import toy)
-(sym "x") |> main |> (print "a\n")
+(sym "x") |> main |> (print "a\r")
 
-# expect error: 2:29: unknown escape \n in a string: only \" and \\ are read
+# expect error: 2:29: unknown escape \r in a string: only \", \\, \n and \t are read
 
 # ---
 # A name print is given is read like any other: one that names nothing is unknown.

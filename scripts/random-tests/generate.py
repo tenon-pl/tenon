@@ -207,6 +207,8 @@ BY_TYPE = {
 (<pair> |> (ap (add3 <num>)))
 ((<num>, "m") |> chk |> <num^>)
 ((<num>, "m") |> (chk3 <num>) |> <num>)
+((<num>, "m\\n\\t\\"\\\\") |> (chk3 <num>) |> <num>)
+((distinct ["a\\tb", "a\\tb", "\\n"]) |> (filter (id > "\\n")) |> sz)
 (add <num> <num>)
 (inc <num>)
 (pi <num>)
@@ -560,7 +562,7 @@ FUNCTIONS = {
 FUNCTIONS = [(f, n) for n, names in FUNCTIONS.items() for f in names.split()]
 OPERATORS = "+ - * ~~ ^^ <+> && || == != < >=".split()
 FIELD_ATOMS = LEAVES["ya"] + LEAVES["yb"] + LEAVES["yv"] + LEAVES["yf"] + LEAVES["yj"] + [".vx", ".vn", "yq"]
-ATOMS = '1 2 5 0 xs ox id "a" fo none empty inc add mk kk add3 (inc) (id)'.split()
+ATOMS = '1 2 5 0 xs ox id "a" "a\\nb\\t" fo none empty inc add mk kk add3 (inc) (id)'.split()
 
 PLACE = re.compile(r"<(any|it|apply|f2|ff|f|num|fn2|ffn|fn|list|opt|pair|y[abvfj])([\^-]?)((?: \w+:\w+)*)>")
 

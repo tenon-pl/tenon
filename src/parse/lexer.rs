@@ -485,20 +485,32 @@ fn name_len(s: &str) -> Result<usize, String> {
     Ok(len)
 }
 
-/// The bytes the string literal at the start of `s`, a `"`, takes: `\"` and `\\` are the only
+/// The bytes the string literal at the start of `s`, a `"`, takes: `escaped` gives the
 /// escapes, and it ends on its line.
 fn string_len(s: &str) -> Result<usize, String> {
     let mut cs = s.char_indices().skip(1);
+    let unclosed = || Err(format!("unclosed string: {}", s.lines().next().unwrap_or(s).trim_end()));
     loop {
         match cs.next() {
-            None | Some((_, '\n')) => return Err(format!("unclosed string: {}", s.lines().next().unwrap_or(s).trim_end())),
+            None | Some((_, '\n')) => return unclosed(),
             Some((k, '"')) => return Ok(k + 1),
             Some((_, '\\')) => match cs.next() {
-                Some((_, '"' | '\\')) => {}
-                c => return Err(format!("unknown escape \\{} in a string: only \\\" and \\\\ are read", c.map_or(String::new(), |(_, c)| c.to_string()))),
+                None | Some((_, '\r' | '\n')) => return unclosed(),
+                Some((_, c)) if escaped(c).is_some() => {}
+                Some((_, c)) => return Err(format!("unknown escape \\{c} in a string: only \\\", \\\\, \\n and \\t are read")),
             },
             Some(_) => {}
         }
+    }
+}
+
+/// The character `\` and `c` write in a string literal, if any.
+fn escaped(c: char) -> Option<char> {
+    match c {
+        '"' | '\\' => Some(c),
+        'n' => Some('\n'),
+        't' => Some('\t'),
+        _ => None,
     }
 }
 
@@ -511,7 +523,7 @@ pub(crate) fn string_text(written: &str) -> std::borrow::Cow<'_, str> {
             let mut text = String::with_capacity(inner.len());
             let mut cs = inner.chars();
             while let Some(c) = cs.next() {
-                text.push(if c == '\\' { cs.next().unwrap_or(c) } else { c });
+                text.push(if c == '\\' { cs.next().and_then(escaped).unwrap_or(c) } else { c });
             }
             std::borrow::Cow::Owned(text)
         }
@@ -520,7 +532,19 @@ pub(crate) fn string_text(written: &str) -> std::borrow::Cow<'_, str> {
 
 /// `s` written as a string literal that `string_text` reads back.
 pub fn quoted(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out += "\\\"",
+            '\\' => out += "\\\\",
+            '\n' => out += "\\n",
+            '\t' => out += "\\t",
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// `s` up to a `#` that starts a comment, outside string literals.

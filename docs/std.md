@@ -1179,7 +1179,6 @@ s = "name: 中文"
 
 - `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
 - `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import text)`.
-- A string literal has no line ends (no escape writes one), so `lines` takes them apart in texts a host gives.
 - A `repeat` longer than memory holds runs out of memory, which ends the process, as for `list.range` (section 3).
 
 <details>

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A string literal writes a line end as `\n` and a tab as `\t`.
 - An unknown name in a program that opens two modules with a function of one name is `unknown name kept`; the error
   was that the other name is ambiguous.
 - An error in an item of a library's source is at its place, `PATH:LINE:COL`, at the word it is about, in every command

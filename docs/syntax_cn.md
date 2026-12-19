@@ -44,7 +44,7 @@
   ```
 - **数**（整数字面量）：十进制的数字，或 `0x` 之后的十六进制数字（`0x1f`）。紧接着数字的字母或 `_` 开头的部分是**后缀**：`3u8`；以 `a`–`f` 开头的要用 `_` 隔开。不带后缀的数是 `num`（一个 `u64`）。
 - **浮点数**（浮点字面量）：十进制的数字、`.`、十进制的数字，小数点两边都要有数字，可以接指数：`1.5`、`2.0e-3`、`1.5_f32`。不带后缀的浮点数是 `f64`。没有负的字面量：`-1.5`、`-1` 是前缀的 `-` 作用上去（第 5 节）。
-- **字符串**写在双引号里：`"n is at most 6"`。只认两种转义：`\"` 是引号，`\\` 是反斜杠。字符串不跨行；std 给它类型 `text`。
+- **字符串**写在双引号里：`"n is at most 6"`。有四种转义：`\"` 是引号，`\\` 是反斜杠，`\n` 是换行，`\t` 是制表符。字符串不跨行；std 给它类型 `text`。
 - `inf`、`nan` 是模块 `num` 的 `extern`。
 - **括号字面量**在 `[ ]` 或 `{ }` 里写出一个值的各个元素，用逗号隔开：`[1, 2, 3]`、`[]`。它造出什么由它那一对括号的 `(literal ...)` 项给（第 8 节）：std 让 `[...]` 是列表，`[]` 是空列表 `empty`；std 没给 `{...}` 意义。
 
@@ -56,6 +56,7 @@
 ```tenon
 (print 0x1f 3u8 1.5e3 2.0e-3 1.5_f32)   # 写出 31 3 1500.0 0.002 1.5
 (print "a # b; (c)" "say \"hi\"")       # 写出 a # b; (c) say "hi"
+"a\tb\n"                                # "a\tb\n"
 x=-1                                    # 错误：=- is no infix operator here: no visible (infix ...) declares it
 x = 1_000                               # 错误：1_000: a suffix is a name after the digits, and _ does not group digits
 ```
@@ -157,7 +158,7 @@ x = 1_000                               # 错误：1_000: a suffix is a name aft
 - `9223372036854775808: number too large; num literals are at most 9223372036854775807`；`-9223372036854775809: number too small; num literals are at least -9223372036854775808`；`0x10000000000000000: number too large; num literals are at most 0xffffffffffffffff in hexadecimal`
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline`（`1.`）；`expected a name or (, found .`（`.5`）
-- `unknown escape \q in a string: only \" and \\ are read`：`\"`、`\\` 以外的 `\`
+- `unknown escape \q in a string: only \", \\, \n and \t are read`：这四种以外的 `\`
 - `unclosed string`：行尾还没收尾的字符串
 - `unclosed form: (print (1`：到源的结尾还没收尾的括号，多个时是第一个
 - `unexpected ): it closes no (`：要收尾的项已经收尾，多出来的 `)`
