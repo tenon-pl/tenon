@@ -31,13 +31,15 @@ FULL = re.compile(r"No space left on device|no storage space|not enough space on
 # What tenonc tenon says of an item that docs/tenonc.md section 7 lists.
 NOT_IN_PROCESS = "does not run in process", "runs in process only as"
 # The errors of the docs that have no place in a source.
-PLACELESS = re.compile(r"^library \w+: .* is declared twice$|@structural says|holds a tuple of \d+ positions|crate \"|is the source|is read from")
+PLACELESS = re.compile(r"@structural says|holds a tuple of \d+ positions|crate \"|is the source|is read from")
 # The place of an error in a source, of one a program imports or of one installed (docs/errors.md section 0).
-PLACED = re.compile(r"(?:\S*/)?(\w+)\.tn:(\d+):\d+: |(?:library \w+: )?the source of (\w+): line (\d+): ")
+PLACED = re.compile(r"(?:\S*/)?(\w+)\.tn:(\d+):(\d+): ")
 # What a reason of docs/tenonc.md section 3.3 does not name: parts of the code that tenonc writes.
 INTERNAL = re.compile(r"Host<|StepFn|Form(ed|Out|Part|Deep|Owned)<|AsIs<|Carrying<|Rc<|: (tenon_lang::)?Foreign`|rt::[A-Z](?!ord|loat)")
 CARGO = re.compile(r"\s*(Compiling|Finished|Blocking|Locking|Adding|Updating|Checking) ")
 NAMED = re.compile(r"(?:\S+\.tn:\d+:\d+: )?(?:@prefix )?l\d+[xs]?\.")
+# The item that an error of the build is of: its name, or the trait, type and method of an implementation.
+OF_ITEM = re.compile(r"(?:\S+\.tn:\d+:\d+: )?(?:@prefix )?(\w+)\.(?:\((\w+) (.*?)\)\.)?(\S+): the Rust ")
 
 
 class Finding:
@@ -189,20 +191,41 @@ class Runner:
                 c.find(which, f"an error of rustc or cargo: {raw[0] if raw else 'nothing said'}", err[-4000:])
             if c.mistake.why and not raw and not re.search(c.mistake.why, said):
                 c.find(which, f"the mistake is not told ({c.mistake.name}): {lines[0]}", err[-4000:])
+            if not raw and (x := self.of_another(c, lines[:-1])):
+                c.find(which, f"an error of an item without a mistake ({c.mistake.name}): {x}", err[-4000:])
             for x in filter(INTERNAL.search, lines[:-1]):
                 c.find(which, f"the error names what tenonc writes ({c.mistake.name}): {x.split(') ', 1)[-1]}", err[-4000:])
         elif place := PLACED.match(said):
-            module, line = place.group(1) or place.group(3), int(place.group(2) or place.group(4))
+            module, line, column = place.group(1), int(place.group(2)), int(place.group(3))
             if c.mistake.refused and c.mistake.name != "paren" and (item := getattr(c.mistake, "item", None)):
                 text = (c.directory(False) / f"{c.lib.name}{item.module}.tn").read_text(encoding="utf-8")
                 part = item.texts[0].split("\n")
                 first, last = (text[: f(p)].count("\n") + 1 if p in text else 0 for f, p in ((text.index, part[0]), (text.rindex, part[-1])))
                 if last and (module != f"{c.lib.name}{item.module}" or not first <= line <= last):
                     c.find(which, f"another place ({c.mistake.name}): {said}", f"{err[-4000:]}\nthe mistake is at lines {first} to {last}")
+                elif last and c.mistake.word and not text.split("\n")[line - 1][column - 1 :].startswith(c.mistake.word):
+                    c.find(which, f"not at the word that is wrong ({c.mistake.name}): {said}", err[-4000:])
         elif not PLACELESS.search(said):
             c.find(which, f"no place ({c.mistake.name}): {re.sub(r'(unclosed form).*', r'\1', said, flags=re.S)}", err[-4000:])
         if c.mistake.said and not PLACED.match(said) and not any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", said) for w in c.mistake.said):
             c.find(which, f"the item is not named ({c.mistake.name}): {re.sub(r'^.*?:[0-9]+:[0-9]+: ', '', said)}", err[-4000:])
+
+    def of_another(self, c, lines):
+        """The first of the build's errors `lines` that is neither of the item with the mistake nor of one that
+        names what it defines."""
+        item = getattr(c.mistake, "item", None)
+        if not item:
+            return None
+        names = re.compile("|".join(rf"(?<!\w){re.escape(n)}(?!\w)" for n in item.names) or "(?!)")
+        for x in lines:
+            if not (of := OF_ITEM.match(x)):
+                continue
+            module, trait, _, name = of.groups()
+            head = rf"\(impl (?:@structural )?\({trait} " if trait else rf"\((?:extern|foreign) .*?(?<![\w.]){re.escape(name)}(?!\w)"
+            texts = [i.texts[0] for i in c.lib.items if i is item or re.search(head, i.texts[0])]
+            if module.rstrip("xs") != c.lib.name or not any(t == item.texts[0] or names.search(t) for t in texts if re.search(head, t)):
+                return x
+        return None
 
     def read_only(self, c):
         """The commands of `c` up to the build: which succeed."""

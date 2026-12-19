@@ -6,10 +6,11 @@ import library
 
 class Mistake:
     """`name` the kind; `said` the names of which an error of it gives one; `refused` whether the docs say it
-    is an error, so that no command takes it; `why` what a reason of the build (docs/tenonc.md 3.3) says of it."""
+    is an error, so that no command takes it; `why` what a reason of the build (docs/tenonc.md 3.3) says of it;
+    `word` what is written at the place of an error of it, where one word is wrong."""
 
-    def __init__(self, name, said, refused=False, why=""):
-        self.name, self.said, self.refused, self.why = name, said, refused, why
+    def __init__(self, name, said, refused=False, why="", word=""):
+        self.name, self.said, self.refused, self.why, self.word = name, said, refused, why, word
 
 
 def closed(text, at):
@@ -172,8 +173,8 @@ def of_impl(r, text):
         "type of impl": text.replace(f"({trait} {t})", f"({trait} (opt num))", 1),
     }
     way = r.choice(list(ways))
-    said += {"extra method": ["other"], "word in impl": ["junk"], "trait": ["nope"], "type of impl": ["opt"]}.get(way, [])
-    return ways[way], Mistake(way, said, way != "impl twice" or "(def" not in text)
+    word = {"extra method": "other", "word in impl": "junk", "trait": "nope", "type of impl": "(opt num)"}.get(way, "")
+    return ways[way], Mistake(way, said + re.findall(r"\w+", word)[:1], way != "impl twice" or "(def" not in text, word=word)
 
 
 def of_foreign(r, text, names):
@@ -190,7 +191,7 @@ def of_foreign(r, text, names):
         "type name": line.replace(f" {names[0]} ", " num ") if r.random() < 0.3 else line.replace(f" {names[0]} ", " other "),
     }
     way = r.choice(list(ways))
-    return text.replace(line, ways[way]), Mistake(way, [names[0], "junk", "wrd", "other", "num"], way in ("no carrier", "type twice", "type word"))
+    return text.replace(line, ways[way]), Mistake(way, [names[0], "junk", "wrd", "other", "num"], way in ("no carrier", "type twice", "type word"), word={"no carrier": "wrd", "type word": "junk"}.get(way, ""))
 
 
 def of_type(r, text, names):
@@ -203,7 +204,8 @@ def of_type(r, text, names):
         "sum word": text.replace(">)", "> junk)", 1),
     }
     way = r.choice(list(ways))
-    return ways[way], Mistake(way, [*names, "nope", "junk", "plus"], way != "sum twice")
+    word = {"derive": "plus", "tag twice": f"{names[1]}>", "tag type": "nope", "sum word": "junk"}.get(way, "")
+    return ways[way], Mistake(way, [*names, "nope", "junk", "plus"], way != "sum twice", word=word)
 
 
 def make(lib, r):
