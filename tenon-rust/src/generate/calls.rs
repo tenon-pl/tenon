@@ -703,11 +703,11 @@ pub(super) fn check_library(name: Full, sig: &tenon_lang::Sig) -> R<()> {
             t => (long(t, true), "inside a list, an option or a library type"),
         };
         if let Some(n) = found {
-            return error(format!("its parameter {}:{}", p.name, p.ty), n, how);
+            return error(format!("its parameter {}:{}", p.name, sig.type_text(&p.ty)), n, how);
         }
     }
     match long(&sig.result, true) {
-        Some(n) => error(format!("its result {}", sig.result), n, "inside a list, an option or a library type"),
+        Some(n) => error(format!("its result {}", sig.type_text(&sig.result)), n, "inside a list, an option or a library type"),
         None => Ok(()),
     }
 }

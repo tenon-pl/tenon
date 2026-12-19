@@ -376,6 +376,7 @@ fn a_rust_function_that_does_not_fit_its_declaration_is_named() {
             format!("unfit.halved: {unfit}::halved does not fit the declaration (halved @mut x:num) num: it gives `u32`, which is not taken as num (tenonc.md 3.2)"),
             format!("unfit.wide_in: {unfit}::wide does not fit the declaration (wide_in t:{texts}) {nums}: its parameter for t:{texts} is `i64`, which the value is not passed as (tenonc.md 3.1)"),
             format!("unfit.wide_out: {unfit}::wide does not fit the declaration (wide_out t:{nums}) {text_last}: it gives `i64`, which is not taken as {text_last} (tenonc.md 3.2)"),
+            format!("unfit.second: {unfit}::one does not fit the declaration (second x:key y:v ys:[v] d:(dict.dict key v)) v: the number of its parameters is not the declaration's 4 (expected a tuple with 1 element, found one with 4 elements)"),
         ]
     );
     assert_eq!(
@@ -475,6 +476,8 @@ fn what_tenonc_tenon_and_python_cannot_register_is_named() {
         ("no_path", "(crate \"plain-lib\" \"0.1\")\n# a + b.\n(extern (add a:num b:num) num)\n", "no_path.add declares no Rust path"),
         ("wheres", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num where a: show)\n", "wheres.count: a function with constraints does not run in process"),
         ("var", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[a]) num)\n", "var.count: a value of type [a] does not run in process"),
+        ("vars", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:key xs:[(v, key)]) num)\n", "vars.count: a value of type key does not run in process"),
+        ("vars_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count x:num xs:[(v, key)]) num)\n", "vars_list.count: a value of type [(v, key)] does not run in process"),
         ("fn_opt", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num->num)?]) num)\n", "fn_opt.count: a value of type [(num->num)?] does not run in process"),
         ("fn_list", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[[num->num]]) num)\n", "fn_list.count: a value of type [[num->num]] does not run in process"),
         ("fn_tuple", "(rust plain_lib::generic)\n# The number of xs.\n(extern (count xs:[(num, num->num)]) num)\n", "fn_tuple.count: a value of type [(num, num->num)] does not run in process"),

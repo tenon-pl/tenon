@@ -1700,7 +1700,7 @@ fn method_sigs(name: &str, module: Sym, param: Sym, methods: &[crate::parse::rea
                 return Err(CheckError::about(at.as_ref(), format!("unknown type {c} in {}; known: {}", shown(item), crate::types::known_types())));
             }
             let last = if op.is_some() { None } else { params.pop() };
-            Ok(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), at: false, doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default(), op })
+            Ok(Sig { name: m.name, module, params, last, result, pure: m.attrs.iter().any(|a| *a == "pure"), at: false, doc: format!("A method of {name}.").into(), wheres: Vec::new(), settles: Default::default(), names: Default::default(), op })
         };
         built.push(sig().map_err(|e| e.at(Some(&m.name_at)))?);
     }
@@ -2219,7 +2219,7 @@ fn lazy_methods(installed: (&'static crate::host::registry::ImplRead, &'static s
 fn instance(s: &Sig, head: &Ty) -> Sig {
     let on = |t: &Ty| super::sums::subst(t, std::slice::from_ref(head));
     let param = |p: &Param| Param { name: p.name, ty: on(&p.ty), rep: p.rep, tail: p.tail, literal: p.literal, closure: p.closure, mutable: p.mutable, rust: p.rust };
-    Sig { name: s.name, module: s.module, params: s.params.iter().map(param).collect(), last: s.last.as_ref().map(param), result: on(&s.result), pure: s.pure, at: s.at, doc: s.doc.clone(), wheres: Vec::new(), settles: s.settles.clone(), op: s.op }
+    Sig { name: s.name, module: s.module, params: s.params.iter().map(param).collect(), last: s.last.as_ref().map(param), result: on(&s.result), pure: s.pure, at: s.at, doc: s.doc.clone(), wheres: Vec::new(), settles: s.settles.clone(), names: Default::default(), op: s.op }
 }
 
 /// The name of the method `name` of the implementation of `tr` for the type written `head`.
@@ -2281,7 +2281,7 @@ fn extern_sig<'s>(sub: impl Fn() -> &'s str, toks: &[Token<'_>], src: &str, trai
             wheres.push((k as u32, t));
         }
     }
-    let got = Sig { name: method_name(tr, head, e.name), module: Sym::of(own), params, last, result, pure: e.attrs.iter().any(|a| *a == "pure"), at: false, doc: crate::types::no_doc(), wheres: sorted(wheres), settles: Default::default(), op: trait_sig.op };
+    let got = Sig { name: method_name(tr, head, e.name), module: Sym::of(own), params, last, result, pure: e.attrs.iter().any(|a| *a == "pure"), at: false, doc: crate::types::no_doc(), wheres: sorted(wheres), settles: Default::default(), names: crate::types::VarNames::of(&vars), op: trait_sig.op };
     if !got.same_shape_on(trait_sig, std::slice::from_ref(head_ty)) {
         return Err(format!("{}: the method {} of ({} {head}) is declared {}", shown(sub()), e.name, tr.name, instance(trait_sig, head_ty)).into());
     }

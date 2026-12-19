@@ -1297,6 +1297,8 @@ pub struct Sig {
     pub wheres: crate::types::traits::Wheres,
     /// For a `def`'s signature, the constraints its source settles (`traits::WhereCell`).
     pub settles: Settles,
+    /// The names its declaration writes its type variables with, where an `extern`.
+    pub names: VarNames,
     /// How it is written where its module declares it an operator.
     pub op: Option<Operator>,
 }
@@ -1307,6 +1309,30 @@ impl Sig {
         let types = |s: &Sig| s.params.iter().chain(&s.last).map(|p| p.ty.clone()).chain([s.result.clone()]).collect::<Vec<_>>();
         let mut alike = shared::Alike::default();
         self == o && types(self).iter().zip(&types(o)).all(|(a, b)| alike.same(a, b))
+    }
+
+    /// The type `t` of this declaration as its source writes it: its type variables by their names
+    /// there, its types by the names the source sees.
+    pub fn type_text(&self, t: &Ty) -> String {
+        let names = self.names.0.iter().flat_map(|n| n.iter()).enumerate().map(|(k, n)| (k as u32, (k, n.to_string()))).collect();
+        declared::reading(self.module, None, || t.shown(&mut Letters { of: names, next: 0 }))
+    }
+}
+
+/// The names a declaration writes its type variables with, by their numbers; equal to any others,
+/// so that signatures compare by what they declare.
+#[derive(Clone, Debug, Default)]
+pub struct VarNames(pub(crate) Option<Arc<[Sym]>>);
+
+impl VarNames {
+    pub(crate) fn of(names: &[Sym]) -> VarNames {
+        VarNames((!names.is_empty()).then(|| names.into()))
+    }
+}
+
+impl PartialEq for VarNames {
+    fn eq(&self, _: &VarNames) -> bool {
+        true
     }
 }
 

@@ -7,6 +7,8 @@
   first one left open, not the start of its item, and only its line is written.
 - `tenonc` names a library type whose Rust type does not fit its declaration also in a program with a sum type,
   where it wrote rustc's errors.
+- The errors of `tenonc` write a declaration with the type variables its source writes, `(pair x:a y:b z:b)` and
+  not `(pair x:a y:a z:a)`.
 - A parameter, or a name that a branch of `case` binds, may have the name of a function, global variable, tag,
   type or `def` of its own module, the `def` it is of included, and hides it where it is visible, as it hides
   names of opened modules; the full name, `program.n`, still means the other. Before, it was an error where the

@@ -357,7 +357,7 @@ fn written(sig: &tenon_lang::Sig) -> String {
             }
             let at = if p.tail { "@tail " } else if p.closure { "@closure " } else if p.mutable { "@mut " } else { "" };
             let rust = p.rust.map(|t| format!("@rust {t} ")).unwrap_or_default();
-            format!("{at}{rust}{}:{}{}", p.name, p.ty, if p.rep == ParamRep::Many { "..." } else { "" })
+            format!("{at}{rust}{}:{}{}", p.name, sig.type_text(&p.ty), if p.rep == ParamRep::Many { "..." } else { "" })
         })
         .collect();
     // A prefix operator's name is printed `@prefix SYM`; its attribute stands before the head.
@@ -367,7 +367,7 @@ fn written(sig: &tenon_lang::Sig) -> String {
     let head = std::iter::once(name.to_string()).chain(params).collect::<Vec<_>>().join(" ");
     match sig.result {
         tenon_lang::Ty::Nothing => format!("{at}({head})"),
-        ref r => format!("{at}({head}) {r}"),
+        ref r => format!("{at}({head}) {}", sig.type_text(r)),
     }
 }
 
@@ -384,7 +384,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let literal = |p: &tenon_lang::Param| p.literal == Some(tenon_lang::OfLiteral::Text);
     let shown = |p: &tenon_lang::Param| match literal(p) {
         true => format!("its parameter for @literal {}", p.name),
-        false => format!("its parameter for {}:{}", p.name, p.ty),
+        false => format!("its parameter for {}:{}", p.name, sig.type_text(&p.ty)),
     };
     let at_param = arg.and_then(|k| param_of(sig, k));
     let params = || sig.params.iter().chain(&sig.last);
@@ -409,7 +409,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         r.split_once(&format!(": {t}<")).or_else(|| r.split_once(&format!(": tenon_lang::rt::{t}<"))).map(|(ty, _)| ty)
     };
     let passed = || ["Pass", "Given", "Deep", "Part"].into_iter().find_map(&bound);
-    let declared = &sig.result;
+    let declared = sig.type_text(&sig.result);
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
     let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
     let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
@@ -418,24 +418,24 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     let expected = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found closure")).map(|(t, _)| t);
     let not_mut = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `&mut ")).map(|(t, _)| t);
     let not_unit = label.strip_prefix("expected `()`, found `").and_then(|l| l.strip_suffix('`'));
-    let named = at_param.and_then(|p| Some((p.rust?, &p.ty)));
+    let named = at_param.and_then(|p| Some((p.rust?, sig.type_text(&p.ty))));
     let expected_ty = label.strip_prefix("expected `").and_then(|l| l.split_once("`, found `")).map(|(t, _)| t);
     let missing = matches!(code, "E0425" | "E0433" | "E0423" | "E0599" | "E0412");
-    let why = if let (Some((t, _)), true) = (named, missing) {
+    let why = if let (Some((t, _)), true) = (&named, missing) {
         format!("{param} is written @rust {t}, and there is no such Rust type ({msg})")
-    } else if let (Some((t, _)), "E0308", Some(ty)) = (named, code, expected_ty) {
+    } else if let (Some((t, _)), "E0308", Some(ty)) = (&named, code, expected_ty) {
         format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
     } else if let (true, "E0308", Some(ty)) = (at_param.is_some_and(literal), code, expected_ty) {
         format!("{param} is `{ty}`, and the text of a literal is `&str` (tenonc.md 3.1)")
-    } else if let (Some((t, tenon)), Some(_)) = (named, passed().or_else(|| bound("Owned"))) {
+    } else if let (Some((t, tenon)), Some(_)) = (&named, passed().or_else(|| bound("Owned"))) {
         format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
     } else if let (true, Some(ty)) = (mutable, not_mut) {
         format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
     } else if let ([p], Some(ty), None) = (&mutated[..], not_unit, arg) {
-        format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, p.ty)
+        format!("it gives `{ty}`, and the declaration's result is the type of @mut {}, its value after the call, so the Rust function gives `()`; declare (R, {}) for its result and that value (tenonc.md 3.1)", p.name, sig.type_text(&p.ty))
     } else if let ([_, _, ..], Some(ty), None) = (&mutated[..], not_unit, arg) {
         let names: Vec<String> = mutated.iter().map(|p| p.name.to_string()).collect();
-        let tys: Vec<String> = mutated.iter().map(|p| p.ty.to_string()).collect();
+        let tys: Vec<String> = mutated.iter().map(|p| sig.type_text(&p.ty)).collect();
         format!("it gives `{ty}`, and the declaration's result is the values of @mut {} after the call, so the Rust function gives `()`; declare (R, {}) for its result and those values (tenonc.md 3.1)", names.join(", "), tys.join(", "))
     } else if let (true, Some(ty)) = (mutable, bound("Owned")) {
         let owner = match ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {

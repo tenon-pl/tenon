@@ -201,7 +201,7 @@ fn one(e: &crate::parse::reader::Extern, module: Sym, types: &mut ReadTypes, dec
             _ => return Err(format!("{name}: @tail {n}: only a function parameter is @tail, and {n} is a value")),
         }
     }
-    let sig = |params, last, result| Sig { name, params, last, result, pure, at, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), op };
+    let sig = |params, last, result| Sig { name, params, last, result, pure, at, doc: crate::types::no_doc(), module, wheres: wheres.clone(), settles: Default::default(), names: crate::types::VarNames::of(&vars), op };
     let Some(result) = result else {
         let s = sig(params, None, Ty::Nothing);
         let each = s.each().map(|_| s.params.len() - 1);

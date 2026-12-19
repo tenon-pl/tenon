@@ -109,7 +109,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
     let tails = params.iter().any(|p| p.tail);
-    let mut rust_type = |t: &Ty| rust_type(g, t).map_err(|e| format!("{full}: {e}"));
+    let mut rust_type = |t: &Ty| rust_type(g, sig, t).map_err(|e| format!("{full}: {e}"));
     let mut head = vec!["cx: &tenon_lang::Cx".to_string()];
     let mut body = String::new();
     let mut args = Vec::new();
@@ -205,12 +205,12 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     Ok(format!("fn w{n}({}) -> Result<{result}, tenon_lang::Error> {{\n{body}{end}\n}}\n", head.join(", ")))
 }
 
-/// The Rust type compiled code holds a value of type `t` as, which `rt::Conv` converts: not of a
+/// The Rust type compiled code holds a value of type `t` of the declaration `sig` as, which `rt::Conv` converts: not of a
 /// type variable, nor holding a function or a sum whose `enum` has no `Conv` (one holding a
 /// function or a value held in an `Rc`).
-fn rust_type(g: &mut Gen, t: &Ty) -> R<String> {
+fn rust_type(g: &mut Gen, sig: &tenon_lang::Sig, t: &Ty) -> R<String> {
     if has_vars(t) || !converts(g, t)? {
-        return Err(format!("a value of type {t} does not run in process"));
+        return Err(format!("a value of type {} does not run in process", sig.type_text(t)));
     }
     g.rty(t)
 }

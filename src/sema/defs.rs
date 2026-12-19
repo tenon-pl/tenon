@@ -170,7 +170,7 @@ impl Def {
     /// is read.
     pub fn placeholder(name: Sym, module: Sym) -> Def {
         let body = Arc::new(super::ast::given_value());
-        let sig = Sig { name, module, params: Vec::new(), last: None, result: Ty::Nothing, pure: false, at: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), op: None };
+        let sig = Sig { name, module, params: Vec::new(), last: None, result: Ty::Nothing, pure: false, at: false, doc: crate::types::no_doc(), wheres: Vec::new(), settles: Default::default(), names: Default::default(), op: None };
         Def {
             name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, last: None,
@@ -950,7 +950,7 @@ pub fn def_sig(name: Sym, params: &[Param]) -> Sig {
         at: false,
         doc: crate::types::no_doc(),
         wheres: Vec::new(),
-        settles: Default::default(),
+        settles: Default::default(), names: Default::default(),
         op: None,
     }
 }

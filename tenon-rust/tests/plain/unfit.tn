@@ -2,6 +2,7 @@
 
 (import num)
 (import io)
+(import @qualified dict)
 
 (crate "plain-lib" @path "../plain-lib")
 (rust plain_lib::unfit)
@@ -83,3 +84,5 @@
 (extern @rust plain_lib::callbacks::count_if (count_nums @closure f:num->num xs:[text]) num)
 # a, written @rust as a type there is none of.
 (extern @rust plain_lib::unfit::one (one_odd @rust plain_lib::Odd2 a:num) num)
+# The value of d at x, declared of any types, with parameters the function does not take.
+(extern @rust plain_lib::unfit::one (second x:key y:v ys:[v] d:(dict.dict key v)) v)
