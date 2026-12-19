@@ -9,7 +9,7 @@
   named as the library is the library's name alone. `tenon_rust::host_registration` and `Build::registration` take the
   library's name in place of its modules. Positions in a library's source name its module's path, `toy.tn` for `toy`.
 - A name with a module may leave out the front of the module's name: `geo.step` is `lib.a.geo.step`. `M.n` is looked up
-  in the modules read whose name is `M` or ends in `.M`: the one named exactly `M` first, then the module it is written
+  in the modules opened or imported there whose name is `M` or ends in `.M`: the one named exactly `M` first, then the module it is written
   in, then the others, among which the types choose as they do for a name of several opened modules. Full names work as
   before. Messages, signatures and the listings of `:browse` write as little of the module's name as names it there.
 - A `@junction` or a `@convert` counts only in its own module, unless it is written with the new attribute `@export`:

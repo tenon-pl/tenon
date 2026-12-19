@@ -1854,6 +1854,8 @@ struct UnreadModule {
     text: Text,
     /// The place of the first import that reads it.
     import: usize,
+    /// Whether that import names it.
+    direct: bool,
 }
 
 impl Unread<'_> {
@@ -1866,14 +1868,18 @@ impl Unread<'_> {
             let mut unread: Vec<UnreadModule> = Vec::new();
             let imported = |i: &str| matches!(item_word(i), Some(ItemWord::Import)).then(|| import_of(i).ok()).flatten().map(|(m, _)| m);
             for (import, (_, item)) in self.items.iter().enumerate() {
-                let mut left: Vec<Sym> = imported(item).into_iter().collect();
-                while let Some(module) = left.pop() {
-                    if reached.contains(&module) || unread.iter().any(|u| u.module == module) {
+                let mut left: Vec<(Sym, bool)> = imported(item).into_iter().map(|m| (m, true)).collect();
+                while let Some((module, direct)) = left.pop() {
+                    if let Some(u) = unread.iter_mut().find(|u| u.module == module) {
+                        u.direct |= direct;
+                        continue;
+                    }
+                    if reached.contains(&module) {
                         continue;
                     }
                     let Some(text) = (self.text)(module) else { continue };
-                    left.extend(items_of(&text).unwrap_or_default().into_iter().filter_map(|(_, i)| imported(i)));
-                    unread.push(UnreadModule { module, text, import });
+                    left.extend(items_of(&text).unwrap_or_default().into_iter().filter_map(|(_, i)| imported(i)).map(|m| (m, false)));
+                    unread.push(UnreadModule { module, text, import, direct });
                 }
             }
             unread
@@ -1885,7 +1891,7 @@ impl Unread<'_> {
         };
         let built = |m: Sym| roles.is_none() && crate::host::builtins::modules_of(n).contains(&m);
         let gives = |m: Sym| read(m) || built(m) || unread.iter().any(|u| u.module == m && gives_name(&u.text, n, roles.is_some()));
-        let all = reached.iter().copied().chain(unread.iter().filter(|u| u.import < k).map(|u| u.module));
+        let all = reached.iter().copied().chain(unread.iter().filter(|u| u.import < k && (u.direct || u.module == m)).map(|u| u.module));
         let found = match super::names::by_tail(&m, own, all, gives) {
             none if none.is_empty() => super::names::with(|s| s.at(m, read)),
             found => found,

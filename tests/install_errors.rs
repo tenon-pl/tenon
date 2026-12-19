@@ -288,7 +288,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(import lib.t)\n(def (f x y z) (t.f x y z))",
-        error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
+        error: "(f x:lib.w.light y:lib.w.lamp z:a) num where a: lib.w.weighed",
     },
     Case {
         name: "import_qualified_then_open",
@@ -296,7 +296,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(import lib.t)\n(def (f x y z) (t.f x y z))",
-        error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
+        error: "(f x:lib.w.light y:lib.w.lamp z:a) num where a: lib.w.weighed",
     },
     Case {
         name: "import_open_then_qualified",
@@ -304,7 +304,7 @@ const CASES: &[Case] = &[
         opens: &[],
         first: false,
         program: "(import lib.t)\n(def (f x y z) (t.f x y z))",
-        error: "(f x:w.light y:w.lamp z:a) num where a: w.weighed",
+        error: "(f x:lib.w.light y:lib.w.lamp z:a) num where a: lib.w.weighed",
     },
     Case {
         name: "import_twice_in_a_program_too",

@@ -188,12 +188,24 @@ x = 1
 # expect stderr: 3
 
 # ---
-# The text reads the module only through another one.
+# A module that only another one imports is named by its whole name alone.
 (import @qualified imports.tails.geo)
-(def (a.geo.step n:num) n + 7)
-(print (a.geo.twice 1))
+(def (imports.tails.a.geo.step n:num) n + 7)
+(print (imports.tails.a.geo.twice 1))
 
 # expect stderr: 15
+
+# ---
+(import @qualified imports.tails.geo)
+(def (a.geo.step n:num) n + 7)
+
+# expect error: 2:7: def (a.geo.step n): no module a.geo; this program does not import imports.tails.a.geo: (import imports.tails.a.geo)
+
+# ---
+(import @qualified imports.tails.geo)
+(print (a.geo.twice 1))
+
+# expect error: 2:9: no module a.geo; this program does not import imports.tails.a.geo: (import imports.tails.a.geo)
 
 # ---
 # One text redefines a function once, however it writes the module.
@@ -301,7 +313,7 @@ x = (maybe.yes 3)
 (print (a.maybe.other 0 x))
 (print (x + 1))
 
-# expect error: 5:13: x + 1 has operands of two types: (maybe.maybe num) and num: write (a.maybe.other D x)
+# expect error: 5:13: x + 1 has operands of two types: (maybe.maybe num) and num: write (maybe.other D x)
 
 # ---
 # std's modules are named std.list and so on; their names are written with as much of that as wanted.

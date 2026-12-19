@@ -10,7 +10,7 @@
 (import imports.traitdefs)
 (both 1 2 3)
 
-# expect error: 3:11: both takes 2 arguments; |> gives the last: (both x:a y:b) (text, num, num) where a: pretty + sized.sized, b: sized.sized
+# expect error: 3:11: both takes 2 arguments; |> gives the last: (both x:a y:b) (text, num, num) where a: imports.sized.sized + pretty, b: imports.sized.sized
 
 # ---
 # An implementation for a type with letters reduces to the constraints of its context, which
@@ -37,7 +37,7 @@
 (print (even 3 (cons (4, nil))))
 (odd 1 2 3)
 
-# expect error: 4:10: odd takes 2 arguments; |> gives the last: (odd n:num x:a) num where a: sized.sized
+# expect error: 4:10: odd takes 2 arguments; |> gives the last: (odd n:num x:a) num where a: imports.sized.sized
 
 # ---
 # An impl's method may call a def defined later in the source that uses the impl itself.
@@ -45,7 +45,7 @@
 (print (imports.sized.size_of (cons (5, (cons (6, nil))))))
 (sum_of 1 2 3)
 
-# expect error: 4:13: sum_of takes 2 arguments; |> gives the last: (sum_of h:a t:b) num where a: sized.sized, b: sized.sized
+# expect error: 4:13: sum_of takes 2 arguments; |> gives the last: (sum_of h:a t:b) num where a: imports.sized.sized, b: imports.sized.sized
 
 # ---
 # An @inline def is a macro: what its methods need is needed where it is put in place.
@@ -53,7 +53,7 @@
 (print (twice 4) (plus_twice 5))
 (plus_twice 1 2)
 
-# expect error: 4:15: plus_twice takes 1 argument; |> gives the last: (plus_twice x:a) num where a: sized.sized
+# expect error: 4:15: plus_twice takes 1 argument; |> gives the last: (plus_twice x:a) num where a: imports.sized.sized
 
 # ---
 # No implementation where the type is known.

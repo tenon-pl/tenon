@@ -195,4 +195,4 @@ f3:text->result = err
 (import imports.relay)
 (def (bad) (relay) + 1)
 
-# expect error: 3:22: def (bad): relay + 1 has operands of two types: signal.signal and num
+# expect error: 3:22: def (bad): relay + 1 has operands of two types: imports.signal.signal and num

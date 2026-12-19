@@ -467,10 +467,16 @@ impl Space {
         std::iter::once(self.own).chain(self.opened.iter().copied().filter(move |m| *m != self.own))
     }
 
-    /// The modules whose names the text read writes by the end of the module's name: its own, those it opens
-    /// and those it reads, itself or through others.
+    /// The modules whose names the text read writes by the end of the module's name: its own, those every
+    /// program opens and those it imports itself, opened or not.
     pub(crate) fn reached(&self) -> Vec<Sym> {
-        self.read_by(self.own).into_iter().filter(|m| *m == self.own || self.is_loaded(*m)).collect()
+        let mut out: Vec<Sym> = self.visible().collect();
+        for (_, m) in self.reads.iter().filter(|(by, m)| *by == self.own && self.is_loaded(*m)) {
+            if !out.contains(m) {
+                out.push(*m);
+            }
+        }
+        out
     }
 
     /// The modules whose `n` the name `w.n` names, `has` telling which have `n`: those of `reached` by
@@ -503,6 +509,9 @@ impl Space {
     #[cold]
     pub(crate) fn no_module(&self, w: Sym) -> String {
         let known = self.reached();
+        if let Some(m) = by_tail(&w, self.own, self.modules(), |m| self.is_loaded(m)).first() {
+            return format!("no module {w}; this program does not import {m}: (import {m})");
+        }
         if let Some(e) = not_imported(&w, &known) {
             return e;
         }

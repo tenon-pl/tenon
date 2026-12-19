@@ -153,18 +153,13 @@ pub(crate) fn types_having(n: Sym) -> Option<Vec<Sym>> {
     scope().map(|s| having(&s, n))
 }
 
-/// The modules the declarations of the scope `s` name with a module: their own and those its source imports,
-/// itself or through others.
+/// The modules the declarations of the scope `s` name with a module: their own and those its source imports.
 fn reached(s: &Scope) -> Vec<Sym> {
     let mut out: Vec<Sym> = visible(s).collect();
-    let mut i = 0;
-    while i < out.len() {
-        for m in crate::host::registry::installed_now().map_or_else(Vec::new, |r| r.imports_of(out[i])) {
-            if !out.contains(&m) {
-                out.push(m);
-            }
+    for m in crate::host::registry::installed_now().map_or_else(Vec::new, |r| r.imports_of(s.0)) {
+        if !out.contains(&m) {
+            out.push(m);
         }
-        i += 1;
     }
     out
 }

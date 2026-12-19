@@ -69,7 +69,7 @@ list = 3
 (import imports.a)
 (print imported_b)
 
-# expect error: 3:8: unknown name imported_b; imported_b is not opened: write b.imported_b
+# expect error: 3:8: unknown name imported_b; imported_b is not opened: write imports.sub.b.imported_b
 
 # ---
 (import imports.a)

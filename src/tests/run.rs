@@ -111,7 +111,7 @@ fn a_file_may_be_named_as_a_registered_module_ends() {
         (both, "text.unit", Ok("5")),
         ("(import text)\n(import std.text)", "(trim \" a \")", Err("trim is text.trim (s:text) text or std.text.trim (s:text) text here, and the types do not tell which: write one of them")),
         ("(import @qualified text)\n(import @qualified uses)", "(uses.cut \" a \")", Ok("a")),
-        ("(import @qualified uses)", "(text.unit)", Err("text has no unit")),
+        ("(import @qualified uses)", "(text.unit)", Err("no module text; this program does not import std.text: (import std.text)")),
         ("(import nums)", "1", Err("import nums: no source is registered as nums, and there is no file nums.tn")),
         ("(import f64)", "1", Err("import f64: no source is registered as f64, and there is no file f64.tn; an import writes the whole name of a module: (import std.f64)")),
         ("(import list)", "1", Err("import list: no source is registered as list, and there is no file list.tn; every program opens std.list")),

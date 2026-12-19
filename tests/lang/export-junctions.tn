@@ -79,7 +79,7 @@
 (def (inc n:num) n + 1)
 1 |> inc
 
-# expect error: 5:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but imports.flow is imported only by other modules: write (import imports.flow)
+# expect error: 5:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction imports.flow.apply would fit, but imports.flow is imported only by other modules: write (import imports.flow)
 
 # ---
 # Not exported, and imported only by another module.
