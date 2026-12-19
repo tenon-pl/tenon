@@ -617,8 +617,8 @@ Where a name written without a module is a function of several opened modules, t
 ```tenon
 (import text)
 names = ["ab", "c"]
-(print (length names) (length "xyz"))   # 2 3
-names |> length |> print                # 2: list.length takes names as it is, so text.length through map does not count
+(print (length names) (length "xyz"))   # writes 2 3
+names |> length |> print                # writes 2, gives 2: list.length takes names as it is, so text.length through map does not count
 (def (f x) (length x) + (list.length x))   # (f x:[a]) num: list.length tells the type of x
 ```
 

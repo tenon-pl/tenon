@@ -617,8 +617,8 @@ l |> (double + 1)          # [11, 15]：map
 ```tenon
 (import text)
 names = ["ab", "c"]
-(print (length names) (length "xyz"))   # 2 3
-names |> length |> print                # 2：list.length 原样收 names，所以经 map 的 text.length 不算
+(print (length names) (length "xyz"))   # 写出 2 3
+names |> length |> print                # 写出 2，给出 2：list.length 原样收 names，所以经 map 的 text.length 不算
 (def (f x) (length x) + (list.length x))   # (f x:[a]) num：list.length 说出 x 的类型
 ```
 
