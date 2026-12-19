@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Deep, Each, Given, Out, Owned, Part, Pass, Same};
+use tenon_lang::rt::{Conv, Deep, Each, Form, FormDeep, FormOut, FormOwned, FormPart, Given, Out, Owned, Part, Pass, Same};
 use tenon_lang::{Arg, Carrier, Cond, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Step, Value};
 use super::num::{Eq, Ord, Plus, Zero};
 
@@ -324,6 +324,56 @@ impl<'a, X, A: Part<'a, X>> Deep<'a, List<X>> for &'a [A] {
     fn deep(x: &'a List<X>, s: &'a mut Vec<A>) -> &'a [A] {
         *s = x.iter().map(A::part).collect();
         s
+    }
+}
+
+impl<F: Form> Form for List<F> {
+    type Held = List<F::Held>;
+}
+
+impl<'a, F: Form, A: FormPart<'a, F>> FormPart<'a, List<F>> for Vec<A>
+where
+    F::Held: 'a,
+{
+    #[inline(always)]
+    fn part_of(x: &'a List<F::Held>) -> Vec<A> {
+        x.iter().map(A::part_of).collect()
+    }
+}
+
+impl<'a, F: Form, A: FormPart<'a, F>> FormPart<'a, List<F>> for List<A>
+where
+    F::Held: 'a,
+{
+    #[inline(always)]
+    fn part_of(x: &'a List<F::Held>) -> List<A> {
+        x.iter().map(A::part_of).collect()
+    }
+}
+
+impl<'a, F: Form, A: FormPart<'a, F>> FormDeep<'a, List<F>> for &'a [A]
+where
+    F::Held: 'a,
+{
+    type Store = Vec<A>;
+    #[inline(always)]
+    fn deep_of(x: &'a List<F::Held>, s: &'a mut Vec<A>) -> &'a [A] {
+        *s = x.iter().map(A::part_of).collect();
+        s
+    }
+}
+
+impl<F: Form, A: FormOwned<F>> FormOwned<List<F>> for Vec<A> {
+    #[inline(always)]
+    fn owned_of(x: List<F::Held>, name: &str) -> Result<Vec<A>, Error> {
+        x.0.into_iter().map(|x| A::owned_of(x, name)).collect()
+    }
+}
+
+impl<I: IntoIterator, F: FormOut<I::Item>> FormOut<I> for List<F> {
+    #[inline(always)]
+    fn out_of(a: I) -> List<F::Held> {
+        a.into_iter().map(F::out_of).collect()
     }
 }
 

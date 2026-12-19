@@ -275,7 +275,7 @@ impl<'p> Gen<'p> {
             };
             let v = match &host.sig {
                 Some(s) => self.result(&s.result, &l.ty, &call, true)?,
-                None => out_expr(&l.ty, &call, l.callee.name),
+                None => out_expr(&mut self, &l.ty, &call, l.callee.name)?,
             };
             writeln!(reset, "    let v: {t} = {v};\n    L{i}.with(|l| {});", cell.put("l", "Some(v)")).unwrap();
         }

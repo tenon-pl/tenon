@@ -1613,6 +1613,270 @@ impl<'a, A, B, H: Out<&'a A>, T: Out<&'a B>> Out<&'a Long<A, B>> for Long<H, T> 
     }
 }
 
+/// What a compiled type is made of, for the conversions of one that holds a Rust type of a library's own
+/// carried by `word`, `float` or `str`, for which `Part`, `Owned` and `Out` are not implemented and
+/// the code `tenonc` writes may not implement them: `Carrying<T>` for such a type, `AsIs<T>` for a
+/// type they convert, and the options, tuples and library types with type parameters of those
+/// (std's lists and maps), no value of which is ever made. `Held` is the compiled type.
+pub trait Form {
+    type Held;
+}
+
+/// A compiled type `T` that `Part`, `Owned` and `Out` convert (`Form`).
+pub struct AsIs<T>(std::marker::PhantomData<T>);
+
+/// A Rust type `T` of a library's own carried by `word`, `float` or `str` (`Form`).
+pub struct Carrying<T>(std::marker::PhantomData<T>);
+
+/// `Part` of a value of the form `F`; of a carried one the value copied, or a reference to it.
+pub trait FormPart<'a, F: Form>: Sized {
+    fn part_of(x: &'a F::Held) -> Self;
+}
+
+/// `Deep` of a value of the form `F`.
+pub trait FormDeep<'a, F: Form>: Sized {
+    type Store: Default;
+    fn deep_of(x: &'a F::Held, s: &'a mut Self::Store) -> Self;
+}
+
+/// `Owned` of a value of the form `F`.
+pub trait FormOwned<F: Form>: Sized {
+    fn owned_of(x: F::Held, name: &str) -> Result<Self, Error>;
+}
+
+/// `Out` giving a value of this form.
+pub trait FormOut<A>: Form {
+    fn out_of(a: A) -> Self::Held;
+}
+
+/// A Rust library function's result or what it gives a Rust closure, `held` the compiled value of
+/// the form `F` made of it: by `Out` where the compiled type has it (`ByOut`, found by value), as of
+/// a library that implements it for its type, else by `FormOut` (`ByForm`, found by `&mut`).
+pub struct Formed<F, A>(Option<A>, std::marker::PhantomData<F>);
+
+#[inline(always)]
+pub fn formed<F: Form, A>(a: A) -> Formed<F, A> {
+    Formed(Some(a), std::marker::PhantomData)
+}
+
+pub trait ByOut {
+    type Held;
+    fn held(self) -> Self::Held;
+}
+
+impl<F: Form, A> ByOut for Formed<F, A>
+where
+    F::Held: Out<A>,
+{
+    type Held = F::Held;
+    #[inline(always)]
+    fn held(self) -> F::Held {
+        Out::out(self.0.unwrap())
+    }
+}
+
+pub trait ByForm<F: Form, A> {
+    fn held(self) -> F::Held
+    where
+        F: FormOut<A>;
+}
+
+impl<F: Form, A> ByForm<F, A> for &mut Formed<F, A> {
+    #[inline(always)]
+    fn held(self) -> F::Held
+    where
+        F: FormOut<A>,
+    {
+        F::out_of(self.0.take().unwrap())
+    }
+}
+
+impl<T> Form for AsIs<T> {
+    type Held = T;
+}
+
+impl<T> Form for Carrying<T> {
+    type Held = T;
+}
+
+impl<F: Form> Form for Option<F> {
+    type Held = Option<F::Held>;
+}
+
+impl<F: Form, G: Form> Form for Long<F, G> {
+    type Held = Long<F::Held, G::Held>;
+}
+
+impl<'a, X: 'a, A: Part<'a, X>> FormPart<'a, AsIs<X>> for A {
+    #[inline(always)]
+    fn part_of(x: &'a X) -> A {
+        A::part(x)
+    }
+}
+
+impl<'a, T: Clone + 'a> FormPart<'a, Carrying<T>> for T {
+    #[inline(always)]
+    fn part_of(x: &'a T) -> T {
+        x.clone()
+    }
+}
+
+impl<'a, T> FormPart<'a, Carrying<T>> for &'a T {
+    #[inline(always)]
+    fn part_of(x: &'a T) -> &'a T {
+        x
+    }
+}
+
+impl<'a, F: Form, A: FormPart<'a, F>> FormPart<'a, Option<F>> for Option<A>
+where
+    F::Held: 'a,
+{
+    #[inline(always)]
+    fn part_of(x: &'a Option<F::Held>) -> Option<A> {
+        x.as_ref().map(A::part_of)
+    }
+}
+
+impl<'a, F: Form, G: Form, H: FormPart<'a, F>, T: FormPart<'a, G>> FormPart<'a, Long<F, G>> for Long<H, T>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    #[inline(always)]
+    fn part_of(x: &'a Long<F::Held, G::Held>) -> Long<H, T> {
+        Long(H::part_of(&x.0), T::part_of(&x.1))
+    }
+}
+
+impl<'a, F: Form, A: FormPart<'a, F>> FormDeep<'a, F> for A {
+    type Store = ();
+    #[inline(always)]
+    fn deep_of(x: &'a F::Held, _: &'a mut ()) -> A {
+        A::part_of(x)
+    }
+}
+
+impl<X, A: Owned<X>> FormOwned<AsIs<X>> for A {
+    #[inline(always)]
+    fn owned_of(x: X, name: &str) -> Result<A, Error> {
+        A::owned(x, name)
+    }
+}
+
+impl<T> FormOwned<Carrying<T>> for T {
+    #[inline(always)]
+    fn owned_of(x: T, _: &str) -> Result<T, Error> {
+        Ok(x)
+    }
+}
+
+impl<F: Form, A: FormOwned<F>> FormOwned<Option<F>> for Option<A> {
+    #[inline(always)]
+    fn owned_of(x: Option<F::Held>, name: &str) -> Result<Option<A>, Error> {
+        x.map(|x| A::owned_of(x, name)).transpose()
+    }
+}
+
+impl<F: Form, G: Form, H: FormOwned<F>, T: FormOwned<G>> FormOwned<Long<F, G>> for Long<H, T> {
+    #[inline(always)]
+    fn owned_of(x: Long<F::Held, G::Held>, name: &str) -> Result<Long<H, T>, Error> {
+        Ok(Long(H::owned_of(x.0, name)?, T::owned_of(x.1, name)?))
+    }
+}
+
+impl<A, X: Out<A>> FormOut<A> for AsIs<X> {
+    #[inline(always)]
+    fn out_of(a: A) -> X {
+        X::out(a)
+    }
+}
+
+impl<T> FormOut<T> for Carrying<T> {
+    #[inline(always)]
+    fn out_of(a: T) -> T {
+        a
+    }
+}
+
+impl<'a, T: Clone> FormOut<&'a T> for Carrying<T> {
+    #[inline(always)]
+    fn out_of(a: &'a T) -> T {
+        a.clone()
+    }
+}
+
+impl<A, F: FormOut<A>> FormOut<Option<A>> for Option<F> {
+    #[inline(always)]
+    fn out_of(a: Option<A>) -> Option<F::Held> {
+        a.map(F::out_of)
+    }
+}
+
+impl<A, B, F: FormOut<A>, G: FormOut<B>> FormOut<Long<A, B>> for Long<F, G> {
+    #[inline(always)]
+    fn out_of(a: Long<A, B>) -> Long<F::Held, G::Held> {
+        Long(F::out_of(a.0), G::out_of(a.1))
+    }
+}
+
+impl<'a, A, B, F: FormOut<&'a A>, G: FormOut<&'a B>> FormOut<&'a Long<A, B>> for Long<F, G> {
+    #[inline(always)]
+    fn out_of(a: &'a Long<A, B>) -> Long<F::Held, G::Held> {
+        Long(F::out_of(&a.0), G::out_of(&a.1))
+    }
+}
+
+macro_rules! form_tuples {
+    ($(($($f:ident $a:ident $k:tt),*)),*) => {$(
+        impl<$($f: Form),*> Form for ($($f,)*) {
+            type Held = ($($f::Held,)*);
+        }
+        impl<'a, $($f: Form, $a: FormPart<'a, $f>),*> FormPart<'a, ($($f,)*)> for ($($a,)*)
+        where
+            $($f::Held: 'a),*
+        {
+            #[inline(always)]
+            fn part_of(x: &'a ($($f::Held,)*)) -> ($($a,)*) {
+                ($($a::part_of(&x.$k),)*)
+            }
+        }
+        impl<$($f: Form, $a: FormOwned<$f>),*> FormOwned<($($f,)*)> for ($($a,)*) {
+            #[inline(always)]
+            fn owned_of(x: ($($f::Held,)*), name: &str) -> Result<($($a,)*), Error> {
+                Ok(($($a::owned_of(x.$k, name)?,)*))
+            }
+        }
+        impl<$($a, $f: FormOut<$a>),*> FormOut<($($a,)*)> for ($($f,)*) {
+            #[inline(always)]
+            fn out_of(a: ($($a,)*)) -> ($($f::Held,)*) {
+                ($($f::out_of(a.$k),)*)
+            }
+        }
+        impl<'a, $($a, $f: FormOut<&'a $a>),*> FormOut<&'a ($($a,)*)> for ($($f,)*) {
+            #[inline(always)]
+            fn out_of(a: &'a ($($a,)*)) -> ($($f::Held,)*) {
+                ($($f::out_of(&a.$k),)*)
+            }
+        }
+    )*};
+}
+
+form_tuples!(
+    (F0 A0 0),
+    (F0 A0 0, F1 A1 1),
+    (F0 A0 0, F1 A1 1, F2 A2 2),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8, F9 A9 9),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8, F9 A9 9, F10 A10 10),
+    (F0 A0 0, F1 A1 1, F2 A2 2, F3 A3 3, F4 A4 4, F5 A5 5, F6 A6 6, F7 A7 7, F8 A8 8, F9 A9 9, F10 A10 10, F11 A11 11)
+);
+
 /// The positions of a compiled tuple among those of the tuple it is part of (`Long`).
 pub trait Positions: Sized {
     /// How many positions it holds.

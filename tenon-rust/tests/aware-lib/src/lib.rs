@@ -3,6 +3,7 @@
 
 use tenon_lang::{Cx, Error, Step};
 
+pub mod carried;
 pub mod context;
 
 pub fn twice<S: Step<i64, i64>>(cx: &Cx, f: &S, x: i64) -> Result<i64, Error> {
@@ -171,8 +172,8 @@ pub fn totals(ds: Vec<Counts>) -> i64 {
 
 /// Types carried by `word`, `float` and `str`: `tests/plain/carriers.tn`.
 pub mod carriers {
-    #[derive(Clone, Copy)]
-    pub struct Tick(i32);
+    #[derive(Clone, Copy, Debug)]
+    pub struct Tick(pub i32);
 
     impl tenon_lang::rt::Word for Tick {
         fn from_word(n: u64) -> Tick {
@@ -184,7 +185,7 @@ pub mod carriers {
     }
 
     #[derive(Clone, Copy)]
-    pub struct Rate(f64);
+    pub struct Rate(pub f64);
 
     impl tenon_lang::rt::Float for Rate {
         fn from_float(x: f64) -> Rate {
@@ -196,7 +197,7 @@ pub mod carriers {
     }
 
     #[derive(Clone)]
-    pub struct Code(String);
+    pub struct Code(pub String);
 
     impl From<&str> for Code {
         fn from(s: &str) -> Code {
@@ -239,18 +240,6 @@ pub mod carriers {
     pub fn show_code(x: &Code) -> String {
         x.0.clone()
     }
-
-    macro_rules! given_as_it_is {
-        ($($t:ty),*) => {$(
-            impl tenon_lang::rt::Out<$t> for $t {
-                fn out(x: $t) -> $t {
-                    x
-                }
-            }
-        )*};
-    }
-
-    given_as_it_is!(Tick, Rate, Code);
 }
 
 /// Types copied by `Clone` whose comparison and text are those of Rust's traits:

@@ -1,0 +1,157 @@
+# Types of aware-lib (tests/aware-lib, modules carriers and carried) and of Rust carried by word, float
+# and str, in every place of a signature; they implement only what their carriers ask for.
+
+(import num)
+(import io)
+(import list)
+(import opt)
+(import f64)
+(import @qualified dict)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::carried)
+
+# Ticks, a number.
+(foreign @rust aware_lib::carriers::Tick tick word)
+(impl (show tick) (extern @rust tenon_lang::rt::debug @pure (show t:tick) text))
+(impl (eq tick) (def (== a b) (count a) == (count b)))
+(impl (zero tick) (extern @rust aware_lib::carried::zero @pure (zero) tick))
+(impl (plus tick) (extern @rust aware_lib::carried::plus @pure (+ a:tick b:tick) tick))
+# A rate, a float.
+(foreign @rust aware_lib::carriers::Rate rate float)
+(impl (show rate) (extern @rust aware_lib::carriers::show_rate @pure (show r:rate) text))
+# A code, a text.
+(foreign @rust aware_lib::carriers::Code code str)
+(impl (show code) (extern @rust aware_lib::carried::code_text @pure (show c:code) text))
+# A word, a text held as a String.
+(foreign @rust String word str)
+(impl (show word) (extern @rust tenon_lang::rt::display @pure (show w:word) text))
+(impl (eq word) (extern @rust tenon_lang::rt::eq @pure (== a:word b:word) num))
+
+# n ticks.
+(extern @rust aware_lib::carried::tick (ticks n:num) tick)
+# The number of t.
+(extern @pure (count t:tick) num)
+# The number of t, borrowed.
+(extern (count_ref t:tick) num)
+# t, borrowed.
+(extern (same_ref t:tick) tick)
+# The rate x; an error below 0.
+(extern @rust aware_lib::carried::rate (rate_of x:f64) rate)
+# r times t, and t and 1.
+(extern (per r:rate t:tick) (rate, tick))
+# The code s.
+(extern @rust aware_lib::carried::code (code_of s:text) code)
+# a, then b.
+(extern @rust aware_lib::carried::joined (join_codes a:code b:code) code)
+# The word s.
+(extern @rust aware_lib::carried::word (word_of s:text) word)
+# The length of w.
+(extern (letters w:word) num)
+# The words of w.
+(extern (parts w:word) [word])
+# The ticks below n.
+(extern (upto n:num) [tick])
+# The ticks below n, one by one.
+(extern (each_of n:num) [tick])
+# ts without the first, borrowed.
+(extern (lent ts:[tick]) [tick])
+# The first of ts, borrowed.
+(extern (first ts:[tick]) tick?)
+# The sum of ts.
+(extern @rust aware_lib::carried::sum (sum_ticks ts:[tick]) num)
+# t, or 0.
+(extern (or_zero t:tick?) num)
+# r where it is over 1.
+(extern (or_none r:rate?) rate?)
+# The ticks below n with their squares.
+(extern (pairs n:num) [(tick, num)])
+# The sum of the products of ps.
+(extern (weigh ps:[(tick, num)]) num)
+# ps as one text.
+(extern (weigh_refs ps:[(tick, text)]) text)
+# n lists.
+(extern (rows n:num) [[tick]])
+# The sum of rs.
+(extern (rows_sum rs:[[tick]]) num)
+# The sum of rs, borrowed.
+(extern (rows_refs rs:[[tick]]) num)
+# An option of an option.
+(extern (deep n:num) tick??)
+# What deep gives it of.
+(extern (depth t:tick??) num)
+# c in a tuple of several.
+(extern (mixed c:code) ([code], (rate, word)?, num))
+# t as one text.
+(extern (unmixed t:([code], (rate, word)?, num)) text)
+# 13 positions.
+(extern (wide t:tick) (tick, num, num, num, num, num, num, num, num, num, num, num, [tick]))
+# The sum of some of 13.
+(extern (wide_sum w:(tick, num, num, num, num, num, num, num, num, num, num, num, [tick])) num)
+# n words with their lengths.
+(extern (named n:num) [(word, num)])
+# d.
+(extern (dict d:(dict.dict text tick)) (dict.dict text tick))
+# The sum of all of ds.
+(extern (dicts ds:[(dict.dict text tick)]) num)
+# t and 1.
+(extern (bump @mut t:tick) tick)
+# by, and r times by.
+(extern (scale @mut r:rate by:num) (num, rate))
+# c in capitals, and w with a mark.
+(extern (shout @mut c:code @mut w:word) (code, word))
+# The first of ts with t after them, and those.
+(extern @rust aware_lib::carried::push (push_tick @mut ts:[tick] t:tick) (tick?, [tick]))
+# ts backwards.
+(extern @rust aware_lib::carried::reverse (turn @mut @rust Vec<aware_lib::carriers::Tick> ts:[tick]) [tick])
+# The first of ps, and none.
+(extern (clear @mut ps:[(tick, word?)] @mut t:tick?) ([(tick, word?)], tick?))
+# The length of c, its Rust type written.
+(extern (generic @rust aware_lib::carriers::Code c:code) num)
+# f of each of ts.
+(extern @rust aware_lib::carried::map (map_ticks @closure f:tick->tick ts:[tick]) [tick])
+# f of c twice.
+(extern (fold @closure f:code->(tick, [tick])->(tick, num) c:code) tick)
+# How many words f gives.
+(extern (all @closure f:tick?->[word] n:num) num)
+# f of t.
+(extern (step f:tick->rate t:tick) rate)
+# Each of fs of t.
+(extern (steps fs:tick->tick... t:tick) [tick])
+# p of t where it is over 2, else q of it.
+(extern (either @tail p:tick->tick @tail q:tick->tick t:tick) tick)
+# The ticks of a literal.
+(extern @pure (digits @literal s) tick)
+(literal integer t carried.digits)
+# The ticks of the digits of a literal.
+(extern @pure (digit_list @literal s) [tick])
+(literal integer ts carried.digit_list)
+# A twin, held by Clone.
+(foreign @clone @rust aware_lib::Twin<$a> (twin a) obj)
+# t twice.
+(extern @rust aware_lib::carried::twin (twin_of t:tick) (twin tick))
+# A list of t twice.
+(extern (twins t:tick) [(twin tick)])
+# The sum of ts.
+(extern (twin_sum ts:[(twin tick)]) num)
+# The last of ts, of a generic function.
+(extern @rust aware_lib::carried::last (last_tick ts:[tick]) tick?)
+
+# A level, which the library converts from another Rust type itself.
+(foreign @rust aware_lib::carried::Level level word)
+# The level of twice n.
+(extern @rust aware_lib::carried::level (level_of n:num) level)
+# Two levels.
+(extern (levels n:num) [(level, num)])
+# l.
+(extern (level_itself l:level) level)
+# The height of l.
+(extern (height l:level) num)
+
+# A port, a u16 by another name.
+(foreign @rust aware_lib::carried::Port port word)
+(impl (show port) (extern @rust tenon_lang::rt::display @pure (show p:port) text))
+# The port n.
+(extern @rust aware_lib::carried::port (port_of n:num) port)
+# The ports of ps with a number over 0.
+(extern (ports ps:[(port, num)]) [port?])

@@ -1,0 +1,37 @@
+# Functions of aware-lib (tests/aware-lib, module carried) declared with types carried by word and str
+# that they do not fit.
+
+(import num)
+(import io)
+(import list)
+(import opt)
+
+(crate "aware-lib" @path "../aware-lib")
+(rust aware_lib::carried)
+
+# Ticks, a number.
+(foreign @rust aware_lib::carriers::Tick tick word)
+# A code, a text.
+(foreign @rust aware_lib::carriers::Code code str)
+# A tick.
+(extern @rust aware_lib::carried::tick (ticks n:num) tick)
+# A code.
+(extern @rust aware_lib::carried::code (code_of s:text) code)
+# A tick, declared a code.
+(extern @rust aware_lib::carried::tick (as_code n:num) code)
+# Ticks with numbers, declared codes.
+(extern (pairs n:num) [(code, num)])
+# Ticks, declared with codes.
+(extern (weigh ps:[(code, num)]) num)
+# Lists of ticks, declared of codes.
+(extern (rows_sum rs:[[code]]) num)
+# A &mut Tick, declared a code.
+(extern (bump @mut t:code) code)
+# A &mut [Tick], without its @rust.
+(extern (reverse @mut ts:[tick]) [tick])
+# A closure on ticks, declared on codes.
+(extern (map @closure f:code->tick ts:[tick]) [tick])
+# A Vec<&Tick>.
+(extern (refs ts:[tick]) num)
+# A &dyn Debug.
+(extern (written t:tick) text)

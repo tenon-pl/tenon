@@ -408,10 +408,17 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         let r = msg.strip_prefix("the trait bound `")?;
         r.split_once(&format!(": {t}<")).or_else(|| r.split_once(&format!(": tenon_lang::rt::{t}<"))).map(|(ty, _)| ty)
     };
-    let passed = || ["Pass", "Given", "Deep", "Part"].into_iter().find_map(&bound);
+    // Of `&dyn Display` or `&dyn Debug`, the error is that the value's type lacks `Foreign`.
+    let dynamic = || {
+        let notes = m["children"].as_array()?.iter().filter_map(|c| c["message"].as_str());
+        msg.contains(": tenon_lang::Foreign`").then_some(())?;
+        notes.filter_map(|n| n.strip_prefix("required for `")).find_map(|n| n.split_once("` to implement `Pass<")).map(|(ty, _)| ty)
+    };
+    let passed = || ["Pass", "Given", "Deep", "Part", "FormDeep", "FormPart"].into_iter().find_map(&bound).or_else(dynamic);
     let declared = sig.type_text(&sig.result);
     let not_taken = |ty: &str| format!("it gives `{ty}`, which is not taken as {declared} (tenonc.md 3.2)");
-    let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<")).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
+    let owned = || bound("Owned").or_else(|| bound("FormOwned"));
+    let given_out = msg.strip_prefix("the trait bound `").and_then(|r| r.split_once(": Out<").or_else(|| r.split_once(": FormOut<"))).and_then(|(_, r)| r.strip_suffix(">` is not satisfied"));
     let found = label.split_once(", found `").and_then(|(_, f)| f.strip_suffix('`'));
     let found = found.map(|f| f.strip_prefix("Rc<").and_then(|f| f.strip_suffix('>')).unwrap_or(f));
     let not_iterated = msg.strip_suffix("` is not an iterator").and_then(|m| m.strip_prefix('`'));
@@ -427,7 +434,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         format!("{param} is `{ty}`, and it is written @rust {t} (tenonc.md 3.1)")
     } else if let (true, "E0308", Some(ty)) = (at_param.is_some_and(literal), code, expected_ty) {
         format!("{param} is `{ty}`, and the text of a literal is `&str` (tenonc.md 3.1)")
-    } else if let (Some((t, tenon)), Some(_)) = (&named, passed().or_else(|| bound("Owned"))) {
+    } else if let (Some((t, tenon)), Some(_)) = (&named, passed().or_else(owned)) {
         format!("{param} is written @rust {t}, which {tenon} is not passed as (tenonc.md 3.1)")
     } else if let (true, Some(ty)) = (mutable, not_mut) {
         format!("{param} is @mut, and the Rust function takes `{ty}`, not `&mut`")
@@ -437,7 +444,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
         let names: Vec<String> = mutated.iter().map(|p| p.name.to_string()).collect();
         let tys: Vec<String> = mutated.iter().map(|p| sig.type_text(&p.ty)).collect();
         format!("it gives `{ty}`, and the declaration's result is the values of @mut {} after the call, so the Rust function gives `()`; declare (R, {}) for its result and those values (tenonc.md 3.1)", names.join(", "), tys.join(", "))
-    } else if let (true, Some(ty)) = (mutable, bound("Owned")) {
+    } else if let (true, Some(ty)) = (mutable, owned()) {
         let owner = match ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
             Some(t) => Some(format!("Vec<{t}>")),
             None => (ty == "str").then(|| "String".to_string()),
@@ -469,7 +476,7 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     } else if let Some(ty) = passed() {
         if ty.starts_with("&mut ") {
             format!("{param} is `{ty}`: write @mut before it (tenonc.md 3.1)")
-        } else if ty.contains("dyn ") && !ty.contains("fmt::Display") && !ty.contains("fmt::Debug") {
+        } else if dynamic().is_none() && ty.contains("dyn ") && !ty.contains("fmt::Display") && !ty.contains("fmt::Debug") {
             format!("{param} is `{ty}`, a trait object of a library's trait, which only a value of a library type declared `Box<dyn ...>` is passed as (tenonc.md 3.1)")
         } else {
             format!("{param} is `{ty}`, which the value is not passed as (tenonc.md 3.1)")
@@ -493,6 +500,6 @@ fn explained(c: &Call, at: usize, m: &Value, label: &str) -> (String, bool) {
     };
     let unsized_ty = |t: &str| t == "str" || t.starts_with('[');
     let given = why.strip_prefix("it gives `").and_then(|w| w.split_once('`')).map(|(t, _)| t);
-    let follows = (code == "E0277" && msg.starts_with("the size for values of type")) || given.is_some_and(unsized_ty);
+    let follows = (code == "E0277" && msg.starts_with("the size for values of type")) || (code == "E0599" && msg.contains(" exists for struct `Formed<")) || given.is_some_and(unsized_ty);
     (format!("{head}: {why}"), follows)
 }

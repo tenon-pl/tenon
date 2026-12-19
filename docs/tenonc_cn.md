@@ -140,11 +140,11 @@ r = (compile "a+b")
 | `text?` | `Option<&str>`、`Option<String>`、`Option<&Path>`、`Option<PathBuf>`、`Option<Arc<str>>`、`Option<&Arc<str>>` |
 | `[text]` | `Vec<&str>`、`Vec<String>`、`Vec<PathBuf>`、`&[&str]`、`&[String]`、`Vec<Arc<str>>`、`&[Arc<str>]` |
 | 别的 `[X]`、`X?` | `Vec<X>`、`&[X]`、`&Vec<X>`；`Option<X>`、`Option<&X>`（`X` 是第 4 节以外的类型的 Rust 类型） |
-| 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<&T>`、`Vec<T>`、`&[T]`；`T?`：`Option<&T>`、`Option<T>`；声明成 `Box<dyn Trait>` 的 `T` 也可以是 `&dyn Trait` |
+| 库的类型 `T`（第 4 节） | `&T`、`T`；`[T]`：`Vec<T>`、`&[T]`，放在 `Rc` 里的 `T` 还有 `Vec<&T>`，别的 `T` 还有 `&Vec<T>`；`T?`：`Option<&T>`、`Option<T>`；声明成 `Box<dyn Trait>` 的 `T` 也可以是 `&dyn Trait` |
 | 数、`text`、带 `@clone` 的库的类型 | 也可以是 `&dyn Display`（std 的 `std::fmt::Display`），值的 Rust 类型实现它时 |
 | 这些、`X?` 和 `[X]` | 也可以是 `&dyn Debug`，值的 Rust 类型实现它时：文本写在引号里（`"a"`），`X?` 写成 `Some(..)`、`None`，`[X]` 写成 `[..]` |
 | 元组 | 元组，每个位置照上表 |
-| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T` |
+| 元素是列表、option 或元组的列表或 option（`[(text, num)]`、`[text]?`、`[[num]]`） | 同样形状的 `Vec`、`Option` 或元组，最外层的列表也可以是这种元素的切片 `&[..]`；里面的数是它的类型的 Rust 类型（见上），文本是 `&str`、`String`、`Box<str>`、`Cow<str>`、`&Path`、`PathBuf`、`Arc<str>`，库的类型 `T` 是 `&T`，带 `@clone` 的（第 4 节）是 `T`，载体是 `word`、`float` 或 `str` 的是 `T` 或 `&T` |
 | 函数 `@closure f:A->B` | Rust 闭包：`impl Fn(A') -> B'`、`impl FnMut`、`impl FnOnce`，或类型参数 `F: Fn(..)`；各个 `A'` 照第 3.2 节收结果那样，`B'` 照本表交值那样 |
 | 不带 `@closure` 的函数 `f:A->B` | 为 Tenon 写的库的 `Step<A, B>` 或 `Cond<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节） |
 | 写成 `f:A->B...` 的函数参数 | `&[&dyn Step<A, B>]`，或 `S: Step<A, B>` 的 `&[S]`，函数个数不限，可以一个也没有 |
@@ -223,7 +223,7 @@ r = (compile "a+b")
 - 多于 12 个位置的元组按值给出，在第 3.1 节收它的那些地方。
 - 函数给出的值可以借用它收下的运行上下文（`fn depths(cx: &Cx, n: i64) -> impl Iterator<Item = i64>`）：列表在调用还拿着上下文时收齐。
 - 各行可以任意层嵌套：`[(text, num)]` 可以是 `Vec<(String, i64)>`，`[text]?` 可以是 `Option<Vec<String>>`。
-- 借自参数的值在调用后马上复制：数、文本（`&str`、`&String`、`&Box<str>`、`&Path`、`&PathBuf`）、元组、实现 `Clone` 的类型（带 `@clone` 的库的类型，第 4 节）的引用；`&[X]`、`&Vec<X>` 作列表，`Option<&X>` 作 option。不带 `@clone` 的库的类型的引用接不上（`fn first(ps: &[Point]) -> &Point`）。
+- 借自参数的值在调用后马上复制：数、文本（`&str`、`&String`、`&Box<str>`、`&Path`、`&PathBuf`）、元组、带 `@clone` 或载体是 `word`、`float`、`str` 的库的类型（第 4 节）的引用；`&[X]`、`&Vec<X>` 作列表，`Option<&X>` 作 option。不带 `@clone` 的库的类型的引用接不上（`fn first(ps: &[Point]) -> &Point`）。
 
 <a id="errors"></a>
 **库的错误和几种接法**
@@ -389,6 +389,13 @@ t = (tally 1)
 - `(foreign @clone @rust PATH NAME obj)` 是给认识 Tenon 的宿主的：它的类型实现了 `Foreign + Clone`，编译后的代码直接存、按 `Clone` 复制（《[标准库](std_cn.md#foreign-declarations)》 第 1.1 节）。
 - 不认识 Tenon 的库不写它。
 - 在进程里它的名字是它的 `Foreign::NAME`：声明写这个名字（第 [3.3](#unfit) 节）。
+
+**载体 `word`、`float` 和 `str`**
+
+- `(foreign @rust PATH NAME word)` 声明一个 Rust 类型，库自己的或任何别的 crate 的，编译后的代码原样存它。载体是 `word` 时它实现 `tenon_lang::rt::Word` 和 `Copy`，`float` 时是 `tenon_lang::rt::Float` 和 `Copy`，`str` 时是 `Clone` 和 `From<&str>`（`String` 就实现了），别的都不用实现：第 3.1 和 3.2 节的每一种转换都由生成的代码做，单独的、在任意层列表、option 和元组里的、`@mut` 的副本、`@closure` 函数收的和给出的、字面量的。
+- 它不交成 `&dyn Display` 或 `&dyn Debug`，那是给数、文本和带 `@clone` 的类型的；它的列表也不交成 `Vec<&T>`：那样 rustc 就定不下收 `Vec<T>` 的泛型函数的类型实参了。`&[T]` 和 `&Vec<T>` 借用列表。
+- 库给出的是别的 Rust 类型时，由库为它的类型实现 `tenon_lang::rt::Out<A>`（《[宿主怎样登记](host_cn.md#host-calls)》 第 10.6 节）。
+- 这种类型不在进程里运行（第 [7](#unsupported) 节）。
 
 **报错**
 

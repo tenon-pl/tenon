@@ -1,0 +1,6 @@
+(import unfit_carried)
+
+t = (ticks 1)
+c = (code_of "a")
+(def (to_tick k:code) t)
+v = ((as_code 1), (pairs 1), (weigh [(c, 1)]), (rows_sum [[c]]), (unfit_carried.bump c), (unfit_carried.reverse [t]), (unfit_carried.map to_tick [t]), (refs [t]), (written t))

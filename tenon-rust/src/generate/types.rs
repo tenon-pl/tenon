@@ -244,6 +244,34 @@ impl<'p> Gen<'p> {
         Ok(r)
     }
 
+    /// The `rt::Form` by which the conversions of values of `t` go, where it holds one of a type
+    /// carried by `word`, `float` or `str` of a library's own (`own_carrier`), for which those of
+    /// `tenon_lang::rt` are not implemented.
+    pub(super) fn form(&mut self, t: &Ty) -> R<Option<String>> {
+        match holds_own_carrier(t) {
+            true => self.form_text(t).map(Some),
+            false => Ok(None),
+        }
+    }
+
+    fn form_text(&mut self, t: &Ty) -> R<String> {
+        if !holds_own_carrier(t) {
+            return Ok(format!("rt::AsIs<{}>", self.rty(t)?));
+        }
+        if own_carrier(t) {
+            return Ok(format!("rt::Carrying<{}>", self.rty(t)?));
+        }
+        if let Some(x) = t.opt_of() {
+            return Ok(format!("Option<{}>", self.form_text(x)?));
+        }
+        let (Ty::Tuple(ts) | Ty::Foreign(_, ts)) = t else { unreachable!("a type that holds another") };
+        let parts = ts.iter().map(|t| self.form_text(t)).collect::<R<Vec<_>>>()?;
+        match t {
+            Ty::Tuple(_) => Ok(tuple_ty(&parts)),
+            _ => foreign_path(t, &parts).ok_or_else(|| format!("the foreign type {} without a Rust path", ty_text(t))),
+        }
+    }
+
     /// A text that names the type `t`, the same for every way it is written: types held as one
     /// Rust type have their own implementations, so dictionaries go by it.
     pub(super) fn type_key(&mut self, t: &Ty) -> R<String> {
@@ -495,6 +523,17 @@ pub(super) fn own_carrier(t: &Ty) -> bool {
     let path = foreign_path(t, &[]).unwrap_or_default();
     let number = path.strip_prefix("std::primitive::").or(path.strip_prefix("core::primitive::")).unwrap_or(&path);
     !matches!(number, "u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" | "f32" | "f64") && !matches!(path.as_str(), "std::sync::Arc<str>" | "alloc::sync::Arc<str>")
+}
+
+/// Whether `t` holds a value of an `own_carrier` that the conversions of `tenon_lang::rt` reach: itself,
+/// or in options, tuples and the types with parameters of libraries with code (std's lists and maps);
+/// a library's own type with parameters is converted as a whole.
+fn holds_own_carrier(t: &Ty) -> bool {
+    match t {
+        Ty::Tuple(ts) => ts.iter().any(holds_own_carrier),
+        Ty::Foreign(e, ts) if !ts.is_empty() => tenon_lang::installed().rust_type(*e).is_some() && ts.iter().any(holds_own_carrier),
+        _ => own_carrier(t) || t.opt_of().is_some_and(holds_own_carrier),
+    }
 }
 
 /// Whether the Rust type of `t` is `Copy`, so a `Cell` holds it.

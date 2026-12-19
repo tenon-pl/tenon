@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use tenon_lang::rt::{Conv, Each, Out, Part, Same};
+use tenon_lang::rt::{Conv, Each, Form, FormOut, FormPart, Out, Part, Same};
 use tenon_lang::{Arg, Carrier, Cx, Data, Error, Foreign, Last, Rep, RepRef, Shape, Value};
 use super::io::Show;
 use super::list::{List, same_type, sorted, written};
@@ -367,6 +367,26 @@ impl<'a, K: Clone, V, B> Each<1, B> for &'a Dict<K, V> {
 impl<'a, X, Y, K: Part<'a, X>, V: Part<'a, Y>> Part<'a, Dict<X, Y>> for Dict<K, V> {
     fn part(x: &'a Dict<X, Y>) -> Dict<K, V> {
         x.mapped(|k, v| (K::part(k), V::part(v)))
+    }
+}
+
+impl<K: Form, V: Form> Form for Dict<K, V> {
+    type Held = Dict<K::Held, V::Held>;
+}
+
+impl<'a, F: Form, G: Form, K: FormPart<'a, F>, V: FormPart<'a, G>> FormPart<'a, Dict<F, G>> for Dict<K, V>
+where
+    F::Held: 'a,
+    G::Held: 'a,
+{
+    fn part_of(x: &'a Dict<F::Held, G::Held>) -> Dict<K, V> {
+        x.mapped(|k, v| (K::part_of(k), V::part_of(v)))
+    }
+}
+
+impl<X: Clone, Y: Clone, K: FormOut<X>, V: FormOut<Y>> FormOut<Dict<X, Y>> for Dict<K, V> {
+    fn out_of(a: Dict<X, Y>) -> Dict<K::Held, V::Held> {
+        a.mapped(|k, v| (K::out_of(k.clone()), V::out_of(v.clone())))
     }
 }
 

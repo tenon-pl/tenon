@@ -109,7 +109,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
     // A dictionary gives a method the values it compares or writes, which it holds.
     let method = full.name().starts_with('(');
     let tails = params.iter().any(|p| p.tail);
-    let mut rust_type = |t: &Ty| rust_type(g, sig, t).map_err(|e| format!("{full}: {e}"));
+    let rust_type = |g: &mut Gen, t: &Ty| rust_type(g, sig, t).map_err(|e| format!("{full}: {e}"));
     let mut head = vec!["cx: &tenon_lang::Cx".to_string()];
     let mut body = String::new();
     let mut args = Vec::new();
@@ -123,12 +123,12 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         if let Ty::Fn(..) = &p.ty {
             let run = "&tenon_lang::RunStep<tenon_lang::Value, tenon_lang::Value>";
             let (ps, r) = p.ty.params_of();
-            let ts: Vec<String> = ps.iter().map(&mut rust_type).collect::<R<_>>()?;
+            let ts: Vec<String> = ps.iter().map(|t| rust_type(g, t)).collect::<R<_>>()?;
             let pa = match ts.len() {
                 1 => ts[0].clone(),
                 _ => tuple_ty(&ts),
             };
-            let pr = rust_type(r)?;
+            let pr = rust_type(g, r)?;
             let step = format!("rt::StepFn(move |cx: &tenon_lang::Cx, x: {pa}| -> Result<{pr}, tenon_lang::Error> {{ tenon_lang::Step::call(f, cx, rt::Conv::value(&x)).map(|v| rt::Conv::of(&v)) }}, tenon_lang::Step::id(f, cx), move |cx: &tenon_lang::Cx| tenon_lang::Step::name(f, cx))");
             match (p.rep, p.closure) {
                 (ParamRep::Many, _) => {
@@ -165,7 +165,7 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             args.push(format!("x{k}"));
             continue;
         }
-        let t = rust_type(&p.ty)?;
+        let t = rust_type(g, &p.ty)?;
         match method {
             true => {
                 head.push(format!("x{k}: &tenon_lang::Value"));
@@ -177,9 +177,9 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
             }
         }
         let e = match (p.mutable, holds_rc(&p.ty)) {
-            (true, _) => mutable_arg(&format!("a{k}"), mut_index(sig, p), full),
+            (true, _) => mutable_arg(g, &p.ty, &format!("a{k}"), mut_index(sig, p), full)?,
             (false, true) => given(&format!("a{k}"), full),
-            (false, false) => pass_expr(&p.ty, &p.ty, &format!("&a{k}"), full, false),
+            (false, false) => pass_expr(g, &p.ty, &p.ty, &format!("&a{k}"), full, false)?,
         };
         args.push(match (p.mutable, p.rust) {
             (false, Some(t)) => format!("rt::arg_as::<{t}>({e})"),
@@ -194,10 +194,10 @@ fn wrapper(g: &mut Gen, n: usize, full: Full, sig: &tenon_lang::Sig, path: Sym) 
         _ if tails => ("tenon_lang::Tail<tenon_lang::Value>".to_string(), format!("    Ok(rt::tail_value({call}))")),
         Ty::Nothing => ("()".to_string(), format!("    {call};\n    Ok(())")),
         t => {
-            let rt = rust_type(t)?;
+            let rt = rust_type(g, t)?;
             let r = match params.iter().any(|p| p.mutable) {
-                true => mutable_call(sig, t, &call, full),
-                false => out_expr(t, &call, full),
+                true => mutable_call(g, sig, t, &call, full)?,
+                false => out_expr(g, t, &call, full)?,
             };
             (String::from("tenon_lang::Value"), format!("    let r: {rt} = {r};\n    Ok(rt::Conv::value(&r))"))
         }

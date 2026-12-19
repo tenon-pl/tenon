@@ -140,11 +140,11 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 | `text?` | `Option<&str>`, `Option<String>`, `Option<&Path>`, `Option<PathBuf>`, `Option<Arc<str>>`, `Option<&Arc<str>>` |
 | `[text]` | `Vec<&str>`, `Vec<String>`, `Vec<PathBuf>`, `&[&str]`, `&[String]`, `Vec<Arc<str>>`, `&[Arc<str>]` |
 | other `[X]`, `X?` | `Vec<X>`, `&[X]`, `&Vec<X>`; `Option<X>`, `Option<&X>` (`X` is the Rust type of a type other than those in section 4) |
-| library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<&T>`, `Vec<T>`, `&[T]`; `T?`: `Option<&T>`, `Option<T>`; `T` declared `Box<dyn Trait>` also `&dyn Trait` |
+| library type `T` (section 4) | `&T`, `T`; `[T]`: `Vec<T>`, `&[T]`, and `Vec<&T>` of a `T` held in an `Rc`, `&Vec<T>` of another; `T?`: `Option<&T>`, `Option<T>`; `T` declared `Box<dyn Trait>` also `&dyn Trait` |
 | numbers, `text`, a library type with `@clone` | also `&dyn Display` (std's `std::fmt::Display`), where the Rust type of the value implements it |
 | those, `X?` and `[X]` | also `&dyn Debug`, where the Rust type of the value implements it: a text is written in quotes (`"a"`), `X?` as `Some(..)` and `None`, `[X]` as `[..]` |
 | tuple | a tuple, each position as in this table |
-| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T` |
+| a list or option of lists, options or tuples (`[(text, num)]`, `[text]?`, `[[num]]`) | a `Vec`, `Option` or tuple of the same shape, the outer list also a slice `&[..]` of such elements; inside, a number as the Rust type of its type (above), a text as `&str`, `String`, `Box<str>`, `Cow<str>`, `&Path`, `PathBuf`, `Arc<str>`, a library type `T` as `&T`, one with `@clone` (section 4) as `T`, one carried by `word`, `float` or `str` as `T` or `&T` |
 | function `@closure f:A->B` | a Rust closure: `impl Fn(A') -> B'`, `impl FnMut`, `impl FnOnce`, or a type parameter `F: Fn(..)`; `A'` each as section 3.2 takes a result, `B'` as this table passes a value |
 | function `f:A->B` without `@closure` | a `Step<A, B>` or `Cond<A>` of a library written for Tenon ([How a host registers](host.md#host-calls) section 10.6) |
 | function parameter written `f:A->B...` | `&[&dyn Step<A, B>]`, or `&[S]` where `S: Step<A, B>`, of any number of functions, none included |
@@ -223,7 +223,7 @@ An `extern` declares its parameters and result with Tenon types, and rustc picks
 - A tuple of more than 12 positions is given by value, where section 3.1 takes one.
 - What the function gives may borrow the context of the run that it takes (`fn depths(cx: &Cx, n: i64) -> impl Iterator<Item = i64>`): the list is collected while the call has it.
 - The rows nest to any depth: `[(text, num)]` may be `Vec<(String, i64)>`, `[text]?` may be `Option<Vec<String>>`.
-- A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a type that implements `Clone` (a library type with `@clone`, section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
+- A value borrowed from a parameter is copied right after the call: a reference to a number, a text (`&str`, `&String`, `&Box<str>`, `&Path`, `&PathBuf`), a tuple or a value of a library type with `@clone`, or carried by `word`, `float` or `str` (section 4); a list from `&[X]` or `&Vec<X>`, an option from `Option<&X>`. A reference to a library type without `@clone` is not taken (`fn first(ps: &[Point]) -> &Point`).
 
 <a id="errors"></a>
 **Library errors and several fits**
@@ -389,6 +389,13 @@ t = (tally 1)
 - `(foreign @clone @rust PATH NAME obj)` is for hosts that know Tenon: their type implements `Foreign + Clone`, and compiled code stores it directly and copies it by `Clone` ([The standard library (std)](std.md#foreign-declarations) section 1.1).
 - A library that does not know Tenon does not write it.
 - In process its name is its `Foreign::NAME`: the declaration gives that name (section [3.3](#unfit)).
+
+**The carriers `word`, `float` and `str`**
+
+- `(foreign @rust PATH NAME word)` declares a Rust type, of the library or of any other crate, that compiled code holds as it is. It implements `tenon_lang::rt::Word` and `Copy` for `word`, `tenon_lang::rt::Float` and `Copy` for `float`, `Clone` and `From<&str>` for `str` (`String` does), and nothing else: the generated code makes every conversion of sections 3.1 and 3.2, alone, in lists, options and tuples at any depth, as a `@mut` copy, in what a `@closure` function takes and gives, and of a literal.
+- It is not passed as `&dyn Display` or `&dyn Debug`, which are for numbers, texts and types with `@clone`, and a list of it not as `Vec<&T>`: rustc could no longer tell the type argument of a generic function that takes a `Vec<T>`. `&[T]` and `&Vec<T>` borrow the list.
+- A library that gives another Rust type for it implements `tenon_lang::rt::Out<A>` for its type ([How a host registers](host.md#host-calls) section 10.6).
+- Such a type does not run in process (section [7](#unsupported)).
 
 **Errors**
 

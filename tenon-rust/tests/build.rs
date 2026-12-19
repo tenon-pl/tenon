@@ -511,6 +511,39 @@ fn a_library_type_is_compared_and_written_by_its_impls() {
     assert_eq!(failing(&tenon, &["tests/plain/lengths_prog.tn"]), format!("{LENGTHS}lengths_prog.tn:12:1: lengths.(show length).show: no length\n"));
 }
 
+/// Types carried by `word`, `float` and `str` that implement only what their carriers ask for, in
+/// every place of a signature, and one that a library converts itself.
+#[test]
+fn types_of_each_carrier_are_passed_and_given_in_every_place() {
+    const CARRIED: &str = "Tick(4) 4 4 Tick(4) 1 Tick(7) 1.5 (6.0, Tick(5)) ab abc one two 7 [one, two]\n\
+        [Tick(0), Tick(1), Tick(2)] [Tick(0), Tick(1)] [Tick(1), Tick(2)] Tick(4) none 8 0 4 1.5 none\n\
+        [(Tick(0), 0), (Tick(1), 1), (Tick(2), 4)] 9 4a1b [[Tick(0)], [Tick(0), Tick(1)]] 4 9\nnone none Tick(5) 0 1 4\n\
+        ([ab, ab], (0.5, ab), 3) abab 0.5 3 (Tick(4), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, [Tick(4)]) 19 [(, 0), (n, 1), (nn, 2)]\n{a: Tick(4)} 5\n\
+        Tick(5) Tick(4) (3, 4.5) (AB, one two!) (Tick(0), [Tick(0), Tick(1), Tick(4)]) [Tick(2), Tick(1), Tick(0)] ([(Tick(4), one two)], none) 2\n\
+        [Tick(1), Tick(2)] Tick(12) 2 2.0 [Tick(5)] [Tick(5), Tick(4)] [] Tick(5) Tick(1)\n\
+        Tick(12) [Tick(3), Tick(4), Tick(5)] [Tick(1), Tick(2)] (box Tick(4)) (box [Tick(4)]) 1 1 Tick(2)\n8 8 4 6\n[6, 7]\n[80, none] 4464\n";
+    let (_, exe) = build("carried_prog");
+    assert_eq!(failing(&exe, &[]), format!("{CARRIED}-1 is below 0\n"));
+    let carried = "the Rust function aware_lib::carried";
+    let written = |name: &str, path: &str, sig: &str, why: &str| format!("unfit_carried.{name}: {carried}::{path} does not fit the declaration ({name} {sig}: {why}");
+    let parameter = "which the value is not passed as (tenonc.md 3.1)";
+    assert_eq!(
+        tenonc_errors("build", "tests/plain/unfit_carried_prog.tn", "unfit_carried_prog"),
+        [
+            written("as_code", "tick", "n:num) code", "it gives `Tick`, which is not taken as code (tenonc.md 3.2)"),
+            written("pairs", "pairs", "n:num) [(code, num)]", "it gives `Tick`, which is not taken as [(code, num)] (tenonc.md 3.2)"),
+            written("weigh", "weigh", "ps:[(code, num)]) num", &format!("its parameter for ps:[(code, num)] is `&[(Tick, i64)]`, {parameter}")),
+            written("rows_sum", "rows_sum", "rs:[[code]]) num", &format!("its parameter for rs:[[code]] is `&[Vec<Tick>]`, {parameter}")),
+            written("bump", "bump", "@mut t:code) code", &format!("its parameter for t:code is `&mut Tick`, {parameter}")),
+            written("bump", "bump", "@mut t:code) code", "it gives `Tick`, which is not taken as code (tenonc.md 3.2)"),
+            written("reverse", "reverse", "@mut ts:[tick]) [tick]", "its parameter for ts:[tick] is `&mut [Tick]`, which the value is not passed as: write @rust Vec<Tick> before it (tenonc.md 3.1)"),
+            written("map", "map", "@closure f:code->tick ts:[tick]) [tick]", "its parameter for f:code->tick is a Rust closure taking `Tick`, which is not taken as the function's parameter (tenonc.md 3.2)"),
+            written("refs", "refs", "ts:[tick]) num", &format!("its parameter for ts:[tick] is `Vec<&Tick>`, {parameter}")),
+            written("written", "written", "t:tick) text", &format!("its parameter for t:tick is `&dyn Debug`, {parameter}")),
+        ]
+    );
+}
+
 /// Types with `@clone` whose `==` and `show` are the functions of rt by the path the docs write.
 #[test]
 fn a_type_copied_by_clone_is_compared_and_written_by_rust_s_traits() {

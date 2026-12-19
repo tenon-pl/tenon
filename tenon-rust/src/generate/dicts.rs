@@ -253,7 +253,7 @@ impl<'p> Gen<'p> {
     fn method_result(&mut self, sig: Option<&HostSig>, t: &Ty, e: &str) -> R<String> {
         match sig {
             Some(s) if !out_makes(&s.result, t) => self.give(&s.result, t, e),
-            _ => Ok(format!("rt::Out::out({e})")),
+            _ => super::calls::out_whole(self, t, e),
         }
     }
 

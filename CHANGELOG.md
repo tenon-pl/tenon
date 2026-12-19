@@ -14,6 +14,9 @@
 - A library function that takes the run's context may give what borrows it, such as an `impl Iterator`.
 - `tenon_lang::rt::eq`, `rt::display` and `rt::debug` of an `impl` are called for a `@clone` type, and one carried by
   `word`, `float` or `str`, as they are written in the docs, without the type argument on the path.
+- A Rust type carried by `word`, `float` or `str`, also one of another crate such as `String`, is passed and given in
+  every place a signature has, in lists, options and tuples, as a `@mut` copy, by a `@closure` function and by a
+  literal. It implements what its carrier asks for and no longer `tenon_lang::rt::Out`.
 - A parameter, or a name that a branch of `case` binds, may have the name of a function, global variable, tag,
   type or `def` of its own module, the `def` it is of included, and hides it where it is visible, as it hides
   names of opened modules; the full name, `program.n`, still means the other. Before, it was an error where the
