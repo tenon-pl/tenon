@@ -421,6 +421,23 @@ impl ImplDef {
         })
     }
 
+    /// Whether its methods are the `extern`s of a registered source.
+    pub(crate) fn in_rust(&self) -> bool {
+        self.lazy.is_some()
+    }
+
+    /// Of one made by `@derive`, the implementations it takes for what the tags carry, but those for the types
+    /// its letters stand for.
+    pub(crate) fn carried(&self) -> Vec<Arc<ImplDef>> {
+        let mut out = Vec::new();
+        for m in self.methods() {
+            if let Method::Derived { tags, .. } = m {
+                tags.iter().filter_map(|t| t.carries.as_ref()).for_each(|t| used(&self.tr, t, &mut out));
+            }
+        }
+        out
+    }
+
     /// Its methods, in the order of its trait's. Those that wait and do not fit their trait are
     /// methods of the trait's signatures that fail with the error.
     pub(crate) fn methods(&self) -> &[Method] {
@@ -1187,6 +1204,26 @@ fn need(t: &Arc<Trait>, ty: &Ty, set: &mut Wheres, who: &(impl std::fmt::Display
         None => find_for(t, ty, who)?,
     };
     imp.context().iter().try_for_each(|(j, s)| need(s, letter(&args, *j, s, who)?, set, who))
+}
+
+/// Adds to `out` the implementations `ob` takes, but those its caller gives it.
+pub(crate) fn used_by(ob: &Ob, out: &mut Vec<Arc<ImplDef>>) {
+    match &ob.want {
+        Want::Trait(t) => used(t, &ob.args[0], out),
+        Want::Compare => core(Core::Eq).iter().for_each(|t| used(t, &ob.args[0], out)),
+        Want::Def(w) => w.get().iter().for_each(|(k, t)| used(t, &ob.args[*k as usize], out)),
+    }
+}
+
+fn used(t: &Arc<Trait>, ty: &Ty, out: &mut Vec<Arc<ImplDef>>) {
+    crate::interp::eval::deep(|| {
+        if let (Ty::Tuple(ts), Some(_)) = (ty, t.core) {
+            return ts.iter().for_each(|u| used(t, u, out));
+        }
+        let Some((imp, args)) = find(t, ty) else { return };
+        imp.context().iter().filter_map(|(j, s)| Some((s, args[*j as usize].as_ref()?))).for_each(|(s, u)| used(s, u, out));
+        out.push(imp);
+    })
 }
 
 /// The type the letter `j` of an implementation stands for (`find`), which needs `t`.

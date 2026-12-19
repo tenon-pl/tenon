@@ -18,6 +18,7 @@ impl Compiled {
         lost_assignments(all)?;
         self.check_top(&all[..tops], 0)?;
         super::roles::scope(self.defs.iter(), || self.check_flow())?;
+        self.check_early(0)?;
         unsaved_in_defs(&all[tops..])
     }
 
@@ -25,13 +26,7 @@ impl Compiled {
     /// local variable read before a step binds it, and a variable read by a step that runs
     /// before the variable's definition, or by that definition.
     fn check_top(&self, tops: &[(String, Uses)], from: usize) -> Result<(), CheckError> {
-        let run: Vec<&crate::interp::run::Top> = self.program.iter().filter(|t| t.run).collect();
-        let mut defined: crate::hash::FastMap<usize, usize> = Default::default();
-        for (k, t) in run.iter().enumerate() {
-            if let (true, Pipe::Bind(Slot::Global(i), ..)) = (t.defines, &*t.pipe) {
-                defined.entry(*i).or_insert(k);
-            }
-        }
+        let (run, defined) = self.order_run();
         let defined_at = |i: usize| defined.get(&i).copied();
         let first = self.program[..from].iter().filter(|t| t.run).count();
         for (k, t) in run.iter().enumerate().skip(first) {
@@ -58,6 +53,40 @@ impl Compiled {
             }
         }
         Ok(())
+    }
+
+    /// A global variable that a top-level step from `from` on uses before its definition by an implementation, a
+    /// `@junction` or a `@convert` (`Early`).
+    fn check_early(&self, from: usize) -> Result<(), CheckError> {
+        let (run, defined) = self.order_run();
+        let Some(end) = defined.values().max() else { return Ok(()) };
+        let first = self.program[..from].iter().filter(|t| t.run).count();
+        if *end < first {
+            return Ok(());
+        }
+        let mut early = super::core::reads::Early::new(self);
+        for (k, t) in run.iter().enumerate().take(end + 1).skip(first) {
+            if let Some((i, how, at)) = early.find(&t.pipe, &|i| defined.get(&i).is_some_and(|j| *j >= k)) {
+                let how = if how == super::core::reads::Use::Read { "reads" } else { "assigns" };
+                let when = if defined[&i] == k { ", the name it defines" } else { " before it is defined" };
+                let e = format!("{} {how} {}{when}", show(&t.pipe), var(i).name);
+                return Err(CheckError::about(at.as_ref(), e).at(t.at.as_ref().or(t.pipe.at())));
+            }
+        }
+        Ok(())
+    }
+
+    /// The top-level steps that run, in order, and the place among them of the definition of each global
+    /// variable.
+    fn order_run(&self) -> (Vec<&crate::interp::run::Top>, crate::hash::FastMap<usize, usize>) {
+        let run: Vec<&crate::interp::run::Top> = self.program.iter().filter(|t| t.run).collect();
+        let mut defined: crate::hash::FastMap<usize, usize> = Default::default();
+        for (k, t) in run.iter().enumerate() {
+            if let (true, Pipe::Bind(Slot::Global(i), ..)) = (t.defines, &*t.pipe) {
+                defined.entry(*i).or_insert(k);
+            }
+        }
+        (run, defined)
     }
 
     /// What the top-level steps use, by sequence (`Top::seq`), each named as `seq_name` gives:
@@ -157,6 +186,7 @@ impl Compiled {
         self.check_top(&all[..tops], from)?;
         unsaved_in_defs(&all[tops..])?;
         let (value, wheres, shows, by_type) = super::roles::scope(self.defs.iter(), || self.check_flow_from(from, top, typed))?;
+        self.check_early(from)?;
         let warnings = self.warnings_new(from, &all[..tops], &all[tops..]);
         Ok(Checked { warnings, value, wheres, shows, by_type })
     }

@@ -370,6 +370,145 @@ m = 5
 # expect stderr: 1
 
 # ---
+# A use of an impl uses what its methods do, so it stands after the definitions of those global variables:
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+(print ((box 1) == (box 1)))
+n = 0
+
+# expect error: 4:8: (print ((box 1) == (box 1))) reads n before it is defined
+
+# ---
+# in the definition of a global variable,
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+m = ((box 1) == (box 1))
+n = 0
+
+# expect error: 4:5: m = (box 1) == (box 1) reads n before it is defined
+
+# ---
+# of that one,
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+n = ((box 1) == (box 1))
+
+# expect error: 4:5: n = (box 1) == (box 1) reads n, the name it defines
+
+# ---
+# through a function with a where,
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+(def (same a b) a == b)
+(print (same (box 1) (box 1)))
+n = 0
+
+# expect error: 5:8: (print (same (box 1) (box 1))) reads n before it is defined
+
+# ---
+# the impl that @derive makes,
+(type box <box: num>)
+(type @derive eq wrap <w: [box]>)
+(impl (eq box) (def (== a b) n == n))
+(print ((w [(box 1)]) == (w [(box 1)])))
+n = 0
+
+# expect error: 5:8: (print ((w [(box 1)]) == (w [(box 1)]))) reads n before it is defined
+
+# ---
+# for a type parameter too,
+(type @derive eq (wrap a) <w: a>)
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+(print (((w (box 1)), 1) == ((w (box 1)), 1)))
+n = 0
+
+# expect error: 5:8: (print (((w (box 1)), 1) == ((w (box 1)), 1))) reads n before it is defined
+
+# ---
+# print,
+(type box <box: num>)
+(impl (show box) (def (show a) (show n)))
+(print (box 1))
+n = 0
+
+# expect error: 4:1: (print (box 1)) reads n before it is defined
+
+# ---
+# a built-in function,
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+(print (length (distinct [(box 1), (box 1)])))
+n = 0
+
+# expect error: 4:16: (print (length (distinct [(box 1), (box 1)]))) reads n before it is defined
+
+# ---
+# a method given as a function, and a function that a method calls;
+(trait (sized a) (size_of x:a) num)
+(def (help x:num) x * k)
+(impl (sized num) (def (size_of x) (help x)))
+(print (list.map size_of [1, 2]))
+k = 5
+
+# expect error: 5:18: (print (map size_of [1, 2])) reads k before it is defined
+
+# ---
+# an assignment is a use.
+(trait (sized a) (size_of x:a) num)
+(impl (sized num) (def (size_of x) k = x |> 0))
+(print (size_of 3))
+k = 5
+
+# expect error: 4:8: (print (size_of 3)) assigns k before it is defined
+
+# ---
+# After them it runs.
+(type @derive eq (wrap a) <w: a>)
+(type box <box: num>)
+(impl (eq box) (def (== a b) n == n))
+(impl (show box) (def (show a) (show n)))
+(def (same a b) a == b)
+n = 0
+(print (same (w (box 1)) (w (box 2))) (box 1))
+
+# expect stderr: 1 0
+
+# ---
+# The program's value is written once all has run.
+(type box <box: num>)
+(impl (show box) (def (show a) (show n)))
+(box 1)
+n = 7
+
+# expect value: 7
+
+# ---
+# A @junction and a @convert are used by no name either.
+(def @junction (apply step x) (step (x + n)))
+(def (inc x:num) x + 1)
+(print (3 |> inc))
+n = 0
+
+# expect error: 4:1: (print (3 |> inc)) reads n before it is defined
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+(print (tl 3))
+n = 1
+
+# expect error: 3:1: (print (tl 3)) reads n before it is defined
+
+# ---
+(def @convert (one x) (list.take n (list.one x)))
+(def (tl l:[num]) l)
+n = 1
+(print (tl 3))
+
+# expect stderr: [3]
+
+# ---
 # An impl counts wherever the text writes it: for the definition of a global variable,
 (type t <a: num>)
 x = (list.max [(a 3)])

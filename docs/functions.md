@@ -647,6 +647,7 @@ Function names belong to modules; one source text defines a name once, and a `de
 **Global variables a body uses**
 
 - An item is read after the global variables of its text that its body uses: reads, or assigns. A parameter, and in its branch a name that the pattern of a `case` binds, is a local name and no use of a global variable defined later: after `(def (total p) (case (a, n) a + n p))`, `(print (total (1, 2)))` and then `n = 5` is no cycle.
+- What the methods of an `impl` use, and the bodies of a `@junction` and of a `@convert`, is used wherever the `impl`, the junction or the conversion is: by a method or operator called there, `print`, a built-in function, another function or the `impl` that `@derive` makes. No name in the text tells such a use, so the check of the types finds it, and the step is the error: after `(impl (eq box) (def (== a b) n == n))`, `(print ((box 1) == (box 1)))` and then `n = 0` is `(print ((box 1) == (box 1))) reads n before it is defined`. The program's value is written once all its steps have run.
 
 **A `def` without `@inline` is global by full name and takes its definition at call time**
 
