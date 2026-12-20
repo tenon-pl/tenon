@@ -534,7 +534,7 @@ It compiles the program into a crate and builds it.
 **`DIR/Cargo.toml`**
 
 - The package name is the program file's name without `.tn`, which has only ASCII letters, digits, `-` and `_` and starts with a letter or `_`; `edition = "2024"`.
-- The dependencies are `tenon-lang` and `tenon-std` and each library's `(crate ...)`. The two are path dependencies on the source tree this `tenonc` was built from; a `tenonc` installed from crates.io, built in no such tree, takes exactly its own version from crates.io (`version = "=0.1.0"`), since the generated code calls the API of the version that wrote it. The `(crate ...)` items are written as:
+- The dependencies are `tenon-lang` and `tenon-std` and each library's `(crate ...)`. The two are path dependencies on the source tree this `tenonc` was built from; a `tenonc` installed from crates.io, built in no such tree, takes exactly its own version from crates.io (`version = "=0.2.0"`), since the generated code calls the API of the version that wrote it. The `(crate ...)` items are written as:
 
   | In `(crate ...)` | In `Cargo.toml` |
   |---|---|

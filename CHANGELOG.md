@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 Programs, libraries and hosts written for 0.1.0 need changes: the next two sections list them.
 
