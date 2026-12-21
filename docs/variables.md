@@ -46,6 +46,7 @@ Global variables follow one scope rule:
 (print (keep = 5 |> (keep = 6 |> get) |> get))   # writes 5: the inner binding does not change the outer one
 (print (3 |> (if 1 (keep = 1) id) |> get))       # writes 1: if is not a scope
 (print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # writes 2: the grouped sequence is
+(print (opt.some 1 |> (case (some v) (keep = v) none (keep = 0)) |> get)) # writes 1: nor is a branch of case
 ```
 
 </details>

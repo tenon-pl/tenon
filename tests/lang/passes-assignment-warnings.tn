@@ -104,3 +104,64 @@
 
 # expect warning: steps: variable t is bound and never read
 # expect value: [X]
+
+# ---
+# A call of an @inline function is its arguments and then the steps of its body, in the sequence at the
+# call: one whose body ends in an assignment, at the end of a sequence, binds a variable nothing reads.
+(import imports.flow)
+cap = 0
+(def @inline (last n) (print n) |> cap = n)
+(def @inline (outer n) (print 0) |> (last n))
+(def (f n:num) 1 |> (last n))
+(def (f2 n:num) (last n))
+(def (f3 n:num) 1 |> (outer n))
+(def (f4 n:num) t = (1 |> (last n)) |> t)
+(def (f5 n:num) 1 |> (last n) |> cap)
+(print (f 3) (f3 3) (f4 3) (f5 3))
+1 |> (f2 3) |> (print cap)
+
+# expect stderr: 3
+# expect stderr: 0
+# expect stderr: 3
+# expect stderr: 3
+# expect stderr: 3
+# expect stderr: 1 1 1 3
+# expect stderr: 3
+# expect stderr: 0
+# expect warning: f: variable cap is bound and never read
+# expect warning: f2: variable cap is bound and never read
+# expect warning: f3: variable cap is bound and never read
+# expect warning: f4: variable cap is bound and never read
+# expect warning: f5: cap does not read the previous step's output, which is dropped
+# expect value: 1
+
+# ---
+# Its assignments count with those written around it; two of one call are its body's to report.
+(import imports.flow)
+cap = 0
+(def @inline (set n) cap = n)
+(def @inline (twice n) cap = n |> cap = n + 1)
+(def (f k:num) cap = 1 |> (set k) |> cap)
+(def (g k:num) cap = 1 |> (set cap) |> cap)
+(def (h k:num) (set k) |> cap = 3 |> cap)
+(def (m k:num) (twice k) |> cap)
+(print (f 2) (g 2) (h 2) (m 1))
+
+# expect stderr: 2 1 3 2
+# expect warning: def (g k): parameter k is never used in the body
+# expect warning: twice: cap is assigned again before anything reads it
+# expect warning: f: cap is assigned again before anything reads it
+# expect warning: h: cap is assigned again before anything reads it
+
+# ---
+# Another step in between, written or in the body, reads what it may.
+(import imports.flow)
+cap = 0
+(def @inline (say n) (print n))
+(def (f n:num) cap = n |> (say n) |> cap = 2 |> cap)
+(def (g n:num) cap = n |> (print n) |> cap = 2 |> cap)
+(print (f 1) (g 1))
+
+# expect stderr: 1
+# expect stderr: 1
+# expect stderr: 2 2

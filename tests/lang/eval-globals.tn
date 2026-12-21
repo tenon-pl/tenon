@@ -126,3 +126,18 @@ xs = (list.concat (list.one 1) (list.one 2))
 (reset xs) + (pure xs) + (reset xs)
 
 # expect value: 13
+
+# ---
+# A branch of case is no scope, as one of if is not: an assignment written in it lasts after the case,
+# also where the pattern binds a name. A group written in it is a scope.
+(import imports.flow)
+cap = 0
+(def (f x:num?) (case (some v:num) (cap = v) none (cap = 1) x) |> cap)
+(def (g n:num) (if (n > 1) (cap = n) (cap = 1) 0) |> cap)
+(def (h x:(num, num)) (case (a, b) (cap = a + b) x) |> cap)
+(def (k x:num?) (case (some v:num) (cap = v |> v) none 0 x) |> cap)
+(print (f (opt.some 5)) (f none) (g 5) (h (2, 3)) (k (opt.some 5)))
+
+# expect stderr: 5 1 5 5 0
+# expect warning: g: cap does not read the previous step's output, which is dropped
+# expect warning: k: cap does not read the previous step's output, which is dropped

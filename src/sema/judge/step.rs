@@ -1168,20 +1168,30 @@ impl<'a> Judge<'a> {
         };
         let bind = carried.map(|t| (self.made(self.body, t), t));
         let v = bind.and_then(|(v, t)| Before::of(v, t));
+        let mut out = Vec::new();
+        // The binding the pattern makes and the body are no sequence written: they open no scope.
+        let (p, i, v) = match p {
+            Pipe::Seq(ps) if br.binds => {
+                let (v, k) = self.steps(s, ps, i + 1, v, &mut out);
+                (ps.last().expect("the body"), k, v)
+            }
+            p => (p, i, v),
+        };
         let body = match c.nothing {
             true => {
-                let mut out = Vec::new();
                 let t = self.step(s, p, i, v, &mut out);
                 out.extend(t.map(Stmt::Do));
                 close(out, None)
             }
             false if matches!(p, Pipe::Var(_, _)) => {
-                let mut out = Vec::new();
                 let t = self.step(s, p, i, v, &mut out).expect("a value");
                 s.equal(self.after(i), type_of(&t), inst.result);
                 close(out, Some(t))
             }
-            false => self.place(s, p, i, v, Place { decl: Some(&b.sig.result), ..Place::of(inst.result) }),
+            false => {
+                let t = self.place(s, p, i, v, Place { decl: Some(&b.sig.result), ..Place::of(inst.result) });
+                close(out, Some(t))
+            }
         };
         Arm { shape: br.shape.clone(), bind: bind.map(|(v, _)| v), body }
     }

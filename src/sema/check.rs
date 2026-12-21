@@ -9,6 +9,7 @@ use super::program::Compiled;
 use crate::interp::run::Gives;
 use crate::sym::{Name, Sym};
 use crate::interp::vars::var;
+use std::sync::Arc;
 
 impl Compiled {
     /// Rejects pipelines that cannot run, given what each function's body uses (`uses`): a
@@ -244,10 +245,13 @@ fn body_uses(d: &super::defs::Def) -> Uses {
     // What an `@inline` body assigns to a global variable stays at the call; `Uses::seq` reports
     // the last step of the body after its inner sequences, so it is the last one reported.
     match p {
-        Pipe::Seq(ps) if d.inline && ps.last().is_some_and(binds) => _ = uses.idle_assign.pop(),
-        _ if binds(p) && !d.inline => {
-            let n = uses.under_names(|| bound_name(p));
-            uses.idle_assign.push(n);
+        Pipe::Seq(ps) if d.inline && Joins::of(ps).last.is_some() => _ = uses.idle_assign.pop(),
+        Pipe::Seq(_) => {}
+        _ if !d.inline => {
+            if let Some(i) = Joins::step(p).last {
+                let n = uses.under_names(|| var(i).shown());
+                uses.idle_assign.push(n);
+            }
         }
         _ => {}
     }
@@ -343,16 +347,107 @@ fn bind_before(uses: &Uses, r: Name) -> String {
     format!("bind it ({how}) before the read, not in an argument of a call")
 }
 
-/// Whether `p` only binds a global: an assignment.
-fn binds(p: &Pipe) -> bool {
-    matches!(p, Pipe::Bind(Slot::Global(_), ..))
+/// What steps of a sequence run there, the `@inline` calls expanded, for the warnings about
+/// assignments (`Uses::seq`).
+#[derive(Debug, Default)]
+pub(crate) struct Joins {
+    /// The global variables assigned before any other step, each once, with whether the right side
+    /// of its first assignment may read it.
+    first: Vec<(usize, bool)>,
+    /// Whether another step runs.
+    other: bool,
+    /// The global variables assigned after the last other step.
+    after: Vec<usize>,
+    /// The one the last step assigns.
+    last: Option<usize>,
 }
 
-/// The global variable the assignment `p` binds, as the program writes it.
-fn bound_name(p: &Pipe) -> String {
-    match p {
-        Pipe::Bind(Slot::Global(i), ..) => crate::interp::vars::var(*i).shown(),
-        p => show(p),
+/// `Joins` once found, which equality does not look at.
+#[derive(Debug, Default)]
+pub(crate) struct JoinsCell(std::sync::OnceLock<Arc<Joins>>);
+
+impl PartialEq for JoinsCell {
+    fn eq(&self, _: &JoinsCell) -> bool {
+        true
+    }
+}
+
+impl Joins {
+    fn assign(&mut self, var: usize, reads: bool) {
+        match self.other {
+            false if !self.first.iter().any(|(v, _)| *v == var) => self.first.push((var, reads)),
+            true if !self.after.contains(&var) => self.after.push(var),
+            _ => {}
+        }
+        self.last = Some(var);
+    }
+
+    fn other(&mut self) {
+        self.other = true;
+        self.after.clear();
+        self.last = None;
+    }
+
+    fn join(&mut self, j: &Joins) {
+        j.first.iter().for_each(|(v, r)| self.assign(*v, *r));
+        if j.other {
+            self.other();
+            j.after.iter().for_each(|v| self.assign(*v, false));
+        }
+        if !j.first.is_empty() || j.other {
+            self.last = j.last;
+        }
+    }
+
+    /// The steps `ps`, one after another.
+    fn of(ps: &[Pipe]) -> Joins {
+        let mut j = Joins::default();
+        ps.iter().for_each(|p| j.join(&Joins::step(p)));
+        j
+    }
+
+    /// The step `p` of a sequence: an `@inline` call is its arguments, then the steps of its body.
+    fn step(p: &Pipe) -> Joins {
+        let mut j = Joins::default();
+        match p {
+            Pipe::Bind(Slot::Global(i), v, ..) => j.assign(*i, reads_var(v, *i)),
+            Pipe::App(Fun::Open(_), _) => return Joins::step(&super::ast::chosen(p).expect("a name chosen")),
+            Pipe::App(Fun::Def(c), args) if c.def.inline => {
+                // A function argument runs where the body calls it, a step of its own there.
+                let runs = |(k, a): (usize, &Pipe)| !c.def.params.get(k).is_some_and(|q| matches!(q.ty, crate::types::Ty::Fn(..))) && !matches!(a, Pipe::Lit(_) | Pipe::Var(Slot::Local(_, Holds::Value) | Slot::Param(..), _));
+                if args.iter().enumerate().any(runs) {
+                    j.other();
+                }
+                j.join(&Joins::body(&c.def));
+            }
+            _ => j.other(),
+        }
+        j
+    }
+
+    /// The steps of the body of the `@inline` function `d`, as they join the sequence at a call.
+    fn body(d: &Arc<super::defs::Def>) -> Arc<Joins> {
+        if crate::interp::eval::stack_low() {
+            return crate::interp::eval::on_new_stack(|| Joins::body(d));
+        }
+        let d = if d.open { d.real.get().unwrap_or(d) } else { d };
+        if let Some(j) = d.joins.0.get() {
+            return j.clone();
+        }
+        let n = d.params.len();
+        let j = Arc::new(match &*d.body {
+            // The value at the call the body starts from is no step.
+            Pipe::Seq(ps) => {
+                let mut j = Joins::default();
+                ps.iter().filter(|q| !matches!(q, Pipe::Var(Slot::Param(k, ..), _) if *k >= n)).for_each(|q| j.join(&Joins::step(q)));
+                j
+            }
+            b => Joins::step(b),
+        });
+        if !d.open {
+            let _ = d.joins.0.set(j.clone());
+        }
+        j
     }
 }
 
@@ -456,8 +551,8 @@ impl Uses {
             Pipe::Bind(Slot::Local(r, Holds::Value), p, ..) => {
                 self.walk(p);
                 self.bound(*r);
-                if binds(p) {
-                    self.idle_assign.push(bound_name(p));
+                if let Some(i) = Joins::step(p).last {
+                    self.idle_assign.push(var(i).shown());
                 }
             }
             Pipe::Var(Slot::Local(r, Holds::Value), _) => self.read(*r),
@@ -513,21 +608,28 @@ impl Uses {
 
     /// The steps `ps` of a sequence.
     fn seq(&mut self, ps: &[Pipe]) {
-        let mut pending: Vec<usize> = Vec::new();
-        for p in ps {
-            match p {
-                Pipe::Bind(Slot::Global(i), v, ..) => {
-                    if reads_var(v, *i) {
-                        pending.retain(|j| j != i);
-                    }
-                    self.assigned(&mut pending, *i);
+        // Each with the step written it is in: two of one `@inline` call are its body's to report.
+        let mut pending: Vec<(usize, usize)> = Vec::new();
+        let mut last = None;
+        for (k, p) in ps.iter().enumerate() {
+            let j = Joins::step(p);
+            for (i, reads) in &j.first {
+                if *reads {
+                    pending.retain(|(v, _)| v != i);
                 }
-                _ => pending.clear(),
+                self.assigned(&mut pending, *i, k);
+            }
+            if j.other {
+                pending.clear();
+                j.after.iter().for_each(|i| self.assigned(&mut pending, *i, k));
+            }
+            if !j.first.is_empty() || j.other {
+                last = j.last;
             }
         }
         ps.iter().for_each(|p| self.walk(p));
-        if let Some(a) = ps.last().filter(|p| binds(p)) {
-            self.idle_assign.push(bound_name(a));
+        if let Some(i) = last {
+            self.idle_assign.push(var(i).shown());
         }
     }
 
@@ -558,7 +660,13 @@ impl Uses {
                 self.arg(|u| u.walk(x));
             }
             let (before, n) = (std::mem::take(&mut self.pending), self.reads.len());
-            args.iter().take(c.branches.len()).for_each(|a| self.arg(|u| u.walk(a)));
+            // The binding a pattern makes and the body are no sequence written (`Judge::branch`).
+            args.iter().zip(&c.branches).for_each(|(a, br)| {
+                self.arg(|u| match a {
+                    Pipe::Seq(ps) if br.binds => ps.iter().for_each(|q| u.walk(q)),
+                    a => u.walk(a),
+                })
+            });
             self.pending = self.unread_since(before, n);
             return;
         }
@@ -590,12 +698,17 @@ impl Uses {
         }
     }
 
-    fn assigned(&mut self, pending: &mut Vec<usize>, i: usize) {
-        if pending.contains(&i) {
-            let n = self.under_names(|| var(i).shown());
-            self.reassigned.push(n);
-        } else {
-            pending.push(i);
+    /// The global variable `i` assigned by the step written `k`.
+    fn assigned(&mut self, pending: &mut Vec<(usize, usize)>, i: usize, k: usize) {
+        match pending.iter_mut().find(|(j, _)| *j == i) {
+            Some((_, at)) => {
+                if *at != k {
+                    let n = self.under_names(|| var(i).shown());
+                    self.reassigned.push(n);
+                }
+                *at = k;
+            }
+            None => pending.push((i, k)),
         }
     }
 

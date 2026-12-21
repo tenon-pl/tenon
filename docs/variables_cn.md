@@ -46,6 +46,7 @@ s = "y"
 (print (keep = 5 |> (keep = 6 |> get) |> get))   # 写出 5：里层的绑定不改外层的
 (print (3 |> (if 1 (keep = 1) id) |> get))       # 写出 1：if 不是作用域
 (print (3 |> (if 1 (keep = 1 |> id) id) |> get)) # 写出 2：分组序列是
+(print (opt.some 1 |> (case (some v) (keep = v) none (keep = 0)) |> get)) # 写出 1：case 的分支也不是
 ```
 
 </details>

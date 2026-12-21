@@ -315,6 +315,8 @@
 (def @inline (f n) limit = n)
 (def (toy.steps g) g |> rewrite |> (f 2))
 
+# expect warning: steps: variable limit is bound and never read
+
 # ---
 # functions.md section 2.3: with all the types found written together a program is read the same; with
 # only some written, the others found may differ.

@@ -5,6 +5,8 @@
 ### Fixed
 
 - An `@inline` function whose body ends with an assignment to a global variable, as in `(print n) |> cap = n`, no longer gets the warning that the variable is bound and never read.
+- An assignment to a global variable in a branch of `case` whose pattern binds a name, as in `(some v) (cap = v)`, lasts after the `case`, as in a branch of `if`; it was undone at the end of the branch, with a warning that the variable is bound and never read.
+- A call of an `@inline` function counts as the steps of its body in the warnings about assignments: one ending in an assignment as the last step of a sequence is bound and never read, and its assignments count when the same variable is assigned again before anything reads it.
 
 ## 0.2.0
 

@@ -51,6 +51,8 @@ pub struct Def {
     pub open: bool,
     /// What an `@inline` one declared so is, once its group is checked.
     pub(crate) real: std::sync::OnceLock<Arc<Def>>,
+    /// Of an `@inline` one, what a call runs in the sequence at the call, once a check asks.
+    pub(crate) joins: super::check::JoinsCell,
     /// Its constraints, which the source it is in settles.
     pub wheres: crate::types::traits::WhereCell,
     /// A method of an implementation, not a name of its module.
@@ -162,7 +164,7 @@ impl Def {
             name: d.name, module: d.module, text: crate::parse::names::own(), params: d.params.clone(), body,
             pipeline, inline, last: d.last,
             sig: Sig { settles: crate::types::Settles(Some(d.wheres.alone())), ..sig }, takes, slot, written: d.written.clone(),
-            open: false, real: Default::default(), wheres: d.wheres.clone(), method: false, role: d.role.clone(),
+            open: false, real: Default::default(), joins: Default::default(), wheres: d.wheres.clone(), method: false, role: d.role.clone(),
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
             at: d.at.clone(),
         }
@@ -176,7 +178,7 @@ impl Def {
         Def {
             name, module, text: module, params: Vec::new(), body: body.clone(),
             pipeline: body, inline: false, last: None,
-            sig, takes: None, slot: None, written: Vec::new(), open: false, real: Default::default(),
+            sig, takes: None, slot: None, written: Vec::new(), open: false, real: Default::default(), joins: Default::default(),
             wheres: Default::default(), method: false, role: None,
             serial: crate::host::fun::Serial::new(), count: crate::interp::live::Counted::new(crate::interp::live::Kind::Def),
             at: None,

@@ -125,23 +125,20 @@ fn f3 program.tof(l%0: (program.lst num)) -> (program.lst f64)
   end  # (case nil nil (cons (h, t)) (cons ((f64 h), (tof t))) l)
   ret %9
 
-fn f4 program.mp(f%0: fn(num) -> num fn, l%1: (program.lst num)) -> (program.lst num)
-  let %11: (program.lst num) = case l%1
+fn f4 program.mp(f%0: fn(num) -> num fn, l%1: (program.lst num)) -> (program.lst num) [scope]
+  let %10: (program.lst num) = case l%1
     nil bare =>
       let %2: (program.lst num) = tag nil  # nil
       ret %2
     cons bare =>
-      let %10: (program.lst num) = scope
-        let h%4: num = field cons.0 of l%1
-        let t%5: (program.lst num) = field cons.1 of l%1
-        let %6: num = apply f%0(h%4) written "f"  # (f h)
-        let %7: (program.lst num) = call f4 program.mp(f%0, t%5) on nothing depth 1  # (mp f t)
-        let %9: (program.lst num) = change l%1 with cons.0 = %6, cons.1 = %7  # (cons ((f h), (mp f t)))
-        ret %9
-      end
-      ret %10
+      let h%4: num = field cons.0 of l%1
+      let t%5: (program.lst num) = field cons.1 of l%1
+      let %6: num = apply f%0(h%4) written "f"  # (f h)
+      let %7: (program.lst num) = call f4 program.mp(f%0, t%5) on nothing depth 1  # (mp f t)
+      let %9: (program.lst num) = change l%1 with cons.0 = %6, cons.1 = %7  # (cons ((f h), (mp f t)))
+      ret %9
   end  # (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l)
-  ret %11
+  ret %10
 
 fn f5 program.ins(x%0: num, t%1: program.tree) -> program.tree
   let %24: program.tree = case t%1
@@ -377,7 +374,7 @@ fn f3 program.tof(l%0: (program.lst num) take) -> (program.lst f64)
   ret %9  ; moves it
 
 fn f4 program.mp(f%0: fn(num) -> num fn borrow, l%1: (program.lst num) take) -> (program.lst num)
-  let %11: (program.lst num) = case l%1
+  let %10: (program.lst num) = case l%1
     nil bare =>
       let %2: (program.lst num) = tag nil  # nil
       ret %2  ; moves it
@@ -387,10 +384,9 @@ fn f4 program.mp(f%0: fn(num) -> num fn borrow, l%1: (program.lst num) take) -> 
       let %6: num = apply f%0(h%4) written "f"  # (f h)
       let %7: (program.lst num) = call f4 program.mp(f%0, t%5) on nothing depth 1  ; moves t%5  # (mp f t)
       let %9: (program.lst num) = change l%1 with cons.0 = %6, cons.1 = %7  ; moves l%1 %7  # (cons ((f h), (mp f t)))
-      let %10: (program.lst num) = %9  ; moves %9
-      ret %10  ; moves it
+      ret %9  ; moves it
   end  # (case nil nil (cons (h, t)) (cons ((f h), (mp f t))) l)
-  ret %11  ; moves it
+  ret %10  ; moves it
 
 fn f5 program.ins(x%0: num take, t%1: program.tree take) -> program.tree
   let %24: program.tree = case t%1
