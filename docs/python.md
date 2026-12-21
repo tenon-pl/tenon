@@ -5,7 +5,7 @@ The crate `tenon-py` makes the language a Python module.
 See also: [Interactive sessions](repl.md); [How a host registers](host.md) for the Rust side; [Using Rust libraries: tenonc](tenonc.md).
 
 - It builds the module `tenon`, which installs only std, and the module `std.sys` where the Python program asks for it (section 2).
-- It provides the Rust function `tenon_py::module(m, libs)`: a host calls it in its own `#[pymodule]` to make a module with its own libraries installed (section 5).
+- It provides the classes and functions of module `tenon` for a host's own `#[pymodule]` to export, and `tenon_py::init(libs)`, which sets the host's libraries (section 5).
 
 <a id="build"></a>
 ## 1. Building and installing
@@ -21,6 +21,8 @@ Each Python module is built with maturin into one extension module that works wi
 | `maturin build --release` | makes a wheel |
 
 - Tests: `python -I scripts/py-tests.py`, at the repository root, runs `tenon-py/tests/` with pytest; `cargo test` does not run them.
+- `help(tenon)`, `help(tenon.run)` and so on show each name's documentation, the doc comments of `tenon-py/src/lib.rs`.
+- The type stub `tenon-py/tenon.pyi` is in the wheel, with `py.typed` (section 6).
 
 <details>
 <summary>Details</summary>
@@ -43,6 +45,7 @@ Each Python module is built with maturin into one extension module that works wi
 - `python -I scripts/py-tests.py`:
   - creates a virtualenv in `target/py-venv` (`--system-site-packages`; pytest and maturin are installed into it when missing);
   - installs module `tenon` into it with maturin;
+  - checks that `tenon-py/tenon.pyi` is the stub of the module as built (section 6);
   - runs the tests. Extra arguments go to pytest.
 
 </details>
@@ -201,31 +204,46 @@ A host builds its own extension module, which installs the host's libraries and 
 **The crate**
 
 - A crate with `crate-type = ["cdylib"]` that depends on `tenon-py` (`default-features = false`), `tenon-lang`, `tenon-std` and the host's libraries.
-- In its `#[pymodule]` it first calls `tenon_py::module(m, libs)`, then adds the host's own functions.
+- Its `#[pymodule]` is a Rust module (pyo3's declarative form, which the type stub needs): it exports the names of section 2 from `tenon_py` with `#[pymodule_export] use` (`use_sys` where its programs may import `std.sys`), calls `tenon_py::init(libs)` in its `#[pymodule_init]`, and defines the host's own functions.
 - `libs` gives all the libraries to install, in order (`install`, [How a host registers](host.md#install) section 5). When programs use std, `tenon_std::library()` goes first.
 - The host's own functions report errors with `tenon_py::Error::new_err(msg)`, which is the module's `Error` in Python.
 - When only Rust libraries are used and the host writes no Rust, `tenonc python` generates the whole crate ([Using Rust libraries: tenonc](tenonc.md#tenonc-python) section 6.3).
 
 ```rust
+/// The module toy: Tenon with the library toy.
 #[pymodule]
 #[pyo3(name = "toy")]
-fn toy_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    tenon_py::module(m, || vec![tenon_std::library(), toy::library()])?;
-    m.add_function(wrap_pyfunction!(memo_hits, m)?)?;
-    Ok(())
+mod toy_module {
+    use pyo3::prelude::*;
+
+    #[pymodule_export]
+    use tenon_py::{Error, Foreign, Function, Program, Session, Tagged, check, run};
+
+    #[pymodule_init]
+    fn init(_m: &Bound<'_, PyModule>) -> PyResult<()> {
+        tenon_py::init(|| vec![tenon_std::library(), toy::library()]);
+        Ok(())
+    }
+
+    /// How often the memo was hit.
+    #[pyfunction]
+    fn memo_hits() -> u64 {
+        toy::memo_hits()
+    }
 }
 ```
 
 <details>
 <summary>Details</summary>
 
-**`tenon_py::module`**
+**`tenon_py::init`**
 
 - Module `tenon` gives a `libs` list with only `tenon_std::library()`.
-- `module(m, libs)` installs the libraries `libs()` gives (`tenon_lang::install`; `ImportError` on failure) and adds the names of section 2 to `m`.
+- `init(libs)` sets the libraries; the first program or session installs those `libs()` gives (`tenon_lang::install`), where a failure is an `Error`, and after them `tenon_std::sys::library()` where `use_sys` was called.
 - `Session()` starts a session with the libraries `libs()` gives again.
-- `module_with_sys(m, libs)` is `module` with the function `use_sys`; the module `tenon` and those of `tenonc python` are made by it. It installs the libraries at the first program or session, where a failure is an `Error`, and after them `tenon_std::sys::library()` where `use_sys` was called. A host that always wants `sys` adds it to the `libs` of `module`; its programs then have no arguments.
+- A module that does not export `use_sys` never adds `sys`. A host that always wants `sys` adds it to `libs`; its programs then have no arguments.
 - The `__module__` of the classes and of `Error` is `tenon`.
+- The doc comment of the Rust module is the Python module's `__doc__`.
 
 **`default-features = false`**
 
@@ -238,3 +256,21 @@ fn toy_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
 - The first version cannot implement an `extern` with a Python function.
 
 </details>
+
+<a id="stubs"></a>
+## 6. Type stubs
+
+A module's type stub `NAME.pyi`, beside its `pyproject.toml`, gives editors and type checkers its names, types and documentation; maturin puts it into the wheel with `py.typed`.
+
+| Command | Does |
+|---|---|
+| `python -I tenon-py/stubs.py MANIFEST NAME OUT` | writes the stub of the module `NAME` whose crate is `MANIFEST` to `OUT` |
+| the same with `--check` | fails where `OUT` is not that stub |
+
+- The Python that runs it has the module as built (`maturin develop`) and a maturin with the command `generate-stubs`; `scripts/py-tests.py` upgrades an older one in its virtualenv.
+- It runs `maturin generate-stubs` with pyo3's feature `experimental-inspect`, so it builds the crate once more. That needs the declarative `#[pymodule]` of section 5; a module made by a function has no stub.
+- maturin's `strip` takes away the symbols pyo3 reads (on Linux), so `generate-stubs` finds no module; strip with Cargo's `strip` in the release profile instead, as this repository does for `tenon-py`.
+- pyo3 writes no exception; `stubs.py` adds each exception class of the module the stub lacks (`class Error(Exception)`), with its `__doc__`.
+- pyo3 marks a module with a `#[pymodule_init]` incomplete (`def __getattr__(name: str) -> Incomplete`). `stubs.py` drops the mark once every public name of the module is in the stub, and fails otherwise.
+- A type pyo3 cannot tell is written in the signature: `#[pyo3(signature = (output: "collections.abc.Callable[[str], object] | None" = None))]`; `stubs.py` imports each module such an annotation names.
+- A host outside this repository finds `stubs.py` in the crate `tenon-py` it depends on (its `manifest_path` in `cargo metadata`).

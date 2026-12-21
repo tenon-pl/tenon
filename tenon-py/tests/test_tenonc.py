@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 import tenon
-from test_tenon import assert_bound, raised_in_a_thread
+from test_tenon import NAMES, assert_bound, public, raised_in_a_thread, undocumented
 
 RUST = Path(__file__).resolve().parents[2] / "tenon-rust"
 ROOT = RUST.parent
@@ -124,6 +124,13 @@ def test_a_foreign_value_stays_in_its_thread(plain, monkeypatch):
 def test_the_module_stands_beside_tenon(plain):
     assert plain.run("1 + 2") == tenon.run("1 + 2") == 3
     assert plain.Error is not tenon.Error
+
+
+def test_the_module_has_the_names_and_documentation_of_tenon(plain):
+    assert public(plain) == NAMES
+    assert plain.__doc__.startswith("Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with std and the libraries of plain.tn.\n")
+    assert "Errors are plain_py.Error." in plain.__doc__
+    assert undocumented(plain) == []
 
 
 def test_a_library_written_for_tenon_takes_steps(monkeypatch):

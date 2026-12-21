@@ -5,6 +5,7 @@ import math
 import subprocess
 import sys
 import threading
+import types
 import weakref
 
 import pytest
@@ -212,11 +213,35 @@ def test_output_callback_error():
         tenon.run('(print "a")\n1', output=fail)
 
 
+NAMES = ["Error", "Foreign", "Function", "Program", "Session", "Tagged", "check", "run", "use_sys"]
+
+
+def public(x):
+    return sorted(n for n, v in vars(x).items() if not n.startswith("_") and not isinstance(v, types.ModuleType))
+
+
+def undocumented(module):
+    """The public names of `module`, and of the members of its classes, without documentation."""
+    found = []
+    for n in public(module):
+        x = getattr(module, n)
+        if not (x.__doc__ or "").strip():
+            found.append(n)
+        if isinstance(x, type):
+            found += [f"{n}.{m}" for m in public(x) if not (getattr(x, m).__doc__ or "").strip()]
+    return found
+
+
 def test_names():
-    names = ["Error", "Foreign", "Function", "Program", "Session", "Tagged", "check", "run"]
-    assert [n for n in sorted(vars(tenon)) if n in names] == names
-    assert {getattr(tenon, n).__module__ for n in names[:6]} == {"tenon"}
+    assert public(tenon) == NAMES
+    assert {getattr(tenon, n).__module__ for n in NAMES[:6]} == {"tenon"}
     assert issubclass(tenon.Error, Exception)
+
+
+def test_documentation():
+    assert tenon.__doc__.startswith("Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with its standard library std.\n")
+    assert undocumented(tenon) == []
+    assert "max_depth: the largest number of nested calls" in tenon.Program.run.__doc__
 
 
 def test_programs_run_many_times():

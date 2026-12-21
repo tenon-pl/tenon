@@ -625,7 +625,7 @@ It builds a Python module with std and these libraries installed, used like the 
 **Files in `DIR`**
 
 - `Cargo.toml`: the same as for `tenonc build`, except that it is a `cdylib` and also depends on `tenon-py` (from the same place as `tenon-lang`, `default-features = false`, with `extension-module` on) and `pyo3` (`abi3-py38`).
-- `src/lib.rs`: the registration code plus a `#[pymodule]`: `tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])`.
+- `src/lib.rs`: the registration code, `fn libraries()` giving `vec![tenon_std::library(), library_0(), ...]`, and a declarative `#[pymodule]` whose doc comment names the source files, which exports the names of `tenon_py` (`use_sys` among them) and calls `tenon_py::init(libraries)`.
 - `build.rs`: adds the arguments macOS needs to link an extension module (`pyo3_build_config::add_extension_module_link_args`).
 - `pyproject.toml`.
 

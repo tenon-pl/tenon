@@ -245,7 +245,7 @@ fn python_writes_an_extension_module() {
             repo("tenon-py")
         )
     );
-    assert!(read(d.join("libs/src/lib.rs")).ends_with("#[pymodule]\n#[pyo3(name = \"libs\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {\n    tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0()])\n}\n"));
+    assert!(read(d.join("libs/src/lib.rs")).ends_with("fn libraries() -> Vec<tenon_lang::Library> {\n    vec![tenon_std::library(), library_0()]\n}\n\n/// Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with std and the libraries of lib.tn.\n///\n/// run(source) reads, checks and runs a program and gives its value; check(source) gives its\n/// warnings; Program reads and checks once to run many times; Session is an interactive session.\n/// Errors are libs.Error. Programs import the module std.sys after use_sys().\n#[pyo3::pymodule]\n#[pyo3(name = \"libs\")]\nmod py_module {\n    #[pymodule_export]\n    use tenon_py::{Error, Foreign, Function, Program, Session, Tagged, check, run, use_sys};\n\n    #[pymodule_init]\n    fn init(_m: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {\n        tenon_py::init(super::libraries);\n        Ok(())\n    }\n}\n"));
     assert_eq!(read(d.join("libs/build.rs")), "fn main() {\n    pyo3_build_config::add_extension_module_link_args();\n}\n");
     assert!(read(d.join("libs/pyproject.toml")).contains("requires = [\"maturin>=1.8,<2\"]\n"));
 }

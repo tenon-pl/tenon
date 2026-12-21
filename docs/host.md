@@ -951,7 +951,7 @@ Queries that do not change the session:
 - Warnings and errors go to stderr (exit code 1 on error, 2 on wrong usage); the program's value is written to stdout by its `show`. Closed streams and failed writes follow [Programs](program.md#command) section 4; `shell::end`, which the generated `main.rs` calls too, does this with what a run gave.
 - `shell::Typed` takes the lines of a session one at a time as `repl` does (`line`, `prompt`): it answers the commands the session answers and feeds the items, and gives back as `Asks` what needs the loop (`:q`, `:load`, `:reload`, `:save`, `:replay`, `:set time`). The site's REPL page (`tenon-web`) uses it and refuses those.
 
-**Python**: `tenon_py::module(m, libs)` in crate `tenon-py` makes these entry points into the host's Python module ([Python bindings](python.md)).
+**Python**: the host's Python module exports these entry points from crate `tenon-py`, and `tenon_py::init(libs)` sets its libraries ([Python bindings](python.md#host-module) section 5).
 
 **`testing`** (feature `testing`): test runners shared by the two crates. It is for tests only, and its API may change in any version: a host that tests with it pins that version.
 
@@ -1275,7 +1275,7 @@ So a language rule changed in lowering changes on both paths together; monomorph
 
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
-- The crate's `src/lib.rs` is the same registration code plus a `#[pymodule]`: `tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])` ([Python bindings](python.md#host-module) section 5).
+- The crate's `src/lib.rs` is the same registration code plus a declarative `#[pymodule]` that exports the names of `tenon_py` and calls `tenon_py::init(libraries)`, `libraries` giving `vec![tenon_std::library(), library_0(), ...]` ([Python bindings](python.md#host-module) section 5).
 
 **`tenon_rust::registration`**
 

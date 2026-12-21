@@ -28,4 +28,3 @@ Documentation = "https://tenon-pl.github.io/tenon/en/python.html"
 [tool.maturin]
 module-name = "tenon"
 features = ["extension-module"]
-strip = true

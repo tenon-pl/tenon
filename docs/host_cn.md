@@ -951,7 +951,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 - 警告和错误写到 stderr（出错时退出码 1，用法不对时 2），程序的值照它的 `show` 写到 stdout。流关闭了或写不进去时照《[程序](program_cn.md#command)》第 4 节；`shell::end` 对一次运行的结果这样做，生成的 `main.rs` 也调用它。
 - `shell::Typed` 像 `repl` 那样一行一行地接会话的行（`line`、`prompt`）：会话能回答的命令它回答，项它喂给会话，要由循环做的（`:q`、`:load`、`:reload`、`:save`、`:replay`、`:set time`）作为 `Asks` 交回。网站的 REPL 页（`tenon-web`）用它，并拒绝这些命令。
 
-**Python**：crate `tenon-py` 的 `tenon_py::module(m, libs)` 把这些入口做成宿主的 Python 模块（《[Python 绑定](python_cn.md)》）。
+**Python**：宿主的 Python 模块从 crate `tenon-py` 导出这些入口，`tenon_py::init(libs)` 定下它的库（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
 
 **`testing`**（feature `testing`）：两个 crate 共用的测试运行器。它只给测试用，接口在任何版本都可能变：用它测试的宿主要锁定版本。
 
@@ -1274,7 +1274,7 @@ fn past() -> bool {
 
 **`tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`**
 
-- crate 的 `src/lib.rs` 是同样的登记代码加上 `#[pymodule]`：`tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
+- crate 的 `src/lib.rs` 是同样的登记代码加上声明式的 `#[pymodule]`：导出 `tenon_py` 的名字，调用 `tenon_py::init(libraries)`，`libraries` 给出 `vec![tenon_std::library(), library_0(), ...]`（《[Python 绑定](python_cn.md#host-module)》 第 5 节）。
 
 **`tenon_rust::registration`**
 

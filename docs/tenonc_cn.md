@@ -625,7 +625,7 @@ tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]
 **`DIR` 里的文件**
 
 - `Cargo.toml`：和 `tenonc build` 的一样，另外是 `cdylib`，并依赖 `tenon-py`（来处和 `tenon-lang` 相同，`default-features = false`，开 `extension-module`）和 `pyo3`（`abi3-py38`）。
-- `src/lib.rs`：登记的代码加上 `#[pymodule]`：`tenon_py::module_with_sys(m, || vec![tenon_std::library(), library_0(), ...])`。
+- `src/lib.rs`：登记的代码，给出 `vec![tenon_std::library(), library_0(), ...]` 的 `fn libraries()`，以及声明式的 `#[pymodule]`：文档注释写出源文件的名字，导出 `tenon_py` 的名字（`use_sys` 在内），调用 `tenon_py::init(libraries)`。
 - `build.rs`：加上 macOS 链接扩展模块要的参数（`pyo3_build_config::add_extension_module_link_args`）。
 - `pyproject.toml`。
 

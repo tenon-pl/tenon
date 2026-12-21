@@ -1,12 +1,12 @@
-//! Python bindings of Tenon (`docs/python.md`): the module `tenon` with std alone, and
-//! `module`, which fills a host's own Python module with its libraries installed.
+//! Python bindings of Tenon (`docs/python.md`): the module `tenon` with std alone, and the classes
+//! and functions a host's own declarative `#[pymodule]` exports, with `init` setting its libraries.
 
 #![forbid(unsafe_code)]
 
 mod bound;
 
 use bound::ThreadBound;
-use pyo3::exceptions::{PyException, PyImportError, PyRuntimeError};
+use pyo3::exceptions::{PyException, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyList, PyString, PyTuple};
 use std::cell::RefCell;
@@ -14,7 +14,12 @@ use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use tenon_lang::{Compiled, Library, Obj, Options, Ty, Value};
 
-pyo3::create_exception!(tenon, Error, PyException, "An error of reading, checking or running a program.");
+pyo3::create_exception!(
+    tenon,
+    Error,
+    PyException,
+    "An error of reading, checking or running a program; its text is the line `tenon` writes for it."
+);
 
 static LIBS: OnceLock<fn() -> Vec<Library>> = OnceLock::new();
 static INSTALLED: OnceLock<Result<(), tenon_lang::Error>> = OnceLock::new();
@@ -46,40 +51,30 @@ fn error(e: tenon_lang::Error) -> PyErr {
     Error::new_err(e.report())
 }
 
-/// Adds the classes and functions of the binding to `m`, with the libraries `libs` gives installed
-/// (`tenon_lang::install`), std among them where programs use it; a process holds one set of
-/// libraries.
-pub fn module(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<()> {
+/// Sets the libraries `libs` gives, std among them where programs use it, from a host module's
+/// `#[pymodule_init]`: the first program or session installs them (`tenon_lang::install`), with
+/// `tenon_std::sys::library()` after them where `use_sys` was called; a process holds one set.
+pub fn init(libs: fn() -> Vec<Library>) {
     LIBS.get_or_init(|| libs);
-    install().map_err(|e| PyImportError::new_err(e.report()))?;
-    names(m)
 }
 
-/// `module` with the function `use_sys`, which adds the library `tenon_std::sys::library()`: the first
-/// program or session installs the libraries, not the import of the module.
-pub fn module_with_sys(m: &Bound<'_, PyModule>, libs: fn() -> Vec<Library>) -> PyResult<()> {
-    LIBS.get_or_init(|| libs);
-    m.add_function(wrap_pyfunction!(use_sys, m)?)?;
-    names(m)
-}
-
-fn names(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add("Error", m.py().get_type::<Error>())?;
-    m.add_class::<Program>()?;
-    m.add_class::<Session>()?;
-    m.add_class::<Foreign>()?;
-    m.add_class::<Function>()?;
-    m.add_class::<Tagged>()?;
-    m.add_function(wrap_pyfunction!(run, m)?)?;
-    m.add_function(wrap_pyfunction!(check, m)?)?;
-    Ok(())
-}
-
+/// Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with its standard library std.
+///
+/// run(source) reads, checks and runs a program and gives its value; check(source) gives its
+/// warnings; Program reads and checks once to run many times; Session is an interactive session.
+/// Errors are tenon.Error. Programs import the module std.sys after use_sys().
 #[cfg(feature = "module")]
 #[pymodule]
 #[pyo3(name = "tenon")]
-fn tenon_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    module_with_sys(m, || vec![tenon_std::library()])
+mod tenon_module {
+    #[pymodule_export]
+    use super::{Error, Foreign, Function, Program, Session, Tagged, check, run, use_sys};
+
+    #[pymodule_init]
+    fn init(_m: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {
+        super::init(|| vec![tenon_std::library()]);
+        Ok(())
+    }
 }
 
 /// `v`, a value of the type `t` where it is known, as a Python value.
@@ -164,9 +159,10 @@ fn after<T>(r: PyResult<T>, failed: &Rc<RefCell<Option<PyErr>>>) -> PyResult<T> 
     }
 }
 
-/// A program read and checked once, run as often as wanted.
+/// Program(source): `source` read and checked once (as the module `program`), run as often as
+/// wanted; raises Error where reading or checking fails. Used only in the thread that made it.
 #[pyclass(module = "tenon", frozen)]
-struct Program(ThreadBound<Checked>);
+pub struct Program(ThreadBound<Checked>);
 
 struct Checked {
     compiled: Compiled,
@@ -200,19 +196,25 @@ impl Program {
         Checked::new(source).map(|c| Program(ThreadBound::new(c)))
     }
 
+    /// The warnings of reading and checking the source.
     #[getter]
     fn warnings(&self) -> PyResult<Vec<String>> {
         Ok(self.get()?.warnings.clone())
     }
 
-    /// Runs the program, its output (each line `print` writes, with its newline) going to the
-    /// callable `output`, else to `sys.stderr`; gives its value, `None` where it gives none.
-    #[pyo3(signature = (max_depth = None, output = None))]
+    /// Runs the program once and gives its value, `None` where it gives none.
+    ///
+    /// max_depth: the largest number of nested calls, 2000 when None.
+    /// output: called with each text the program writes (each line `print` writes, with its
+    /// newline); when None, the text goes to `sys.stderr`.
+    /// Raises Error where the run fails (`assert`, recursion depth, a library function).
+    #[pyo3(signature = (max_depth = None, output: "collections.abc.Callable[[str], object] | None" = None))]
     fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         self.get()?.run(py, max_depth, output)
     }
 
-    /// The type of the program's value, as the language writes it.
+    /// The type of the program's value, as the language writes it (`"(num, [num])"`); None where it
+    /// gives no value.
     #[getter]
     fn value_type(&self) -> PyResult<Option<String>> {
         let p = self.get()?;
@@ -220,11 +222,14 @@ impl Program {
     }
 }
 
-/// Lets programs import `sys` (files, standard input, arguments), from the first program or session
-/// on, which it comes before; `args` are the arguments of every program run after it.
+/// Lets programs import the module std.sys (files, standard input, arguments); `args` (a list of
+/// str, empty when None) are the arguments of every program run after it.
+///
+/// The first call comes before the first program or session, else it raises Error; a later call
+/// changes the arguments.
 #[pyfunction]
 #[pyo3(signature = (args = None))]
-fn use_sys(args: Option<Vec<String>>) -> PyResult<()> {
+pub fn use_sys(args: Option<Vec<String>>) -> PyResult<()> {
     let mut sys = sys();
     if sys.is_none() && INSTALLED.get().is_some() {
         return Err(Error::new_err("use_sys comes before the first program or session: the libraries are installed"));
@@ -233,22 +238,29 @@ fn use_sys(args: Option<Vec<String>>) -> PyResult<()> {
     Ok(())
 }
 
-/// Reads, checks and runs `source`; gives its value.
+/// Reads, checks and runs `source` (the module `program`) and gives its value, `None` where it gives
+/// none; the same as `Program(source).run(max_depth, output)`.
+///
+/// max_depth: the largest number of nested calls, 2000 when None.
+/// output: called with each text the program writes; when None, the text goes to `sys.stderr`.
+/// Raises Error where reading, checking or running fails. Warnings are dropped.
 #[pyfunction]
-#[pyo3(signature = (source, max_depth = None, output = None))]
-fn run(py: Python<'_>, source: String, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+#[pyo3(signature = (source, max_depth = None, output: "collections.abc.Callable[[str], object] | None" = None))]
+pub fn run(py: Python<'_>, source: String, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
     Checked::new(source)?.run(py, max_depth, output)
 }
 
-/// Reads and checks `source`; gives its warnings.
+/// Reads and checks `source` without running it and gives its warnings; raises Error where reading
+/// or checking fails.
 #[pyfunction]
-fn check(source: String) -> PyResult<Vec<String>> {
+pub fn check(source: String) -> PyResult<Vec<String>> {
     compile(source).map(|(_, w)| w).map_err(error)
 }
 
-/// An interactive session: a program that grows an item at a time (`tenon repl`).
+/// Session(): an interactive session, a program that grows an item at a time (`tenon repl`). Used
+/// only in the thread that made it.
 #[pyclass(module = "tenon", frozen)]
-struct Session(ThreadBound<RefCell<Fed>>);
+pub struct Session(ThreadBound<RefCell<Fed>>);
 
 /// A session, and the warnings and the value as text of what it read last.
 struct Fed {
@@ -297,58 +309,75 @@ impl Session {
         Ok(Session(ThreadBound::new(RefCell::new(Fed { session, warnings: Vec::new(), shown: None }))))
     }
 
+    /// The warnings of the last `feed` or `load`; empty after an error.
     #[getter]
     fn warnings(&self) -> PyResult<Vec<String>> {
         self.read(|f| f.warnings.clone())
     }
 
+    /// The value of the last `feed` or `load` as its type's `show` writes it (text quoted, a
+    /// function value its type); None where it gave no value or failed.
     #[getter]
     fn shown(&self) -> PyResult<Option<String>> {
         self.read(|f| f.shown.clone())
     }
 
-    /// Reads, checks and runs the items of `text`; gives the value its statements gave.
-    #[pyo3(signature = (text, output = None))]
+    /// Reads, checks and runs the items of `text` as the next item and gives the value its statement
+    /// gives; definitions, imports and assignments give None.
+    ///
+    /// output: called with each text the item writes; when None, the text goes to `sys.stderr`.
+    /// Raises Error, and the session goes back to before this item, where it fails.
+    #[pyo3(signature = (text, output: "collections.abc.Callable[[str], object] | None" = None))]
     fn feed(&self, py: Python<'_>, text: String, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         self.feed_with(py, output, |s| s.feed(text))
     }
 
-    /// Reads the module `module` as `(import MODULE)`, again where it was read before.
-    #[pyo3(signature = (module, output = None))]
+    /// Reads the module `module` as `(import MODULE)`, again where it was read before (`:load`);
+    /// `output` as for `feed`.
+    #[pyo3(signature = (module, output: "collections.abc.Callable[[str], object] | None" = None))]
     fn load(&self, py: Python<'_>, module: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
         self.feed_with(py, output, |s| s.load(module))
     }
 
+    /// The type of the expression `expr`, as the language writes it (`:t`).
     fn type_of(&self, expr: &str) -> PyResult<String> {
         self.read(|f| f.session.type_of(expr.to_string()))?.map_err(error)
     }
 
+    /// What the name `name` is, each of its meanings: a function's module, comment, signature and
+    /// definition; a variable's type and value; a type, trait or module's comment and source (`:i`).
     fn info(&self, name: &str) -> PyResult<String> {
         self.read(|f| f.session.info(name))?.map_err(error)
     }
 
+    /// The functions, types, traits and variables of the module `module`, the session's own module
+    /// where None (`:browse`).
     #[pyo3(signature = (module = None))]
     fn browse(&self, module: Option<&str>) -> PyResult<String> {
         self.read(|f| f.session.browse(module))?.map_err(error)
     }
 
+    /// The program so far, an item a line (`:show`).
     fn show(&self) -> PyResult<String> {
         self.read(|f| f.session.show())
     }
 
+    /// The items read successfully, as `:save` writes them.
     #[getter]
     fn history(&self) -> PyResult<String> {
         self.read(|f| f.session.history().into())
     }
 
+    /// The names visible to the program that start with `prefix`, fields (`.FIELD`) too, sorted.
     fn complete(&self, prefix: &str) -> PyResult<Vec<String>> {
         self.read(|f| f.session.complete(prefix))
     }
 }
 
-/// A value of a foreign type a library registers, printed by its `show`, compared by its `eq`.
+/// A value of a foreign type a library registers (std's `dict` among them): `str` is its `show`,
+/// `==` its `eq`. Not hashable; used only in the thread that made it.
 #[pyclass(module = "tenon", frozen)]
-struct Foreign(ThreadBound<Obj>);
+pub struct Foreign(ThreadBound<Obj>);
 
 impl Foreign {
     fn get(&self) -> PyResult<Rc<Obj>> {
@@ -358,6 +387,7 @@ impl Foreign {
 
 #[pymethods]
 impl Foreign {
+    /// The name of its type.
     #[getter]
     fn type_name(&self) -> PyResult<&'static str> {
         Ok(self.get()?.type_name())
@@ -380,7 +410,7 @@ impl Foreign {
 
 /// A function value, which Python cannot call.
 #[pyclass(module = "tenon", frozen)]
-struct Function {}
+pub struct Function {}
 
 #[pymethods]
 impl Function {
@@ -389,11 +419,14 @@ impl Function {
     }
 }
 
-/// A value of a sum other than the `@rust Option` alias: its tag and the value it carries.
+/// Tagged(tag, value=None): a value of a sum type other than `X?`, its tag and the value it carries
+/// (None for a tag with no value); `==` compares both. Not hashable.
 #[pyclass(module = "tenon", frozen)]
-struct Tagged {
+pub struct Tagged {
+    /// The tag's name.
     #[pyo3(get)]
     tag: String,
+    /// The value the tag carries, None where it carries none.
     #[pyo3(get)]
     value: Option<Py<PyAny>>,
 }

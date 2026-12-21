@@ -8,7 +8,7 @@
 //! `tenon`) in `DIR` (default `./NAME`), built the same way: `tenon` with std and the libraries
 //! the files are or import installed, their code registered by `tenon_rust::registration`.
 //! `tenonc python FILE.tn ... [--name NAME] [-o DIR] [--debug]`: the same libraries in the Python
-//! module `NAME` (default `tenon`; `tenon_py::module`), a crate in `DIR` built by `cargo rustc`;
+//! module `NAME` (default `tenon`; `tenon_py::init`), a crate in `DIR` built by `cargo rustc`;
 //! the module file, copied into `DIR` under the name Python imports, to stdout.
 //! A build's compiler errors in a call of a library's Rust function are written as the `extern`
 //! item it does not fit and why (`tenon_rust::diagnose`).
@@ -165,9 +165,11 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
         return Err(Error::new(format!("--name {name}: a Python module's name is ASCII letters, digits and _, not starting with a digit")));
     }
     let (items, libs) = registered(files, false)?;
+    let sources: Vec<_> = files.iter().map(|f| Path::new(f).file_name().map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned())).collect();
     let lib = format!(
-        "#![allow({})]\n\nuse pyo3::prelude::*;\n\n{items}#[pymodule]\n#[pyo3(name = \"{name}\")]\nfn py_module(m: &Bound<'_, PyModule>) -> PyResult<()> {{\n    tenon_py::module_with_sys(m, || vec![{libs}])\n}}\n",
-        tenon_rust::ALLOW
+        "#![allow({})]\n\n{items}fn libraries() -> Vec<tenon_lang::Library> {{\n    vec![{libs}]\n}}\n\n/// Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with std and the libraries of {}.\n///\n/// run(source) reads, checks and runs a program and gives its value; check(source) gives its\n/// warnings; Program reads and checks once to run many times; Session is an interactive session.\n/// Errors are {name}.Error. Programs import the module std.sys after use_sys().\n#[pyo3::pymodule]\n#[pyo3(name = \"{name}\")]\nmod py_module {{\n    #[pymodule_export]\n    use tenon_py::{{Error, Foreign, Function, Program, Session, Tagged, check, run, use_sys}};\n\n    #[pymodule_init]\n    fn init(_m: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {{\n        tenon_py::init(super::libraries);\n        Ok(())\n    }}\n}}\n",
+        tenon_rust::ALLOW,
+        sources.join(", ")
     );
     cargo_build(name, out, &Kind::Python(lib), release)
 }

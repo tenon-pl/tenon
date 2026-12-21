@@ -5,6 +5,10 @@ default-members = [".", "tenon-std"]
 [profile.release]
 lto = "thin"
 
+# Stripped here, not by maturin's `strip`, so that `maturin generate-stubs` finds pyo3's symbols.
+[profile.release.package.tenon-py]
+strip = true
+
 # The WebAssembly of tenon-web: `cargo build --profile web --target wasm32-unknown-unknown -p tenon-web`.
 [profile.web]
 inherits = "release"
