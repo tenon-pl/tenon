@@ -32,10 +32,12 @@ const SIGNATURE: &str = "signature ";
 const LIMIT: Duration = Duration::from_secs(60);
 
 /// The language files of a test: every `*.tn` in `dir`, run with the libraries `libs` gives
-/// installed, a program's value written by its `show`.
+/// installed, a program's value written by its `show`; where `naive`, each program is run again with its
+/// code made `naively`.
 pub struct LangFiles {
     pub dir: PathBuf,
     pub libs: fn() -> Vec<Library>,
+    pub naive: bool,
 }
 
 /// The programs of a file, split at its `# ---` lines.
@@ -92,7 +94,7 @@ fn run_child(files: &LangFiles, path: &Path, section: usize) {
     install((files.libs)()).unwrap_or_else(|e| panic!("{e}"));
     let (out, program) = given(source, &block, true);
     print!("{out}");
-    let Some((p, ran)) = program else { return };
+    let Some((p, ran)) = program.filter(|_| files.naive) else { return };
     let naive = naively(|| self::ran(&p.clone(), false));
     if ran != naive {
         naive.iter().for_each(|(tag, text)| text.lines().for_each(|l| println!("naively: {tag}: {l}")));

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changes that break Rust and Python hosts and libraries
+
+- `testing::LangFiles` has a field `naive`: where it is false, `lang_files` does not run each program a second time with its code made `naively`.
+
 ### Fixed
 
 - An `@inline` function whose body ends with an assignment to a global variable, as in `(print n) |> cap = n`, no longer gets the warning that the variable is bound and never read.
