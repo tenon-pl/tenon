@@ -494,7 +494,7 @@ These warnings are checked separately for each `def` body, and for the program's
 **Bound and never read**
 
 - A local variable bound but never read: `variable t is bound and never read`
-  - This includes an assignment that is the last step of its sequence.
+  - This includes an assignment that is the last step of its sequence, except the body of an `@inline` function, whose assignments to global variables last at the call ([Function definitions](functions.md#inline) section 4).
 - A dead store: bound again at the same level with no read in between.
   - Arguments of calls count only by signature. The argument of a value parameter counts as running once, and bindings inside it are compared with those outside.
   - The argument of a function parameter may not run or may run several times, and bindings inside it are not compared with those outside. So storing a default and then overwriting it, as in `t = id |> (if c (t = id) id)`, does not count, nor does binding `t` in both branches of `if` and binding `t` again later.

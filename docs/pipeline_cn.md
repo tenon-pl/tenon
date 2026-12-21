@@ -169,7 +169,7 @@ x = e |> rest   ≡  在 x = e 之下运行 rest          （绑定）
 <summary>细节</summary>
 
 - 全局变量的 `e` 要给出这个变量的类型，类型由它的定义定；局部变量也只有一个类型，再绑定要同类型的值（《[变量与作用域](variables_cn.md#locals)》 第 5、6 节）。开关也这样赋值（`use_cache = 0`，《[变量与作用域](variables_cn.md#switches)》 第 4 节）。
-- 所以序列是作用域（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）；赋值作最后一步时，绑定的名字没人读（警告"绑定了却从不读"，《[检查与警告](errors_cn.md)》）。
+- 所以序列是作用域（《[变量与作用域](variables_cn.md#global-scope)》 第 1 节）；赋值作最后一步时，绑定的名字没人读（警告"绑定了却从不读"，《[检查与警告](errors_cn.md)》），`@inline` 函数体的最后一步除外，它在调用处一直有效（《[函数定义](functions_cn.md#inline)》 第 4 节）。
 
 **检查时的类型**
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An `@inline` function whose body ends with an assignment to a global variable, as in `(print n) |> cap = n`, no longer gets the warning that the variable is bound and never read.
+
 ## 0.2.0
 
 Programs, libraries and hosts written for 0.1.0 need changes: the next two sections list them.

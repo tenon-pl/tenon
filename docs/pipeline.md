@@ -169,7 +169,7 @@ x = e |> rest   ≡  run rest under x = e                (binding)
 <summary>Details</summary>
 
 - For a global variable, `e` must give the variable's type, which its definition fixed; a local variable has one type too, so binding it again needs a value of the same type ([Variables and scope](variables.md#locals) sections 5 and 6). Switches are assigned the same way (`use_cache = 0`, [Variables and scope](variables.md#switches) section 4).
-- So a sequence is a scope ([Variables and scope](variables.md#global-scope) section 1), and an assignment as the last step binds a name nobody reads (the warning "bound and never read", [Checks and warnings](errors.md)).
+- So a sequence is a scope ([Variables and scope](variables.md#global-scope) section 1), and an assignment as the last step binds a name nobody reads (the warning "bound and never read", [Checks and warnings](errors.md)), except as the last step of an `@inline` body, which lasts at the call ([Function definitions](functions.md#inline) section 4).
 
 **Types at check time**
 

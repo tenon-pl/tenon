@@ -415,6 +415,21 @@ cap = 0
 # expect value: (5, 5)
 
 # ---
+# So does an assignment as the last step of the body, which in a def binds a name nobody reads.
+(import imports.flow)
+cap = 0
+(def @inline (last n) (print n) |> cap = n)
+(def (lost n:num) (print n) |> cap = n)
+1 |> (last 5) |> (print cap) |> (lost 6) |> (print cap)
+
+# expect stderr: 5
+# expect stderr: 5
+# expect stderr: 6
+# expect stderr: 5
+# expect warning: lost: variable cap is bound and never read
+# expect value: 1
+
+# ---
 # A parameter with no type written alone at the start of a body is a value, as in a def, and does not
 # read the value at the call.
 (import imports.flow)

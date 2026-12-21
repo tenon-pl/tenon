@@ -241,10 +241,15 @@ fn body_uses(d: &super::defs::Def) -> Uses {
     uses.reads.extend(bound);
     uses.walk(p);
     uses.draft = Some(d.wheres.clone());
-    // What an `@inline` body assigns to a global variable stays at the call.
-    if binds(p) && !d.inline {
-        let n = uses.under_names(|| bound_name(p));
-        uses.idle_assign.push(n);
+    // What an `@inline` body assigns to a global variable stays at the call; `Uses::seq` reports
+    // the last step of the body after its inner sequences, so it is the last one reported.
+    match p {
+        Pipe::Seq(ps) if d.inline && ps.last().is_some_and(binds) => _ = uses.idle_assign.pop(),
+        _ if binds(p) && !d.inline => {
+            let n = uses.under_names(|| bound_name(p));
+            uses.idle_assign.push(n);
+        }
+        _ => {}
     }
     uses
 }
