@@ -806,9 +806,8 @@ impl<'a> Judge<'a> {
         stmts.insert(0, Stmt::Unpack(f.params.iter().map(|v| Some(*v)).collect(), y));
         let mut body = take(&mut f.body);
         body.from.get_or_insert(l.i);
-        let passes = body.ty == Ty::Nothing;
         let step = function(Kept::Shares, vec![p], close(stmts, Some(body)), ty(fills));
-        let t = self.later(Open::Join { id, of: x, step, passes }, out);
+        let t = self.later(Open::Join { id, of: x, step }, out);
         let t = if l.to.holds == Kept::Copies { scope(t) } else { t };
         let id = match l.to.gives_equal() {
             true => s.equal(self.after(l.i), out, r),

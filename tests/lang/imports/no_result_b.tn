@@ -1,0 +1,1 @@
+(def (note s:text) (print "text" s))

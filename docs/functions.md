@@ -525,7 +525,7 @@ xs |> (lim 2 grow) |> (print cap)    # writes 2, gives [3, 5, 3, 5]: the assignm
   - `(def @inline (under k) sq <= k)` in `3 |> (under 20)` is `3 |> (sq <= 20)` and gives 1, and `xs |> (under 20)` gives `[1, 0]` through `map`; after `(def @inline (plus k) (add sq k))`, `3 |> (plus 1)` gives 10; after `(def @inline (from k) (add k))`, `3 |> (from 1)` gives 4.
   - After `(def @inline (say k) (print sq k))`, `3 |> (say 1)` writes `9 1` and passes 3 on, as `3 |> (print sq 1)` does.
   - With no previous step's output, as at the start of the body of a `def` without `@inline`, the call is a function value: `(under 20)` is the one `sq <= 20` gives there, and so is `(say 1)`.
-- **Any other body has only the parameters its head writes.** The step before fills the missing ones, and with all of them written the call needs no step before it: `(def @inline (cube n:num) n * n * n)`. Without a result it is used like any function without a result ([Evaluation](evaluation.md#passing) section 2): the value goes through a junction and at most one `@convert`, a tuple fills several parameters, and the step passes on the value it was given.
+- **Any other body has only the parameters its head writes.** The step before fills the missing ones, and with all of them written the call needs no step before it: `(def @inline (cube n:num) n * n * n)`. Without a result it is used like any function without a result ([Evaluation](evaluation.md#passing) section 2): the value goes in as if written there, through no junction and at most one `@convert`, a tuple fills several parameters, and the step passes on the value it was given.
 
   ```tenon
   (def @inline (isay x) (print x))
@@ -974,7 +974,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - Both are `@inline` `def`s (section 4) with one extra role; `@inline` is not written again. `@junction` takes exactly two parameters, **the first is the next step** (a function), **the second is the value that flows in**; `@convert` takes exactly one parameter, the value to convert. Both need a body.
 - A junction is not called by name; the core calls it at each junction site with a closure made from the next step and the value of the step before. When `5 |> inc` picks `apply`, it is `(apply inc 5)`: `step` is `inc`, `x` is 5, and the body `(step x)` is `(inc 5)`.
 - The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).
-- No junction is chosen in the body: a step after `|>` that reads the value before it is an error, as with no junction definitions. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
+- No junction is chosen in the body: a step after `|>` with a result that reads the value before it is an error, as with no junction definitions. The body uses calls with written arguments, such as `(step x)`. It cannot recurse; for a loop, call an ordinary recursive `def` (`fold_from` below).
 - A definition counts for the whole source text it stands in, above and below it, but for what its own body uses (section 6).
 - It counts in its own module only. **`@export`**, written with `@junction` or `@convert` in any order, makes it count also in the modules that open that module, by an `(import M)` of their own or because every program opens it ([Names and modules](modules.md#import) section 3):
 

@@ -18,8 +18,8 @@ pub(super) enum Open {
     Goes(Goes),
     /// The variable, handed to a step, as the reader at this place of the `join` takes it.
     Fed { join: Id, reader: usize, of: VarId, have: T, takes: T },
-    /// The variable handed to a step by a junction, and whether the step gives what it was given.
-    Join { id: Id, of: VarId, step: Term, passes: bool },
+    /// The variable handed to a step by a junction.
+    Join { id: Id, of: VarId, step: Term },
 }
 
 pub(super) struct Goes {
@@ -348,7 +348,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                     None => t,
                 }
             }
-            Open::Join { id, of, mut step, passes } => {
+            Open::Join { id, of, mut step } => {
                 let mut x = Term::new(Kind::Var(of), ty(self.j.codes[self.body].vars[of as usize].ty));
                 self.term(&mut x);
                 self.term(&mut step);
@@ -364,10 +364,7 @@ impl<'s, 'j, 'a> Fill<'s, 'j, 'a> {
                 let (gives, at) = (f.body.ty.clone(), self.roles.junctions[u.def]);
                 let takes = self.at(self.j.codes[self.body].vars[f.params[0] as usize].ty);
                 step.ty = self.add(Ty::function(&[self.real(&takes)], self.real(&gives)));
-                let mut types: Vec<Ty> = u.vars.iter().map(|t| self.at(*t)).collect();
-                if passes && let Some(Ty::Var(k)) = self.roles.defs[at].role.as_ref().and_then(|r| r.sig.params[0].ty.one_param()).map(|(_, r)| r) {
-                    types[*k as usize] = gives;
-                }
+                let types: Vec<Ty> = u.vars.iter().map(|t| self.at(*t)).collect();
                 self.role(at, types, u, vec![step, x], true)
             }
         }

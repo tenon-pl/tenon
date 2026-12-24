@@ -313,8 +313,9 @@ impl<'t, 'a> Faults<'t, 'a> {
     }
 
     fn fault(&mut self, e: &Error) -> CheckError {
-        let (id, at, asks) = self.s.source(e.id);
-        let n = self.text.node(node_at(at));
+        let (id, when, asks) = self.s.source(e.id);
+        let n = self.text.node(node_at(when));
+        let fed = self.fed(&n, when, asks);
         match &e.fault {
             Fault::Uses { of, uses } => return self.uses(*of, uses).into(),
             Fault::UntoldPlace { place } => {
@@ -342,7 +343,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             Fault::Later { of } => {
                 let t = self.ty(*of);
                 let gives = match asks {
-                    Asks::Join { .. } => format!("{} gives {t}", stage(n.p)),
+                    _ if fed.is_some() => format!("{} gives {t}", stage(n.p)),
                     _ => self.gives(&n, &t),
                 };
                 let write = match self.variable(&n) {
@@ -356,7 +357,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let why = if *none { "none of them fits the uses of it here" } else { "nothing tells which it is here" };
                 return format!("{}, and {why}: {} or {}", f.said(), self.write_type(n.i, *of), f.typed()).into();
             }
-            Fault::Untold { given } => return self.untold(&n, asks, *given).into(),
+            Fault::Untold { given } => return self.untold(&n, asks, fed, *given).into(),
             Fault::Junctions { from, defs, .. } => {
                 let by = self.role_names(defs, &self.roles.junctions);
                 let from = self.ty(*from);
@@ -370,8 +371,8 @@ impl<'t, 'a> Faults<'t, 'a> {
             }
             Fault::Converts { have, want, defs } => {
                 let by = self.role_names(defs, &self.roles.converts);
-                let taken = match (asks, self.text.place(&n).0) {
-                    (Asks::Join { .. }, _) => call(n.p).map(|(f, _)| f),
+                let taken = match (&fed, self.text.place(&n).0) {
+                    (Some(_), _) => call(n.p).map(|(f, _)| f),
                     (_, Where::Param(f, _)) => Some(f),
                     _ => None,
                 };
@@ -389,7 +390,7 @@ impl<'t, 'a> Faults<'t, 'a> {
             Fault::Differ { .. } | Fault::NoConvert { .. } | Fault::NoJunction { .. } => {}
         }
         match asks {
-            Asks::Join { from, readers, fills, out, .. } => {
+            Asks::Join { fills, out, .. } => {
                 let last = self.s.asks(e.id);
                 if let Asks::Equal { have: g, want } = last
                     && e.id != id
@@ -405,8 +406,10 @@ impl<'t, 'a> Faults<'t, 'a> {
                         };
                     }
                 }
-                self.step(&n, *from, readers).into()
+                let (from, readers) = fed.expect("the value before a junction");
+                self.step(&n, from, &readers).into()
             }
+            _ if let Some((from, readers)) = fed => self.step(&n, from, &readers).into(),
             Asks::Equal { have, want } | Asks::Put { from: have, to: want } | Asks::Give { from: have, to: want, .. } => self.goes(&n, asks, self.s.asks(e.id), *have, *want),
             Asks::Field { .. } => {
                 let Asks::Equal { have, want } = self.s.asks(e.id) else { return format!("internal error: {} has no field", stage(n.p)).into() };
@@ -414,6 +417,23 @@ impl<'t, 'a> Faults<'t, 'a> {
             }
             Asks::Read { .. } | Asks::Lacks { .. } | Asks::Pick(_) => format!("internal error: {} has no reading", stage(n.p)).into(),
         }
+    }
+
+    /// The value before the step `n` and what reads it, where `asks`, at `when`, is that the value goes there.
+    fn fed(&self, n: &Node<'a>, when: At, asks: &Asks) -> Option<(T, Vec<Reader>)> {
+        let (from, takes) = match asks {
+            Asks::Join { from, readers, .. } => return Some((*from, readers.to_vec())),
+            Asks::Equal { have, want } => (*have, *want),
+            Asks::Put { from, to } | Asks::Give { from, to, .. } => (*from, *to),
+            _ => return None,
+        };
+        let equal = matches!(asks, Asks::Equal { .. });
+        (when == at(n.i) && self.no_result(n)).then(|| (from, vec![Reader { takes, equal }]))
+    }
+
+    /// Whether `n` is a call of a function without a result.
+    pub(super) fn no_result(&self, n: &Node<'a>) -> bool {
+        call(n.p).is_some_and(|(f, _)| self.j.own.at(f).map_or_else(|| sig(f).gives_nothing(), |k| !self.j.own[k].gives))
     }
 
     /// The name at `n` is none of its functions where `none`, else several of them: each with what rules it
@@ -458,14 +478,14 @@ impl<'t, 'a> Faults<'t, 'a> {
 
     /// What lacks several parameters goes where a function of one is taken, and nothing tells what that
     /// is `given`.
-    fn untold(&mut self, n: &Node<'a>, asks: &Asks, given: T) -> String {
+    fn untold(&mut self, n: &Node<'a>, asks: &Asks, fed: Option<(T, Vec<Reader>)>, given: T) -> String {
         let params = |t: T| self.s.types.function(t).map_or_else(Vec::new, |(ps, _)| ps.to_vec());
-        let (all, what, takes) = match asks {
-            Asks::Join { from, readers, .. } => {
+        let (all, what, takes) = match (&fed, asks) {
+            (Some((from, readers)), _) => {
                 let q = self.text.previous(n).map_or_else(|_| "what it is given".into(), |q| self.text.shown(&q));
                 (params(*from), q, self.step_takes(n, readers, false).0)
             }
-            Asks::Lacks { to, .. } | Asks::Give { to, .. } | Asks::Put { to, .. } | Asks::Equal { want: to, .. } => {
+            (None, Asks::Lacks { to, .. } | Asks::Give { to, .. } | Asks::Put { to, .. } | Asks::Equal { want: to, .. }) => {
                 let all = match asks {
                     Asks::Lacks { lacks, .. } => self.s.types.parts(*lacks).to_vec(),
                     Asks::Give { from, .. } | Asks::Put { from, .. } => params(*from),
@@ -475,7 +495,7 @@ impl<'t, 'a> Faults<'t, 'a> {
                 let to = self.ty(*to);
                 (all, stage(e.p), self.takes(at, Some(&to)))
             }
-            Asks::Read { .. } | Asks::Field { .. } | Asks::Pick(_) => unreachable!("what is read later"),
+            (None, _) => unreachable!("what is read later"),
         };
         let all: Vec<Ty> = all.into_iter().map(|t| self.ty(t)).collect();
         let write = self.write_type(n.i, given);

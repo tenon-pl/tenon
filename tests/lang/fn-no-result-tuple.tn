@@ -24,13 +24,13 @@
 # expect value: 5
 
 # ---
-# Through a junction and a @convert, as a function with a result.
+# In list.map, and through a @convert.
 (import imports.flow)
 (def (check c:num m:text) (print "check" c m))
 (def (check3 a:num c:num m:text) (print "check3" a c m))
-(list.one (1, "a")) |> check |> print
-(list.one (1, "a")) |> assert |> print
-(list.one (2, "b")) |> (check3 1) |> print
+(list.one (1, "a")) |> (list.map (id |> check)) |> print
+(list.one (1, "a")) |> (list.map (id |> assert)) |> print
+(list.one (2, "b")) |> (list.map (id |> (check3 1))) |> print
 (def (both o:(num, text)?) (print "both" (else (0, "none") o)))
 (1, "c") |> both |> print
 
@@ -77,7 +77,7 @@
 (1, "a") |> last |> print
 (1, "a") |> check |> print
 (2, "a") |> (check3 1) |> print
-(list.one (3, "b")) |> check |> print
+(list.one (3, "b")) |> (list.map (id |> check)) |> print
 
 # expect stderr: last 1
 # expect stderr: a
@@ -97,9 +97,9 @@
 
 # ---
 (import imports.flow)
-(list.concat (list.one (1, "first")) (list.one (0, "second"))) |> assert
+(list.concat (list.one (1, "first")) (list.one (0, "second"))) |> (list.map (id |> assert))
 
-# expect error: 2:67: second
+# expect error: 2:84: second
 
 # ---
 (import imports.flow)
@@ -120,10 +120,10 @@
 # expect error: 2:13: assert takes (c:num, msg:text); here it gets (text, num): (assert c:num msg:text)
 
 # ---
-# With no @junction in view the tuple is not handed over.
+# With no @junction in view too.
 (1, "a") |> assert
 
-# expect error: 2:13: assert takes (c:num, msg:text); the value before it, (num, text), fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect value: (1, a)
 
 # ---
 # It is still no function value.

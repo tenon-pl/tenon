@@ -306,6 +306,7 @@ impl Solver {
                     };
                     let equal = c.left == 1 && c.plain[first];
                     let fits = match t.trial(|t| t.unify(before, takes).is_ok()) {
+                        _ if c.nothing => goes(t, before, takes, equal),
                         true => t.unify(before, takes).is_ok(),
                         false if !joined => false,
                         false => !roles.junctions(t, &Site { from: before, readers: &[Reader { takes, equal }], gives: result }, false).is_empty(),

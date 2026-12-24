@@ -143,6 +143,7 @@ impl Search<'_> {
                     (0, _) if t.unify(before, takes).is_err() => return false,
                     (0, _) if self.joined => return true,
                     (0, _) => self.result,
+                    (1, _) if c.nothing => return self.joined && !(c.left == 1 && c.plain[first]) && !t.alike(before, takes) && !self.roles.converts(t, before, takes).is_empty(),
                     (1, _) => {
                         let reader = [Reader { takes, equal: c.left == 1 && c.plain[first] }];
                         return self.joined && !self.roles.junctions(t, &Site { from: before, readers: &reader, gives: self.result }, false).is_empty();

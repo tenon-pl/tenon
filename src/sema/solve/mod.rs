@@ -392,7 +392,7 @@ impl Solver {
     }
 
     /// The value of type `from` goes by a junction to the step whose parts `readers` read it and
-    /// which gives `gives` (`Types::own` for a step without a value); `fills` is the value the
+    /// which gives `gives`; `fills` is the value the
     /// junction hands the step, `out` what comes of it.
     pub(crate) fn join(&mut self, at: At, from: T, readers: &[Reader], gives: T, fills: T, out: T) -> Id {
         self.add(at, Kind::Join { from, readers: readers.into(), gives, fills, out })

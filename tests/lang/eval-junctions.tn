@@ -169,13 +169,13 @@ whole:[sym]->[num] = size
 # expect error: 2:22: whole holds [sym]->[num]; size is sym->num
 
 # ---
-# A call without a result is a junction site for its own last parameter: map calls it on each
-# element, and the step passes on the value it was given.
+# A step without a result is no junction site: run on each element, it is written in list.map, and
+# passes on the value it was given.
 (import imports.flow)
 (def (say n:num) (print "n" (n + 1)))
 (def (say_all n:num) (print n))
 l = (list.concat (list.one 1) (list.one 2))
-l |> say |> say_all |> (assert 1 "one") |> (list.map (case (some v) (print "some" v) none (print "none")) (list.concat (list.one (list.index 0 l)) (list.one (list.index 5 l))))
+l |> (list.map (id |> say)) |> (list.map (id |> say_all)) |> (assert 1 "one") |> (list.map (case (some v) (print "some" v) none (print "none")) (list.concat (list.one (list.index 0 l)) (list.one (list.index 5 l))))
 
 # expect stderr: n 2
 # expect stderr: n 3
@@ -183,22 +183,25 @@ l |> say |> say_all |> (assert 1 "one") |> (list.map (case (some v) (print "some
 # expect stderr: 2
 # expect stderr: some 1
 # expect stderr: none
+# expect warning: (map (case (some v) (print "some" v) none (print "none")) (concat (one (index 0 l)) (one (index 5 l)))) does not read the previous step's output, which is dropped
 # expect value: [1, none]
 
 # ---
-# With no junction definitions a call without a result that lacks its last parameter is handed
-# nothing either.
+# With no junction definitions a call without a result that lacks its last parameter still takes the
+# value before it.
 (def (say n:num) (print n))
 3 |> say
 5
 
-# expect error: 4:6: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect stderr: 3
+# expect value: 5
 
 # ---
 (def (say n:num) (print n))
 3 |> say
 
-# expect error: 2:6: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect stderr: 3
+# expect value: 3
 
 # ---
 # An expression is handed the value as a junction hands it, with no @convert; each call in it

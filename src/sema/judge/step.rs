@@ -746,7 +746,7 @@ impl<'a> Judge<'a> {
         }
         self.made.push((&args.cell, all.into_iter().map(|r| r.cell).collect()));
         let step = function(Kept::Shares, vec![x], close(inner, Some(t)), ty(fills));
-        Some(self.later(Open::Join { id, of: v.var, step, passes: false }, to))
+        Some(self.later(Open::Join { id, of: v.var, step }, to))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -756,7 +756,7 @@ impl<'a> Judge<'a> {
         let n = args.len();
         let left = if inst.of == Of::Own { inst.params.len().saturating_sub(n) } else { lacks(sig, n) };
         let each = sig.each().is_some();
-        let on = self.handed(s, v, left > 0 && !each);
+        let on = self.handed(s, v, left > 0 && !inst.nothing);
         let binds = self.binds;
         let (mut all, arms) = self.call_args(s, f, args, i, &mut inst, on);
         let binds = self.binds != binds;
@@ -780,17 +780,23 @@ impl<'a> Judge<'a> {
             }
             return Some(t);
         };
-        if let Fun::Builtin(b) = f
-            && each
-        {
-            self.each(s, b, args, v.ty, &mut inst.needs);
-            all.push(read(v.var, v.ty));
+        let decl = sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty).filter(|_| left == 1 && inst.of == Of::Declared);
+        if nothing {
+            match f {
+                Fun::Builtin(b) if each => {
+                    self.each(s, b, args, v.ty, &mut inst.needs);
+                    all.push(read(v.var, v.ty));
+                }
+                _ => match self.take_as_written(s, i, v, &inst.params[first..], decl, out) {
+                    Ok(ts) => all.extend(ts),
+                    Err(t) => return Some(t),
+                },
+            }
             return gives(self.filled(i, f, &mut inst, all, arms), true, out);
         }
-        let equal = left == 1 && inst.of == Of::Declared && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
-        let result = if nothing { s.types.own() } else { inst.result };
+        let result = inst.result;
         let params = std::mem::take(&mut inst.params);
-        self.feed(s, i, v, &params[first..], equal, (result, nothing), on, feed_cell(p), out, all, |j, all| j.filled(i, f, &mut inst, all, arms))
+        Some(self.feed(s, i, v, &params[first..], matches!(decl, Some(Ty::Var(_))), result, on, feed_cell(p), out, all, |j, all| j.filled(i, f, &mut inst, all, arms)))
     }
 
     /// The arguments written of a call of `f` after the value `on`, and the branches of a `case`.
@@ -860,7 +866,8 @@ impl<'a> Judge<'a> {
         let n = args.len();
         let left: Vec<usize> = o.all.iter().map(|f| lacks(sig(f), n)).collect();
         let reads = left.iter().any(|l| *l > 0);
-        let on = if reads { self.handed(s, v, true) } else { v };
+        let nothing = sig(o.callee()).gives_nothing();
+        let on = if reads && !nothing { self.handed(s, v, true) } else { v };
         let binds = self.binds;
         let (mut terms, mut places, mut types, mut alike) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
         let mut k = i + 1;
@@ -899,7 +906,7 @@ impl<'a> Judge<'a> {
         let used = s.types.unknown();
         let mut told = places.clone();
         told.extend(on.filter(|on| v.is_some_and(|v| v.var != on.var)).map(|on| on.ty));
-        let fed = match v.and_then(|v| v.expr.filter(|e| reads && *e < self.exprs.len()).map(|e| (v, e))) {
+        let fed = match v.and_then(|v| v.expr.filter(|e| reads && !nothing && *e < self.exprs.len()).map(|e| (v, e))) {
             Some((v, e)) => {
                 let takes = s.types.unknown();
                 let y = self.later(Open::Fed { join: Id(0), reader: 0, of: v.var, have: v.ty, takes }, takes);
@@ -919,7 +926,7 @@ impl<'a> Judge<'a> {
         let t = self.later(Open::Is(Term::new(Kind::Global(0), Ty::Nothing)), used);
         let open = self.open.len() as u32 - 1;
         self.picks.insert(id, OpenPick { o, p, args, i, v, on, terms, places, fed, used, body: self.body, scope: self.scope, open, binds, function });
-        gives(t, sig(o.callee()).gives_nothing(), out)
+        gives(t, nothing, out)
     }
 
     /// The call of the name that `id` asked which function it is, now chosen: as if that was written.
@@ -998,15 +1005,24 @@ impl<'a> Judge<'a> {
                         all.extend(vs.into_iter().zip(ts).map(|(v, t)| read(v, *t)));
                     }
                 }
-                let nothing = inst.nothing;
-                gives(self.filled(i, f, &mut inst, all, None), nothing, &mut out)
+                Some(self.filled(i, f, &mut inst, all, None))
             }
             (_, Some(v), None) => {
-                let equal = left == 1 && matches!(sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty), Some(Ty::Var(_)));
-                let nothing = inst.nothing;
-                let result = if nothing { s.types.own() } else { inst.result };
-                let params = std::mem::take(&mut inst.params);
-                self.feed(s, i, v, &params[first..], equal, (result, nothing), on, feed_cell(p), &mut out, all, |j, all| j.filled(i, f, &mut inst, all, None))
+                let decl = sig.last.as_ref().or(sig.params.last()).map(|p| &p.ty).filter(|_| left == 1);
+                match inst.nothing {
+                    true => match self.take_as_written(s, i, v, &inst.params[first..], decl, &mut out) {
+                        Ok(ts) => {
+                            all.extend(ts);
+                            gives(self.filled(i, f, &mut inst, all, None), true, &mut out)
+                        }
+                        Err(t) => Some(t),
+                    },
+                    false => {
+                        let result = inst.result;
+                        let params = std::mem::take(&mut inst.params);
+                        Some(self.feed(s, i, v, &params[first..], matches!(decl, Some(Ty::Var(_))), result, on, feed_cell(p), &mut out, all, |j, all| j.filled(i, f, &mut inst, all, None)))
+                    }
+                }
             }
             (_, None, _) => {
                 let t = self.function_of(s, i, f, inst, all, None, left);
@@ -1097,18 +1113,49 @@ impl<'a> Judge<'a> {
         }
     }
 
+    /// The arguments that a call without a result lacks, of the types `lacking`: the value `v` before it as if
+    /// it was written there, their tuple where they are several; else the error.
+    fn take_as_written(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], decl: Option<&'a Ty>, out: &mut Vec<Stmt>) -> Result<Vec<Term>, Term> {
+        let takes = match lacking {
+            [t] => *t,
+            ts => s.types.tuple(ts),
+        };
+        let to = Place { decl, ..Place::of(takes) };
+        self.no_result_before(s, i, v, Reader { takes, equal: to.equal() })?;
+        let mut t = read(v.var, v.ty);
+        if to.equal() {
+            s.equal(at(i), v.ty, takes);
+        } else {
+            let id = s.give(at(i), v.ty, takes, to.gives_equal(), false);
+            let how = How { holds: Kept::Copies, tail: false, all: false, node: None, from: Some(i) };
+            t = self.later(Open::Goes(Goes { id, term: t, to: takes, how }), takes);
+        }
+        let [_, _, ..] = lacking else { return Ok(vec![t]) };
+        let (y, _) = self.hold(t, out);
+        let vs: Vec<VarId> = lacking.iter().map(|t| self.made(self.body, *t)).collect();
+        out.push(Stmt::Unpack(vs.iter().map(|v| Some(*v)).collect(), read(y, takes)));
+        Ok(vs.into_iter().zip(lacking).map(|(v, t)| read(v, *t)).collect())
+    }
+
+    /// The error where the value `v` before the step `i` is a function without a result.
+    fn no_result_before(&mut self, s: &mut Solver, i: u32, v: Before, reader: Reader) -> Result<(), Term> {
+        match s.types.function(v.ty).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) {
+            true => Err(self.wrong(s, i, Wrong::Before(reader))),
+            false => Ok(()),
+        }
+    }
+
     /// The value `v` goes to the step that lacks the parameters `lacking`, which `fill` writes with them
-    /// after the arguments `all` and which gives `result.0`, no value where `result.1`; `on`, what it is handed (`handed`): what
-    /// comes of it.
+    /// after the arguments `all` and which gives `result`; `on`, what it is handed (`handed`): what comes of it.
     #[allow(clippy::too_many_arguments)]
-    fn feed(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], equal: bool, result: (T, bool), on: Option<Before>, cell: Option<&'a Cell>, out: &mut Vec<Stmt>, mut all: Vec<Term>, fill: impl FnOnce(&mut Self, Vec<Term>) -> Term) -> Option<Term> {
+    fn feed(&mut self, s: &mut Solver, i: u32, v: Before, lacking: &[T], equal: bool, result: T, on: Option<Before>, cell: Option<&'a Cell>, out: &mut Vec<Stmt>, mut all: Vec<Term>, fill: impl FnOnce(&mut Self, Vec<Term>) -> Term) -> Term {
         let takes = match lacking {
             [t] => *t,
             ts => s.types.tuple(ts),
         };
         let reader = Reader { takes, equal };
-        if s.types.function(v.ty).is_some_and(|(_, r)| matches!(s.types.head(r), Some(Con::Nothing))) {
-            return Some(self.wrong(s, i, Wrong::Before(reader)));
+        if let Err(t) = self.no_result_before(s, i, v, reader) {
+            return t;
         }
         let expr = v.expr.filter(|e| *e < self.exprs.len());
         let on = match (expr, on) {
@@ -1135,17 +1182,15 @@ impl<'a> Judge<'a> {
         if let Some(e) = expr {
             self.exprs[e].push(Read { reader, cell, open });
             out.append(&mut inner);
-            return gives(t, result.1, out);
+            return t;
         }
         let to = s.types.unknown();
-        let id = s.join(at(i), v.ty, &[reader], result.0, on.ty, to);
+        let id = s.join(at(i), v.ty, &[reader], result, on.ty, to);
         if let Open::Fed { join, .. } = &mut self.open[open as usize] {
             *join = id;
         }
-        let t = gives(t, result.1, &mut inner).unwrap_or_else(|| read(y, takes));
         let step = function(Kept::Shares, vec![on.var], close(inner, Some(t)), ty(on.ty));
-        let t = self.later(Open::Join { id, of: v.var, step, passes: result.1 }, to);
-        gives(t, result.1, out)
+        self.later(Open::Join { id, of: v.var, step }, to)
     }
 
     /// A value for a `TYPE...` parameter whose values each have a type of their own.
@@ -1294,7 +1339,6 @@ impl<'a> Judge<'a> {
         if left.is_empty() {
             return applied(f, all, r).from(i);
         }
-        let t = self.feed(s, i, v, left, false, (r, false), on, feed_cell(p), out, all, |_, all| applied(f, all, r).from(i));
-        t.expect("a value")
+        self.feed(s, i, v, left, false, r, on, feed_cell(p), out, all, |_, all| applied(f, all, r).from(i))
     }
 }

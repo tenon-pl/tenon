@@ -304,13 +304,13 @@ t |> show
 # expect error: 5:8: add takes n:num; here it gets a text: (add k:num n:num) num
 
 # ---
-# 3.1 A case without the value to take apart and a def without a result are junction sites.
+# 3.1 A case without the value to take apart is a junction site; a def without a result is none.
 (import imports.flow)
 (def (inc n:num) n + 1)
 (def (say n:num) (print n))
 xs = (list.concat (list.one 1) (list.one 2))
 (print ((list.one (list.index 0 xs)) |> (case some inc none 0)))
-xs |> say
+xs |> (list.map (id |> say))
 
 # expect stderr: [2]
 # expect stderr: 1

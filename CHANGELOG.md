@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changes that break programs
+
+- A step without a result, such as `print`, `assert` or a `def` whose body gives no value, takes the value before it as if it was written there: `v |> (p a)` is `(p a v)`, through at most one `@convert` and no `@junction`. So `3 |> (p a)` needs no junction definition, and a list goes in whole where it went element by element through a junction such as `map`: write `xs |> (list.map (id |> p))`.
+
 ### New in std
 
 - `std.text` has `hex` and `bin`, which write an integer of any type in hexadecimal and binary, without a prefix and with `-` before a negative one; `(hex (u8 x))` shows the bits.

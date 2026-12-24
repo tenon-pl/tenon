@@ -1035,7 +1035,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # writes l [1, 2] 3, 
 
 **`show`**
 
-- The `num` impl writes decimal (the largest number writes `18446744073709551615`).
+- The `num` impl writes decimal, `-` before a negative number (the largest number writes `9223372036854775807`).
 - Those of the other integer types write decimal without a suffix.
 - A tuple's is given by the language's rules and written `(a, b, ...)`.
 - `f64` reads back as a float literal:

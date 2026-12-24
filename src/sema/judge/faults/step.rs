@@ -34,7 +34,8 @@ impl<'a> Faults<'_, 'a> {
         (format!("in {name}: {}", listed(each, ", ")), String::new())
     }
 
-    /// The step `n` is given a value of type `from` that no junction hands it.
+    /// The step `n` is given a value of type `from` that does not go to it: no junction hands it over, or, where
+    /// the step has no result, it is of another type.
     pub(super) fn step(&mut self, n: &Node<'a>, from: T, readers: &[Reader]) -> String {
         // An unknown value is of the type its step takes.
         let from = match (readers, self.ty(from)) {
@@ -70,7 +71,8 @@ impl<'a> Faults<'_, 'a> {
             as_is &= !self.s.types.barred(from, r.takes) && if r.equal { unifiable(&g, &t) } else { fits(&g, &t) };
         }
         let untyped = self.untyped(n.i, n.p).filter(|x| self.text.read(x));
-        if as_is && !g.no_result() {
+        let as_written = self.no_result(n);
+        if as_is && !as_written && !g.no_result() {
             let role = self.text.own(n.i).is_some_and(|o| o.def.what.starts_with("def @junction") || o.def.what.starts_with("def @convert"));
             return match (untyped, role) {
                 (Some(x), _) => {
@@ -84,7 +86,7 @@ impl<'a> Faults<'_, 'a> {
                 }
             };
         }
-        let none = match (readers, !g.no_result() && self.roles.junctions.is_empty()) {
+        let none = match (readers, !as_written && !g.no_result() && self.roles.junctions.is_empty()) {
             (_, true) => " (no @junction here hands a step the value before it)",
             ([_], false) => "",
             _ => ", which no @junction makes a value that goes to all of them",

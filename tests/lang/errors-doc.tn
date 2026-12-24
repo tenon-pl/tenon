@@ -467,12 +467,6 @@ x = (3 |> g)
 # expect error: 2:6: h takes m:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
-(def (say n:num) (print n))
-3 |> say
-
-# expect error: 2:6: say takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
-
-# ---
 (type t <q | r>)
 q |> (case q 1 r 2)
 

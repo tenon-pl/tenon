@@ -25,15 +25,15 @@ xs = [1, 2]
 <a id="model"></a>
 ## 0. The evaluation model
 
-Functions have only parameters; a pipeline handles only two things: the output of a step, and how it fills the missing parameters of the next step through a junction.
+Functions have only parameters; a pipeline handles only two things: the output of a step, and how it fills the missing parameters of the next step: through a junction, or as if written there where that step has no result.
 
 1. Running a step means evaluating it.
 2. Something that is already a value evaluates to itself and does nothing: constants, bound variables and function values.
 3. A parameter of function type gets a function value: the body of a function or a constant, evaluated only each time it is called, or the function that what is written gives, evaluated once like any argument ([Function definitions](functions.md#three-cases) section 2.2).
-4. A call is evaluated when all its parameters have values: the written arguments, and the missing parameters filled from the previous step's output through a junction (section 3). Side effects (`print`) happen only then.
+4. A call is evaluated when all its parameters have values: the written arguments, and the missing parameters filled from the previous step's output (section 3). Side effects (`print`) happen only then.
 5. The name of a function (`def`, builtin function, function variable, function parameter) is a call, with or without parentheses.
    - Parentheses only serve to write arguments: `f` and `(f)` are the same call, and `(f x)` is a call with `x` written.
-   - The value of a call: the previous step's output fills the missing parameters through a junction (section 3), and one no junction can hand over is an error (section 2); where no value comes from a step before, the call is a function value of the missing parameters (section 8).
+   - The value of a call: the previous step's output fills the missing parameters through a junction (section 3), and one no junction can hand over is an error (section 2); a call without a result takes it as if it was written there (section 2); where no value comes from a step before, the call is a function value of the missing parameters (section 8).
 
 <details>
 <summary>Examples</summary>
@@ -183,6 +183,8 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
   2 |> (print "a") |> k = 5 |> (assert (k > 0) "positive") |> (add k)   # writes a, gives 7
   ```
 
+- **What a call with no result lacks is filled as if the value was written there**: for a function `p` with no result, `v |> (p a)` is `(p a v)`. The value goes in as it is, or through at most one `@convert` where the types do not match (section 3.3), never through a `@junction`; so this works in a program without junctions, and a list goes in whole. To run it on each element write `xs |> (list.map (id |> p))`. The value passed on is the one received, not the converted one.
+
 - **Reading the previous step's output**: a step reads it when somewhere in it there is a call without its last argument, such as `inc` in `(print "n" inc)`. A step that does not read it, written after `|>`, passes its own value on and the value of the step before is dropped: `1 |> 2` gives 2. The check warns when the dropped value was never read.
 - **Parentheses are not special**: a pipeline in parentheses is one step, giving the value its last step gives or passes on, wherever it is written.
 - **When no junction can hand the value over**, it is an error at the next step, whatever comes after it: `"x" |> (add 1)`, `"x" |> (add 1) |> 2`.
@@ -217,7 +219,7 @@ Each step of a pipeline `a |> b |> c` is evaluated in turn, and what passes betw
 **Steps with no value**
 
 - Assignment includes `(a, b) = ...` ([Values, types and pipelines](pipeline.md#pipeline) section 6); functions with no result are those of [Function definitions](functions.md#def) section 1; the statements of a module read in by `(import ...)` form a sequence of their own (section 6).
-- Their own missing parameters are filled from the received value through a junction as usual: after `(def (say n:num) (print n))`, `3 |> say` writes 3 and passes on 3. Several are filled by a tuple, as for any function (section 3.1), which is the value passed on: `(1 == 1, "a") |> assert` is `(assert (1 == 1) "a")` and gives `(1, a)`.
+- Their own missing parameters are filled from the received value as if it was written there: after `(def (say n:num) (print n))`, `3 |> say` writes 3 and passes on 3. After `(def @convert (one x) (list.one x))` and `(def (all l:[num]) (print l))`, `3 |> all` is `(all 3)`: it writes `[3]` and passes on 3. Several are filled by a tuple, as for any function (section 3.1), which is the value passed on: `(1 == 1, "a") |> assert` is `(assert (1 == 1) "a")` and gives `(1, a)`.
 - This is only a pipeline rule; the function does not get an extra parameter from it.
 
 **Parentheses**
@@ -284,16 +286,17 @@ t |> show                         # "7"
 <a id="junctions"></a>
 ## 3. Junction rules: how @junction and @convert are chosen
 
-The core has no built-in way of handing a step's value to the next step; only `@junction` and `@convert` definitions give one ([Function definitions](functions.md#junction-defs) section 10).
+The core has no built-in way of handing a step's value to a next step that gives a result; only `@junction` and `@convert` definitions give one ([Function definitions](functions.md#junction-defs) section 10).
 
 Three principles:
 
 1. **No built-in or preset junctions**: neither the core nor std's modules (`std.opt`, `std.list`, `std.pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
 2. **Every junction is decided uniquely at check time**: which definition is used and whether a conversion is used are both decided before the run. When they cannot be told apart (several are equally specific, or it depends on a type not yet decided) it is a check error; nothing is chosen at runtime.
-3. **With no junction definitions, no value is handed on**:
+3. **With no junction definitions, no value is handed to a step that gives a result**:
    - each step is evaluated on its own, and the pipeline's value is the value of the last step;
    - a step that reads no value (`5 |> (inc 1)`) drops the one before it, with a warning (section 2);
-   - a step that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... but no @junction here hands it on: ...`.
+   - a step with a result that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... but no @junction here hands it on: ...`;
+   - a step with no result needs no junction, with or without such definitions: `5 |> print`, `5 |> (print "a") |> print` (section 2).
 
 A definition counts in its own module, and with `@export` in the modules that open it ([Names and modules](modules.md#import) section 3). So a set of junctions can stand in one file that the others import.
 
@@ -302,7 +305,7 @@ A program's own junctions can also make a pipeline skip the steps after the firs
 <a id="junction-site"></a>
 ### 3.1 Junction sites
 
-A **junction site** is a place where the previous step's output is handed to a call:
+A **junction site** is a place where the previous step's output is handed to a call that gives a result:
 
 - each call in a step without its last argument (at the outermost level, or nested in an argument or in a step in parentheses; except those in function-type positions) is a junction site of its own;
 - when a step is a reading expression, the whole expression (section 3.4).
@@ -311,12 +314,11 @@ A **junction site** is a place where the previous step's output is handed to a c
 <details>
 <summary>Details</summary>
 
-- A `def` with no result and a `case` with the value to take apart not written are junction sites too: the value is handed to it through a junction, and then the core passes the received value on (section 2).
-- `print` with no argument written (its last parameter is `TYPE...`) takes the previous step's value as it is (section 8): `xs |> print` writes the whole list.
+- A `case` with the value to take apart not written is a junction site too, where its branches give a value.
 
 **Not junctions**
 
-- Assignment, `print`, `assert` and calls with no result pass the received value on; the core does this as part of the sequence, and it is not a junction.
+- Assignment, `print`, `assert` and calls with no result take the received value and pass it on without a junction (section 2); the core does this as part of the sequence. A call with a result in an argument of theirs is a junction site of its own: `inc` in `xs |> (print inc)`.
 - An `@inline` call is fed as a call of any `def` is; the junctions in its body are chosen once, at the definition ([Function definitions](functions.md#inline) section 4).
 - A bare function name in a function-type position is a function value, not a junction site (section 4).
 
@@ -727,13 +729,13 @@ inc              # num->num: a session writes a function value as its type
 
 ```tenon
 1 |> print         # writes 1, gives 1: same as 1 |> (print), passes on 1
-# assert is missing c and msg, needs (num, text), 1 does not fit
+# assert is missing c and msg, takes (num, text), and 1 is none
 1 |> assert        # error: assert takes (c:num, msg:text); here it gets a num: ...
 # print is filled by 1 and evaluated, no result
 1 |> (id print)    # error: print gives no value, where id takes x:a
 ```
 
-- At evaluation, junctions apply as usual by section 3: in `xs |> (print inc)`, `inc` gets a list, goes through `map`, and writes `[2, 3]`.
+- Arguments written are read by section 3 as usual: in `xs |> (print inc)`, `inc` gets a list, goes through `map`, and writes `[2, 3]`.
 
 **When a bare function cannot be evaluated**
 
@@ -1121,7 +1123,7 @@ This section takes one set of definitions through each rule of sections 0–8.
 l = [1, 2]
 ```
 
-**No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step that reads the value before it is an error. This block is shown, not run: the examples of this page run with the junctions above.
+**No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step with a result that reads the value before it is an error. This block is shown, not run: the examples of this page run with the junctions above.
 
 ```text
 5 |> (inc 1) |> (inc 2)    # 3, two warnings: (inc 1) and (inc 2) do not read the previous step's output

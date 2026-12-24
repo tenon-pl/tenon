@@ -37,7 +37,7 @@ g
 # expect warning: (def (inc n) ...) is never used: it runs only where a later item calls it
 
 # ---
-# A tuple fills several parameters, through a junction and one @convert too.
+# A tuple fills several parameters, through one @convert too.
 (import imports.flow)
 (def @convert (pair n:num) (n, "p"))
 (def @inline (check c:num m:text) (print "check" c m))
@@ -46,10 +46,10 @@ g
 "b" |> (check 1) |> print
 (2, "c") |> (check3 1) |> print
 (2, 3, "d") |> check3 |> print
-(list.one (1, "e")) |> check |> print
+(list.one (1, "e")) |> (list.map (id |> check)) |> print
 xs = (list.concat (list.one 4) (list.one 5))
 (def @inline (num_of n:num) (print "num_of" n))
-xs |> num_of |> print
+xs |> (list.map (id |> num_of)) |> print
 6 |> check |> print
 
 # expect stderr: check 1 a
@@ -95,7 +95,8 @@ xs |> num_of |> print
 (def @inline (isay x) (print x))
 3 |> isay
 
-# expect error: 2:6: isay takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect stderr: 3
+# expect value: 3
 
 # ---
 (import imports.flow)

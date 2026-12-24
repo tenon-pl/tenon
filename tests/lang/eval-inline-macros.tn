@@ -302,11 +302,11 @@ xs = (list.concat (list.one 2) (list.one 5))
 # expect value: 6
 
 # ---
-# A list: dbl reads it through map, as where the call is written; given to list.map, each element.
+# Without a result it takes no list through map: given to list.map, it runs on each element.
 (import imports.flow)
 (def (dbl n:num) n * 2)
 (def @inline (show2 k) (print dbl k))
-(list.concat (list.one 2) (list.one 5)) |> (show2 7) |> (list.map (show2 0))
+(list.concat (list.one 2) (list.one 5)) |> (list.map (show2 7)) |> (list.map (show2 0))
 
 # expect stderr: 4 7
 # expect stderr: 10 7

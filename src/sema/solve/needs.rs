@@ -81,6 +81,10 @@ impl Solver {
                         [one] => *one,
                         all => t.tuple(all),
                     };
+                    if c.nothing {
+                        tell.goes(t, b, takes, lacked.len() == 1 && c.plain[first]);
+                        return missing(t);
+                    }
                     if joined {
                         if t.is_open(b) {
                             return missing(t);
