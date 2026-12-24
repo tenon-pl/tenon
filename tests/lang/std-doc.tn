@@ -385,6 +385,15 @@ l |> (print inc)
 # expect stderr: ff 110 -10 f0 0xbeef
 
 # ---
+# 8. fixed.
+(import @qualified std.text)
+(print (text.fixed 2 3.14159) (text.fixed 2 1.5) (text.fixed 0 2.5) (text.fixed 1 (-0.25)) (text.fixed 2 (f64 3)))
+(print (text.fixed 1 0.25) (text.fixed 2 1.005) (text.fixed 1 (-0.01)))
+
+# expect stderr: 3.14 1.50 3 -0.3 3.00
+# expect stderr: 0.3 1.00 -0.0
+
+# ---
 # 5. Bits.
 (print (6 & 3) (6 | 3) (6 ^ 3) ~6 (1 << 4) (-16 >> 2) ~0xf0u8)
 (print (6 & 1 == 0) (1 | 2 << 2) (2 && 1) (2 & 1))

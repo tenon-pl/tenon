@@ -136,9 +136,85 @@ pub fn bin<A, B: Bitwise<A>, N: Number<A>>(cx: &Cx, _: &B, n: &N, x: A) -> Resul
     Ok(format!("{sign}{magnitude:b}").into())
 }
 
+/// The most digits after the point an `f64` has in decimal.
+const F64_DIGITS: usize = 1074;
+
+/// Rust's `{:.N}` rounds the exact value, but halves to even; `round` takes them away from 0.
+pub fn fixed(digits: i64, x: f64) -> Arc<str> {
+    if !x.is_finite() {
+        return super::float::show(x);
+    }
+    let digits = usize::try_from(digits.max(0)).unwrap_or(usize::MAX);
+    let exact = digits.min(F64_DIGITS);
+    let mut shown = format!("{x:.exact$}");
+    if is_half(exact, x) && format!("{x:.0$}", exact + 1).starts_with(&shown) {
+        // Rounded toward 0 to an even last digit, so one more never carries.
+        let last = shown.pop().map_or('1', |c| (c as u8 + 1) as char);
+        shown.push(last);
+    }
+    match digits - exact {
+        0 => shown.into(),
+        zeros => [&*shown, &*repeat(i64::try_from(zeros).unwrap_or(i64::MAX), "0")].concat().into(),
+    }
+}
+
+/// Whether `x` lies halfway between two numbers of `digits` decimals: its last binary digit after the
+/// point is then the one at `digits + 1`. Two factors, since 2^(digits + 1) may be past `f64`.
+fn is_half(digits: usize, x: f64) -> bool {
+    let places = digits as i32 + 1;
+    let first = places / 2;
+    (x.abs() * 2f64.powi(first) * 2f64.powi(places - first)) % 2.0 == 1.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `x`'s exact decimal text cut at `digits`, one added to the last where the rest is a half or more.
+    fn rounded(digits: usize, x: f64) -> String {
+        let exact = format!("{:.1080}", x.abs());
+        let point = exact.find('.').unwrap();
+        let mut kept: Vec<u8> = exact.bytes().filter(|b| *b != b'.').take(point + digits).collect();
+        if exact.as_bytes()[point + 1 + digits] >= b'5' {
+            let nines = kept.iter().rev().take_while(|b| **b == b'9').count();
+            let at = kept.len() - nines;
+            kept[at..].fill(b'0');
+            match at {
+                0 => kept.insert(0, b'1'),
+                _ => kept[at - 1] += 1,
+            }
+        }
+        let mut out = String::from_utf8(kept).unwrap();
+        if digits > 0 {
+            out.insert(out.len() - digits, '.');
+        }
+        if x.is_sign_negative() { format!("-{out}") } else { out }
+    }
+
+    #[test]
+    fn fixed_rounds_the_exact_value_halves_away_from_0() {
+        let mut xs = vec![0.0, 5e-324, 2.2250738585072014e-308, f64::MAX, 9.995, 0.35, 1.005, 4503599627370495.5];
+        xs.extend((0..4000).map(|i| i as f64 / 64.0));
+        xs.extend((0..4000).map(|i| i as f64 / 1000.0));
+        let mut bits = 1u64;
+        for _ in 0..2000 {
+            bits = bits.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            xs.push(f64::from_bits(bits));
+        }
+        for x in xs.into_iter().filter(|x| x.is_finite()) {
+            for digits in [0, 1, 2, 3, 5, 17, 1073, 1074] {
+                assert_eq!(&*fixed(digits as i64, x), rounded(digits, x), "{digits} {x:?}");
+                assert_eq!(&*fixed(digits as i64, -x), rounded(digits, -x), "{digits} -{x:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fixed_pads_past_the_digits_of_an_f64() {
+        let t = fixed(70000, -0.5);
+        assert_eq!(t.len(), 70003);
+        assert!(t.starts_with("-0.5") && t[4..].bytes().all(|b| b == b'0'));
+    }
 
     fn texts(l: &List<Arc<str>>) -> Vec<&str> {
         l.iter().map(|t| &**t).collect()

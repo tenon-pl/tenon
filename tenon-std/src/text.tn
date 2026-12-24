@@ -71,3 +71,7 @@
 
 # The integer x in binary, without a prefix, - before a negative one.
 (extern @pure (bin x:a) text where a: bitwise + number)
+
+# x in decimal with digits digits after the point, none and no point for digits below 1; its exact value
+# rounded, halves away from 0; inf, -inf, nan.
+(extern @pure (fixed digits:num x:f64) text)

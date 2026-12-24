@@ -5,6 +5,7 @@
 ### New in std
 
 - `std.text` has `hex` and `bin`, which write an integer of any type in hexadecimal and binary, without a prefix and with `-` before a negative one; `(hex (u8 x))` shows the bits.
+- `std.text` has `fixed`, which writes an `f64` with a given number of digits after the point, halves rounded away from 0.
 
 ### Changes that break Rust and Python hosts and libraries
 
