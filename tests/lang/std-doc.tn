@@ -378,6 +378,13 @@ l |> (print inc)
 # expect stderr: 4.2 1000.0 none
 
 # ---
+# 8. hex and bin.
+(import @qualified std.text)
+(print (text.hex 255) (text.bin 6) (text.hex (-16)) (text.hex (u8 (-16))) ("0x" + (text.hex 48879)))
+
+# expect stderr: ff 110 -10 f0 0xbeef
+
+# ---
 # 5. Bits.
 (print (6 & 3) (6 | 3) (6 ^ 3) ~6 (1 << 4) (-16 >> 2) ~0xf0u8)
 (print (6 & 1 == 0) (1 | 2 << 2) (2 && 1) (2 & 1))

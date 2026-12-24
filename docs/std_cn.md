@@ -1119,7 +1119,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 <a id="text"></a>
 ## 8. 模块 std.text
 
-拆开文本、把文本接起来。
+拆开文本、把文本接起来，把数写成十六进制、二进制。
 
 - 类型 `text`、它的字面量、`+`、`==`、`<` 和 `show` 在 `io` 里（第 6 节），每个程序都看得见。
 - 这个模块和 `f64` 一样没有库打开（第 7 节）：程序写 `(import std.text)`，或写 `(import @qualified std.text)` 后用全名。写 `(import std.text)` 时也看得见 `list.length`，单独的 `length` 是哪个由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(length "abc")` 是 `text.length`，`(length [1])` 是 `list.length`。
@@ -1145,6 +1145,8 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 (extern @pure (text.repeat n:num s:text) text)
 (extern @pure (text.parse s:text) num?)
 (extern @pure (text.parse_f64 s:text) f64?)
+(extern @pure (text.hex x:a) text where a: bitwise + number)
+(extern @pure (text.bin x:a) text where a: bitwise + number)
 ```
 
 | 函数 | 含义 |
@@ -1165,6 +1167,7 @@ l |> (print "l" l (show 3)) |> (assert (any 1) "empty")    # 写出 l [1, 2] 3�
 | `(repeat N)` | 文本一个接一个写 `N` 遍；`N` 小于 1 时是 `""` |
 | `parse` | 文本用十进制写出的 `num`，数字前有没有 `+` 或 `-` 都行，给出 `num?`：别的文本（空格、小数点、`0x`、`_`）和超出 `num` 范围的数是 none |
 | `parse_f64` | 最接近文本用十进制写出的数的 `f64`，有没有符号、小数点、指数都行（`"2"`、`"-1.5e3"`、`".5"`），或者不分大小写的 `inf`、`infinity`、`nan`，给出 `f64?`：别的文本（空格、`_`、后缀）是 none。超出最大的 `f64` 的数给出无穷。`show` 给 `f64` 写出的每个文本都读回同一个值 |
+| `hex`、`bin` | 任何整数类型的数的十六进制（小写）、二进制写法，不带前缀，前面不补零：`(hex 255)` 是 `"ff"`，`(bin 6)` 是 `"110"`，0 都写成 `"0"`。负数前面带 `-`：`(hex (-16))` 是 `"-10"` |
 
 ```tenon
 (import @qualified std.text)
@@ -1176,10 +1179,12 @@ s = "name: 中文"
 (print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))   # 写出 AB a a;b ---
 (print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))   # 写出 42 none 1 0
 (print (text.parse_f64 "4.2") (text.parse_f64 "1e3") (text.parse_f64 "4,2"))   # 写出 4.2 1000.0 none
+(print (text.hex 255) (text.bin 6) (text.hex (-16)) (text.hex (u8 (-16))) ("0x" + (text.hex 48879)))   # 写出 ff 110 -10 f0 0xbeef
 ```
 
 - `length`、`find`、`slice` 都从头走过文本，花费随文本的长度增长。
 - 文本的 `reverse`、`take`、`drop`、`slice`、`find`、`contains`、`starts_with`、`ends_with` 和 `list` 的并存；由类型选（《[求值](evaluation_cn.md#by-types)》 第 3.7 节）：`(contains "b" "abc")` 是 `text.contains`，`(contains "b" ["a", "b"])` 是 `list.contains`，`(take 2 "abc")` 是 `text.take`。没写 `(import std.text)` 时只有 `list` 的。没写类型的参数只由这样的函数收时，`def` 要写出它的类型：写了 `(import std.text)` 后 `(def (first2 s) (take 2 s))` 报错。
+- `hex`、`bin` 收有 `bitwise` 和 `number` 的类型（第 5 节），也就是整数：`(hex 1.5)` 报错。只有有符号的类型会写出 `-`，所以先转换成无符号的类型，写出的就是负数的各位（补码），位宽是那个类型的：`(hex (u8 (-16)))` 是 `"f0"`，`(hex (u64 (-16)))` 是 `"fffffffffffffff0"`。
 - 比内存能装的还长的 `repeat` 会用尽内存，这结束进程，同 `list.range`（第 3 节）。
 
 <details>

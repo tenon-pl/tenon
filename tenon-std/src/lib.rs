@@ -220,6 +220,8 @@ pub fn library() -> Library {
     l.typed("text.repeat", named!(text::repeat));
     l.typed("text.parse", named!(text::parse));
     l.typed("text.parse_f64", named!(text::parse_f64));
+    l.typed("text.hex", named!(text::hex::<Value, RunDict, RunDict>));
+    l.typed("text.bin", named!(text::bin::<Value, RunDict, RunDict>));
     l.typed("num.if", named!(pipe::if_then::<Value, RunCond<Value>>));
     l.typed("io.(eq text).==", named!(num::eq_text));
     l.typed("num.(eq [a]).==", named!(num::eq_list::<Value, RunDict>));

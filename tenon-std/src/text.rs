@@ -1,7 +1,9 @@
 //! The Rust of the module `text`.
 
 use super::List;
+use super::num::{Bitwise, Number, SIGNED};
 use std::sync::Arc;
+use tenon_lang::{Cx, Error};
 
 pub fn length(s: &str) -> i64 {
     s.chars().count() as i64
@@ -110,6 +112,28 @@ pub fn parse(s: &str) -> Option<i64> {
 /// A decimal number with or without a sign, a point and an exponent, or `inf`, `infinity` or `nan`.
 pub fn parse_f64(s: &str) -> Option<f64> {
     s.parse().ok()
+}
+
+/// `-` for a negative integer, else "", and its magnitude.
+#[inline]
+fn sign_magnitude<A, N: Number<A>>(cx: &Cx, n: &N, x: &A) -> Result<(&'static str, u64), Error> {
+    let bits = n.bits(cx, x)?;
+    Ok(match bits < 0 && n.kind(cx, x)? == SIGNED {
+        true => ("-", bits.unsigned_abs()),
+        false => ("", bits as u64),
+    })
+}
+
+/// `bitwise` keeps floats out.
+pub fn hex<A, B: Bitwise<A>, N: Number<A>>(cx: &Cx, _: &B, n: &N, x: A) -> Result<Arc<str>, Error> {
+    let (sign, magnitude) = sign_magnitude(cx, n, &x)?;
+    Ok(format!("{sign}{magnitude:x}").into())
+}
+
+/// `bitwise` keeps floats out.
+pub fn bin<A, B: Bitwise<A>, N: Number<A>>(cx: &Cx, _: &B, n: &N, x: A) -> Result<Arc<str>, Error> {
+    let (sign, magnitude) = sign_magnitude(cx, n, &x)?;
+    Ok(format!("{sign}{magnitude:b}").into())
 }
 
 #[cfg(test)]

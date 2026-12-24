@@ -1119,7 +1119,7 @@ Rounding floats to integer values, roots, `exp` and logarithms.
 <a id="text"></a>
 ## 8. Module std.text
 
-Taking texts apart and joining them.
+Taking texts apart, joining them, and writing numbers in hexadecimal and binary.
 
 - The type `text`, its literals, `+`, `==`, `<` and `show` are in `io` (section 6), visible to every program.
 - This module is opened by no library, as `f64` (section 7): a program writes `(import std.text)`, or `(import @qualified std.text)` and then full names. With `(import std.text)`, `list.length` is visible too, and the types choose which `length` alone is ([Evaluation](evaluation.md#by-types) section 3.7): `(length "abc")` is `text.length`, `(length [1])` is `list.length`.
@@ -1145,6 +1145,8 @@ Taking texts apart and joining them.
 (extern @pure (text.repeat n:num s:text) text)
 (extern @pure (text.parse s:text) num?)
 (extern @pure (text.parse_f64 s:text) f64?)
+(extern @pure (text.hex x:a) text where a: bitwise + number)
+(extern @pure (text.bin x:a) text where a: bitwise + number)
 ```
 
 | Function | Meaning |
@@ -1165,6 +1167,7 @@ Taking texts apart and joining them.
 | `(repeat N)` | The text `N` times one after another; `""` for `N` below 1 |
 | `parse` | The `num` the text writes in decimal, with `+` or `-` before the digits or not, giving `num?`: none for any other text (spaces, a point, `0x`, `_`) and for a number past `num`'s range |
 | `parse_f64` | The `f64` nearest to the number the text writes in decimal, with a sign, a point and an exponent or without (`"2"`, `"-1.5e3"`, `".5"`), or `inf`, `infinity` or `nan` in any case, giving `f64?`: none for any other text (spaces, `_`, a suffix). A number past the largest `f64` gives an infinity. Every text `show` writes of an `f64` reads back as the same value |
+| `hex`, `bin` | An integer of any type in hexadecimal (lower case) or binary, without a prefix and without zeros before it: `(hex 255)` is `"ff"`, `(bin 6)` is `"110"`, both give `"0"` for 0. A negative number has `-` before it: `(hex (-16))` is `"-10"` |
 
 ```tenon
 (import @qualified std.text)
@@ -1176,10 +1179,12 @@ s = "name: 中文"
 (print (text.upper "ab") (text.trim "  a  ") (text.replace "," ";" "a,b") (text.repeat 3 "-"))   # writes AB a a;b ---
 (print (text.parse "42") (text.parse "4.2") (text.starts_with "a" "ab") (text.contains "x" "ab"))   # writes 42 none 1 0
 (print (text.parse_f64 "4.2") (text.parse_f64 "1e3") (text.parse_f64 "4,2"))   # writes 4.2 1000.0 none
+(print (text.hex 255) (text.bin 6) (text.hex (-16)) (text.hex (u8 (-16))) ("0x" + (text.hex 48879)))   # writes ff 110 -10 f0 0xbeef
 ```
 
 - `length`, `find` and `slice` go through the text from its start, so each takes time in its length.
 - `reverse`, `take`, `drop`, `slice`, `find`, `contains`, `starts_with` and `ends_with` of texts stand beside those of `list`; the types choose ([Evaluation](evaluation.md#by-types) section 3.7): `(contains "b" "abc")` is `text.contains`, `(contains "b" ["a", "b"])` `list.contains`, `(take 2 "abc")` `text.take`. Without `(import std.text)` only `list`'s are there. A `def` whose parameter of no written type only such a function takes asks for its type: `(def (first2 s) (take 2 s))` is an error after `(import std.text)`.
+- `hex` and `bin` take the types with `bitwise` and `number` (section 5), the integers: `(hex 1.5)` is an error. Only a type with a sign gives a `-`, so a conversion to one without shows the bits of a negative number, two's complement, in the width of that type: `(hex (u8 (-16)))` is `"f0"`, `(hex (u64 (-16)))` is `"fffffffffffffff0"`.
 - A `repeat` longer than memory holds runs out of memory, which ends the process, as for `list.range` (section 3).
 
 <details>

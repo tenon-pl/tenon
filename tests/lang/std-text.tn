@@ -206,3 +206,54 @@ xs |> (list.map back)
 (print (parse_f64 1.5))
 
 # expect error: 2:19: parse_f64 takes s:text; 1.5 gives f64, not a text
+
+# ---
+# hex and bin write an integer without a prefix or zeros before it, - before a negative one.
+(import imports.flow)
+(import std.text)
+(print (hex 0) (hex 10) (hex 255) (hex 0xdeadbeef) (hex 9223372036854775807))
+(print (bin 0) (bin 1) (bin 6) (bin 255))
+(print (hex (-1)) (hex (-16)) (hex (-256)) (hex (-9223372036854775808)))
+(print (bin (-1)) (bin (-6)) ((bin (-9223372036854775808)) == "-1" + (repeat 63 "0")))
+-16 |> hex |> print
+[10, -11] |> (list.map hex)
+
+# expect stderr: 0 a ff deadbeef 7fffffffffffffff
+# expect stderr: 0 1 110 11111111
+# expect stderr: -1 -10 -100 -8000000000000000
+# expect stderr: -1 -110 1
+# expect stderr: -10
+# expect value: [a, -b]
+
+# ---
+# The type tells whether there is a sign: a type without one shows all its bits.
+(import std.text)
+(print (hex 200u8) (hex 0xffffu16) (hex 0xffffffffu32) (hex 0xffffffffffffffffu64) (hex 0x8000000000000000u64))
+(print (hex (-128i8)) (hex (-1i16)) (hex (-2147483648i32)) (hex 127i8))
+(print (hex (u8 (-16))) (hex (u16 (-16))) (hex (u32 (-16))) (hex (u64 (-16))) (hex (i8 200u8)))
+(print (bin 200u8) (bin (-128i8)) (bin (u8 (-6))) ((bin (u64 (-1))) == (repeat 64 "1")))
+
+# expect stderr: c8 ffff ffffffff ffffffffffffffff 8000000000000000
+# expect stderr: -80 -1 -80000000 7f
+# expect stderr: f0 fff0 fffffff0 fffffffffffffff0 -38
+# expect stderr: 11001000 -10000000 11111010 1
+
+# ---
+# A def passes the type on.
+(import std.text)
+(def (prefixed x) "0x" + (hex x))
+(print (prefixed 255) (prefixed 255u8) (prefixed (u64 (-1))))
+
+# expect stderr: 0xff 0xff 0xffffffffffffffff
+
+# ---
+(import std.text)
+(print (hex 1.5))
+
+# expect error: 2:9: hex: f64 has no bitwise
+
+# ---
+(import std.text)
+(print (bin "a"))
+
+# expect error: 2:9: bin: text has no bitwise

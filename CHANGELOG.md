@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New in std
+
+- `std.text` has `hex` and `bin`, which write an integer of any type in hexadecimal and binary, without a prefix and with `-` before a negative one; `(hex (u8 x))` shows the bits.
+
 ### Changes that break Rust and Python hosts and libraries
 
 - `testing::LangFiles` has a field `naive`: where it is false, `lang_files` does not run each program a second time with its code made `naively`.
