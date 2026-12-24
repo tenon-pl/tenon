@@ -90,7 +90,7 @@ k                                    # 10
 程序在自己的项之前先读它的库和序言，两者都来自宿主装上的库。
 
 - 每个程序先读入装好的库登记成每个程序都打开的模块，并打开它们（《[名字和模块](modules_cn.md#import)》 第 3 节）。这就是**序言**。
-- 装了 std 时是 std 的模块 `tenon-std/src/{opt,list,pipe,num,io}.tn`。它们声明内置函数，另外定义 `else` 和 `!= > >= && ||`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节、第 1 节）；不定义接点和转换（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
+- 装了 std 时是 std 的模块 `tenon-std/src/{opt,list,pipe,flow,num,io,result}.tn`。它们声明内置函数，另外定义 `else` 和 `!= > >= && ||`（《[表达式](expressions_cn.md#numeric-functions)》 第 3 节、第 1 节）；只定义一个接点，即 `std.flow` 的 `apply`，不定义转换（《[求值](evaluation_cn.md#junctions)》 第 3 节）。
 - 程序开头的导入（在它之前什么也没读）是这个程序的库。
 - 宿主是用这门语言的程序。它：
   - 登记自己的**库**：源文本里的模块、`extern` 声明、外部类型，和实现它们的 Rust 代码；

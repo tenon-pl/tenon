@@ -111,10 +111,10 @@ y = (some 1) |> y = 5 |> z:[num] = empty |> z = 6 |> (print o written inferred l
 
 # ---
 (import imports.flow)
-(def @convert (wrap x) (opt.some x))
+(import toy)
 (print (y = (some 2) |> y = 3 |> y))
 
-# expect error: 3:25: @convert some and wrap each turn num into num?: keep one
+# expect error: 3:25: @convert flow.some and toy.some each turn num into num?: keep one
 
 # ---
 # At most one conversion.

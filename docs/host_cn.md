@@ -102,7 +102,7 @@ pub fn library() -> Library {
 - **库名在它的每个模块名的最前面。**库 `toy` 的源 `sym` 是模块 `toy.sym`；和库同名的源就是库名本身，所以 `toy` 的源 `toy` 是模块 `toy`。库的代码在每个方法里都不写库名：`l.opens("sym")`、`l.typed("sym.size", ...)`。导入模块的源和程序写模块的整个名字（`(import toy.sym)`），写它的函数时带多少随意（`sym.size`，《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
 - `opens(name)`：每个程序都打开源 `name` 的模块，它必须是本库的一个源（`toy` 打开 `sym`）。登记的源不打开它没有导入的模块，本库自己的源也一样：每个源为用到的模块写 `(import M)`，std 的源也是（`(import std.num)`）（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - 源里的 `@junction` 或 `@convert` 带 `@export` 时，才在打开它的模块的程序和文件里、在导入它的登记的源里起作用（《[名字和模块](modules_cn.md#import)》 第 3 节）。只给自己的源用的就不写 `@export`，任何程序都不受影响。
-- 别的模块由程序 `(import MODULE)` 读入（`(import toy)`）。程序不能导入每个程序都打开的模块。
+- 别的模块由程序 `(import MODULE)` 读入（`(import toy)`）。每个程序都打开的模块不用导入；`(import @qualified MODULE)` 在一个文件里关掉它（《[名字和模块](modules_cn.md#import)》 第 3 节）。
 - `optional(name, about)`：说明模块 `库名.name` 属于另一个宿主可以不装的库，并用几个词说它是什么。装上的库都没有这个模块时，导入它的错误就这样说：`import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`，std 这样说明 `sys`。
 - 库名和源的名字都可以含 `.`（`std.sys`；`toy` 的源 `a.geo` 是 `toy.a.geo`），每一段都是名字，同 import 里写的一样。程序导入时，有同一个模块名的文件是错误；只和模块名的末尾同名的文件是另一个模块（`text.tn` 是 `text`，和 `std.text` 并存）。
 - 源声明的外部类型属于它的模块，在看得见这个模块别的名字的地方看得见（《[值、类型和管线](pipeline_cn.md#foreign)》 第 4 节）：要让每个程序不导入就能写的类型，宿主把它声明在自己打开的模块里（玩具宿主的 `sym`）。

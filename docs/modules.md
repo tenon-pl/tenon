@@ -64,6 +64,7 @@ Each function and each global variable belongs to a **module**, and its full nam
 | `std.opt` | the type definition `(type @written "_?" @rust Option @default else (opt a) <none \| some: a>)` (`X?` is how it is written; for `@default` see [Sum types, case and type definitions](sums.md#default) section 7) and its tags `none` and `some`; the `@inline` definition `else` | std (`tenon-std/src/opt.tn`, read first among std's sources) |
 | `std.list` | the foreign type `array` (`[X]` is how it is written), `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push`, and the literal item of `[a, b]` | std (`tenon-std/src/list.tn`) |
 | `std.pipe` | `id`, `union`, `first`, `same` | std (`tenon-std/src/pipe.tn`) |
+| `std.flow` | the `@junction` `apply`, which hands a step the value as it is | std (`tenon-std/src/flow.tn`) |
 | `std.num` | the foreign types `num`, `f64`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32` and `f32`, and the literal items of numbers; the traits `eq`, `ord`, `plus`, `arith` and their methods `==`, `<`, `<=`, `+`, `- * / %` and prefix `-`, the trait `bitwise` and its methods `& \| ^ << >>` and prefix `~`, and the trait `number`; `if`; the `@inline` definitions `!= > >= && \|\|`; the `extern`s `inf`, `nan`, `!`, `div`, the conversions named by the number types (`num`, `u8`, ..., `f32`) and those of suffixed literals (`u8_literal`, ...); the operator declaration items (operators are only written infix or prefix and are not called by name; with the module, write `a num.+ b`) | std (`tenon-std/src/num.tn`) |
 | `std.io` | the foreign type `text` and the literal item of strings with its conversion `of_literal`; `print`, `assert`, the trait `show` and its method `show` | std (`tenon-std/src/io.tn`) |
 | `std.result` | the type definition `(type @rust Result (result a e) <ok: a \| err: e>)` and its tags `ok` and `err`, `must`, `check` | std (`tenon-std/src/result.tn`) |
@@ -84,7 +85,8 @@ Each function and each global variable belongs to a **module**, and its full nam
 - The items of the imported source are read in at the place of the import: definitions are registered as usual, and top-level statements run there once (section 3.1). Within one program a source is imported only once; writing the import again only opens it here as well. Where it is open already, the import changes nothing, in a registered source too: a source sees the names of every module one of its imports opens, each once, with `@qualified` imports of it before or after.
 - An import reads the source in and opens it; with `@qualified` (`(import @qualified M)`) it only reads it in, and its names are then written with their module.
 - One source is one module, and the statement that defines a module's name decides it: a file's module is its path (`dir/io.tn` is module `dir.io`, and names itself `dir.io` too); a registered source's module is the name of its library and then its own (`std.text`, `toy.sym`), and the library's name alone for the source named as the library (`toy`); the program being run is module `program`.
-- Every program opens `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
+- Every program opens `std.opt`, `std.list`, `std.pipe`, `std.flow`, `std.num`, `std.io`, `std.result` and the modules the host declares open in every program; they need no `import`. A file a program imports opens the same.
+- **`(import @qualified M)` of a module every program opens closes it** in the source that writes it, and in no other: below it the names of `M`, its operators and its literals are not seen, and its junctions and conversions do not count in the whole text. So `(import @qualified std.flow)` leaves a file only the junctions it writes or imports. `(import M)` below opens it again, then as a module the source imports.
 - A registered source opens nothing it does not import: it sees only the modules it imports itself.
 - Opening applies only to the source that writes the `import`: the modules an imported file opens are not visible to the program that imports it.
 - A `@junction` or a `@convert` definition counts only in the module it stands in. With `@export` it counts also in every module that opens that one: by an `(import M)` of its own, or because every program opens it.
@@ -173,7 +175,8 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 
 - At a junction in module `M`, only these `@junction` and `@convert` definitions are used:
   - those of `M` itself, with `@export` or without;
-  - those with `@export` of the modules `M` opens: the ones its own text imports by `(import N)`, and the ones every program opens unless `M` is a registered source.
+  - those with `@export` of the modules `M` opens: the ones its own text imports by `(import N)`, and the ones every program opens and `M` does not close, unless `M` is a registered source.
+- Of two that fit a place equally well one of `M` itself goes first, then one of a module it imports, then one of a module every program opens ([Evaluation](evaluation.md#choosing) section 3.2).
 - So these do not count in `M`:
   - one without `@export` of another module. Every module may write its own `apply`, and no importer sees it;
   - one of a module that `M` imports only with `@qualified`. With `(import @qualified N)` and `(import N)` both in the text, in either order, `N` is opened and its exported ones count;
@@ -195,7 +198,8 @@ With `lib/a.tn` and `lib/b.tn`, where `a.tn` writes `(import lib.b)`: the paths 
 - `import std.sys: this host does not provide the module std.sys (files, standard input and arguments)`: a module of a library that this host leaves out ([How a host registers](host.md) section 2.1)
 - `import text: no source is registered as text, and there is no file text.tn; an import writes the whole name of a module: (import std.text)`; for a module every program opens `...; every program opens std.list`
 - `import x: no source is registered as x; a registered source imports only registered sources`
-- `import std.list: every program opens std.list`
+- `import std.list: every program opens std.list`: `(import std.list)` where the source has not closed it.
+- `def (g n) takes @junction flow.apply, and the import at prog.tn:5:1 closes std.flow: write that import before this item`: a function read before an import below it, since a statement above that import calls it.
 - `import std.f64: the source registered as std.f64 and the file std/f64.tn are both module std.f64`
 - `import lib.plain: the file lib/plain.tn is the source registered as plain`: a registered source's file under another name
 - `module program is read from the program and from program.tn`

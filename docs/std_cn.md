@@ -2,11 +2,11 @@
 
 另见：函数怎样接到管线里见《[求值](evaluation_cn.md)》；宿主怎样登记见《[宿主怎样登记](host_cn.md)》；宿主登记的库的函数见各库的文档。
 
-- 这些模块是 `std.opt`、`std.list`、`std.pipe`、`std.num`、`std.io`、`std.result`、`std.f64`、`std.text`、`std.dict`，合称 **std**。程序用这些名字导入它们，写它们的函数时省去 `std.`：`list.map`、`text.trim`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
-- 它们的声明写在 `tenon-std/src/{opt,list,pipe,num,io,result,f64,text,dict}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
+- 这些模块是 `std.opt`、`std.list`、`std.pipe`、`std.flow`、`std.num`、`std.io`、`std.result`、`std.f64`、`std.text`、`std.dict`，合称 **std**。程序用这些名字导入它们，写它们的函数时省去 `std.`：`list.map`、`text.trim`（《[名字和模块](modules_cn.md#lookup)》 第 4 节）。
+- 它们的声明写在 `tenon-std/src/{opt,list,pipe,flow,num,io,result,f64,text,dict}.tn` 里；Rust 代码在 `tenon-std/src/lib.rs` 和它的子模块里（crate `tenon-std` 的库 `std`，`tenon_std::library()`）。
 - 宿主把 std 同自己的库一起交给 `install`，一般放在第一个；核心不另加它（《[宿主怎样登记](host_cn.md#install)》 第 5 节）。
-- 它们的每个源都导入自己用到的模块（`(import std.num)`），同所有登记的源一样，互相导入不成环：`std.num` 什么都不导入，别的导入 `std.num`，`std.result` 还导入 `std.io`，`std.text`、`std.dict` 还导入 `std.io` 和 `std.list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
-- 装了它的程序都打开前六个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`std.f64`、`std.text`、`std.dict` 不打开：程序要写 `(import std.f64)` 或 `(import @qualified std.f64)`（第 7 到 9 节）。
+- 它们的每个源都导入自己用到的模块（`(import std.num)`），同所有登记的源一样，互相导入不成环：`std.num` 和 `std.flow` 什么都不导入，别的导入 `std.num`，`std.result` 还导入 `std.io`，`std.text`、`std.dict` 还导入 `std.io` 和 `std.list`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 装了它的程序都打开前七个（《[名字和模块](modules_cn.md#modules)》 第 2 节），所以程序写 `filter`、`index` 不用写模块。`std.f64`、`std.text`、`std.dict` 不打开：程序要写 `(import std.f64)` 或 `(import @qualified std.f64)`（第 7 到 9 节）。
 - crate `tenon-std` 里还有模块 `std.sys`（文件、标准输入、参数），它是单独的一个库，宿主可以装上，也可以不装（第 10 节）。
 - 签名照 `tenon repl` 的 `:browse` 的写法写（《[交互式会话](repl_cn.md)》）：全名，略去它在每个外部类型和函数前写的一行说明。
 - 函数怎样接到管线里（缺的参数、接点、单独写的函数名）是语言的一般规则（《[求值](evaluation_cn.md)》）；本文只写各函数做什么。
@@ -470,7 +470,7 @@ l |> (first (filter (id > 5)))                 # [1, 2]：没有分支给出不�
 - `list` 的 `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`。
 - `dict` 的 `(foreign @clone @rust tenon_std::Dict<$k, $v> (dict k v) obj)`，是映射，同列表一样是 `obj`（第 9 节）。
 - 数、浮点数和文本的值就是它们三个载体的值；列表是存着 std 的 `List<Value>` 的 `obj`，只有 std 读它、做它（`List::of_value`），std 的 `Foreign::same` 逐个元素比较。
-- std 不写接点：列表在接点上怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
+- std 不为列表写接点：`std.flow`（[见下](#flow)）的接点把列表整个交过去。列表的元素怎样交给下一步，由程序或库的 `@junction`、`@convert` 定义给出（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）。
 - `:browse` 先写模块的 `(foreign ...)` 项，不写 Rust 一侧的 `@rust`、`@clone`。
 
 **报错**（都是读登记的源时的错误）
@@ -702,6 +702,20 @@ l |> (concat [1]) |> distinct                 # [1, 2]
 l |> (union id (filter (id > 1)))                # [1, 2, 2]
 l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
+
+<a id="flow"></a>
+### 模块 std.flow
+
+`std.flow` 只有一个定义，是把值原样交给下一步的接点，每个程序都打开它：
+
+```text
+(def @export @junction (apply step x) (step x))   # (apply step:a->b x:a) b
+```
+
+- 所以不写接点的程序里 `3 |> inc` 就是 `(inc 3)`。它什么也不转换，也不逐个取列表的元素：`[1, 2] |> inc` 是错误，`[1, 2] |> (list.map inc)` 是 `[2, 3]`。
+- 程序自己写的或导入的接点，在两者谁也不比谁具体的地方先于它（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：有 `(def @junction (map step l) (list.map step l))` 时，`[1, 2] |> id` 走 `map`，`[1, 2] |> list.length` 走 `apply`，因为只有它合适。
+- 不想让值默认交过去的文件写 `(import @qualified std.flow)`（《[名字和模块](modules_cn.md#import)》 第 3 节）。
+- 每个程序都打开的两个模块同样近，所以宿主的库若让每个程序打开一个模块、它又导出同样类型的接点，没有关掉其中一个的程序就都报错：库不要再写自己的这一个。
 
 <a id="num"></a>
 ## 5. 模块 std.num

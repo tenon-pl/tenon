@@ -1,0 +1,2 @@
+# A module with a @convert to a pair of any value and a text.
+(def @export @convert (left x) (x, "left"))

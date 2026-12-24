@@ -107,7 +107,7 @@ list = 3
 (import imports.md_reads)
 (print (md_once (list.one 1)))
 
-# expect error: imports/md_reads.tn:4:29: def (md_once l): md_add2 takes n:num; here it gets [num]: (md_add2 n:num) num (no @junction here hands a step the value before it); @junction flow.map would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
+# expect error: imports/md_reads.tn:4:29: def (md_once l): md_add2 takes n:num; here it gets [num]: (md_add2 n:num) num; @junction flow.map would fit, but imports.flow is imported only with @qualified: write (import imports.flow)
 
 # ---
 # modules.md section 3: an @inline body takes the junctions of its own module, as that of any
@@ -123,7 +123,7 @@ list = 3
 (import imports.md_plain)
 (print (md_plain (list.one 1)))
 
-# expect error: imports/md_plain.tn:3:24: def (md_plain x): md_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: imports/md_plain.tn:4:24: def (md_plain x): md_inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # modules.md section 3: a function of another module redefined by its full name takes the

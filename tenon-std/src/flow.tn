@@ -1,0 +1,5 @@
+# The module std.flow: how a value goes to the next step where a program says nothing else (docs/std.md).
+# Every program opens it; one that imports it with @qualified does without.
+
+# The value as it is.
+(def @export @junction (apply step x) (step x))

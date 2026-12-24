@@ -147,6 +147,10 @@ f64 is the module std.f64
 > # A value as the list of it alone.
 > (def @convert (one x) (list.one x))
 > :i apply
+apply is a @junction definition of module std.flow
+# The value as it is.
+# @export @junction (apply step:a->b x:a) b
+(def @export @junction (apply step x) (step x))
 apply is a @junction definition of module tests.golden.fixtures.repl.lib
 # A module the sessions of the snapshots load.
 # @export @junction (apply step:a->b x:a) b

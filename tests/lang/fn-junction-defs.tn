@@ -58,19 +58,23 @@ xs = (list.concat (list.one 1) (list.one 2))
 # expect value: 1
 
 # ---
-# An imported @junction apply and the program's own of the same type.
+# An imported @junction apply and the program's own of the same type: its own is taken.
 (import imports.junction_apply)
-(def @junction (apply step x) (step x))
+(def @junction (apply step x) (print "own") |> (step x))
+(def (inc n:num) n + 1)
+3 |> inc
 
-# expect error: 3:1: @junction junction_apply.apply and program.apply both take a step a->b on a; keep one, or write (import @qualified imports.junction_apply) in program
+# expect stderr: own
+# expect value: 4
 
 # ---
 # A step inferred with two parameters does not fit at junction sites; the body hands a tuple.
+(import @qualified std.flow)
 (def @junction (two step x) (step x 1))
 (def (add k:num n:num) n + k)
 3 |> (add 1)
 
-# expect error: 4:6: add takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 5:6: add takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # No junction is chosen in a body: x |> step is an error there.

@@ -22,6 +22,11 @@ pub fn core() -> &'static [Sym] {
     crate::host::registry::installed().opened()
 }
 
+/// Whether the text of the module `m` opens what every program opens: a registered source does not.
+fn opens_core(m: Sym) -> bool {
+    crate::host::registry::installed().source(m).is_none()
+}
+
 /// The modules of a parse: the module whose text is read, the modules that text opened, every
 /// module read and where from, and which modules define each name that is not built in.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +59,8 @@ pub struct Space {
     /// Each import that opened a module: the module whose text writes it, the module, and the
     /// place of the import item (`at`).
     pub(crate) opened_at: Vec<(Sym, Sym, Place)>,
+    /// Each `@qualified` import of a module every program opens, which its text then does not open, as `opened_at`.
+    pub(crate) closed_at: Vec<(Sym, Sym, Place)>,
     /// The place of the item read, which the declarations before it are seen from; past every
     /// place outside a text read, which sees them all.
     pub(crate) at: Place,
@@ -78,6 +85,8 @@ pub(crate) struct Below {
     names: FastMap<Full, Place>,
     /// The modules an import opens, with its place: `Space::opened` is without those below the item read.
     opened: Vec<(Sym, Place)>,
+    /// The modules an import closes, with its place: `Space::opened` has those below the item read.
+    closed: Vec<(Sym, Place)>,
     /// How many modules were read before an import, with its place and that number after it.
     loaded: Vec<(usize, usize, Place)>,
 }
@@ -226,6 +235,7 @@ impl Default for Space {
             declared: Default::default(),
             literals: Default::default(),
             opened_at: Vec::new(),
+            closed_at: Vec::new(),
             at: (usize::MAX, 0),
             next_text: 0,
             held: FastMap::default(),
@@ -246,11 +256,11 @@ impl Space {
 
     /// Whether an item of the module `module` at `item_at` is seen in the module `m` where the
     /// item at `at` reads it: one of its own module before that item, another module's where an
-    /// import before it opened that module.
+    /// import before it opened that module, or none before it closed it.
     fn seen_from(&self, module: Sym, item_at: Place, m: Sym, at: Place) -> bool {
         match module == self.own {
             true => item_at < at,
-            false => module == m && self.opened_at.iter().filter(|(o, n, _)| *o == self.own && *n == m).all(|(_, _, p)| *p <= at),
+            false => module == m && self.closed_at.iter().any(|(o, n, p)| *o == self.own && *n == m && *p > at) || module == m && self.opened_at.iter().filter(|(o, n, _)| *o == self.own && *n == m).all(|(_, _, p)| *p <= at),
         }
     }
 
@@ -372,6 +382,31 @@ impl Space {
         Ok(())
     }
 
+    /// Whether the text read opens the module `o`, which every program opens, no more, or does so by an import.
+    pub(crate) fn closed(&self, o: Sym) -> bool {
+        self.closed_at.iter().any(|(by, c, _)| *by == self.own && *c == o)
+    }
+
+    /// Whether the text of the module `m` opens the module `o` by an import.
+    pub(crate) fn imports(&self, m: Sym, o: Sym) -> bool {
+        self.opened_at.iter().any(|(by, n, _)| *by == m && *n == o)
+    }
+
+    /// Closes the module `m` in the text read, where it is open because every program opens it. Gives whether
+    /// it was.
+    pub(crate) fn close_here(&mut self, m: Sym) -> bool {
+        let closes = core().contains(&m) && opens_core(self.own) && !self.closed(m);
+        if closes {
+            self.opened.retain(|o| *o != m);
+            self.closed_at.push((self.own, m, self.at));
+            if self.below_unread {
+                self.below.get_or_insert_default().closed.push((m, self.at));
+            }
+            forget_all();
+        }
+        closes
+    }
+
     /// The declaration items of the module `m`, in the order of its source.
     pub(crate) fn declarations_of(&self, m: Sym) -> Vec<String> {
         let mut items: Vec<(usize, Fixity, Vec<&str>)> = Vec::new();
@@ -392,10 +427,15 @@ impl Space {
         self.loaded.iter().position(|(n, ..)| *n == m).is_some_and(|i| self.below.as_ref().is_none_or(|b| !b.loaded.iter().any(|(from, to, at)| (*from..*to).contains(&i) && *at > self.at)))
     }
 
-    /// Opens the modules of `below` whose import is above the item read, and no other of them.
+    /// Opens the modules of `below` whose import is above the item read, or that one below it closes, and no
+    /// other of them.
     fn open_above(&mut self) {
-        for (m, at) in self.below.iter().flat_map(|b| &b.opened) {
-            match (*at <= self.at, self.opened.contains(m)) {
+        let below = self.below.as_deref();
+        let closed = |m: Sym| below.is_some_and(|b| b.closed.iter().any(|(n, at)| *n == m && *at > self.at));
+        let opens = below.into_iter().flat_map(|b| b.opened.iter().map(|(m, at)| (m, *at <= self.at || closed(*m))));
+        let closes = below.into_iter().flat_map(|b| b.closed.iter().filter(|(m, _)| !b.opened.iter().any(|(n, _)| n == m)).map(|(m, at)| (m, *at > self.at)));
+        for (m, open) in opens.chain(closes) {
+            match (open, self.opened.contains(m)) {
                 (true, false) => self.opened.push(*m),
                 (false, true) => self.opened.retain(|o| o != m),
                 _ => {}
@@ -438,10 +478,12 @@ impl Space {
     }
 
     /// The modules whose `@export` definitions count at the sites of `m`: those its own text opens by an
-    /// import, and those every program opens unless `m` is a registered source, which opens only what it imports.
+    /// import, and those every program opens but for those it closes, unless `m` is a registered source, which
+    /// opens only what it imports.
     pub(crate) fn opened_by(&self, m: Sym) -> Vec<Sym> {
-        let opens = crate::host::registry::installed().source(m).is_none();
-        let all = core().iter().copied().filter(|_| opens);
+        let opens = opens_core(m);
+        let closed = |o: &Sym| self.closed_at.iter().any(|(by, c, _)| *by == m && c == o);
+        let all = core().iter().copied().filter(|o| opens && !closed(o));
         all.chain(self.opened_at.iter().filter(|(by, ..)| *by == m).map(|(_, o, _)| *o)).collect()
     }
 
@@ -606,7 +648,8 @@ impl Space {
     /// `o` the prelude's.
     pub(crate) fn starts(&self, o: &Space) -> bool {
         use std::sync::Arc;
-        self.loaded.len() == o.loaded.len() + 1
+        self.closed_at.is_empty()
+            && self.loaded.len() == o.loaded.len() + 1
             && Arc::ptr_eq(&self.defined, &o.defined)
             && Arc::ptr_eq(&self.types, &o.types)
             && Arc::ptr_eq(&self.traits, &o.traits)

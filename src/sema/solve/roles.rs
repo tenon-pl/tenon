@@ -3,17 +3,17 @@
 //!
 //! A definition is a candidate while it matches for some types put for the unknowns. One is out
 //! where, whenever it matches, another matches too and goes before it: a junction that needs no
-//! `@convert` before one that does, then the more specific. More known types only take candidates
-//! away, so a single one left is the answer, or the types written are an error.
+//! `@convert` before one that does, then the more specific, then, of those none is more specific than, the
+//! nearer (`Near`). More known types only take candidates away, so a single one left is the answer, or the
+//! types written are an error.
 
 use super::types::{Among, T, Types, key};
 use crate::hash::FastMap;
 use crate::sema::defs::{Def, Role};
-use crate::sema::roles::instance_of;
+use crate::sema::roles::{Counted, Near, instance_of};
 use crate::types::{Ty, Tys};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// The types of a `@junction` or `@convert` definition, its type variables numbered from 0.
 #[derive(Clone)]
@@ -24,21 +24,40 @@ pub(crate) struct Pattern {
     pub(crate) to: Ty,
     /// What a junction gives; as `to` for a `@convert`.
     pub(crate) gives: Ty,
+    pub(crate) near: Near,
 }
 
-/// The definitions of one role in view, with which is more specific than which.
+/// The definitions of one role in view, with which goes before which.
 #[derive(Default)]
 struct Set {
     all: Vec<Pattern>,
+    /// Those that are chosen from: not one with a nearer one of the same types.
+    seen: Vec<usize>,
+    /// It is more specific.
     above: Vec<Vec<bool>>,
+    /// Neither is more specific and it is nearer, so that it goes before the other where none is above it.
+    nearer: Vec<Vec<bool>>,
 }
 
 impl Set {
     fn new(all: Vec<Pattern>) -> Set {
         let pair = |p: &Pattern| Ty::Tuple(Tys::from([p.from.clone(), p.to.clone()]));
         let pairs: Vec<Ty> = all.iter().map(pair).collect();
-        let above = |i: usize| (0..pairs.len()).map(|j| i != j && instance_of(&pairs[i], &pairs[j]) && !instance_of(&pairs[j], &pairs[i])).collect();
-        Set { above: (0..pairs.len()).map(above).collect(), all }
+        let n = pairs.len();
+        let of: Vec<Vec<bool>> = (0..n).map(|i| (0..n).map(|j| instance_of(&pairs[i], &pairs[j])).collect()).collect();
+        let near = |i: usize, j: usize| all[i].near < all[j].near;
+        let seen = (0..n).filter(|j| !(0..n).any(|i| of[i][*j] && of[*j][i] && near(i, *j))).collect();
+        let above = (0..n).map(|i| (0..n).map(|j| of[i][j] && !of[j][i]).collect()).collect();
+        let nearer = (0..n).map(|i| (0..n).map(|j| !of[i][j] && !of[j][i] && near(i, j)).collect()).collect();
+        Set { seen, above, nearer, all }
+    }
+
+    /// The one of `found`, which all fit a site, that goes before the others.
+    fn first(&self, found: &[usize]) -> Option<usize> {
+        let top = |i: &&usize| !found.iter().any(|j| self.above[*j][**i]);
+        let near = found.iter().filter(top).map(|i| self.all[*i].near).min()?;
+        let mut all = found.iter().filter(top).filter(|i| self.all[**i].near == near);
+        all.next().copied().filter(|_| all.next().is_none())
     }
 }
 
@@ -116,14 +135,14 @@ impl Pattern {
     }
 
     /// The role of `d`, where it has one, and its types.
-    fn of(d: &Def) -> Option<(Role, Pattern)> {
+    fn of(d: &Def, near: Near) -> Option<(Role, Pattern)> {
         let r = d.role.as_ref()?;
         let (from, to) = r.pattern();
         // One whose definition is an error may take no step.
         if r.role == Role::Junction && to.one_param().is_none() {
             return None;
         }
-        Some((r.role, Pattern { from, to, gives: r.sig.result.clone() }))
+        Some((r.role, Pattern { from, to, gives: r.sig.result.clone(), near }))
     }
 
     fn open(&self, types: &mut Types) -> Open {
@@ -151,9 +170,9 @@ fn step(types: &Types, t: T) -> (T, T) {
 
 impl Roles {
     /// The definitions `defs`, and the places in it of the junctions and of the converts.
-    pub(crate) fn of(defs: &[Arc<Def>]) -> (Roles, Vec<usize>, Vec<usize>) {
+    pub(crate) fn of(defs: &[Counted]) -> (Roles, Vec<usize>, Vec<usize>) {
         let (mut junctions, mut converts) = ((Vec::new(), Vec::new()), (Vec::new(), Vec::new()));
-        for (i, (role, p)) in defs.iter().enumerate().filter_map(|(i, d)| Some((i, Pattern::of(d)?))) {
+        for (i, (role, p)) in defs.iter().enumerate().filter_map(|(i, d)| Some((i, Pattern::of(d, d.near)?))) {
             let to = if role == Role::Junction { &mut junctions } else { &mut converts };
             to.0.push(p);
             to.1.push(i);
@@ -209,15 +228,34 @@ impl Roles {
 
     /// The `@convert`s one of which makes `from` a `to`, types known to be apart.
     pub(super) fn converts(&self, types: &mut Types, from: T, to: T) -> Vec<usize> {
-        let all = 0..self.converts.all.len();
+        let all = self.converts.seen.iter().copied();
         let may = |types: &mut Types, c: usize| {
             types.trial(|types| {
                 let o = self.converts.all[c].open(types);
                 let fits = types.unify(o.from, from).is_ok() && types.unify(o.to, to).is_ok();
-                fits && !all.clone().any(|d| self.converts.above[d][c] && self.always_by(types, d, from, to))
+                fits && !all.clone().any(|d| {
+                    (self.converts.above[d][c] || self.converts.nearer[d][c] && !all.clone().any(|e| self.converts.above[e][d] && self.may_convert(types, e, from, to)))
+                        && self.always_by(types, d, from, to)
+                })
             })
         };
         all.clone().filter(|c| !self.converts.all[*c].out_of_convert(types, from, to) && may(types, *c)).collect()
+    }
+
+    fn may_convert(&self, types: &mut Types, c: usize, from: T, to: T) -> bool {
+        !self.converts.all[c].out_of_convert(types, from, to) && types.trial(|types| self.convert(types, c, from, to).is_some())
+    }
+
+    /// The one of the `@convert`s `found` that goes before the others.
+    pub(super) fn first_convert(&self, found: &[usize]) -> Option<usize> {
+        self.converts.first(found)
+    }
+
+    /// The one of the junctions `found` for one site that goes before the others.
+    pub(super) fn first_junction(&self, found: &[Candidate]) -> Option<usize> {
+        let plain = found.iter().any(|c| c.plain);
+        let all: Vec<usize> = found.iter().filter(|c| c.plain == plain).map(|c| c.def).collect();
+        self.junctions.first(&all)
     }
 
     /// How many `@convert`s there are, `convert` taking each by its place.
@@ -266,7 +304,7 @@ impl Roles {
 
     fn junctions_of(&self, types: &mut Types, s: &Site, plain: bool) -> Vec<Candidate> {
         let mut out = Vec::new();
-        for def in 0..self.junctions.all.len() {
+        for &def in &self.junctions.seen {
             if self.junctions.all[def].out_of_step(types, s.from, s.gives) {
                 continue;
             }
@@ -313,9 +351,24 @@ impl Roles {
 
     /// Whether another junction goes before `def` whatever the unknowns of `s` are.
     fn beaten(&self, types: &mut Types, def: usize, s: &Site, plain: bool) -> bool {
-        let n = self.junctions.all.len();
+        let all = || self.junctions.seen.iter().copied();
         let above = |j: usize| self.junctions.above[j][def];
-        (0..n).any(|j| (above(j) || !plain) && self.always(types, j, s, true)) || !plain && (0..n).any(|j| above(j) && self.always(types, j, s, false))
+        all().any(|j| (above(j) || !plain) && self.always(types, j, s, true))
+            || !plain && all().any(|j| above(j) && self.always(types, j, s, false))
+            || all().any(|j| self.junctions.nearer[j][def] && self.always(types, j, s, plain) && !all().any(|k| self.junctions.above[k][j] && self.may(types, k, s, plain)))
+    }
+
+    /// Whether the junction `def` matches `s` for some types put for the unknowns of `s`, with no `@convert`
+    /// where `plain`.
+    fn may(&self, types: &mut Types, def: usize, s: &Site, plain: bool) -> bool {
+        !self.junctions.all[def].out_of_step(types, s.from, s.gives)
+            && types.trial(|types| {
+                let o = self.junctions.all[def].open(types);
+                let (takes, gives) = step(types, o.to);
+                types.unify(o.from, s.from).is_ok()
+                    && types.unify(gives, s.gives).is_ok()
+                    && (types.trial(|types| s.readers.iter().all(|r| types.unify(takes, r.takes).is_ok())) || !plain && self.by_converts(types, takes, s))
+            })
     }
 
     /// What the reader `r` of `s` takes by the junctions `found`, where they leave fewer of the types it may

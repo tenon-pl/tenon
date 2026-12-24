@@ -321,7 +321,7 @@ pub(crate) fn verify(c: &super::program::Compiled, defs: impl Iterator<Item = us
 /// The definitions the sites of `module` chose from; none where another module's text has defined one of them
 /// anew since, as the sites keep what they took of those before.
 #[cfg(debug_assertions)]
-fn roles_of(c: &super::program::Compiled, module: crate::sym::Sym) -> Option<Arc<[Arc<Def>]>> {
+fn roles_of(c: &super::program::Compiled, module: crate::sym::Sym) -> Option<Arc<[crate::sema::roles::Counted]>> {
     let roles = crate::sema::roles::applying(&c.defs, module);
     roles.iter().all(|d| d.text == d.module || d.text == module).then_some(roles)
 }

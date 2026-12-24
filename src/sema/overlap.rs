@@ -1,17 +1,17 @@
 //! The check that the `@junction` definitions, and the `@convert` ones, that count in a module leave no
-//! types where two of them match and neither is more specific (`docs/functions.md` 10).
+//! types where two of them match, neither is more specific and neither is nearer (`docs/functions.md` 10).
 
 use crate::error::CheckError;
 use super::defs::{Def, Role};
-use super::roles::instance_of;
+use super::roles::{Counted, instance_of};
 use super::solve::meet;
 use crate::sym::Sym;
 use crate::types::Ty;
 use std::sync::Arc;
 
 /// An error where two definitions of one role that count in one module of the program match types in common and
-/// no third one there is exactly what they meet at, unless one of them is more specific than the other; also
-/// where two match the same types. A later definition of a name replaces the earlier one.
+/// no third one there is exactly what they meet at, unless one of them is more specific than the other or
+/// nearer (`Near`); also where two as near match the same types. A later definition of a name replaces the earlier one.
 pub(crate) fn check(defs: &[Arc<Def>]) -> Result<(), CheckError> {
     let all: Vec<&Arc<Def>> = defs.iter().filter(|d| d.role.is_some()).collect();
     if all.len() < 2 {
@@ -21,24 +21,23 @@ pub(crate) fn check(defs: &[Arc<Def>]) -> Result<(), CheckError> {
     for m in modules {
         let here = super::roles::applying(defs, m);
         for role in [Role::Junction, Role::Convert] {
-            let of = |d: &&'_ Arc<Def>| here.iter().any(|e| Arc::ptr_eq(d, e)) && d.role.as_ref().is_some_and(|r| r.role == role);
-            check_role(role, m, &all.iter().copied().filter(of).collect::<Vec<_>>())?;
+            let of = |d: &&Arc<Def>| here.iter().find(|e| Arc::ptr_eq(d, e)).filter(|_| d.role.as_ref().is_some_and(|r| r.role == role));
+            check_role(role, m, &all.iter().filter_map(of).collect::<Vec<_>>())?;
         }
     }
     Ok(())
 }
 
 /// `check` of the definitions `defs` of `role` that count in `module`.
-fn check_role(role: Role, module: Sym, defs: &[&Arc<Def>]) -> Result<(), CheckError> {
-    let every = crate::parse::names::core();
-    let ds: Vec<(&Def, Ty)> = defs.iter().map(|d| (&***d, pair(d.role.as_ref().expect("a role definition").pattern()))).collect();
+fn check_role(role: Role, module: Sym, defs: &[&Counted]) -> Result<(), CheckError> {
+    let ds: Vec<(&Def, Ty)> = defs.iter().map(|d| (&*d.def, pair(d.role.as_ref().expect("a role definition").pattern()))).collect();
     for (i, (a, pa)) in ds.iter().enumerate() {
-        for (b, pb) in &ds[i + 1..] {
+        for (_, (b, pb)) in defs.iter().zip(&ds).skip(i + 1).filter(|(d, _)| d.near == defs[i].near) {
             let Some(m) = meet(pa, pb) else { continue };
             let full = |d: &Def| crate::parse::names::with(|s| s.shown_full_role(d.full(), |m| defs.iter().any(|e| e.name == d.name && e.module == m)));
             let name = |d: &Def| if a.module == b.module { d.shown() } else { full(d) };
             let both = || format!("{} {} and {}", role.attr(), name(a), name(b));
-            let mut closed: Vec<String> = [a, b].iter().filter(|d| d.module != module && !every.contains(&d.module)).map(|d| format!("(import @qualified {})", d.module)).collect();
+            let mut closed: Vec<String> = [a, b].iter().filter(|d| d.module != module).map(|d| format!("(import @qualified {})", d.module)).collect();
             closed.dedup();
             let or = if closed.is_empty() { String::new() } else { format!(", or write {} in {module}", closed.join(" or ")) };
             let at = |e: String| CheckError::from(e).at(b.at.as_ref());

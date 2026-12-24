@@ -1,0 +1,2 @@
+# A module that takes what std.flow gives.
+(def (near_plain n:num) n |> (num.max 5))

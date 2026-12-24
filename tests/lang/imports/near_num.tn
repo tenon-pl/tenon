@@ -1,0 +1,2 @@
+# A module with a @junction for numbers alone.
+(def @export @junction (listed step x:num) (list.one (step x)))

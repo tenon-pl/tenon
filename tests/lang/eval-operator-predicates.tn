@@ -16,14 +16,16 @@ xs = (list.concat (list.one 1) (list.concat (list.one 2) (list.one 3)))
 
 # ---
 # Where no junction is visible, no step is handed the value a function is given.
+(import @qualified std.flow)
 xs = (list.concat (list.one 1) (list.one 2))
 (list.filter (id == 2) xs)
 
-# expect error: 3:14: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:14: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # The same with an operator defined @inline (> is (< y x)), for all.
+(import @qualified std.flow)
 xs = (list.concat (list.one 1) (list.one 2))
 (list.all (id > 0) xs)
 
-# expect error: 3:11: id > 0 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:11: id > 0 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)

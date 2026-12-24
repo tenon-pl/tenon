@@ -1,3 +1,4 @@
 # A module without junctions: a def that runs takes those of its own module.
+(import @qualified std.flow)
 (def (md_inc n:num) n + 1)
 (def (md_plain x) x |> md_inc)

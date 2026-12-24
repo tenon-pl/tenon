@@ -302,22 +302,25 @@ l = (list.one 1)
 
 # ---
 # errors.md 1.4: no @junction in view.
+(import @qualified std.flow)
 (def (g n:num) n)
 3 |> g
 
-# expect error: 3:6: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:6: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (g n:num) n)
 3 |> id + 1
 
-# expect error: 2:6: id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:6: id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 xs = (list.one 2)
 (list.filter (id == 2) xs)
 
-# expect error: 2:14: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:14: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # evaluation.md 3.4: no type told for the value of an expression.

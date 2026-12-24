@@ -279,7 +279,7 @@ t |> show                         # "7"
 
 - 警告 `... does not read the previous step's output, which is dropped`，如 `(inc 2) does not read the previous step's output, which is dropped`。
 - `add takes n:num; here it gets a text: (add k:num n:num) num`：`"x" |> (add 1)`。
-- `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`：没有接点定义时的 `5 |> inc`。
+- `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)`：写了 `(import @qualified std.flow)`、又没有接点定义时的 `5 |> inc`。
 
 </details>
 
@@ -290,9 +290,9 @@ t |> show                         # "7"
 
 三条原则：
 
-1. **没有内置或预置的接点**：核心和 std 的模块（`std.opt`、`std.list`、`std.pipe`……）都不定义接点和转换；要用的库或程序自己写。本文的例子用第 3.2 节的那一组。
+1. **核心不带接点**：每个接点都是某个模块的定义。std 有一个，即每个程序都打开的 `std.flow` 的 `apply`：它把值原样交给下一步，所以在任何程序里 `5 |> inc` 都是 `(inc 5)`。还要别的，如逐个交列表的元素，或要转换，由库或程序自己写。本文的例子用第 3.2 节的那一组。
 2. **每个接点在检查时唯一定下**：用哪个定义、经不经转换都在运行前定；分不出（几个一样具体、取决于还没定的类型）就是检查错误，运行时从不选。
-3. **没有接点定义时，没有值交给有结果的一步**：
+3. **没有接点定义时，没有值交给有结果的一步**。写了 `(import @qualified std.flow)`（不打开 `std.flow`，《[名字和模块](modules_cn.md#import)》 第 3 节）、又没有自己的接点的文件就是这样：
    - 每一步单独求值，管线的值是最后一步的值；
    - 不读值的一步（`5 |> (inc 1)`）丢掉前一步的值，有警告（第 2 节）；
    - 给出值的一步之后，有结果而缺参数的一步是错误，同没有接点接得上时一样：`5 |> inc` 报 `... but no @junction here hands it on: ...`；
@@ -333,7 +333,7 @@ t |> show                         # "7"
 </details>
 
 <a id="choosing"></a>
-### 3.2 选哪个接点：最具体的定义
+### 3.2 选哪个接点：先取最具体的，再取最近的
 
 接点处用匹配它的最具体的 `@junction` 定义，先试不经转换的定义。
 
@@ -341,7 +341,7 @@ t |> show                         # "7"
 - 选法：
   1. **先不转换**：先只看 `step` 收的类型和 `P` 直接合得上的定义。
   2. 一个都没有时，再看经一个 `@convert`（第 3.3 节）把 `step` 收的值转成 `P` 才合得上的定义。
-  3. 每一层里取**最具体**的：它的 `(F, S->T)` 是别的每一个的特例。没有唯一最具体的就报错，列出它们（见下）。
+  3. 每一层里取**最具体**的：有别的定义的 `(F, S->T)` 是它的特例的，都去掉。剩下的里取**最近**的：本模块自己的先于它用 `(import M)` 打开的模块的，后者又先于每个程序都打开的模块的。同样近的还剩几个就报错，列出它们（见下）。
   4. 两层都没有：没有东西交过去这个值，是这一步的错误（第 2 节）。
 - 一个接点处只用一个定义，不自动串两个。
 
@@ -1123,7 +1123,7 @@ inc |> (mix 1 (2, 3))    # 错误：mix takes t:(num, num); inc is num->num (the
 l = [1, 2]
 ```
 
-**没有接点定义**（原则 3，只有 `inc`、`add` 两个定义）：管线只是分步求值，有结果而读前一步的值的一步是错误。这一块只是展示，不运行：本页的例子都带着上面的接点运行。
+**没有接点定义**（原则 3，写了 `(import @qualified std.flow)`，又只有 `inc`、`add` 两个定义）：管线只是分步求值，有结果而读前一步的值的一步是错误。这一块只是展示，不运行：本页的例子都带着上面的接点运行。
 
 ```text
 5 |> (inc 1) |> (inc 2)    # 3，两条警告：(inc 1)、(inc 2) 不读上一步的输出

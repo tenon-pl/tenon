@@ -682,13 +682,14 @@ h:text->num = (mk 2)
 
 # ---
 # With no junction a step is handed no value.
+(import @qualified std.flow)
 (def (inc n:num) n + 1)
 (def (add k:num n:num) n + k)
 (def (tk g:num->num) (g 1))
 (tk (3 |> inc)) |> (assert 1 "two")
 (tk (3 |> add))
 
-# expect error: 5:11: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 6:11: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # A step operand of an @inline operator and the arguments of a call with parameters left read no value

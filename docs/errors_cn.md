@@ -189,7 +189,7 @@ o = (list.index 5 l)                            # num?，none
 **接点**
 
 - 接点处选不出唯一的定义（《[求值](evaluation_cn.md#choosing)》 第 3.2 节）：`id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]`
-- 几个 `@convert` 一样具体：`@convert A and B each turn G into P: keep one`
+- 几个同样近的 `@convert` 一样具体：`@convert A and B each turn G into P: keep one`
 - 声明处是类型变量的位置给了别的类型的值，那里不经 `@convert`（《[求值](evaluation_cn.md#convert)》 第 3.3 节）：`s2 takes y:num? here, for y:a; 1 gives num: write a value of type num?`
 - 读值的表达式里，没有接点交得出一个给得了所有调用的值（《[求值](evaluation_cn.md#reading-expressions)》 第 3.4 节）：`in pair + inc: pair takes (num, num), inc takes num; here it gets (num, num), which no @junction makes a value that goes to all of them`
 - 没有东西说出一个参数的类型，而交给它的实参有两种读法（《[求值](evaluation_cn.md#pending-types)》 第 3.5 节）：`(def (h p) 5 |> (p inc))` 报 `def (h p): nothing tells whether p takes a value or a function, and inc is read in another way for each: write p:TYPE`；两种读法下 `p` 要的都是函数时，如 `(def (h p) (p (p inc)))`，报 `def (h p): p takes a function, and nothing tells whether (p inc) is that function or what it gives: write p:TYPE`
@@ -204,7 +204,7 @@ o = (list.index 5 l)                            # num?，none
   - `"a" |> (add 1)` 报 `add takes n:num; here it gets a text: (add k:num n:num) num`；运算符报 `id + 1 takes num; here it gets a text`；函数变量报 `f takes num; here it gets a text`；剩下几个参数时报 `add takes (k:num, n:num); here it gets a text: ...`
   - 签名里类型没定的参数，写它在这个调用里的类型：`if takes x:num; here it gets [text]: (if c:a->num p:a->b q:a->b x:a) b`
   - 报第一个这样的步骤：`"a" |> inc |> inc`；后面一步不读值也不改变它：`"a" |> inc |> 2`
-- **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错说值接得上、没有 `@junction` 交它。没有接点定义时，在 `(def (g n:num) n)` 之后，`3 |> g` 报 `g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`，`3 |> id + 1` 报 `id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`。
+- **值接得上、但没有接点**：值是这一步收的类型、或者根本看不到任何 `@junction` 时，报错说值接得上、没有 `@junction` 交它。写了 `(import @qualified std.flow)` 和 `(def (g n:num) n)`、又没有接点定义时，`3 |> g` 报 `g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)`，`3 |> id + 1` 报 `id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`，`(list.filter (id == 2) xs)` 报 `id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: ...`。
 - **有一个接得上，但在这里不起作用**（《[名字和模块](modules_cn.md#import)》 第 3 节）：读入的模块里有一个 `@junction` 或 `@convert`，用上它这一处就对，它却在这个模块里不起作用时，报错末尾写出它的全名、它为什么不起作用和该写什么。带上它再检查一遍，到这一处为止没有错误时才写出它。
   - 没有导出：`inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: ...; @junction m.apply would fit, but m does not export it: write @export on it`
   - 它的模块没有打开：`len takes l:[num]; 3 gives num; @convert m.one would fit, but m is imported only with @qualified: write (import m)`；还有 `m is imported only by other modules: write (import m)`

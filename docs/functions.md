@@ -970,7 +970,7 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 
 `@junction` defines a **junction**, how the value of one step in a pipeline is handed to the next step; `@convert` defines a **conversion**, turning a value into another type.
 
-- How a step's value is handed to the next step is given only by these two kinds of definitions; the core and std's modules carry no junctions ([Evaluation](evaluation.md#junctions) section 3).
+- How a step's value is handed to the next step is given only by these two kinds of definitions; the core carries none, and std only `apply` of `std.flow`, which hands the value over as it is ([Evaluation](evaluation.md#junctions) section 3).
 - Both are `@inline` `def`s (section 4) with one extra role; `@inline` is not written again. `@junction` takes exactly two parameters, **the first is the next step** (a function), **the second is the value that flows in**; `@convert` takes exactly one parameter, the value to convert. Both need a body.
 - A junction is not called by name; the core calls it at each junction site with a closure made from the next step and the value of the step before. When `5 |> inc` picks `apply`, it is `(apply inc 5)`: `step` is `inc`, `x` is 5, and the body `(step x)` is `(inc 5)`.
 - The signature inferred from the body decides where it is used: only when the types of the value that flows in and of the next step fit it; when several fit, the most specific is taken ([Evaluation](evaluation.md#choosing) section 3.2).
@@ -1061,8 +1061,9 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
   - for `@junction`, the types of (the value that flows in, the next step);
   - for `@convert`, the types of (before conversion, after conversion).
 - One definition is **more specific than** another when its type is a special case of the other's (one-way matching: replacing the other's type variables gives it).
-- When the types of two definitions unify, the result of unification (the intersection of the two) must be covered: either one is more specific than the other (the next step of `each` gives a list, more specific than `map`'s `step:a->b`), or a third definition's type is exactly this intersection. Otherwise it is an error.
-- Two definitions with the same type (differing only in the names of type variables) are an error, also when a module that exports its `@junction apply` is imported and the program writes its own `@junction apply`, or when the program imports two modules that export the same. Those without `@export` in other modules are not compared.
+- Two of which one is nearer are not compared: one of the module itself goes before one of a module it opens with `(import M)`, and that before one of a module every program opens ([Evaluation](evaluation.md#choosing) section 3.2). So a program may write its own `@junction apply` beside an imported one and beside that of `std.flow`.
+- When the types of two definitions as near unify, the result of unification (the intersection of the two) must be covered: either one is more specific than the other (the next step of `each` gives a list, more specific than `map`'s `step:a->b`), or a third definition's type is exactly this intersection. Otherwise it is an error.
+- Two definitions with the same type (differing only in the names of type variables) as near are an error: two of the program, or two that it imports from modules that export the same. Those without `@export` in other modules are not compared.
 - A later definition replaces an earlier one with the same name, and only the last is compared.
 - This check only looks at the definitions themselves. A step whose signature is polymorphic and cannot be told apart until the junction site (`apply` and `map` do not overlap, but `id` matches both) is reported at the junction site ([Evaluation](evaluation.md#choosing) section 3.2).
 
@@ -1080,6 +1081,6 @@ xs |> t = grow |> (if ((head t) < first_after) (k grow t) id) |> (filter (h (sq 
 - `its first parameter n is the step, a function; here a`
 - `id * 2 takes num, but a step in the body of a @junction or a @convert is not handed the value before it: write it as an argument`: `(step x) |> id * 2`.
 - `@junction left and right both take a step (num, text)->a on (num, text), and neither is more specific: define a @junction for that` (`@convert` writes `both convert num to (num, num)`): an intersection not covered.
-- `@junction apply and call both take a step a->b on a; keep one`, or, for an exported `apply` of an imported module `m` and the program's own, `@junction m.apply and program.apply both take a step a->b on a; keep one, or write (import @qualified m) in program`: the same type.
+- `@junction apply and call both take a step a->b on a; keep one`, or, for those of two imported modules `m` and `n`, `@junction m.apply and n.apply both take a step a->b on a; keep one, or write (import @qualified m) or (import @qualified n) in program`: the same type.
 
 </details>

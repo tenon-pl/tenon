@@ -8,6 +8,7 @@ mod rows;
 mod size;
 
 use super::roles::Pattern;
+use crate::sema::roles::Near;
 use super::{Error, Fault, Id, Kind, Outcome, Owner, Owners, Reader, Reading, Roles, Solver, T, Untold};
 use crate::sym::Sym;
 use crate::types::Ty;
@@ -96,7 +97,7 @@ impl Defs {
     fn roles(&self) -> Rc<Roles> {
         let one = |from: &str, to: &str, gives: &str| {
             let vars = &mut Vec::new();
-            Pattern { from: ty(from, vars), to: ty(to, vars), gives: ty(gives, vars) }
+            Pattern { from: ty(from, vars), to: ty(to, vars), gives: ty(gives, vars), near: Near::Own }
         };
         let junctions = self.junctions.iter().map(|(_, x, step, out)| one(x, step, out)).collect();
         let converts = self.converts.iter().map(|(_, x, out)| one(x, out, out)).collect();

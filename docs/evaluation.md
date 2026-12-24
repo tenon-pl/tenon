@@ -279,7 +279,7 @@ t |> show                         # "7"
 
 - Warning `... does not read the previous step's output, which is dropped`, as in `(inc 2) does not read the previous step's output, which is dropped`.
 - `add takes n:num; here it gets a text: (add k:num n:num) num`: `"x" |> (add 1)`.
-- `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))`: `5 |> inc` with no junction definitions.
+- `inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)`: `5 |> inc` after `(import @qualified std.flow)`, with no junction definitions.
 
 </details>
 
@@ -290,9 +290,9 @@ The core has no built-in way of handing a step's value to a next step that gives
 
 Three principles:
 
-1. **No built-in or preset junctions**: neither the core nor std's modules (`std.opt`, `std.list`, `std.pipe`, ...) define junctions or conversions; the library or program that wants them writes them. The examples in this doc use the set from section 3.2.
+1. **The core has no junctions**: each is a definition of a module. std has one, `apply` of `std.flow`, which every program opens: it hands a step the value as it is, so that `5 |> inc` is `(inc 5)` in any program. A program or library that wants more, such as one for the elements of a list, or a conversion, writes them. The examples in this doc use the set from section 3.2.
 2. **Every junction is decided uniquely at check time**: which definition is used and whether a conversion is used are both decided before the run. When they cannot be told apart (several are equally specific, or it depends on a type not yet decided) it is a check error; nothing is chosen at runtime.
-3. **With no junction definitions, no value is handed to a step that gives a result**:
+3. **With no junction definitions, no value is handed to a step that gives a result**. So it is in a file with `(import @qualified std.flow)`, which does not open `std.flow` ([Names and modules](modules.md#import) section 3), and none of its own:
    - each step is evaluated on its own, and the pipeline's value is the value of the last step;
    - a step that reads no value (`5 |> (inc 1)`) drops the one before it, with a warning (section 2);
    - a step with a result that lacks a parameter after a step that gives a value is an error, as where no junction fits: `5 |> inc` reports `... but no @junction here hands it on: ...`;
@@ -333,7 +333,7 @@ A **junction site** is a place where the previous step's output is handed to a c
 </details>
 
 <a id="choosing"></a>
-### 3.2 Which junction: the most specific definition
+### 3.2 Which junction: the most specific definition, then the nearest
 
 A junction site uses the most specific `@junction` definition that matches it, trying definitions without a conversion first.
 
@@ -341,7 +341,7 @@ A junction site uses the most specific `@junction` definition that matches it, t
 - Choosing:
   1. **No conversion first**: first look only at the definitions where the type `step` receives fits `P` directly.
   2. When there are none, look at the definitions that fit only when the value `step` receives is converted to `P` through one `@convert` (section 3.3).
-  3. In each level take the **most specific** one: the one whose `(F, S->T)` is a special case of every other. When there is no unique most specific one, it is an error that lists them (below).
+  3. In each level take the **most specific** one: leave out each whose `(F, S->T)` another's is a special case of. Of those left take the **nearest**: one of the module itself goes before one of a module it opens with `(import M)`, and that before one of a module every program opens. When several as near are left, it is an error that lists them (below).
   4. None in either level: nothing hands the value over, which is an error at this step (section 2).
 - A junction site uses only one definition; two are never chained automatically.
 
@@ -1123,7 +1123,7 @@ This section takes one set of definitions through each rule of sections 0–8.
 l = [1, 2]
 ```
 
-**No junction definitions** (principle 3, with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step with a result that reads the value before it is an error. This block is shown, not run: the examples of this page run with the junctions above.
+**No junction definitions** (principle 3, after `(import @qualified std.flow)` and with only the two definitions `inc` and `add`): the pipeline just evaluates step by step, and a step with a result that reads the value before it is an error. This block is shown, not run: the examples of this page run with the junctions above.
 
 ```text
 5 |> (inc 1) |> (inc 2)    # 3, two warnings: (inc 1) and (inc 2) do not read the previous step's output

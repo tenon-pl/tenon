@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::sema::defs::Def;
+use crate::sema::roles::Counted;
 use crate::sema::core::pick::{self, Pick};
-use std::sync::Arc;
 
 const FLOW_TEXT: &str = include_str!("../../../../tests/lang/imports/flow.tn");
 
@@ -16,17 +16,28 @@ fn as_pick_chooses() {
     let mut p = crate::Program::new();
     p.read(FLOW_TEXT.to_string()).expect("the definitions");
     let (program, _) = p.finish().expect("the definitions");
-    let defs: Vec<Arc<Def>> = program.defs.iter().filter(|d| d.role.is_some()).cloned().collect();
-    let (roles, junctions, converts) = Roles::of(&defs);
-    assert_eq!((junctions.len(), converts.len()), (FLOW.junctions.len(), FLOW.converts.len()));
+    let near = |d: &Def, own: &[&str]| match () {
+        _ if d.module == "std.flow" => Near::Every,
+        _ if own.contains(&d.name.as_str()) => Near::Own,
+        _ => Near::Imported,
+    };
+    for own in [&[][..], &["map"], &["apply"], &["map", "one"], &["each", "some"], &["keep_some", "map"]] {
+        let defs = program.defs.iter().filter(|d| d.role.is_some());
+        as_pick_chooses_of(&defs.map(|d| Counted { def: d.clone(), near: near(d, own) }).collect::<Vec<_>>());
+    }
+}
+
+fn as_pick_chooses_of(defs: &[Counted]) {
+    let (roles, junctions, converts) = Roles::of(defs);
+    assert_eq!((junctions.len(), converts.len()), (FLOW.junctions.len() + 1, FLOW.converts.len()));
     let roles = Rc::new(roles);
     let types: Vec<Ty> = TYPES.iter().map(|t| ty(t, &mut Vec::new())).collect();
-    let name = |of: &[usize], u: &super::super::Use| defs[of[u.def]].name.to_string();
+    let name = |of: &[usize], u: &super::super::Use| defs[of[u.def]].full().to_string();
     for g in &types {
         for p in &types {
             for r in &types {
-                let want = match pick::junction(&defs, g, p, r) {
-                    Pick::One(c) => format!("{} {}", c.junction.name, c.convert.map_or("=".into(), |c| c.name.to_string())),
+                let want = match pick::junction(defs, g, p, r) {
+                    Pick::One(c) => format!("{} {}", c.junction.full(), c.convert.map_or("=".into(), |c| c.full().to_string())),
                     _ => "none".into(),
                 };
                 let mut s = Solver::new(roles.clone());

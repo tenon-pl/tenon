@@ -260,8 +260,8 @@ fn the_registry_tells_what_is_installed() {
     install();
     let r = installed();
     let modules: Vec<(&str, &str, bool)> = r.modules().into_iter().map(|m| (m.name, m.about, m.opened)).collect();
-    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["std.opt", "std.list", "std.pipe", "std.num", "std.io", "std.result", "api", "std.f64", "std.text", "std.dict", "api.more"], "those every program opens, in the order of opens, then the others");
-    assert_eq!(modules[6..], [("api", "", true), ("std.f64", modules[7].1, false), ("std.text", modules[8].1, false), ("std.dict", modules[9].1, false), ("api.more", "more for tests", false)]);
+    assert_eq!(modules.iter().map(|m| m.0).collect::<Vec<_>>(), ["std.opt", "std.list", "std.pipe", "std.flow", "std.num", "std.io", "std.result", "api", "std.f64", "std.text", "std.dict", "api.more"], "those every program opens, in the order of opens, then the others");
+    assert_eq!(modules[7..], [("api", "", true), ("std.f64", modules[8].1, false), ("std.text", modules[9].1, false), ("std.dict", modules[10].1, false), ("api.more", "more for tests", false)]);
     assert!(r.builtins().iter().enumerate().all(|(i, b)| b.id == i));
     let find = |n: &str| r.builtins().iter().find(|b| b.sig.full_name() == Full::of_text(n)).unwrap();
     let box_of = find("api.box_of");

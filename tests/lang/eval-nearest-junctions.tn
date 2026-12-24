@@ -1,0 +1,277 @@
+# Which @junction or @convert goes before which: the more specific, then the nearer (docs/evaluation.md 3.2),
+# and a module every program opens that a program closes (docs/modules.md 3).
+
+# std.flow, which every program opens, hands a step the value as it is.
+(def (inc n:num) n + 1)
+3 |> inc |> (add 1)
+(def (add k:num n:num) n + k)
+
+# expect value: 5
+
+# ---
+# It converts nothing and takes no list apart.
+(def (inc n:num) n + 1)
+[1, 2] |> inc
+
+# expect error: 3:11: inc takes n:num; here it gets [num]: (inc n:num) num
+
+# ---
+# A program's own of the same types is taken.
+(def @junction (mine step x) (print "own") |> (step x))
+(def (inc n:num) n + 1)
+3 |> inc
+
+# expect stderr: own
+# expect value: 4
+
+# ---
+# One that an import opens is taken before std.flow's.
+(import imports.near_says)
+3 |> near_inc
+
+# expect stderr: imported
+# expect value: 4
+
+# ---
+# The program's own before both.
+(import imports.near_says)
+(def @junction (mine step x) (print "own") |> (step x))
+3 |> near_inc
+
+# expect stderr: own
+# expect value: 4
+
+# ---
+# The order of the import and the definition changes nothing.
+(def @junction (mine step x) (print "own") |> (step x))
+(import imports.near_says)
+3 |> near_inc
+
+# expect stderr: own
+# expect value: 4
+
+# ---
+# Neither is more specific: the program's own map is taken before std.flow's apply.
+(def @junction (map step l) (print "own") |> (list.map step l))
+(print ([1, 2] |> id))
+[1, 2] |> (if 1 id id)
+
+# expect stderr: own
+# expect stderr: [1, 2]
+# expect stderr: own
+# expect value: [1, 2]
+
+# ---
+# An imported map too.
+(import imports.near_map)
+(print ([1, 2] |> id))
+
+# expect stderr: map
+# expect stderr: [1, 2]
+
+# ---
+# Of one module they fit alike, as before.
+(import imports.flow)
+[1, 2] |> id
+
+# expect error: 3:11: id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
+
+# ---
+# So of two modules imported.
+(import imports.near_map)
+(import imports.junction_apply)
+[1, 2] |> id
+
+# expect error: 4:11: id gets [num] by @junction apply and @junction map alike: write (id X), X the whole [num]
+
+# ---
+# The more specific goes first however far it is: each of the import before the program's own map.
+(import imports.near_each)
+(def @junction (map step l) (list.map step l))
+(def (dup n:num) [n, n])
+[1, 2] |> dup
+
+# expect stderr: each
+# expect value: [1, 1, 2, 2]
+
+# ---
+# One that needs no @convert goes before a nearer one that needs one.
+(import imports.flow)
+(def @junction (map step l) (print "own") |> (list.map step l))
+(def (all l:[num]) (list.length l))
+[1, 2] |> all
+
+# expect value: 2
+
+# ---
+# So does each of the import before the program's own of any value, which takes what each does not.
+(import imports.near_each)
+(def @junction (wide step x) (print "wide") |> (step x))
+(def (dup n:num) [n, n])
+(print ([1, 2] |> dup))
+(print (3 |> dup))
+
+# expect stderr: each
+# expect stderr: [1, 1, 2, 2]
+# expect stderr: wide
+# expect stderr: [3, 3]
+
+# ---
+# The program's own @convert of the same types is taken.
+(import imports.flow)
+(def @convert (own x) (print "own") |> (list.one x))
+(def (len l:[num]) (list.length l))
+(len 3)
+
+# expect stderr: own
+# expect value: 1
+
+# ---
+# Of a nearer @convert that is no more specific.
+(import imports.near_left)
+(def @convert (right x:num) (x, "right"))
+(def (left_of p:(num, text)) (case (n, t) t p))
+(left_of 3)
+
+# expect warning: left_of: variable n is bound and never read
+# expect value: right
+
+# ---
+# Two of one module still overlap.
+(def @convert (left x) (x, "left"))
+(def @convert (right x:num) (x, x))
+(def @convert (other y) (y, y))
+1
+
+# expect error: 4:1: @convert left and other both convert text to (text, text), and neither is more specific: define a @convert for that
+
+# ---
+# In a def whose parameter has no written type.
+(def @junction (map step l) (list.map step l))
+(def (f x) x |> id)
+(f [1, 2])
+
+# expect value: [1, 2]
+
+# ---
+# @qualified closes a module every program opens: its junction does not count.
+(import @qualified std.flow)
+(def (inc n:num) n + 1)
+3 |> inc
+
+# expect error: 4:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
+
+# ---
+# A step without a result needs none, and a junction of the program is taken.
+(import @qualified std.flow)
+(def @junction (map step l) (list.map step l))
+(def (inc n:num) n + 1)
+3 |> print
+[1, 2] |> inc
+
+# expect stderr: 3
+# expect value: [2, 3]
+
+# ---
+# It closes it in the file that says so alone.
+(import @qualified std.flow)
+(import imports.near_plain)
+(print (near_plain 1))
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect error: 6:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
+
+# ---
+# A file imported that closes it changes nothing in the program.
+(import imports.near_closed)
+(def (inc n:num) n + 1)
+1 |> inc
+
+# expect value: 2
+
+# ---
+# Its names are written with the module.
+(import @qualified std.pipe)
+(print (pipe.id 3))
+(id 3)
+
+# expect error: 4:2: unknown name id; id is not opened: write pipe.id
+
+# ---
+# A name of the program's own is then no other function.
+(import @qualified std.text)
+(import @qualified std.list)
+(def (length n:num) n)
+(print (length 3) (list.length (list.one 5)))
+
+# expect stderr: 3 1
+
+# ---
+# The operators and literals of a module closed are not seen below the import.
+(print 1 + 2)
+(import @qualified std.num)
+(print 1 + 2)
+
+# expect error: 4:10: + is no infix operator here: no visible (infix ...) declares it
+
+# ---
+# An import then opens it again.
+(import @qualified std.flow)
+(import std.flow)
+(import @qualified std.flow)
+(def (inc n:num) n + 1)
+3 |> inc
+
+# expect value: 4
+
+# ---
+# Opened by an import, it is as near as another import.
+(import @qualified std.flow)
+(import std.flow)
+(import imports.near_says)
+1
+
+# expect error: imports/near_says.tn:2:1: @junction flow.apply and near_says.says both take a step a->b on a; keep one, or write (import @qualified std.flow) or (import @qualified imports.near_says) in program
+
+# ---
+# Without that it is open already.
+(import std.flow)
+1
+
+# expect error: 2:9: import std.flow: every program opens std.flow
+
+# ---
+# It is closed for the whole text, also above the import.
+(def (inc n:num) n + 1)
+3 |> inc
+(import @qualified std.flow)
+
+# expect error: 3:6: inc takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
+
+# ---
+# A def read before the import that another item uses.
+(def (inc n:num) n + 1)
+(def (g n:num) n |> inc)
+m = (g 1)
+(print m)
+(import @qualified std.flow)
+
+# expect error: 3:1: def (g n) takes @junction flow.apply, and the import at <test>:6:1 closes std.flow: write that import before this item
+
+# ---
+(def (inc n:num) n + 1)
+m = (1 |> inc)
+(print m)
+(import @qualified std.flow)
+
+# expect error: 2:11: m = (1 |> inc) is read before the import at <test>:4:1, which closes std.flow: write that import before this item
+
+# ---
+# An import below that brings another one that fits.
+(def (inc n:num) n + 1)
+(def (g n:num) n |> inc)
+(print (g 1))
+(import imports.near_num)
+
+# expect error: 3:1: def (g n) takes @junction flow.apply where @junction near_num.listed fits too, which comes with the import at <test>:5:1: write that import before this item

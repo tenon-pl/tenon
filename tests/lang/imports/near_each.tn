@@ -1,0 +1,2 @@
+# A module with a @junction for the steps that give a list.
+(def @export @junction (each step l) (print "each") |> (list.flat_map step l))

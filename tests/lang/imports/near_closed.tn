@@ -1,0 +1,3 @@
+# A module that closes std.flow.
+(import @qualified std.flow)
+(def (near_closed n:num) (id n))

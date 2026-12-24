@@ -5,6 +5,12 @@
 ### Changes that break programs
 
 - A step without a result, such as `print`, `assert` or a `def` whose body gives no value, takes the value before it as if it was written there: `v |> (p a)` is `(p a v)`, through at most one `@convert` and no `@junction`. So `3 |> (p a)` needs no junction definition, and a list goes in whole where it went element by element through a junction such as `map`: write `xs |> (list.map (id |> p))`.
+- Every program opens the new module `std.flow`, whose `@junction` hands a step the value as it is: `3 |> inc` is `(inc 3)` with no definition. A file that relied on the error writes `(import @qualified std.flow)`. A host library that has every program open a module with such a junction of its own leaves it out.
+- Of `@junction`s, or `@convert`s, that fit a place and none of which is more specific, one of the module itself goes first, then one of a module it imports, then one of a module every program opens; that was an error. Only those as near are checked for overlap, so a program may write its own `apply` beside an imported one.
+
+### New in the language
+
+- `(import @qualified M)` of a module every program opens, which was an error, closes it in the file that writes it; `(import M)` below opens it again.
 
 ### New in std
 

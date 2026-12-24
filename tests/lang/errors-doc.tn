@@ -153,15 +153,17 @@ h:num->num = (f 2)
 # expect warning: function variable h is bound and never read
 
 # ---
-# Without junction definitions, a step bound to a function variable is handed no value.
+# Where std.flow is not opened and no junction is defined, a step bound to a function variable is handed no value.
+(import @qualified std.flow)
 p:num->num = (id + 1)
 
-# expect error: 2:14: id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:14: id + 1 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (print (list.filter (id == 2) (list.one 2)))
 
-# expect error: 1:21: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 2:21: id == 2 takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 (import imports.flow)
@@ -428,61 +430,70 @@ kep = 3
 # expect warning: the branch _ of case takes no value: (case q 1 r 2 _ 3)
 
 # ---
-# With no junction definitions no step is handed a value, whatever kind of function it calls and
+# Without std.flow and junction definitions no step is handed a value, whatever kind of function it calls and
 # wherever it is written.
+(import @qualified std.flow)
 (def (g n:num) n)
 (3 |> g)
 
-# expect error: 4:7: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 5:7: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (g n:num) n)
 (print ((3 |> g) + 1))
 
-# expect error: 2:15: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:15: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (g n:num) n)
 p:num->num = (3 |> g)
 
-# expect error: 2:20: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:20: g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (g n:num) n)
 p:num->num = g
 3 |> p
 
-# expect error: 3:6: p takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:6: p takes num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (g n:num) n)
 x = (3 |> g)
 
-# expect error: 2:11: x = (3 |> g): g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:11: x = (3 |> g): g takes n:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (h n:num m:num) n)
 3 |> (h 1)
 
-# expect error: 2:6: h takes m:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:6: h takes m:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (type t <q | r>)
 q |> (case q 1 r 2)
 
-# expect error: 2:6: case takes x:t; the value before it, t, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:6: case takes x:t; the value before it, t, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (ap f x) (x |> f))
 
-# expect error: 1:21: def (ap f x): f takes a; the value before it, a, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 2:21: def (ap f x): f takes a; the value before it, a, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # So says a value of a type the step does not take.
+(import @qualified std.flow)
 (def (g n:num) n)
 "a" |> g
 
-# expect error: 3:8: g takes n:num; here it gets a text: (g n:num) num (no @junction here hands a step the value before it)
+# expect error: 4:8: g takes n:num; here it gets a text: (g n:num) num (no @junction here hands a step the value before it)
 
 # ---
 # The quoted errors of other docs. functions.md: a function value given to a parameter of

@@ -55,6 +55,7 @@ a
 > (.age p)
 3
 > p |> (.age)
+3
 > :t .age
 person->num
 > :t (.v (box (1, "x")))
@@ -92,6 +93,7 @@ a
 (acc (.name = "b", .balance = 1))
 p = (per ("bob", 3))
 (.age p)
+p |> .age
 (.person.name p)
 (.person.name p)
 # (older n:num q:person) person
@@ -115,7 +117,6 @@ person->person
 <repl>:1:1: .balance: account has the field balance only in its tag acc: read it with case
 <repl>:1:27: two names some of its positions: name all of them or none
 <repl>:1:6: unexpected p after the pipeline
-<repl>:1:6: .age takes x:person; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 .name is a field of account, person and box: write .TYPE.name
 no type here has a field nam; did you mean .name?
 <repl>:1:1: the session writes its value: person has no show: write (impl (show person) ...)

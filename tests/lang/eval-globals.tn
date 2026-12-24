@@ -57,7 +57,7 @@ ts
 n = ((sym "x") |> (filter 0) |> (index 0) |> size)
 n
 
-# expect error: 2:19: n = ((sym "x") |> (filter 0) |> (index 0) |> size): filter takes l:[a]; here it gets a sym: (filter c:a->num l:[a]) [a] (no @junction here hands a step the value before it)
+# expect error: 2:19: n = ((sym "x") |> (filter 0) |> (index 0) |> size): filter takes l:[a]; here it gets a sym: (filter c:a->num l:[a]) [a]
 
 # ---
 # A local of the same right side.

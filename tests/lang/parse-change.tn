@@ -11,19 +11,21 @@
 # expect error: 2:17: no type here has a field size
 
 # ---
+(import @qualified std.flow)
 (type account <acc: (name: text, balance: num)>)
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: 3:17: def (f a): .name is a field of account and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:17: def (f a): .name is a field of account and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 # The fields of one change tell its type together.
+(import @qualified std.flow)
 (type account <acc: (name: text, balance: num)>)
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x", .balance = 1))
 
-# expect error: 4:17: def (f a): (.name = ..., .balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 5:17: def (f a): (.name = ..., .balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 (import imports.flow)
@@ -35,11 +37,12 @@
 # expect stderr: x b
 
 # ---
+(import @qualified std.flow)
 (import @qualified imports.zoo)
 (type person <per: (name: text, age: num)>)
 (def (f a) a |> (.name = "x"))
 
-# expect error: 3:17: def (f a): .name is a field of zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:17: def (f a): .name is a field of zoo.dog and person; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
 (type account <acc: (name: text, balance: num)>)

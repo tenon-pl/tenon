@@ -267,14 +267,18 @@ impl Solver {
         }
     }
 
-    /// Decides the stuck `id` by the junction found, or a function given the tuple of its parameters
-    /// by that.
+    /// Decides the stuck `id` by the junction or `@convert` found, or a function given the tuple of its
+    /// parameters by that.
     fn take(&mut self, id: Id, found: Result<usize, Fault>, reads: &mut dyn Reads) {
         if self.all[id.0 as usize].outcome.is_some() {
             return;
         }
         let m = self.types.mark();
         let look = match (found, self.all[id.0 as usize].kind.clone()) {
+            (Ok(c), Kind::Give { from, to, .. } | Kind::Put { from, to }) if !roles::wraps(&self.types, from, to) => match self.roles.clone().convert(&mut self.types, c, from, to) {
+                Some(u) => Look::Done(Outcome::Convert(u)),
+                None => Look::Fail(Fault::NoConvert { have: from, want: to }),
+            },
             (Ok(def), Kind::Join { from, readers, gives, fills, out }) => self.join_by(id, def, &Site { from, readers: &readers, gives }, fills, out),
             (Ok(_), Kind::Give { from, to, .. } | Kind::Put { from, to }) => self.tupled(from, to),
             (Err(f), _) => Look::Fail(f),
@@ -377,7 +381,8 @@ impl Solver {
     }
 
     /// The junction of the stuck `id`, the types only its step's result would tell taken as types
-    /// of their own, and no `@convert` where one could do without.
+    /// of their own, and no `@convert` where one could do without; or its `@convert`. Of several left the one
+    /// that goes before the others.
     fn free(&mut self, id: Id) -> Result<usize, Fault> {
         let Kind::Join { from, readers, gives, .. } = self.all[id.0 as usize].kind.clone() else {
             let (Kind::Put { from, to } | Kind::Give { from, to, .. }) = self.all[id.0 as usize].kind else { unreachable!("a value that goes to a place") };
@@ -385,6 +390,9 @@ impl Solver {
                 return Ok(0);
             }
             let defs = self.roles.clone().converts(&mut self.types, from, to);
+            if let Some(c) = self.roles.first_convert(&defs) {
+                return Ok(c);
+            }
             return Err(Fault::Converts { have: from, want: to, defs });
         };
         let takes: Vec<T> = readers.iter().map(|r| r.takes).collect();
@@ -424,6 +432,9 @@ impl Solver {
                 break;
             }
         }
+        if let Some(def) = self.roles.first_junction(&left) {
+            return Ok(def);
+        }
         Err(Fault::Junctions { from, readers: takes, defs: left.iter().map(|c| c.def).collect() })
     }
 
@@ -459,6 +470,10 @@ impl Solver {
             let c = &self.all[id.0 as usize];
             let (of, same) = match (&c.kind.clone(), &c.outcome) {
                 (Kind::Give { .. } | Kind::Put { .. }, Some(Outcome::Tupled)) => continue,
+                (Kind::Give { from, to, .. } | Kind::Put { from, to }, Some(Outcome::Convert(u))) => {
+                    let found = self.roles.clone().converts(&mut self.types, *from, *to);
+                    (*from, self.roles.first_convert(&found) == Some(u.def))
+                }
                 (Kind::Give { from, .. }, _) => (*from, self.types.function(*from).is_none()),
                 (Kind::Join { from, readers, gives, .. }, Some(Outcome::Join(by, _))) => {
                     let (def, s) = (by.def, Site { from: *from, readers, gives: *gives });

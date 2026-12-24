@@ -38,13 +38,14 @@ pub use list::List;
 /// read: `opt` first, since `X?` is written in the others; a source settles the constraints of
 /// its `def`s once read, so `num` and `io`, whose traits have the implementations the others use,
 /// come next; `f64`, `text` and `dict`, which no library opens, last.
-pub(crate) const SOURCES: [(&str, &str); 9] = [
+pub(crate) const SOURCES: [(&str, &str); 10] = [
     ("opt", include_str!("opt.tn")),
     ("num", include_str!("num.tn")),
     ("io", include_str!("io.tn")),
     ("result", include_str!("result.tn")),
     ("list", include_str!("list.tn")),
     ("pipe", include_str!("pipe.tn")),
+    ("flow", include_str!("flow.tn")),
     ("f64", include_str!("f64.tn")),
     ("text", include_str!("text.tn")),
     ("dict", include_str!("dict.tn")),
@@ -54,7 +55,7 @@ pub(crate) const SOURCES: [(&str, &str); 9] = [
 pub(crate) const SYS: (&str, &str) = ("sys", "files, standard input and arguments");
 
 /// The language's modules every program opens.
-const OPENED: [&str; 6] = ["opt", "list", "pipe", "num", "io", "result"];
+const OPENED: [&str; 7] = ["opt", "list", "pipe", "flow", "num", "io", "result"];
 
 tenon_lang::run_dict! {
     impl<A> num::Eq<A> {

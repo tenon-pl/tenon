@@ -11,8 +11,9 @@ const J: &str = "\
 
 (import std.num)
 (import std.io)
+(import std.list)
 
-(def @export @junction (apply step x) (step x))
+(def @export @junction (map step l) (list.map step l))
 
 # The text of n, where one is taken.
 (def @convert (worded n:num) (show n))
@@ -44,9 +45,10 @@ const PIPED: &str = "\
 ";
 
 const OPENED: &str = "\
-# The module opened: the same step, importing j.
+# The module opened: the same step, importing j and std.flow.
 
 (import std.num)
+(import std.flow)
 (import opens.j)
 
 (def (go n:num) n |> inc)
@@ -213,6 +215,7 @@ fn run(source: &str) -> Result<String, String> {
 #[test]
 fn a_program_opens_what_every_program_opens() {
     assert_eq!(run("3 |> inc"), Ok("4".into()));
+    assert_eq!(run("[3] |> inc"), Ok("[4]".into()));
 }
 
 #[test]
@@ -236,7 +239,7 @@ fn a_registered_source_opens_nothing_it_does_not_import() {
     let e = positioned("(import opens.short)\n(go 3)");
     assert!(e.starts_with("opens/short.tn:"), "the position of the error in the source of short, named by its library: {e}");
     let e = run("(import opens.piped)\n(go 3)").unwrap_err();
-    assert!(e.contains("j.inc takes n:num; the value before it, a num, fits, but no @junction here hands it on"), "j's junction, which every program opens, hands j.inc no value in go: {e}");
+    assert!(e.contains("j.inc takes n:num; the value before it, a num, fits, but no @junction here hands it on"), "the junction of std.flow, which every program opens, hands j.inc no value in go: {e}");
 }
 
 /// What `check` reports on a library `t` of the sources `sources`, with no code.

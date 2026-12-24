@@ -17,7 +17,7 @@ type Called = (Arc<crate::sema::ast::RoleCall>, bool);
 
 /// The definitions the constraints choose from, with the places of those of `Roles` in them.
 pub(super) struct Scope {
-    pub(super) defs: Arc<[Arc<crate::sema::defs::Def>]>,
+    pub(super) defs: Arc<[crate::sema::roles::Counted]>,
     pub(super) junctions: Vec<usize>,
     pub(super) converts: Vec<usize>,
     pub(super) roles: Rc<Roles>,
@@ -38,7 +38,7 @@ impl Scope {
     /// Those the check under way chooses from, the last ones asked for kept.
     pub(super) fn now() -> Rc<Scope> {
         let defs = crate::sema::roles::roles();
-        let same = |s: &Rc<Scope>| s.defs.len() == defs.len() && s.defs.iter().zip(defs.iter()).all(|(a, b)| Arc::ptr_eq(a, b));
+        let same = |s: &Rc<Scope>| s.defs.len() == defs.len() && s.defs.iter().zip(defs.iter()).all(|(a, b)| Arc::ptr_eq(a, b) && a.near == b.near);
         if let Some(s) = LAST.with_borrow(|l| l.as_ref().filter(|s| same(s)).cloned()) {
             return s;
         }

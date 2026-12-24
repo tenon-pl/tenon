@@ -2,11 +2,11 @@
 
 See also: [Evaluation](evaluation.md) for how functions connect into a pipeline; [How a host registers](host.md) for how a host registers; each host library's own docs for its functions.
 
-- The modules are `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`, together called **std**. A program imports them by these names and writes their functions without the `std.`: `list.map`, `text.trim` ([Names and modules](modules.md#lookup) section 4).
-- Their declarations are in `tenon-std/src/{opt,list,pipe,num,io,result,f64,text,dict}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
+- The modules are `std.opt`, `std.list`, `std.pipe`, `std.flow`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`, together called **std**. A program imports them by these names and writes their functions without the `std.`: `list.map`, `text.trim` ([Names and modules](modules.md#lookup) section 4).
+- Their declarations are in `tenon-std/src/{opt,list,pipe,flow,num,io,result,f64,text,dict}.tn`; the Rust code is in `tenon-std/src/lib.rs` and its submodules (the library `std` of the crate `tenon-std`, `tenon_std::library()`).
 - The host passes std to `install` together with its own libraries, usually first; the core does not add it on its own ([How a host registers](host.md#install) section 5).
-- Each of their sources imports the modules it uses (`(import std.num)`), as every registered source does, and they import each other in no cycle: `std.num` imports nothing, the others import `std.num`, `std.result` also `std.io`, and `std.text` and `std.dict` also `std.io` and `std.list` ([Names and modules](modules.md#import) section 3).
-- Every program that has it installed opens the first six ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `std.f64`, `std.text` and `std.dict` are not opened: a program writes `(import std.f64)` or `(import @qualified std.f64)` (sections 7 to 9).
+- Each of their sources imports the modules it uses (`(import std.num)`), as every registered source does, and they import each other in no cycle: `std.num` and `std.flow` import nothing, the others import `std.num`, `std.result` also `std.io`, and `std.text` and `std.dict` also `std.io` and `std.list` ([Names and modules](modules.md#import) section 3).
+- Every program that has it installed opens the first seven ([Names and modules](modules.md#modules) section 2), so a program writes `filter` and `index` without a module. `std.f64`, `std.text` and `std.dict` are not opened: a program writes `(import std.f64)` or `(import @qualified std.f64)` (sections 7 to 9).
 - The crate `tenon-std` also has the module `std.sys` (files, standard input, arguments), a library of its own that a host adds or leaves out (section 10).
 - Signatures are written as `:browse` of `tenon repl` writes them ([Interactive sessions](repl.md)): full names, without the line of description it writes before each foreign type and function.
 - How functions connect into a pipeline (missing parameters, junctions, function names written alone) follows the language's general rules ([Evaluation](evaluation.md)); this document only says what each function does.
@@ -470,7 +470,7 @@ Foreign types are declared by `(foreign ...)` items in registered sources; the c
 - `list`'s `(foreign @written "[_]" @clone @rust tenon_std::List<$a> (array a) obj)`.
 - `dict`'s `(foreign @clone @rust tenon_std::Dict<$k, $v> (dict k v) obj)`, a map, an `obj` as a list is (section 9).
 - The values of numbers, floats and text are exactly the values of their three carriers; a list is an `obj` holding std's `List<Value>`, which std reads and makes alone (`List::of_value`), and std's `Foreign::same` compares element by element.
-- std writes no junctions: how a list is handed to the next step at a junction is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
+- std writes no junction for lists: that of `std.flow` ([below](#flow)) hands a list over whole. How its elements are handed to the next step is given by the `@junction` and `@convert` definitions of the program or a library ([Evaluation](evaluation.md#choosing) section 3.2).
 - `:browse` writes a module's `(foreign ...)` items first, without the Rust-side `@rust` and `@clone`.
 
 **Errors** (all reported when reading the registered sources)
@@ -702,6 +702,20 @@ Pipeline combinators.
 l |> (union id (filter (id > 1)))                # [1, 2, 2]
 l |> (first (filter (id > 5)) (map inc))         # [2, 3]
 ```
+
+<a id="flow"></a>
+### Module std.flow
+
+`std.flow` has one definition, a junction that hands the next step the value as it is, and every program opens it:
+
+```text
+(def @export @junction (apply step x) (step x))   # (apply step:a->b x:a) b
+```
+
+- So `3 |> inc` is `(inc 3)` in a program that writes no junction. It converts nothing and does not go through the elements of a list: `[1, 2] |> inc` is an error, and `[1, 2] |> (list.map inc)` is `[2, 3]`.
+- A junction that a program writes or imports goes before it where neither is more specific ([Evaluation](evaluation.md#choosing) section 3.2): with `(def @junction (map step l) (list.map step l))`, `[1, 2] |> id` goes by `map`, and `[1, 2] |> list.length` by `apply`, since only that fits.
+- A file that wants no value handed over unless it says how writes `(import @qualified std.flow)` ([Names and modules](modules.md#import) section 3).
+- Two modules every program opens are as near, so a host library that opens a module with an exported junction of the same types makes an error in every program that does not close one of them: it leaves its own out.
 
 <a id="num"></a>
 ## 5. Module std.num

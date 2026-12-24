@@ -1,0 +1,2 @@
+# A module with a @junction that hands on each element.
+(def @export @junction (map step l) (print "map") |> (list.map step l))

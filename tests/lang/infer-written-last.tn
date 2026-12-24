@@ -1,15 +1,17 @@
 # A written last argument of a def keeps its parentheses where it is printed;
 # with no junction the steps that read a value are handed none.
+(import @qualified std.flow)
 (def (spin n:num) n |> (if (id < 2) id ((spin (id - 1)) + (spin (id - 2)))))
 (spin 5)
 
-# expect error: 3:24: def (spin n): if takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 4:24: def (spin n): if takes x:a; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
+(import @qualified std.flow)
 (def (inc n:num) n + 1)
 5 |> (if (id < 2) id (inc id))
 
-# expect error: 2:6: if takes x:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:6: if takes x:num; the value before it, a num, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 (import imports.flow)

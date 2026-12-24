@@ -311,7 +311,7 @@ impl Session {
             None => format!("the file {}", space.loaded.iter().rev().find(|(l, ..)| *l == m).map_or("", |(_, _, from)| from)),
         };
         let how = match () {
-            _ if crate::parse::names::core().contains(&m) => "# every program opens it".to_string(),
+            _ if crate::parse::names::core().contains(&m) && space.opened.contains(&m) && !space.imports(space.own, m) => "# every program opens it".to_string(),
             _ if space.reads.contains(&(space.own, m)) => crate::parse::source::import_text(m, !space.opened.contains(&m)),
             _ => {
                 let by: Vec<String> = space.reads.iter().filter(|(_, r)| *r == m).map(|(b, _)| b.to_string()).collect();

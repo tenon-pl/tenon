@@ -206,10 +206,11 @@ g:account->account = (.balance = add)
 # expect error: 3:6: (.a = ..., .b = ..., .c = ..., .d = ..., ...) takes x:(wide num); here it gets a num
 
 # ---
+(import @qualified std.flow)
 (type account <acc: (name: text, balance: num)>)
 (def (f a) a |> (.balance = 1))
 
-# expect error: 2:17: def (f a): (.balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 3:17: def (f a): (.balance = ...) takes x:account; the value before it, account, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # With no value before it, where a value is taken.

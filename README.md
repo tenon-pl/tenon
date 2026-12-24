@@ -12,8 +12,8 @@ The documents of [docs/](docs/README.md) can be read as a site: <https://tenon-p
 
 - Programs are pipelines: each step takes a value and gives one, and `|>` hands it to the next
   ([pipelines](docs/pipeline.md#pipeline), [evaluation](docs/evaluation.md#model)).
-- The program decides how values flow between steps, by the `@junction` definitions it writes
-  ([junctions](docs/evaluation.md#junctions)).
+- A step takes the value before it as it is; the program decides any other way, by the `@junction`
+  definitions it writes ([junctions](docs/evaluation.md#junctions)).
 - Static types, inferred and fixed before the program runs; generic functions with trait
   constraints ([inference](docs/functions.md#params), [traits](docs/traits.md)).
 - Functions are values; data are lists, tuples, `X?` and sum types taken apart with `case`

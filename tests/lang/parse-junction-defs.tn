@@ -105,11 +105,12 @@
 # expect error: 2:1: @convert front and back both convert num to (num, num), and neither is more specific: define a @convert for that
 
 # ---
-# The definitions are checked together whatever module they are in.
+# The definitions of the modules imported are checked together.
 (import imports.junction_apply)
-(def @junction (call step y) (step y))
+(import imports.flow)
+1
 
-# expect error: 3:1: @junction junction_apply.apply and program.call both take a step a->b on a; keep one, or write (import @qualified imports.junction_apply) in program
+# expect error: imports/flow.tn:4:1: @junction junction_apply.apply and imports.flow.apply both take a step a->b on a; keep one, or write (import @qualified imports.junction_apply) or (import @qualified imports.flow) in program
 
 # ---
 # One more specific than the other: each takes a step that gives a list.

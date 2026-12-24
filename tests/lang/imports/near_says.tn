@@ -1,0 +1,3 @@
+# A module with a @junction of the types of the one in std.flow, which tells that it is taken.
+(def @export @junction (says step x) (print "imported") |> (step x))
+(def (near_inc n:num) n + 1)

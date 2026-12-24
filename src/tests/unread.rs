@@ -187,10 +187,25 @@ fn a_listing_reads_its_source() {
         let n = installed().modules().len();
         Ok((n, those_read(&ALL), installed().module_listing("l.d", &c), those_read(&ALL), crate::ir::module_types(crate::Sym::of("l.a")).len(), those_read(&ALL)))
     });
-    assert_eq!(got.unwrap(), (13, vec![], "# n.\n(extern (d.alone n:num) num)\n".into(), vec!["l.d"], 1, vec!["l.a", "l.d"]));
+    assert_eq!(got.unwrap(), (14, vec![], "# n.\n(extern (d.alone n:num) num)\n".into(), vec!["l.d"], 1, vec!["l.a", "l.d"]));
     let ids = with(&[("bad", "# f.\n(extern (f x:nosuch.t) x)"), ("d", sources()[3].1)], || {
         read("(import l.d)\n1");
         Ok(installed().builtins().iter().enumerate().all(|(i, b)| b.id == i && b.sig.module != "l.bad"))
     });
     assert!(ids.unwrap());
+}
+
+/// Two modules every program opens are as near: junctions of the same types overlap, until a program closes one.
+#[test]
+fn a_library_opens_a_junction_std_opens_too() {
+    let e = |program: &str| {
+        let mut l = declared(&[("a", "(def @export @junction (apply step x) (step x))\n")]);
+        l.opens("a");
+        installed_late(&[crate::tenon_std::library(), l], || Ok(read(program))).unwrap()
+    };
+    let or = "keep one, or write (import @qualified std.flow) or (import @qualified l.a) in program";
+    assert!(e("1").ends_with(&format!("both take a step a->b on a; {or}")), "{}", e("1"));
+    for closed in ["std.flow", "l.a"] {
+        assert_eq!(e(&format!("(import @qualified {closed})\n(def (f n:num) n |> id)")), "(f n:num) num");
+    }
 }

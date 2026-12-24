@@ -739,22 +739,22 @@ fn a_module_read_again_may_export_more_junctions_and_not_fewer() {
     std::fs::create_dir_all(dir).unwrap();
     let file = dir.join("flow.tn");
     let module = "target.exports.flow";
-    let write = |attrs: &str| std::fs::write(&file, format!("# The value as it is.\n(def {attrs} (apply step x) (step x))\n(def (inc n:num) n + 1)\n")).unwrap();
+    let write = |attrs: &str| std::fs::write(&file, format!("# Each element.\n(def {attrs} (map step l) (list.map step l))\n(def (inc n:num) n + 1)\n")).unwrap();
     let mut s = Session::new(vec![crate::tenon_std::library(), super::table::library()]).unwrap();
     write("@junction");
     s.load(module).unwrap();
-    let hidden = "@junction flow.apply would fit, but target.exports.flow does not export it: write @export on it";
-    assert!(shown(&mut s, "1 |> inc").ends_with(hidden), "{}", shown(&mut s, "1 |> inc"));
-    assert!(s.type_of("1 |> inc").unwrap_err().to_string().ends_with(hidden));
+    let hidden = "@junction flow.map would fit, but target.exports.flow does not export it: write @export on it";
+    assert!(shown(&mut s, "[1] |> inc").ends_with(hidden), "{}", shown(&mut s, "[1] |> inc"));
+    assert!(s.type_of("[1] |> inc").unwrap_err().to_string().ends_with(hidden));
     write("@junction @export");
     s.load(module).unwrap();
-    assert_eq!(shown(&mut s, "1 |> inc"), "2");
-    let info = s.info("target.exports.flow.apply").unwrap();
-    assert_eq!(info, "target.exports.flow.apply is a @junction definition of module target.exports.flow\n# The value as it is.\n# @export @junction (apply step:a->b x:a) b\n(def @junction @export (apply step x) (step x))\n");
+    assert_eq!(shown(&mut s, "[1] |> inc"), "[2]");
+    let info = s.info("target.exports.flow.map").unwrap();
+    assert_eq!(info, "target.exports.flow.map is a @junction definition of module target.exports.flow\n# Each element.\n# @export @junction (map step:a->b l:[a]) [b]\n(def @junction @export (map step l) (list.map step l))\n");
     write("@junction");
     let e = s.load(module).err().expect("an error").to_string();
-    assert_eq!(e, "def @junction (apply step x): apply is already defined with @export, and modules that import it may use it; a later definition replaces it only with @export too");
-    assert_eq!(shown(&mut s, "1 |> inc"), "2");
+    assert_eq!(e, "def @junction (map step l): map is already defined with @export, and modules that import it may use it; a later definition replaces it only with @export too");
+    assert_eq!(shown(&mut s, "[1] |> inc"), "[2]");
 }
 
 #[test]

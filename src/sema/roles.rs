@@ -10,14 +10,44 @@ use crate::types::Ty;
 use std::cell::RefCell;
 use std::sync::Arc;
 
+/// Where a definition that counts in a module comes from; of two that fit a site alike, the first here is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Near {
+    Own,
+    /// Of a module its text opens by an import.
+    Imported,
+    /// Of a module every program opens.
+    Every,
+}
+
+/// A `@junction` or `@convert` definition that counts in a module.
+#[derive(Clone)]
+pub(crate) struct Counted {
+    pub(crate) def: Arc<Def>,
+    pub(crate) near: Near,
+}
+
+impl std::ops::Deref for Counted {
+    type Target = Arc<Def>;
+    fn deref(&self) -> &Arc<Def> {
+        &self.def
+    }
+}
+
+impl AsRef<Def> for Counted {
+    fn as_ref(&self) -> &Def {
+        &self.def
+    }
+}
+
 thread_local! {
     /// The `@junction` and `@convert` definitions the check under way chooses from (`scope`).
-    static ROLES: RefCell<Arc<[Arc<Def>]>> = RefCell::new(Arc::from([]));
+    static ROLES: RefCell<Arc<[Counted]>> = RefCell::new(Arc::from([]));
 }
 
 /// `f` with `roles` those its checks choose from.
-fn choosing<R>(roles: Arc<[Arc<Def>]>, f: impl FnOnce() -> R) -> R {
-    struct Back(Arc<[Arc<Def>]>);
+fn choosing<R>(roles: Arc<[Counted]>, f: impl FnOnce() -> R) -> R {
+    struct Back(Arc<[Counted]>);
     impl Drop for Back {
         fn drop(&mut self) {
             ROLES.with(|r| std::mem::swap(&mut *r.borrow_mut(), &mut self.0));
@@ -41,7 +71,8 @@ pub(crate) fn told<'d, R>(defs: impl Iterator<Item = &'d Arc<Def>>, in_order: bo
         r => return r,
     };
     let mut mends = |with: &[Arc<Def>]| {
-        let roles = sorted(all.count.iter().chain(with).cloned().collect());
+        let with = with.iter().map(|d| Counted { def: d.clone(), near: Near::Imported });
+        let roles = sorted(all.count.iter().cloned().chain(with).collect());
         match choosing(roles.into(), &mut f) {
             Ok(_) => true,
             Err(again) => in_order && follows(&again, &e),
@@ -63,7 +94,7 @@ fn follows(again: &CheckError, e: &CheckError) -> bool {
 
 /// The definitions a module may be meant to choose from.
 struct InModule {
-    count: Vec<Arc<Def>>,
+    count: Vec<Counted>,
     /// Those of the modules it reads, directly or through others, that do not count in it.
     others: Vec<Arc<Def>>,
 }
@@ -77,12 +108,17 @@ impl InModule {
             all.push(d.clone());
         }
         if all.is_empty() {
-            return InModule { count: all, others: Vec::new() };
+            return InModule { count: Vec::new(), others: Vec::new() };
         }
         let (opened, read) = (s.opened_by(m), s.read_by(m));
         all.retain(|d| read.contains(&d.module));
-        let (count, others) = sorted(all).into_iter().partition(|d| d.module == m || exported(d) && opened.contains(&d.module));
-        InModule { count, others }
+        let (count, others): (Vec<_>, Vec<_>) = sorted(all).into_iter().partition(|d| d.module == m || exported(d) && opened.contains(&d.module));
+        let near = |o: Sym| match () {
+            _ if o == m => Near::Own,
+            _ if s.imports(m, o) => Near::Imported,
+            _ => Near::Every,
+        };
+        InModule { count: count.into_iter().map(|def| Counted { near: near(def.module), def }).collect(), others }
     }
 
     /// The fewest of `others` found with which `mends` holds: one alone, else those needed of one module, else of all.
@@ -104,8 +140,9 @@ fn exported(d: &Def) -> bool {
     d.role.as_ref().is_some_and(|r| r.export)
 }
 
-fn sorted(mut roles: Vec<Arc<Def>>) -> Vec<Arc<Def>> {
-    roles.sort_by(|a, b| (a.module.as_str(), a.name.as_str()).cmp(&(b.module.as_str(), b.name.as_str())));
+fn sorted<D: AsRef<Def>>(mut roles: Vec<D>) -> Vec<D> {
+    let key = |d: &D| (d.as_ref().module.as_str(), d.as_ref().name.as_str());
+    roles.sort_by(|a, b| key(a).cmp(&key(b)));
     roles
 }
 
@@ -140,12 +177,12 @@ pub(crate) fn counting<'d>(defs: impl Iterator<Item = &'d Arc<Def>>) -> usize {
 }
 
 /// The definitions of `defs` that count in `module`.
-pub(crate) fn applying(defs: &[Arc<Def>], module: Sym) -> Arc<[Arc<Def>]> {
+pub(crate) fn applying(defs: &[Arc<Def>], module: Sym) -> Arc<[Counted]> {
     names::with(|s| InModule::of(s, module, defs.iter())).count.into()
 }
 
 /// The definitions the check under way chooses from.
-pub(crate) fn roles() -> Arc<[Arc<Def>]> {
+pub(crate) fn roles() -> Arc<[Counted]> {
     ROLES.with(|r| r.borrow().clone())
 }
 

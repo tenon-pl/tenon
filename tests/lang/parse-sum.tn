@@ -249,7 +249,7 @@ c:nope->num = (case (ok v) v)
 # ---
 (1, 2) |> (case (some a) a none 0)
 
-# expect error: 1:11: case takes x:num?; here it gets (num, num): (case some:a->b none:b x:a?) b (no @junction here hands a step the value before it)
+# expect error: 1:11: case takes x:num?; here it gets (num, num): (case some:a->b none:b x:a?) b
 
 # ---
 (some 3) |> (case somee 1 none 0)

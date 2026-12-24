@@ -631,7 +631,8 @@ impl Compiled {
         self.import(module, qualified, defs, lets).map_err(|e| e.at(at.as_ref()))
     }
 
-    /// The module `module`, which the text importing it opens unless `qualified`: the source the
+    /// The module `module`, which the text importing it opens unless `qualified`, which closes one every program
+    /// opens: the source the
     /// host registers as `module`, or the file its name is the path of, counted from the
     /// program's directory (`Lets::root`); a registered source imports registered sources only.
     /// Nothing is read again when this program read it before. An import at the start of a
@@ -640,6 +641,9 @@ impl Compiled {
     pub(crate) fn import(&mut self, module: Sym, qualified: bool, defs: &mut Defs, lets: &mut Lets) -> Result<(), CheckError> {
         let in_registered = lets.registered();
         let (key, text, registered) = source_of(module, lets.root.as_deref(), in_registered)?;
+        if !in_registered && !qualified && core().contains(&module) && !super::names::with(|s| s.closed(module)) {
+            return Err(format!("import {module}: every program opens {module}").into());
+        }
         if registered {
             crate::host::registry::installed().read(module)?;
         }
@@ -685,7 +689,7 @@ impl Compiled {
         let open = |s: &mut super::names::Space| {
             let opens = open(s)?;
             s.import_read(loaded, opens.then_some(module));
-            Ok::<bool, String>(opens)
+            Ok::<bool, String>(opens || qualified && s.close_here(module))
         };
         if lets.imported.contains(&key) {
             if super::names::with_mut(open)? {
@@ -979,9 +983,6 @@ fn source_of(module: Sym, root: Option<&std::path::Path>, in_registered: bool) -
             return Err(format!("import {module}: the source registered as {module} and the file {path} are both module {module}").into());
         }
         (Some(s), _) => {
-            if !in_registered && r.opened().contains(&module) {
-                return Err(format!("import {module}: every program opens {module}").into());
-            }
             (source_key(s), registered_text(s), true)
         }
         (None, Some(f)) => {
@@ -2180,8 +2181,8 @@ fn order(items: &[(usize, &str)], lexed: &[Lexed<'_>], defs: &Defs, text: &dyn F
     }
     let mut deps = Lists::with_capacity(n, 2 * n);
     let others = kinds.iter().position(|k| !matches!(k, Defines::Type | Defines::Import)).unwrap_or(n);
-    let opens = |k: &usize| kinds[*k] == Defines::Import && import_of(items[*k].1).is_ok_and(|(_, qualified)| !qualified);
-    let late: Vec<usize> = (others..n).filter(opens).collect();
+    let changes = |k: &usize| kinds[*k] == Defines::Import && import_of(items[*k].1).is_ok_and(|(m, qualified)| !qualified || core().contains(&m));
+    let late: Vec<usize> = (others..n).filter(changes).collect();
     let ordered = roles.contains(&true) || !late.is_empty();
     let mut chain: Vec<Option<usize>> = if ordered { vec![None; n] } else { Vec::new() };
     let mut last: Option<usize> = None;
@@ -2277,8 +2278,8 @@ struct Uses {
     roles: Vec<usize>,
     /// Those of them that need nothing but types and the imports the text starts with.
     alone: Vec<usize>,
-    /// The imports that open a module and stand below another item than an import or a declaration of types,
-    /// operators or literals: they may bring `@junction`s and `@convert`s.
+    /// The imports that open or close a module and stand below another item than an import or a declaration of
+    /// types, operators or literals: they may bring `@junction`s and `@convert`s or take them away.
     late: Vec<usize>,
     /// The full names of the functions the items define anew, in the order of the items, which take their
     /// places in the program in that order.
@@ -2660,7 +2661,7 @@ struct EarlyItems {
     items: Vec<(usize, Code, bool)>,
     /// How many `@junction` and `@convert` definitions counted for the text before the import read.
     known: usize,
-    /// The imports that brought some, with how many of `items` are before each.
+    /// The imports that brought some or took some away, with how many of `items` are before each.
     brought: Vec<(usize, usize)>,
 }
 
@@ -2687,7 +2688,7 @@ impl EarlyItems {
                 continue;
             }
             if o.uses.kinds[k] == Defines::Import {
-                if crate::sema::roles::counting(defs.roles()) > self.known && !self.items.is_empty() {
+                if crate::sema::roles::counting(defs.roles()) != self.known && !self.items.is_empty() {
                     self.brought.push((k, self.items.len()));
                 }
                 self.imports -= usize::from(o.uses.late.binary_search(&k).is_ok());
@@ -2728,7 +2729,7 @@ struct UnseenBy {
     order: Order,
     texts: Vec<Written>,
     early: Vec<(usize, Code)>,
-    /// The imports that brought some.
+    /// The imports that brought some or took some away.
     brought: Vec<usize>,
 }
 
@@ -2790,7 +2791,7 @@ impl UnseenBy {
         f(&Ordered { items: &items, uses: &self.uses, order: &self.order, read: &[], text_at: 0 })
     }
 
-    /// The import that brought `@junction`s or `@convert`s which the item `k` was read before.
+    /// The import that brought `@junction`s or `@convert`s, or took them away, which the item `k` was read before.
     fn import_after(&self, k: usize) -> Option<usize> {
         self.brought.iter().copied().find(|j| *j > k).or(self.brought.last().copied())
     }
@@ -2806,7 +2807,9 @@ impl UnseenBy {
                 Some((role, j)) => format!("{item} is read before {role}, which {}", o.why_after(j, k)),
                 None => {
                     let at = self.import_after(k).map_or_else(String::new, |j| place_of(o.items[j].1));
-                    format!("{item} is read before the import at {at}, which brings a @junction or a @convert: write that import before this item")
+                    let does = self.import_after(k).and_then(|j| import_of(o.items[j].1).ok()).filter(|(_, qualified)| *qualified);
+                    let does = does.map_or("brings a @junction or a @convert".into(), |(m, _)| format!("closes {m}"));
+                    format!("{item} is read before the import at {at}, which {does}: write that import before this item")
                 }
             }
         })
@@ -2827,6 +2830,12 @@ impl UnseenBy {
         };
         let what = what.unwrap_or_else(|| shown(item.lines().next().unwrap_or(item)));
         let role = |n: &str| format!("{} {n}", other.role.attr());
+        let taken = role(&super::names::shown_defined(other.taken.module, other.taken.name));
+        let closes = |j: &usize| import_of(items[*j].1).is_ok_and(|(m, qualified)| qualified && m == other.taken.module);
+        if let Some(j) = self.brought.iter().copied().find(closes) {
+            let at = place_of(items[j].1);
+            return CheckError::about(other.at.as_ref(), format!("{what} takes {taken}, and the import at {at} closes {}: write that import before this item", other.taken.module)).at(Some(&self.texts[k]));
+        }
         let (which, why) = match self.uses.roles.iter().copied().find(is) {
             Some(j) => (role_head(items[j].1).unwrap_or_default(), o.why_after(j, k)),
             None => {
@@ -2834,7 +2843,7 @@ impl UnseenBy {
                 (role(&other.fits.last().map(|f| super::names::shown_defined(f.module, f.name)).unwrap_or_default()), format!("comes with the import at {at}: write that import before this item"))
             }
         };
-        CheckError::about(other.at.as_ref(), format!("{what} takes {} where {which} fits too, which {why}", role(&super::names::shown_defined(other.taken.module, other.taken.name)))).at(Some(&self.texts[k]))
+        CheckError::about(other.at.as_ref(), format!("{what} takes {taken} where {which} fits too, which {why}")).at(Some(&self.texts[k]))
     }
 }
 

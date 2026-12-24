@@ -1030,11 +1030,12 @@ m = (tl 3)
 # expect error: 3:9: m = (tl 3) takes @convert one, which is defined below the import at <test>:4:1: write that import before this item
 
 # ---
+(import @qualified std.flow)
 (def (inc x:num) x + 1)
 m = (3 |> inc)
 (import imports.flow)
 
-# expect error: 2:11: m = (3 |> inc) takes a @junction or a @convert of the import at <test>:3:1: write that import before this item
+# expect error: 3:11: m = (3 |> inc) takes a @junction or a @convert of the import at <test>:4:1: write that import before this item
 
 # ---
 # nor do the functions these use;

@@ -10,7 +10,7 @@ See also: [How a host registers](host.md) for the host side (Rust registration a
 - A step gets a value and gives a value; `|>` hands it to the next step.
 - Functions have only parameters; a last parameter left unwritten is filled in with the previous step's output.
 - How one step's value is handed to the next comes from the junction definitions a program or library writes.
-- Lists, `X?`, numbers, floats, text, maps, comparison and arithmetic, and printing come from the standard library, **std**, with the modules `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`. The core knows none of them: std is a library the host installs together with its own ([What is the core and what is std](#core-and-std)).
+- Lists, `X?`, numbers, floats, text, maps, comparison and arithmetic, and printing come from the standard library, **std**, with the modules `std.opt`, `std.list`, `std.pipe`, `std.flow`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`. The core knows none of them: std is a library the host installs together with its own ([What is the core and what is std](#core-and-std)).
 - A host that uses the language registers its own libraries (builtin functions, foreign types, modules).
 
 **How these documents are organized**
@@ -41,7 +41,7 @@ Each file covers one topic.
 | [Traits and impls](traits.md) | `trait`, `impl`, constraints `where`, ambiguity, `@pure` methods, errors at check time, std's `eq`, `ord`, `plus`, `arith`, `show`, `@derive` |
 | [Expressions](expressions.md) | operator expressions; arithmetic, comparison and logic; numeric functions (`else`, `same`, `any`, `all`); pipelines in parentheses |
 | [Checks and warnings](errors.md) | catalog of all check errors, runtime failures, warnings |
-| [The standard library (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `std.opt`, `std.list`, `std.pipe`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text`, `std.dict` |
+| [The standard library (std)](std.md) | declarations and implementations of builtin functions, declarations of foreign types; functions, traits and impls of std's modules `std.opt`, `std.list`, `std.pipe`, `std.flow`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text`, `std.dict` |
 | [Interactive sessions](repl.md) | `tenon repl`: a program that grows item by item, checking only new items, redefinition, rollback on error, warnings, how values are written; commands; line continuation, line editing, Ctrl-C |
 | [Using Rust libraries: tenonc](tenonc.md) | calling Rust libraries that do not know Tenon by writing only `.tn`: library sources, `(crate ...)`, `@rust`, paths of methods and generic functions; Tenon types and the shapes of Rust parameters and results; library types (stored in an `Rc`, taken out at the last use); parameters marked `@closure`, `@mut` or `@rust TYPE`; nested values and trait objects (`&dyn Display`, `&dyn Debug`, `Box<dyn Trait>`); declarations that do not fit; borrowing `PartialEq`, `Display`, `Debug`; `tenonc build`, `tenonc tenon`, `tenonc python`; unsupported signatures |
 | [How a host registers](host.md) | the Rust side: `Library` registration, `install`, typed host functions (`typed!`, `Cx`, `Step`, `Fun`), foreign values, run entry points, `shell::main` of the command `tenon`; compiling to Rust (`tenon-rust`, `tenonc`, how to write `build.rs`, the generated code) |

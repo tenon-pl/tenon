@@ -3,12 +3,12 @@
 //! site, and in the solver's tests.
 
 use crate::sema::defs::{Def, Role};
-use crate::sema::roles::{instance_of, same_constructor};
+use crate::sema::roles::{Counted, Near, instance_of, same_constructor};
 use crate::sym::Full;
 use crate::types::Ty;
 use std::sync::Arc;
 
-/// What a choice found: one, none, or several none of which is the most specific (their names).
+/// What a choice found: one, none, or several alike (their names).
 #[derive(Clone)]
 pub(crate) enum Pick<T> {
     One(T),
@@ -114,15 +114,16 @@ fn pair((x, y): (Ty, Ty)) -> Ty {
     Ty::Tuple(crate::types::Tys::from([x, y]))
 }
 
-/// The one of `found` more specific than every other, by their patterns; else all of them.
-fn most_specific<T: Clone>(found: Vec<(T, Ty, Full)>) -> Pick<T> {
-    if found.is_empty() {
-        return Pick::Zero;
-    }
-    let pick = found.iter().find(|(_, p, _)| found.iter().all(|(_, q, _)| instance_of(p, q)));
-    match pick {
-        Some((t, ..)) => Pick::One(t.clone()),
-        None => Pick::Many(found.into_iter().map(|(_, _, n)| n).collect()),
+/// Of those of `found` that no other is more specific than, by their patterns, the nearest; all of them
+/// where that is not one alone.
+fn most_specific<T: Clone>(found: Vec<(T, Ty, Full, Near)>) -> Pick<T> {
+    let below = |p: &Ty| found.iter().any(|(_, q, ..)| instance_of(q, p) && !instance_of(p, q));
+    let top: Vec<_> = found.iter().filter(|(_, p, ..)| !below(p)).collect();
+    let Some(near) = top.iter().map(|(.., near)| *near).min() else { return Pick::Zero };
+    let mut first = top.iter().filter(|(.., n)| *n == near);
+    match (first.next(), first.next()) {
+        (Some((t, ..)), None) => Pick::One(t.clone()),
+        _ => Pick::Many(found.into_iter().map(|(_, _, n, _)| n).collect()),
     }
 }
 
@@ -132,7 +133,7 @@ fn of_role(d: &Def, role: Role) -> Option<(Ty, Ty)> {
 
 /// The `@convert` of `roles` that makes a value of `from` one of `to` in `m`, its bindings
 /// kept; none between types of one constructor.
-fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
+fn convert_in(m: &mut M, roles: &[Counted], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
     if same_constructor(m.top(from), m.top(to)) {
         return Pick::Zero;
     }
@@ -143,7 +144,7 @@ fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def
         let mut map = Vec::new();
         let (f, g) = (t.renamed(&f, &|_| false, &mut map), t.renamed(&g, &|_| false, &mut map));
         if t.unify(&f, from) && t.unify(&g, to) {
-            found.push(((t, d.clone()), pair((f, g)), d.full()));
+            found.push(((t, d.def.clone()), pair((f, g)), d.full(), d.near));
         }
     }
     match most_specific(found) {
@@ -158,7 +159,7 @@ fn convert_in(m: &mut M, roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def
 
 /// The `@convert` of `roles` from `from` to `to`, types of the check: the variables of `from`
 /// held, those of `to` chosen by the match.
-pub(crate) fn convert(roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
+pub(crate) fn convert(roles: &[Counted], from: &Ty, to: &Ty) -> Pick<Arc<Def>> {
     let mut m = M::default();
     let mut map = Vec::new();
     let from = m.renamed(from, &|_| true, &mut map);
@@ -170,7 +171,7 @@ pub(crate) fn convert(roles: &[Arc<Def>], from: &Ty, to: &Ty) -> Pick<Arc<Def>> 
 /// `result`, types of the check: the variables of the step's parameter not in `g` are chosen
 /// by the match, the others held. A junction that
 /// fills the step with no `@convert` is taken before one that needs one.
-pub(crate) fn junction(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty) -> Pick<Chosen> {
+pub(crate) fn junction(roles: &[Counted], g: &Ty, param: &Ty, result: &Ty) -> Pick<Chosen> {
     let mut in_g = Vec::new();
     g.map_vars(&mut |k| {
         in_g.push(k);
@@ -213,8 +214,8 @@ pub(crate) fn junction(roles: &[Arc<Def>], g: &Ty, param: &Ty, result: &Ty) -> P
             };
             t.freeze(site);
             if t.unify(gives, &result) {
-                let chosen = Chosen { junction: d.clone(), convert };
-                found.push((chosen, pair((flow, step.clone())), d.full()));
+                let chosen = Chosen { junction: d.def.clone(), convert };
+                found.push((chosen, pair((flow, step.clone())), d.full(), d.near));
             }
         }
         match most_specific(found) {

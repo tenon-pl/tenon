@@ -528,22 +528,24 @@ bob = (acc ("bob", 5))
 
 # ---
 # No junction hands it on.
+(import @qualified std.flow)
 (type @derive eq @derive show person <per: (name: text, age: num)>)
 (type @derive eq @derive show account <acc: (name: text, balance: num)>)
 ann = (per ("ann", 30))
 bob = (acc ("bob", 5))
 (def (f a) a |> .name)
 
-# expect error: 6:17: def (f a): .name is a field of person and account; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 7:17: def (f a): .name is a field of person and account; the value before it fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
 
 # ---
+(import @qualified std.flow)
 (type @derive eq @derive show person <per: (name: text, age: num)>)
 (type @derive eq @derive show account <acc: (name: text, balance: num)>)
 ann = (per ("ann", 30))
 bob = (acc ("bob", 5))
 (print (ann |> .name))
 
-# expect error: 5:16: .name is a field of person and account; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x))
+# expect error: 6:16: .name is a field of person and account; the value before it, person, fits, but no @junction here hands it on: define or import one, as in (def @junction (apply step x) (step x)); @junction flow.apply would fit, but std.flow is imported only with @qualified: write (import std.flow)
 
 # ---
 # What a field may take as a function waits for the type, and tells nothing before that.

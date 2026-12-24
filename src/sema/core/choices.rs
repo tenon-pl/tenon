@@ -10,6 +10,7 @@ use crate::interp::eval::{on_new_stack, stack_low};
 use crate::parse::source::Written;
 use crate::sema::defs::Role;
 use crate::sema::program::Compiled;
+use crate::sema::roles::Counted;
 use crate::sym::Full;
 
 /// A site where not the definition taken is the one to take.
@@ -26,7 +27,7 @@ pub(crate) struct Other {
 type Found = Result<Option<Other>, String>;
 
 /// The first such site in the body of `d`, whose program defines `defs`, where `roles` count.
-pub(crate) fn of_def(defs: &[Arc<Def>], d: &Arc<Def>, roles: &[Arc<Def>], inlines: &Inlines) -> Found {
+pub(crate) fn of_def(defs: &[Arc<Def>], d: &Arc<Def>, roles: &[Counted], inlines: &Inlines) -> Found {
     Ok(of_code(&layer(defs, d, inlines)?, roles))
 }
 
@@ -45,19 +46,19 @@ impl<'c> Steps<'c> {
     }
 
     /// The first such site in the step `p` of the module `module`, where `roles` count.
-    pub(crate) fn find(&self, p: &Arc<Pipe>, module: Sym, roles: &[Arc<Def>], inlines: &Inlines) -> Found {
+    pub(crate) fn find(&self, p: &Arc<Pipe>, module: Sym, roles: &[Counted], inlines: &Inlines) -> Found {
         let Some(&(k, i)) = self.items.get(&(Arc::as_ptr(p) as usize)) else { return Ok(None) };
         Ok(of_code(&item(&self.c.defs, &self.drafts[k], i, p, module, inlines)?, roles))
     }
 }
 
-fn of_code(c: &Code, roles: &[Arc<Def>]) -> Option<Other> {
+fn of_code(c: &Code, roles: &[Counted]) -> Option<Other> {
     of_term(&Sites { c, roles }, &c.body, None)
 }
 
 struct Sites<'c> {
     c: &'c Code,
-    roles: &'c [Arc<Def>],
+    roles: &'c [Counted],
 }
 
 /// `of_code` in `t`, `at` the innermost place around it.

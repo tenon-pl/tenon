@@ -160,11 +160,11 @@ inc
 # ---
 # Two conversions of one name fit: they are named with their modules.
 (import toy)
-(def @convert (one x) (list.one x))
+(import imports.flow)
 (def (f l:[num]) l)
 (f 3)
 
-# expect error: 5:4: @convert program.one and toy.one each turn num into [num]: keep one
+# expect error: 5:4: @convert flow.one and toy.one each turn num into [num]: keep one
 
 # ---
 (def @junction (apply step x) (step x))
