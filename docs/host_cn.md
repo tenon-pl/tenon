@@ -956,6 +956,7 @@ pub fn kept<C: Cond<Sym>>(cx: &Cx, c: &C, mut g: List<Sym>) -> Result<List<Sym>,
 **`testing`**（feature `testing`）：两个 crate 共用的测试运行器。它只给测试用，接口在任何版本都可能变：用它测试的宿主要锁定版本。
 
 - `lang_files(&LangFiles { dir, libs, naive })` 是不用 libtest 的测试的 `main`。`dir` 下每个 `.tn` 的每段程序在一个子进程里读、查、跑，结果和 `# expect` 行比较（`UPDATE_GOLDEN=1` 重写）。
+  - `# ---` 一行分开两段程序，在三引号的字符串里也一样，所以字符串里不能有这样的行。
   - `naive` 为真时，每段程序再跑一次，代码用 `testing::naively` 做成：每个值都存起来、读时复制、留到帧结束。结果应当相同；不同处写成 `# expect naively: ...` 行。所以被测的程序在一个进程里每次运行都要给出相同的结果。
 - `golden(&Golden { dir, root, name, command, cut })` 在 `root` 里跑 `dir/cases.txt` 的每个命令行，和 `dir/out/` 的快照比较。`[repl]` 一组的每行是一个文件，它的行从 stdin 喂给 `repl`。
 
@@ -1030,6 +1031,7 @@ pub fn show_sym(s: &Sym) -> String {
 | `Value` | 任何值，泛型的函数在它上面实例化 |
 | `&T`（`T: RepRef`） | 借用，不复制：`&Sym`、`&str`、std 的 `&List<Value>` 和 `&Dict<Value, Value>`、`&Value` |
 | `Option<A>` | `X?` |
+| `Result<A, B>` | `(result X Y)` |
 | `(A, B)`…… | 元组，至多 12 个位置（更长的 Rust 没有实现它的 trait）；在 `Value` 上的泛型函数收更长的 |
 
 `Ret`（结果）：

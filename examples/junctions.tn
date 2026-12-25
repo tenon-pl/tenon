@@ -1,7 +1,6 @@
-# The program decides how a value goes to the next step. With these three definitions a number
-# goes to a step as it is, and a list goes element by element: the results are collected, or
-# joined where the step gives a list.
-(def @junction (apply step x) (step x))
+# The program decides how a value goes to the next step. A number goes to a
+# step as it is, by the junction of std.flow. With these two definitions a list goes element by
+# element: the results are collected, or joined where the step gives a list.
 (def @junction (map step l) (list.map step l))
 (def @junction (each step l) (list.flat_map step l))
 

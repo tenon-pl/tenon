@@ -30,7 +30,6 @@
 <summary>例子</summary>
 
 ```tenon
-(def @junction (apply step x) (step x))
 (def (inc n:num) n + 1)
 20                                    # 20
 inc                                   # 21

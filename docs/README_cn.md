@@ -9,7 +9,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 - 程序是一段源文本，从上到下执行一次。
 - 一步拿到一个值，给出一个值；`|>` 把它交给下一步。
 - 函数只有参数；少写的最后一个参数由上一步的输出填入。
-- 一步的值怎样交给下一步，由程序或库写的接点定义给出。
+- 一步原样收下前一步的值；别的交法由程序或库写的接点定义给出。
 - 列表、`X?`、数、浮点数、文本、映射、比较和算术、打印由标准库 **std** 给出，它的模块是 `std.opt`、`std.list`、`std.pipe`、`std.flow`、`std.num`、`std.io`、`std.result`、`std.f64`、`std.text`、`std.dict`。核心不认识其中任何一样：std 是一个库，宿主同自己的库一起装上（[哪些是核心，哪些是 std](#core-and-std)）。
 - 用这门语言的宿主登记自己的库（内置函数、外部类型、模块）。
 
@@ -63,7 +63,7 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 类型 | 元组、和类型、函数类型 | 数的各类型、`text`、列表 `[X]`、`X?` |
 | 流程 | `\|>` 和填入最后一个参数、`case`、赋值、调用和递归 | `if`、`else`、`&&`、`\|\|`：都是普通的函数 |
 | 定义 | `def`、`type`、`trait`、`impl`、`@derive`、`import`、字段 | — |
-| 值怎样交下去 | 怎样选出 `@junction`、`@convert` | 没有：由程序或库自己写 |
+| 值怎样交下去 | 怎样选出 `@junction`、`@convert` | `std.flow` 的 `apply`，把值原样交下去；别的由程序或库自己写 |
 | 运算符 | 怎样声明、分组和调用 | 每一个运算符：`+`、`==`、`<`、`!`…… |
 | 字面量 | 数、字符串、`[...]`、`{...}` 怎样读 | 它们是什么类型；`{...}` 没有 |
 | trait | 元组的和 `@derive` 给的 `eq`、`ord`、`show`，经由库为此标出的 trait | `eq`、`ord`、`plus`、`arith`、`show` 和它们的实现 |
@@ -117,13 +117,14 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | 值和 Python 的值的转换、`Tagged`、`Foreign`、`Function` | [python_cn.md #values](python_cn.md#values) |
 | Python 里的 `Session` | [python_cn.md #session](python_cn.md#session) |
 | 宿主自己的 Python 模块 | [python_cn.md #host-module](python_cn.md#host-module) |
+| Python 模块的类型存根、`maturin generate-stubs` | [python_cn.md #stubs](python_cn.md#stubs) |
 | npm 包 `tenon-lang`：安装、用 `scripts/npm-package.py` 构建 | [web_cn.md #install](web_cn.md#install) |
 | JavaScript：`load`、`run`、`repl`、`session`、`Repl` | [web_cn.md #api](web_cn.md#api) |
 | 在 worker 里的 JavaScript：`loadWorker`、`stop`、`terminate` | [web_cn.md #worker](web_cn.md#worker) |
 | JavaScript 的错误：`TenonError`、`TenonStopped`、trap 之后的新实例 | [web_cn.md #errors](web_cn.md#errors) |
 | 包和网站与命令 `tenon` 的不同：没有文件、拒绝的命令、500 层 | [web_cn.md #differences](web_cn.md#differences) |
 | 程序的值、顶层的序列、开头没有上一步的输出 | [evaluation_cn.md #top-level](evaluation_cn.md#top-level) |
-| 词法：名字、全名的写法、符号串和运算符名、数、字符串、注释、记号 | [syntax_cn.md #lexical](syntax_cn.md#lexical) |
+| 词法：名字、全名的写法、符号串和运算符名、数、字符串（`"..."`、`"""..."""`）、注释、记号 | [syntax_cn.md #lexical](syntax_cn.md#lexical) |
 | 一行一项、跨行、`;` | [syntax_cn.md #lines](syntax_cn.md#lines) |
 | 文法 | [syntax_cn.md #grammar](syntax_cn.md#grammar) |
 | 类型的写法、类型变量、`unknown type` | [syntax_cn.md #types](syntax_cn.md#types) |
@@ -212,10 +213,11 @@ Tenon 这门语言的参考：程序、名字和模块、数据模型、语法�
 | `opt`：`(opt a)`、`else` | [std_cn.md #opt](std_cn.md#opt) |
 | `list`：`filter`、`any`、`all`、`empty`、`length`、`index`、`distinct`、`map`、`flat_map`、`filter_map`、`one`、`concat`、`push` | [std_cn.md #list](std_cn.md#list) |
 | `pipe`：`id`、`union`、`first`、`same` | [std_cn.md #pipe](std_cn.md#pipe) |
+| `flow`：接点 `apply`，每个程序都打开 | [std_cn.md #flow](std_cn.md#flow) |
 | `num`：数类型和它们的字面量、`inf`、`nan`、`if`、`! && \|\|`、`eq`、`ord`、`plus`、`arith`、`number` 和实现、数之间的转换 | [std_cn.md #num](std_cn.md#num) |
 | `io`：`text`、`print`、`assert`、`show` | [std_cn.md #io](std_cn.md#io) |
 | `f64`：`round`、`floor`、`ceil` | [std_cn.md #f64](std_cn.md#f64) |
-| `text`：`length`、`split`、`join`、`find`、`slice` | [std_cn.md #text](std_cn.md#text) |
+| `text`：`length`、`split`、`join`、`find`、`slice`、`hex`、`bin`、`fixed` | [std_cn.md #text](std_cn.md#text) |
 | `dict`：`of`、`get`、`put`、`remove`、`length`、`entries`、`keys`、`values` | [std_cn.md #dict](std_cn.md#dict) |
 | `sys`：文件、标准输入、参数 | [std_cn.md #sys](std_cn.md#sys) |
 | `result`：会失败的、`ok`、`err`、`must`、`check` | [std_cn.md #result](std_cn.md#result) |

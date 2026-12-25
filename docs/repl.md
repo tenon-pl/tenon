@@ -30,7 +30,6 @@ A session is one program in module `program`; each item you enter is its next it
 <summary>Examples</summary>
 
 ```tenon
-(def @junction (apply step x) (step x))
 (def (inc n:num) n + 1)
 20                                    # 20
 inc                                   # 21

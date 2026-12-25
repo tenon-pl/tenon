@@ -64,13 +64,12 @@ tenonc build examples/regex/words.tn   # a Rust program calling the regex crate
 The programs in [`examples/`](examples) run with `cargo run -- examples/NAME.tn`. More programs, one
 per task and each with what it writes, are in [`docs/examples.md`](docs/examples.md).
 
-**The program decides how values flow.** `|>` hands a value to the next step through the
-`@junction` definitions the program (or a library) writes: below, a number goes to a step as it
-is, and a list goes element by element, its results collected or joined
+**The program decides how values flow.** `|>` hands a value to the next step as it is,
+or as the `@junction` definitions of the program (or a library) say: below, a list goes element by
+element, its results collected or joined
 ([`junctions.tn`](examples/junctions.tn)).
 
 ```
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 (def @junction (each step l) (list.flat_map step l))
 
@@ -102,8 +101,6 @@ tuples are taken apart by `(a, b) = ...`; `X?` is a value or none
 ([`functions.tn`](examples/functions.tn)).
 
 ```
-(def @junction (apply step x) (step x))
-
 (def (add k n:num) n + k)
 (def (twice f:num->num x:num) (f (f x)))
 (print (twice (add 10) 1))                      # 21

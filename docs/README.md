@@ -9,7 +9,7 @@ See also: [How a host registers](host.md) for the host side (Rust registration a
 - A program is a piece of source text, run once from top to bottom.
 - A step gets a value and gives a value; `|>` hands it to the next step.
 - Functions have only parameters; a last parameter left unwritten is filled in with the previous step's output.
-- How one step's value is handed to the next comes from the junction definitions a program or library writes.
+- A step takes the value before it as it is; the junction definitions a program or library writes give any other way.
 - Lists, `X?`, numbers, floats, text, maps, comparison and arithmetic, and printing come from the standard library, **std**, with the modules `std.opt`, `std.list`, `std.pipe`, `std.flow`, `std.num`, `std.io`, `std.result`, `std.f64`, `std.text` and `std.dict`. The core knows none of them: std is a library the host installs together with its own ([What is the core and what is std](#core-and-std)).
 - A host that uses the language registers its own libraries (builtin functions, foreign types, modules).
 
@@ -63,7 +63,7 @@ The **core** is the language itself: its syntax and its rules of evaluation, typ
 | Types | tuples, sum types, function types | the number types, `text`, lists `[X]`, `X?` |
 | Flow | `\|>` and filling in the last parameter, `case`, assignment, calls and recursion | `if`, `else`, `&&`, `\|\|`: ordinary functions |
 | Definitions | `def`, `type`, `trait`, `impl`, `@derive`, `import`, fields | — |
-| Handing on a value | how a `@junction` or a `@convert` is chosen | none: a program or a library writes its own |
+| Handing on a value | how a `@junction` or a `@convert` is chosen | `apply` of `std.flow`, which hands a value over as it is; a program or a library writes any other |
 | Operators | how they are declared, grouped and called | each operator: `+`, `==`, `<`, `!`, ... |
 | Literals | how numbers, strings, `[...]` and `{...}` are read | the types they are of; `{...}` has none |
 | Traits | `eq`, `ord` and `show` of tuples and by `@derive`, through the traits a library marks for it | `eq`, `ord`, `plus`, `arith`, `show` and their impls |
@@ -117,13 +117,14 @@ The file and section where each topic is written.
 | conversion between values and Python values, `Tagged`, `Foreign`, `Function` | [python.md #values](python.md#values) |
 | `Session` in Python | [python.md #session](python.md#session) |
 | a host's own Python module | [python.md #host-module](python.md#host-module) |
+| type stubs of a Python module, `maturin generate-stubs` | [python.md #stubs](python.md#stubs) |
 | the npm package `tenon-lang`: installing, building with `scripts/npm-package.py` | [web.md #install](web.md#install) |
 | JavaScript: `load`, `run`, `repl`, `session`, `Repl` | [web.md #api](web.md#api) |
 | JavaScript in a worker: `loadWorker`, `stop`, `terminate` | [web.md #worker](web.md#worker) |
 | JavaScript errors: `TenonError`, `TenonStopped`, a new instance after a trap | [web.md #errors](web.md#errors) |
 | the package and the site against the command `tenon`: no files, refused commands, depth 500 | [web.md #differences](web.md#differences) |
 | the program's value, the top-level sequence, no previous output at the start | [evaluation.md #top-level](evaluation.md#top-level) |
-| lexical structure: names, how full names are written, symbol strings and operator names, numbers, strings, comments, tokens | [syntax.md #lexical](syntax.md#lexical) |
+| lexical structure: names, how full names are written, symbol strings and operator names, numbers, strings (`"..."`, `"""..."""`), comments, tokens | [syntax.md #lexical](syntax.md#lexical) |
 | one item per line, spanning lines, `;` | [syntax.md #lines](syntax.md#lines) |
 | grammar | [syntax.md #grammar](syntax.md#grammar) |
 | how types are written, type variables, `unknown type` | [syntax.md #types](syntax.md#types) |
@@ -212,10 +213,11 @@ The file and section where each topic is written.
 | `opt`: `(opt a)`, `else` | [std.md #opt](std.md#opt) |
 | `list`: `filter`, `any`, `all`, `empty`, `length`, `index`, `distinct`, `map`, `flat_map`, `filter_map`, `one`, `concat`, `push` | [std.md #list](std.md#list) |
 | `pipe`: `id`, `union`, `first`, `same` | [std.md #pipe](std.md#pipe) |
+| `flow`: the junction `apply`, open in every program | [std.md #flow](std.md#flow) |
 | `num`: the number types and their literals, `inf`, `nan`, `if`, `! && \|\|`, `eq`, `ord`, `plus`, `arith`, `number` and impls, conversions between numbers | [std.md #num](std.md#num) |
 | `io`: `text`, `print`, `assert`, `show` | [std.md #io](std.md#io) |
 | `f64`: `round`, `floor`, `ceil` | [std.md #f64](std.md#f64) |
-| `text`: `length`, `split`, `join`, `find`, `slice` | [std.md #text](std.md#text) |
+| `text`: `length`, `split`, `join`, `find`, `slice`, `hex`, `bin`, `fixed` | [std.md #text](std.md#text) |
 | `dict`: `of`, `get`, `put`, `remove`, `length`, `entries`, `keys`, `values` | [std.md #dict](std.md#dict) |
 | `sys`: files, standard input, arguments | [std.md #sys](std.md#sys) |
 | `result`: what can fail, `ok`, `err`, `must`, `check` | [std.md #result](std.md#result) |

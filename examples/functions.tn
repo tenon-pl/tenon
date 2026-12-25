@@ -1,5 +1,3 @@
-(def @junction (apply step x) (step x))
-
 # A call that leaves out its last parameters is a function value: (add 10) is num->num.
 (def (add k n:num) n + k)
 (def (twice f:num->num x:num) (f (f x)))

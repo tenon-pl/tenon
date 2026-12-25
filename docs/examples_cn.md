@@ -23,10 +23,9 @@ hello, world
 <a id="lists"></a>
 ## 2. 过滤、变换、求和一个列表
 
-头两行说一步的值怎样交给下一步。Tenon 没有内置这样的定义，程序自己写要用的：`apply` 把值原样交给一步，`map` 把列表逐个元素交给只要一个元素的步骤。所以 `|> square` 给每个元素求平方，而 `|> (sum 0)` 拿到整个列表，因为 `sum` 要的是列表。没有循环：`upto` 和 `sum` 调用自己。
+一步原样收下前一步的值，靠的是每个程序都打开的 `std.flow` 的接点 `apply`。第一行再加一种交法：`map` 把列表逐个元素交给只要一个元素的步骤。所以 `|> square` 给每个元素求平方，而 `|> (sum 0)` 拿到整个列表，因为 `sum` 要的是列表。没有循环：`upto` 和 `sum` 调用自己。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (def (upto n:num) [n] |> (if (n <= 1) id (list.concat (upto (n - 1)))))
@@ -56,8 +55,6 @@ xs |> (list.filter odd) |> square |> (sum 0)
 `list.index` 给出 `num?`：一个数，没有这个元素时是 `none`。`num?` 不能给要 `num` 的地方；`else` 给一个默认值，`case` 把它拆开。
 
 ```tenon program
-(def @junction (apply step x) (step x))
-
 (def (first_over k:num l:[num]) (list.index 0 (list.filter (id > k) l)))
 (def (say o:num?) (case (some v) (print "found" v) none (print "nothing found") o))
 
@@ -83,7 +80,6 @@ nothing found
 和类型列出它的标签，每个标签带一个值或什么也不带。`case` 运行第一个模式和值相符的分支，`_` 管剩下的值。`@derive show` 让 `print` 能写这些值。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (type @derive show shape <circle: num | rect: (num, num) | dot>)
@@ -111,7 +107,6 @@ shapes = [(circle 2), (rect (3, 4)), dot]
 标签可以给它带的值的各位置起名字。`.balance` 读一个字段，`(.balance = ...)` 给出改了这个字段的副本；用在列表上时，两者都对每个元素做。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (type @derive show account <acc: (name: text, balance: num)>)
@@ -145,8 +140,6 @@ ann 10
 元组把几个任意类型的值放在一起。`(q, r) = ...` 把它拆开；元组交给缺两个参数的调用时填入这两个参数。
 
 ```tenon program
-(def @junction (apply step x) (step x))
-
 (def (divmod a:num b:num) (a / b, a - a / b * b))
 (def (swap p) (a, b) = p |> (b, a))
 
@@ -172,8 +165,6 @@ ann 10
 模式里可以再写模式：标签、标签带的值、元组的各个位置、标签的字段，几层都行。`case` 的分支按次序试，所以 `tell` 用一个 `case` 就分出是哪种事件、有没有点中东西、点中的是哪种图形。把元组写成被拆的值，就能同时拆两个值，如 `total`。名字绑定它那个位置的值，`_` 接受任何值。分支漏掉的值，检查都会指出来。总是合得上的元组不用 `case`：`((a, b), c) = ...` 就把它拆开。
 
 ```tenon program
-(def @junction (apply step x) (step x))
-
 (type @derive show shape <circle: (r: num) | rect: (w: num, h: num)>)
 (type event <click: ((num, num), shape?) | key: text | close>)
 (type @derive show stack <end | on: (num, stack)>)
@@ -248,7 +239,6 @@ something else
 少写最后几个参数的调用是函数值：`(add 10)` 加 10，`(between 3 8)` 检查一个数。写在要函数的地方的表达式，如 `(id * 2 < 10)`，是它拿到的值的函数。`adder` 给出一个记住自己的 `k` 的函数。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (def (add k:num n:num) n + k)
@@ -282,7 +272,6 @@ plus3:num->num = (adder 3)
 trait 给一个操作起名字，每个 `impl` 为一种类型写出它。`@derive` 为一种类型写出 `eq`、`ord` 和 `show`。`total` 对任何有 `points` 的东西的列表都能用；它的约束 `where a: points` 是推断出来的，不用写。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (type @derive eq @derive ord @derive show suit <clubs | hearts | spades>)
@@ -315,8 +304,6 @@ hearts 0 1
 顶层定义的变量是全局变量，函数读到的是调用它的地方最近给它的值。括号里或函数里的赋值只到它们结束为止。当开关用的数不是 0 时为开。
 
 ```tenon program
-(def @junction (apply step x) (step x))
-
 tax = 20
 verbose = 0
 
@@ -342,18 +329,15 @@ net 50 tax 10
 <a id="modules"></a>
 ## 12. 把程序分成几个文件
 
-`(import geometry)` 从程序所在目录读进 `geometry.tn`，让它的名字可见。一个文件用它自己定义的接点，和它自己导入的文件里写了 `@export` 的接点，所以两个文件都导入 `flow.tn`。把三块分别存成 `flow.tn`、`geometry.tn` 和旁边的一个程序文件。
+`(import geometry)` 从程序所在目录读进 `geometry.tn`，让它的名字可见。一个文件用它自己定义的接点，和它自己导入的文件里写了 `@export` 的接点，所以把列表交给 `moved`、`dist2` 的程序自己导入 `flow.tn`。把三块分别存成 `flow.tn`、`geometry.tn` 和旁边的一个程序文件。
 
 ```tenon program
 # flow.tn
-(def @export @junction (apply step x) (step x))
 (def @export @junction (map step l) (list.map step l))
 ```
 
 ```tenon program
 # geometry.tn
-(import flow)
-
 (type @derive show point <pt: (x: num, y: num)>)
 origin = (pt (0, 0))
 (def (moved dx:num dy:num p:point) p |> (.x = .x + dx, .y = .y + dy))
@@ -380,10 +364,9 @@ ps = [p, origin]
 <a id="junctions"></a>
 ## 13. 决定值怎样在步骤之间流动
 
-程序传值的方式不止 `apply` 和 `map`。有了这四个接点，数原样交给一步；列表逐个元素交过去，结果收集起来（`map`）、在步骤给出列表时连起来（`each`），或者只留下步骤给出值的那些（`keep_some`）。每一步在程序运行前选定合得上的最具体的接点。
+程序传值的方式不止 `map`。数由 `std.flow` 的 `apply` 原样交给一步；有了这三个接点，列表逐个元素交过去，结果收集起来（`map`）、在步骤给出列表时连起来（`each`），或者只留下步骤给出值的那些（`keep_some`）。每一步在程序运行前选定合得上的最具体的接点。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 (def @junction (each step l) (list.flat_map step l))
 (def @junction (keep_some step l) (list.filter_map step l))
@@ -413,7 +396,7 @@ ps = [p, origin]
 <a id="trace"></a>
 ## 14. 跟踪管线的每一步
 
-接点是在两步之间运行的普通代码，所以它能做的不止调用下一步。这个 `apply` 在交出每个值之前把它打印出来。
+接点是在两步之间运行的普通代码，所以它能做的不止调用下一步。这个 `apply` 在交出每个值之前把它打印出来；程序自己的接点优先于 `std.flow` 的。
 
 ```tenon program
 (def @junction (apply step x) (print "  gets" x) |> (step x))
@@ -439,7 +422,6 @@ ps = [p, origin]
 这里每个检查给出一个 `result`。接点 `then` 把 `ok` 里的值交给下一个检查，`lift` 对给出普通数的步骤做同样的事。`err` 原样传下去，后面的步骤不运行。`tried` 本身只是一条普通的管线。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (then step r) (case (ok v) (step v) (err m) (err m) r))
 (def @junction (lift step r) (case (ok v) (ok (step v)) (err m) (err m) r))
 
@@ -470,7 +452,6 @@ odd
 字段可以存函数，所以一个值可以带着自己的方法，像对象一样。`square` 和 `rect` 各自往 `scale` 里放一个函数，它记住自己的尺寸，造出同一种的新形状。用形状的代码不知道手上的是哪一种。用 trait 做同样的事见[第 9 节](#traits)。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (type shape <shape: (name: text, area: num, scale: num->shape)>)
@@ -502,7 +483,6 @@ square 9
 `plus` 的 `impl` 让新类型也能用 `+`，`arith` 的让它能用 `- * / %`。`(infix ...)` 声明一个新运算符和它的结合方向、层级：`<.>` 比 `+` 结合得紧，`..` 造出一个范围。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (map step l) (list.map step l))
 
 (type @derive eq @derive show vec <v: (x: num, y: num)>)
@@ -543,8 +523,6 @@ q = (v (3, 4))
 类型可以带类型参数，也可以引用自己。`insert` 里一个类型也没写：检查推断出 `(insert x:a t:(tree a)) (tree a) where a: ord`，所以一棵树存数，另一棵存文本。
 
 ```tenon program
-(def @junction (apply step x) (step x))
-
 (type @derive show (tree a) <leaf | node: ((tree a), a, (tree a))>)
 
 (def (insert x t)
@@ -577,8 +555,6 @@ nums = [5, 2, 8, 2]
 表达式是一个递归和类型的树。`eval` 对 `var` 的一个值算出它，`deriv` 给出它的导数，其中 `plus` 和 `times` 去掉为 0 的项和为 1 的因子。
 
 ```tenon program
-(def @junction (apply step x) (step x))
-
 (type @derive eq @derive show expr <lit: num | var | add: (expr, expr) | mul: (expr, expr)>)
 
 (def (eval x:num e:expr)
@@ -616,7 +592,6 @@ f = (add ((mul (var, var)), (mul ((lit 3), var))))
 `next` 拿一个状态和一个事件，它的 `case` 把两者一起拆开；别的事件由 `_` 保持原来的状态。接点 `run` 让整串事件依次经过它，所以 `(opened, press)` 和 `(opened, events)` 交给的是同一个步骤。
 
 ```tenon program
-(def @junction (apply step x) (step x))
 (def @junction (run step t) (st, es) = t |> (fold step st es 0))
 (def (fold f st es i) (case (some e) (fold f (f (st, e)) es (i + 1)) none st (list.index i es)))
 
