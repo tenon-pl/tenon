@@ -968,7 +968,7 @@ class Library:
             return f"(idd {self.expr(t, less, fresh)})"
         match t.kind:
             case "text":
-                return r.choice(['"a"', '""', '"one two"', '"\u00e9"', '"a/b.c"', '"q\\"r"', '"z"'])
+                return r.choice(['"a"', '""', '"one two"', '"\u00e9"', '"a/b.c"', '"q\\"r"', '"""a\\b"""', '"z"'])
             case "list":
                 both = "{}" if self.braces and not self.qualified and self.chance(0.4) else "[]"
                 return f"{both[0]}{', '.join(self.expr(t.of[0], less, fresh) for _ in range(r.choice([1, 2, 2, 3]) if depth else 1))}{both[1]}"

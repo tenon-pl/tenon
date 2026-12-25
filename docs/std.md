@@ -1018,7 +1018,7 @@ Text, and what a program writes out and checks.
 | Function | Meaning |
 |---|---|
 | `text` | Text; `(literal string text io.of_literal)` makes it the type of string literals. `x + y` joins two texts, `x` first (the impl of `plus`) |
-| `of_literal` | The conversion of string literals: when the program starts, it turns the content of each string literal, with escapes removed, into text (`tenon_std::io::of_literal`, taking `&str`); its parameter is marked `@literal`, and a program cannot call it ([Lexical structure and syntax](syntax.md#literals) section 8) |
+| `of_literal` | The conversion of string literals: when the program starts, it turns the text each string literal writes into a `text` (`tenon_std::io::of_literal`, taking `&str`); its parameter is marked `@literal`, and a program cannot call it ([Lexical structure and syntax](syntax.md#literals) section 8) |
 | `(print X ...)` | No return value: writes each value by the `show` of its type, separated by spaces and ending with a newline, and passes on the value it got unchanged (below) |
 | `(assert C "MSG")` | No return value: evaluates `C` once; when not 0 it passes on the value it got unchanged; when 0 this run ends with the error `MSG` (a runtime error, returned like other errors, not a panic, [Checks and warnings](errors.md#runtime)) |
 | `show` | The method of the trait `show`: how a value is written, used by `print` and by the program's value ([Traits and impls](traits.md#builtin-traits) section 7) |

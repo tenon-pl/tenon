@@ -291,20 +291,29 @@ fn calls_follow_signatures() {
 
 #[test]
 fn line_codes_are_those_of_each_line() {
-    for t in ["", "a", "a\n", "a\n\n", "a\r\nb", "a\rb\n(c # d)\r\n", "x \"(#\" (y) # z\n((", "#\n# (\n", "a\r", "((((((((())))))))))) # )\n", "abcdefg(\"h)\" (\n1234567()#\n12345678)\r\n"] {
-        let want: Vec<(&str, i32)> = t.lines().map(crate::parse::lexer::code_depth).collect();
-        assert_eq!(crate::parse::lexer::line_codes(t), want, "{t:?}");
-    }
+    use crate::parse::lexer::line_codes;
+    let read = |t| line_codes(t).into_iter().map(|l| (l.code, l.depth, l.parens, l.inside)).collect::<Vec<_>>();
+    assert_eq!(read(""), []);
+    assert_eq!(read("a\n\n"), [("a", 0, 0, false), ("", 0, 0, false)]);
+    assert_eq!(read("a\r\nb\rc\r"), [("a", 0, 0, false), ("b\rc\r", 0, 0, false)]);
+    assert_eq!(read("([ # (\n)}\r\n#\n"), [("([ ", 2, 1, false), (")}", -2, -1, false), ("", 0, 0, false)]);
+    assert_eq!(read("x \"(#\\\"(\" (y [ # z\n(("), [("x \"(#\\\"(\" (y [ ", 2, 1, false), ("((", 2, 2, false)]);
+    assert_eq!(read("\"(\n(\""), [("\"(", 0, 0, false), ("(\"", 1, 1, false)], "an unclosed string ends on its line");
+    assert_eq!(read("(\"\" \"\"\"(\"\"(\"\"\" )"), [("(\"\" \"\"\"(\"\"(\"\"\" )", 0, 0, false)]);
+    assert_eq!(
+        read("(f \"\"\"#(\r\n\n  # \\\"\n)\"\"\"\" # c\n)"),
+        [("(f \"\"\"#(", 1, 1, true), ("", 0, 0, true), ("  # \\\"", 0, 0, true), (")\"\"\"\" ", 0, 0, false), (")", -1, -1, false)]
+    );
+    assert_eq!(read("\"\"\"\"a\"\"\"\nb"), [("\"\"\"\"a\"\"\"", 0, 0, true), ("b", 0, 0, true)], "four quotes are closed by four");
     for (_, t) in crate::tenon_std::SOURCES {
-        let want: Vec<(&str, i32)> = t.lines().map(crate::parse::lexer::code_depth).collect();
-        assert_eq!(crate::parse::lexer::line_codes(t), want);
+        assert!(line_codes(t).iter().map(|l| l.code).eq(t.lines().map(crate::parse::lexer::code_part)));
     }
 }
 
 #[test]
 fn items_lexed_are_the_items_and_their_tokens() {
     use crate::parse::source::{items_lexed, items_of};
-    let odd = ["", "a\n", "(f\n  x)  # c\n\n(g) (h)\nx = 1\n  |> 2\ny |>\n  3\n", "a |>\n\n# c\n\n  b\nc\n\n# d\n  |> e\n","a)\nb\r\n(c \"(\" d)\r\n", "(a"];
+    let odd = ["", "a\n", "(f\n  x)  # c\n\n(g) (h)\nx = 1\n  |> 2\ny |>\n  3\n", "a |>\n\n# c\n\n  b\nc\n\n# d\n  |> e\n","a)\nb\r\n(c \"(\" d)\r\n", "(a", "x = \"\"\"\n(\n\n# b\n|> \"\"\"\ny\n", "\"\"\"\n |>\"\"\"\"\n|> x\n\"\"\"a"];
     for t in odd.into_iter().chain(crate::tenon_std::SOURCES.iter().map(|(_, t)| *t)) {
         let Some(l) = items_lexed(t) else {
             assert!(items_of(t).is_err() || crate::parse::lexer::lex(t).is_err(), "{t:?}");
@@ -333,4 +342,12 @@ fn line_end_finds_the_first_newline() {
         let want = t[from..].iter().position(|&c| c == b'\n').map_or(t.len(), |k| from + k);
         assert_eq!(crate::parse::lexer::line_end(t, from), want);
     }
+}
+
+#[test]
+fn a_raw_string_takes_a_line_end_of_two_characters_as_one() {
+    use crate::parse::lexer::string_text;
+    assert_eq!(string_text("\"\"\"\r\n  a\r\n\r\n  b\r\n  \"\"\""), "a\n\nb");
+    assert_eq!(string_text("\"\"\"a\r\nb\"\"\""), "a\nb");
+    assert_eq!(string_text("\"\"\"a\rb\"\"\""), "a\rb");
 }

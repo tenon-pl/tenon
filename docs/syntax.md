@@ -44,7 +44,8 @@ Source text is made of names, symbol strings, numbers, floats, strings and a few
   ```
 - **Numbers** (integer literals): decimal digits, or hex digits after `0x` (`0x1f`). A part that follows the digits directly and starts with a letter or `_` is a **suffix**: `3u8`; one that starts with `a`–`f` must be separated by `_`. A number without a suffix is a `num` (a `u64`).
 - **Floats** (float literals): decimal digits, `.`, decimal digits, with digits needed on both sides of the point, and an optional exponent: `1.5`, `2.0e-3`, `1.5_f32`. A float without a suffix is an `f64`. There are no negative literals: `-1.5` and `-1` are the prefix `-` applied (section 5).
-- A **string** is written in double quotes: `"n is at most 6"`. It knows four escapes: `\"` is a quote, `\\` a backslash, `\n` a line end and `\t` a tab. Strings do not span lines; std gives them the type `text`.
+- A **string** is written in double quotes: `"n is at most 6"`. It knows four escapes: `\"` is a quote, `\\` a backslash, `\n` a line end and `\t` a tab. It ends on its line; std gives it the type `text`.
+- A string in **three quotes** `"""..."""` is raw and may span lines: `"""C:\temp\new"""` ([below](#raw-strings)).
 - `inf` and `nan` are `extern`s of module `std.num`.
 - A **bracket literal** writes a value by its elements, separated by commas, between `[ ]` or `{ }`: `[1, 2, 3]`, `[]`. What it builds is given by the `(literal ...)` item of its pair (section 8): std makes `[...]` a list, `[]` the empty list `empty`; std gives `{...}` no meaning.
 
@@ -121,7 +122,7 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 **Strings**
 
 - `#`, parentheses, whitespace, `;` and symbols inside a string are part of it.
-- Messages write it back as written, with its quotes and escapes; `print` writes its content.
+- Messages write it back as written, with its quotes and escapes, one that spans lines as a string in `"` on one line; `print` writes its content.
 - The type of a string literal comes from a visible `(literal string TYPE MODULE.FN)` (section 8); std's is `text` of module `std.io`.
 - Like a number, a string is an item: it can be written wherever a value is taken, whatever the parameter's type is written as:
   - a parameter that takes text (the message of `assert`, the value of `print`, `s:text` of a `def`);
@@ -129,6 +130,26 @@ x = 1_000                               # error: 1_000: a suffix is a name after
   - a list parameter, made into a list holding only it by the junction rules: `(distinct "a")` gives `[a]`;
   - a tuple position, an operand of an expression, a step, or a top-level statement alone (its value is this text).
 - A string that does not fit its position is a type error at check time.
+
+<a id="raw-strings"></a>
+**Strings in three quotes**
+
+```tenon
+usage = """
+    usage: tool [--all] FILE
+      --all   print "everything"
+    path: C:\temp\new
+    """
+(print usage)
+```
+
+- Everything between the quotes is text as written: `\`, `"`, `#`, parentheses and line ends. There are no escapes. A line end is `\n`, also in a file with `\r\n`.
+- When the rest of the line after the opening quotes is blank, the text starts on the next line.
+- When only white space stands before the closing quotes on their line, the text ends at the end of the line before, and that white space is taken away from the start of every line of the text (but not from a text that starts right after the opening quotes, on that line). So `usage` above starts with `usage:`, and its second line with two spaces. A line that does not start with the same white space is an error; a blank line may be shorter.
+- When something else stands before the closing quotes, nothing is taken away: `"""a`, then ` b"""`, is `"a\n b"`.
+- A text that has three quotes in a row is written in four, or in more: the closing quotes are the first as many in a row as the opening ones. Quotes right before them belong to the text: `"""say "hi""""` is `"say \"hi\""`.
+- `""` is the empty string. A text that starts with a quote, or an empty one, starts on the next line.
+- It is a string literal in every other way: it has the same type, and `(literal string ...)` converts it.
 
 **`inf`, `nan` and `empty`**
 
@@ -159,7 +180,8 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 - `number too large: 1.0e309; a float without a suffix is at most 1.7976931348623157e308`
 - `unexpected . after the pipeline` (`1.`); `expected a name or (, found .` (`.5`)
 - `unknown escape \q in a string: only \", \\, \n and \t are read`: any `\` other than in those four
-- `unclosed string`: a string not closed at the end of the line
+- `unclosed string: "abc`: a string not closed at the end of the line, or one in three quotes not closed at the end of the source, at its opening quotes
+- `this line of a text does not start with the white space before its closing """`: a line of a string in three quotes indented less than its closing quotes, or with tabs for spaces
 - `unclosed form: (print (1`: a parenthesis not closed at the end of the source, the first such one
 - `unexpected ): it closes no (`: a `)` after the item it would close is closed
 - `1 + "x" has operands of two types: num and text` (`(1 + "x")`)
@@ -173,8 +195,9 @@ x = 1_000                               # error: 1_000: a suffix is a name after
 
 A program is read by lines: a top-level item runs to the end of the line, and newlines separate items.
 
-- An item can span lines in only two ways:
+- An item can span lines in only three ways:
   - a parenthesis or a bracket not yet closed: `(def ...)` written over several lines is read up to the `)` that matches the opening `(`, `[1,` on to its `]`;
+  - a string in three quotes not yet closed (section 1);
   - continuing with `|>`: when a line ends with `|>`, or the next line starts with `|>`, the next line is read on; blank lines and comments between are skipped either way.
 - `;` does not separate items (it is an error).
 - A bracket left open where the parentheses alone close every item is read where it is written: `(def (f g:[num) g)` is the error `expected ] after a type, found )`, not an unclosed item.
@@ -635,7 +658,7 @@ With std, each line run on its own:
 - `FN` is written as a full name `MODULE.FN`.
 - The host's function takes `&str`:
   - for a number, the digits without the suffix and `_`, as written (`"123"`, `"0xff"`, `"2.0e-3"`), after a `-` where the sign is part of the literal (`"-128"`); there is no range limit as for numbers without a suffix, so `99999999999999999999s` can be read too;
-  - for a string, its content with escapes removed.
+  - for a string, its text: escapes read, or the lines of one in three quotes without their indentation.
 - A string's `FN` must give `TYPE`.
 - A literal has one type, so `FN`'s result has no type variables: a name there that names no type is an error.
 - A program cannot call a function with an `@literal` parameter, so the text of a literal cannot be written in a program.

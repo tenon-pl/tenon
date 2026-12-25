@@ -363,6 +363,8 @@ fn the_comment_of_a_name_is_the_one_above_its_definition() {
     assert_eq!(comment("(def (f x:num) x + 2)", "f"), "", "the definition now has none");
     assert_eq!(comment("1", ">"), "# 1 when x comes after y.", "in the source of num");
     assert_eq!(comment("# Mine.\n(def @inline (opt.else d x) (case (some v) v none d x))", "else"), "# Mine.", "the program defines it last");
+    assert_eq!(comment("t = \"\"\"\n# a\n# b\"\"\"\n(def (g x:num) x)", "g"), "", "a line of a text is no comment");
+    assert_eq!(comment("t = \"\"\"\n:q\n(def (g x:num) x)\"\"\"\n# G.\n(def (g x:num) x)", "g"), "# G.");
 }
 
 /// What `s` gives for each of `items`, its program, its own module's listing and the names it

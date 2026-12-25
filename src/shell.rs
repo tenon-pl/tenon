@@ -148,7 +148,7 @@ const MORE: &str = "  .. ";
 
 const HELP: &str = "\
 Each item entered is the next item of one program, its statements on the value the one before gave.
-An item continues on the next line while a parenthesis is open or the line ends in |>.
+An item continues on the next line while a parenthesis or a \"\"\" is open or the line ends in |>.
   :t EXPR        the type of EXPR on its own, not run
   :i NAME        what NAME is: a function, a field (.f), a variable, a type, a trait or a module, or several
   :browse [M]    the functions, types and variables of module M (the program's own by default)
@@ -312,12 +312,18 @@ fn lines() -> Box<dyn Lines> {
     Box::new(Plain)
 }
 
-/// Whether the items `text` continue on the next line: a parenthesis open, or a last line
-/// that ends in `|>`.
+/// Whether `text` ends inside a string literal, which the next line continues.
+fn inside(text: &str) -> bool {
+    crate::parse::lexer::line_codes(text).last().is_some_and(|l| l.inside)
+}
+
+/// Whether the items `text` continue on the next line: a parenthesis or a string literal open, or a
+/// last line that ends in `|>`.
 pub(crate) fn open(text: &str) -> bool {
-    let depth: i32 = text.lines().map(|l| crate::parse::lexer::depth_of(crate::parse::lexer::code_part(l))).sum();
-    let last = text.lines().map(|l| crate::parse::lexer::code_part(l).trim()).rfind(|l| !l.is_empty());
-    depth > 0 || last.is_some_and(|l| l.ends_with("|>"))
+    let lines = crate::parse::lexer::line_codes(text);
+    let depth: i32 = lines.iter().map(|l| l.depth).sum();
+    let last = lines.iter().map(|l| l.code.trim()).rfind(|l| !l.is_empty());
+    depth > 0 || inside(text) || last.is_some_and(|l| l.ends_with("|>"))
 }
 
 /// `tenon repl`: a session (`Session`) fed the items read, values and the output of commands
@@ -442,7 +448,7 @@ impl Typed {
     pub fn line<'a>(&mut self, session: &mut Session, line: &'a str, time: bool, out: &mut dyn Write, err: &mut dyn Write) -> Asks<'a> {
         let command = line.trim();
         if self.block {
-            if command != ":}" {
+            if command != ":}" || inside(&self.text) {
                 self.text += line;
                 self.text.push('\n');
                 return Asks::Nothing;

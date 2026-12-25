@@ -374,7 +374,9 @@ impl Items {
         };
         let mut items = Items::default();
         let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
+        let mut end = 0;
         for &(line, item) in &lexed.items {
+            let from = std::mem::replace(&mut end, at(item) + item.len());
             if item.starts_with("(import") {
                 let (m, qualified) = crate::parse::source::import_of(item).map_err(|e| e.at(Some(&written(item))))?;
                 items.imports.push((item, m));
@@ -383,7 +385,7 @@ impl Items {
                 }
             }
             let Some(bucket) = Items::bucket(item) else { continue };
-            bucket(&mut items).push(Item { line, doc: doc_before(text, at(item)), span: at(item)..at(item) + item.len() });
+            bucket(&mut items).push(Item { line, doc: doc_before(text, from, at(item)), span: at(item)..end });
         }
         items.lexed = lexed;
         Ok(items)
@@ -478,23 +480,14 @@ fn method_key(tr: Sym, head: Sym, name: Sym) -> Sym {
     Sym::of(&full)
 }
 
-/// The code of the lines of `item`, each trimmed, joined by a space.
-pub(crate) fn one_line(item: &str) -> String {
-    let mut decl = String::with_capacity(item.len());
-    for (k, l) in item.split('\n').enumerate() {
-        if k > 0 {
-            decl.push(' ');
-        }
-        decl.push_str(crate::parse::lexer::code_part(l).trim());
-    }
-    decl
-}
-
 /// The comment of the line right before the line of byte `at` of `text`, where that line is a
-/// comment line and the comment is not empty.
-fn doc_before(text: &str, at: usize) -> Option<String> {
+/// comment line after byte `from`, the end of the item before, and the comment is not empty.
+fn doc_before(text: &str, from: usize, at: usize) -> Option<String> {
     let line_start = text[..at].rfind('\n').map_or(0, |k| k + 1);
     let before = text[..line_start.checked_sub(1)?].rfind('\n').map_or(0, |k| k + 1);
+    if before < from {
+        return None;
+    }
     let line = &text[before..line_start - 1];
     let line = line.strip_suffix('\r').unwrap_or(line);
     match crate::parse::lexer::code_part(line).trim().is_empty() {

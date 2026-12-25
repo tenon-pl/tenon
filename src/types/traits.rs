@@ -1743,7 +1743,7 @@ pub(crate) fn read_registered(new: &[&'static crate::host::registry::Source]) ->
             let read = |toks: &[Token<'static>], src: &'static str| -> Result<Arc<Trait>, CheckError> {
                 let crate::parse::reader::TraitDecl { attrs, rust, name, params, methods, name_at, .. } = crate::parse::reader::trait_item_static(toks, src)?;
                 let attr = |c: Core| crate::parse::reader::attr_at(toks, src, c.name());
-                let item_text = crate::host::registry::one_line(src);
+                let item_text = crate::parse::lexer::one_line(src);
                 if let Some(k) = out[before..].iter().position(|t: &Arc<Trait>| t.name == name) {
                     return Err(s.defined_at(&items.traits[k], name));
                 }
@@ -1869,24 +1869,14 @@ pub(crate) fn impl_head_part(item: &str) -> &str {
 /// The items inside the parentheses of `item` after its first `skip` items, as written.
 pub(crate) fn inner_items(item: &str, skip: usize) -> Vec<&str> {
     let (mut out, mut depth, mut start, mut seen) = (Vec::new(), 0i32, 0, 0);
-    let (mut in_str, mut esc, mut comment) = (false, false, false);
-    for (i, c) in item.bytes().enumerate() {
-        if comment {
-            comment = c != b'\n';
-            continue;
-        }
-        if in_str {
-            match c {
-                _ if esc => esc = false,
-                b'\\' => esc = true,
-                b'"' => in_str = false,
-                _ => {}
-            }
-            continue;
-        }
-        match c {
-            b'"' => in_str = true,
-            b'#' => comment = true,
+    let b = item.as_bytes();
+    let mut next = 0;
+    while next < b.len() {
+        let i = next;
+        next += 1;
+        match b[i] {
+            b'"' => next = i + crate::parse::lexer::literal_len(&b[i..]).unwrap_or_else(|to| to),
+            b'#' => next = crate::parse::lexer::line_end(b, i),
             b'(' => {
                 if depth == 1 {
                     start = i;

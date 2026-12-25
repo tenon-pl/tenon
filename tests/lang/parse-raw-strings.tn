@@ -1,0 +1,167 @@
+# On one line: no escapes, no comment, quotes inside.
+(print """C:\temp\new # "x" (""")
+(print """say "hi"""")
+(print """"three """ here"""")
+(print "" """a""")
+
+# expect stderr: C:\temp\new # "x" (
+# expect stderr: say "hi"
+# expect stderr: three """ here
+# expect stderr:  a
+
+# ---
+# The closing quotes alone on their line: their indentation is taken away.
+(def (usage)
+    """
+    usage: tool [--all] FILE
+      --all   print "everything"   # no comment
+
+    path: C:\temp ( [
+    """)
+(usage)
+
+# expect value: usage: tool [--all] FILE
+# expect value:   --all   print "everything"   # no comment
+# expect value: 
+# expect value: path: C:\temp ( [
+
+# ---
+# As a value of an item that no parenthesis holds open, and the steps after it.
+x = """
+|> a
+
+  # b
+"""
+(print x) # c
+"""
+  a
+  """ |> print
+"""
+  b
+  """
+  |> print
+
+# expect stderr: |> a
+# expect stderr: 
+# expect stderr:   # b
+# expect stderr: a
+# expect stderr: b
+# expect value: b
+
+# ---
+# Text on the line of the opening quotes, which is not indented, or of the closing ones.
+(print ("""a
+   b
+  """ == "a\n b") ("""
+  a
+  b""" == "  a\n  b") ("""a
+ b""" == "a\n b"))
+
+# expect stderr: 1 1 1
+
+# ---
+# Empty, one empty line, and blank lines shorter or longer than the indentation.
+(print ("""
+""" == "") ("""
+
+""" == "") ("""
+
+
+""" == "\n") ("""
+    a
+ 
+      
+    """ == "a\n\n  "))
+
+# expect stderr: 1 1 1 1
+
+# ---
+# White space after the opening quotes.
+("""  	
+  a
+  """ == "a")
+
+# expect value: 1
+
+# ---
+# In every place of a string: a part, a def, an operand, a case and a list.
+(import @qualified std.text)
+(def (len s:text) (text.length s))
+(print (len """
+  ab
+  c
+  """) ("""
+  a
+  """ + "b"))
+(["""x""", "y"] |> list.length)
+
+# expect stderr: 4 ab
+# expect value: 2
+
+# ---
+# Less indentation than the closing quotes.
+x = """
+    a
+  b
+    """
+
+# expect error: 4:1: this line of a text does not start with the white space before its closing """
+
+# ---
+# A tab is not the spaces.
+(print """
+	a
+    """)
+
+# expect error: 3:1: this line of a text does not start with the white space before its closing """
+
+# ---
+# Not closed: at its opening quotes, not at an item after it.
+(def (f n:num) n)
+x = """abc
+(f 1)
+
+# expect error: 3:5: unclosed string: """abc
+
+# ---
+(print """"a""")
+
+# expect error: 1:8: unclosed string: """"a""")
+
+# ---
+# No escapes, so a \ before the closing quotes is text.
+(print """a\""")
+
+# expect stderr: a\
+
+# ---
+# An error writes one that spans lines on one line.
+(def (f n:num) n)
+(f """
+  a "b"
+  c
+  """)
+
+# expect error: 3:4: f takes n:num; "a \"b\"\nc" gives text, not a num
+
+# ---
+1 + """a
+b"""
+
+# expect error: 1:5: 1 + "a\nb" has operands of two types: num and text
+
+# ---
+# Places after it are counted by its lines.
+x = """
+  a
+  """
+(f x)
+
+# expect error: 5:2: unknown name f
+
+# ---
+# A string in one quote ends on its line.
+(print "a
+b")
+
+# expect error: 2:8: unclosed string: "a

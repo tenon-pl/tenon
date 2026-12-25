@@ -7,7 +7,7 @@ use crate::sema::ast::{Pipe, Slot};
 use crate::sema::defs::{Def, DefKind, Definition, Defs, Named, sig_of};
 use crate::hash::FastMap;
 use crate::sema::program::Compiled;
-use super::lexer::{NO_CRATE, NO_EXTERN, NO_FOREIGN, NO_RUST, Tok, Token, lex};
+use super::lexer::{Line, NO_CRATE, NO_EXTERN, NO_FOREIGN, NO_RUST, Tok, Token, lex};
 use crate::sema::elab::{TopNames, parse_assign_on, parse_statement};
 use crate::error::Error;
 use crate::types::Ty;
@@ -1087,7 +1087,7 @@ pub(crate) fn import_of(item: &str) -> Result<(Sym, bool), CheckError> {
 /// code to its last, comments between kept (`shown` writes it without them).
 pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, CheckError> {
     let codes = super::lexer::line_codes(text);
-    match split_items(text, &codes) {
+    match split_items(text, &codes, |l| l.depth) {
         Ok(Split { items, over: None }) => return Ok(items),
         Ok(Split { items, over: Some(item) }) => return match unpaired(item)? {
             Some(at) => Err(CheckError::about(Some(&written(&item[at..at + 1])), "unexpected ): it closes no (")),
@@ -1097,8 +1097,7 @@ pub(crate) fn items_of(text: &str) -> Result<Vec<(usize, &str)>, CheckError> {
     }
     // An unclosed bracket may be one of a type written wrong, which the reader names: the items as
     // the parentheses alone divide them.
-    let parens: Vec<(&str, i32)> = codes.iter().map(|(c, _)| (*c, super::lexer::paren_depth(c))).collect();
-    let item = match split_items(text, &parens) {
+    let item = match split_items(text, &codes, |l| l.parens) {
         Ok(split) => return Ok(split.items),
         Err(item) => item,
     };
@@ -1125,26 +1124,26 @@ struct Split<'s> {
     over: Option<&'s str>,
 }
 
-/// The items of `text` by the code of each line and the delimiters it opens less those it closes
-/// (`items_of`), or the text of the last where it is unclosed.
-fn split_items<'s>(text: &'s str, codes: &[(&'s str, i32)]) -> Result<Split<'s>, &'s str> {
+/// The items of `text` by its lines `codes` and the delimiters each opens less those it closes, which
+/// `depth_of` gives (`items_of`), or the text of the last where it is unclosed.
+fn split_items<'s>(text: &'s str, codes: &[Line<'s>], depth_of: fn(&Line) -> i32) -> Result<Split<'s>, &'s str> {
     let (mut open, mut depth, mut start, mut from, mut to) = (false, 0i32, 0, 0, 0);
     let mut items: Vec<(usize, &str)> = Vec::new();
     let mut over = None;
     let at = |l: &str| l.as_ptr() as usize - text.as_ptr() as usize;
     // The code of the next line with any, which continues an item when it starts with `|>`.
-    let next_code = |n: usize| codes[n + 1..].iter().map(|c| c.0.trim()).find(|c| !c.is_empty());
-    for (n, &(code, d)) in codes.iter().enumerate() {
-        let code = code.trim_end();
+    let next_code = |n: usize| codes[n + 1..].iter().map(|l| l.code.trim()).find(|c| !c.is_empty());
+    for (n, l) in codes.iter().enumerate() {
+        let code = l.code.trim_end();
         if depth == 0 && code.trim().is_empty() && !open {
             continue;
         }
         if !open {
             (open, start, from) = (true, n + 1, at(code.trim_start()));
         }
-        depth += d;
+        depth += depth_of(l);
         to = at(code) + code.len();
-        if depth > 0 || code.ends_with("|>") || code.trim().is_empty() || next_code(n).is_some_and(|c| c.starts_with("|>")) {
+        if depth > 0 || l.inside || code.ends_with("|>") || code.trim().is_empty() || next_code(n).is_some_and(|c| c.starts_with("|>")) {
             continue;
         }
         items.push((start, &text[from..to]));
@@ -1224,11 +1223,12 @@ pub(crate) fn items_lexed(text: &str) -> Option<LexedItems<'_>> {
 }
 
 /// The item `item` (`items_of`) as messages and listings write it: each line without its
-/// comment and the white space at its end, the first without the white space at its start.
+/// comment and the white space at its end, the first without the white space at its start; a string
+/// literal that spans lines as it is.
 pub(crate) fn shown(item: &str) -> String {
     let mut out = String::with_capacity(item.len());
-    for (k, l) in item.split('\n').enumerate() {
-        let code = super::lexer::code_part(l).trim_end();
+    for (k, l) in super::lexer::line_codes(item).into_iter().enumerate() {
+        let code = if l.inside { l.code } else { l.code.trim_end() };
         match k {
             0 => out.push_str(code.trim_start()),
             _ => {

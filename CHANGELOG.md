@@ -10,6 +10,7 @@
 
 ### New in the language
 
+- A string in three quotes, `"""..."""`, is raw and may span lines: it has no escapes, and the indentation of its closing quotes is taken from each of its lines (`docs/syntax.md` section 1).
 - `(import @qualified M)` of a module every program opens, which was an error, closes it in the file that writes it; `(import M)` below opens it again.
 
 ### New in std

@@ -349,7 +349,9 @@ impl Session {
         let space = &self.prog.passes.globals.space;
         if m == space.own {
             // The commands `history` writes between the items are no items.
-            return self.history.lines().map(|l| if l.starts_with(':') { "" } else { l }).collect::<Vec<_>>().join("\n");
+            let lines = crate::parse::lexer::line_codes(&self.history);
+            let within = std::iter::once(false).chain(lines.iter().map(|l| l.inside));
+            return self.history.lines().zip(within).map(|(l, within)| if l.starts_with(':') && !within { "" } else { l }).collect::<Vec<_>>().join("\n");
         }
         if let Some(s) = crate::host::registry::installed().source(m) {
             return s.text.to_string();
@@ -482,9 +484,10 @@ fn comment_in(text: &str, module: crate::Sym, full: crate::sym::Full, what: Defi
         Some(full.name == n && if m.is_empty() { full.module == module } else { named(m) })
     };
     let items = items_of(text).ok()?;
-    let mut found = items.iter().filter(|(_, i)| defines(i) == Some(true));
-    let (line, _) = if what == Defines::Def { found.next_back() } else { found.next() }?;
-    let lines: Vec<&str> = text.lines().take(line - 1).collect();
+    let mut found = (0..items.len()).filter(|k| defines(items[*k].1) == Some(true));
+    let k = if what == Defines::Def { found.next_back() } else { found.next() }?;
+    let before = k.checked_sub(1).map_or(0, |p| items[p].0 - 1 + items[p].1.split('\n').count());
+    let lines: Vec<&str> = text.lines().take(items[k].0 - 1).skip(before).collect();
     let start = lines.iter().rposition(|l| !l.trim_start().starts_with('#')).map_or(0, |k| k + 1);
     Some(lines[start..].iter().map(|l| l.trim().to_string()).collect())
 }

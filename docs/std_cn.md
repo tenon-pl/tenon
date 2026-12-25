@@ -1018,7 +1018,7 @@ l |> (id != 1)                                   # [0, 1]
 | 函数 | 含义 |
 |---|---|
 | `text` | 文本；`(literal string text io.of_literal)` 让它是字符串字面量的类型。`x + y` 把两段文本接起来，`x` 在前（`plus` 的实现） |
-| `of_literal` | 字符串字面量的转换：程序开始时把每个字符串字面量去掉转义后的内容变成文本（`tenon_std::io::of_literal`，收 `&str`）；参数标 `@literal`，程序不能调用（《[词法和语法](syntax_cn.md#literals)》 第 8 节） |
+| `of_literal` | 字符串字面量的转换：程序开始时把每个字符串字面量写的内容变成 `text`（`tenon_std::io::of_literal`，收 `&str`）；参数标 `@literal`，程序不能调用（《[词法和语法](syntax_cn.md#literals)》 第 8 节） |
 | `(print X ...)` | 没有返回值：逐个照值的类型的 `show` 写出，用空格隔开、换行结尾，收到的值原样传下（下面） |
 | `(assert C "MSG")` | 没有返回值：求一次 `C`，不是 0 时收到的值原样传下；是 0 时这次运行以错误 `MSG` 结束（运行时错误，和其他错误一样返回，不 panic，《[检查与警告](errors_cn.md#runtime)》） |
 | `show` | trait `show` 的方法：值的写法，`print` 和程序的值用它（《[trait 和实现](traits_cn.md#builtin-traits)》 第 7 节） |

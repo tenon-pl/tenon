@@ -24,7 +24,7 @@ impl Display for Term {
         match &self.kind {
             Kind::Var(v) => write!(f, "v{v}"),
             Kind::Global(i) => f.write_str(&crate::interp::vars::var(*i).shown()),
-            Kind::Lit(l) => f.write_str(l.written()),
+            Kind::Lit(l) => f.write_str(&crate::parse::lexer::shown_literal(l.written())),
             Kind::Call(c) if c.types.is_empty() => write!(f, "{}({})", c.callee.name(), List(&c.args, ", ")),
             Kind::Call(c) => write!(f, "{}<{}>({})", c.callee.name(), List(&c.types, ", "), List(&c.args, ", ")),
             Kind::Apply(g, args) => write!(f, "({g})({})", List(args, ", ")),

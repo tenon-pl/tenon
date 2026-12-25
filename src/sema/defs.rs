@@ -624,8 +624,7 @@ fn role_sig(
     {
         return Err(format!("{what}: a value goes to a place of its own outermost type only as it is, so no @convert makes {} {}: write a def and call it", p.ty, sig.result).into());
     }
-    let lines: Vec<&str> = s.lines().map(|l| crate::parse::lexer::code_part(l).trim()).filter(|l| !l.is_empty()).collect();
-    let text = lines.join(" ").into();
+    let text = crate::parse::lexer::one_line(s).into();
     let mut d = d;
     let obs = std::mem::take(&mut d.obs);
     let body = Arc::new(std::mem::replace(&mut d.pipe, super::ast::given_value()));

@@ -195,7 +195,7 @@ num is a module
 
 The prompt is `> `; the session reads more lines while an item is unfinished, and writes values and messages to two streams.
 
-- **Continuation lines**: the next line is read too, with the prompt `  .. `, when a parenthesis is not closed (strings and `#` comments are skipped) or the last line ends with `|>`. A continuation line starting with `|>` cannot be known in advance; write it inside `:{ :}`.
+- **Continuation lines**: the next line is read too, with the prompt `  .. `, when a parenthesis is not closed (strings and `#` comments are skipped), a string in three quotes is not closed, or the last line ends with `|>`. A continuation line starting with `|>` cannot be known in advance; write it inside `:{ :}`.
 - **On a terminal** there is line editing (the feature `repl` of `tenon-lang`, which `tenon-std` turns on by default for the bin `tenon`).
 - **When stdin is not a terminal** (or without the feature `repl`), stdin is read line by line, and each line is first written out after its prompt, so the output reads as the session (`tenon repl < session.txt`; tests feed input this way). An item unfinished at the end of the input is dropped. Input that is no UTF-8 text ends the session with the error `cannot read stdin: invalid data`.
 

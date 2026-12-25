@@ -45,6 +45,15 @@ fn items_and_commands() {
 }
 
 #[test]
+fn a_raw_string_goes_on_until_its_closing_quotes() {
+    let lines = ["x = \"\"\"", "  :q", "", "  # a |>", "  \"\"\"", "x", ":{", "y = \"\"\"", ":}", "\"\"\"", "y", ":}"];
+    let (out, err, given) = drive(lines.map(line).into());
+    assert_eq!(err, "");
+    assert_eq!(given.prompts, ["> ", "  .. ", "  .. ", "  .. ", "  .. ", "> ", "> ", "  .. ", "  .. ", "  .. ", "  .. ", "  .. ", "> "]);
+    assert_eq!(out, "\":q\\n\\n# a |>\"\n\":}\"\n");
+}
+
+#[test]
 fn ctrl_c_at_the_prompt_drops_the_input_under_way() {
     let (out, err, given) = drive(vec![line("(inc"), Input::Cancel, line("5"), line(":{"), line("6"), Input::Cancel, line("7 |> inc"), line(":{"), line("8"), line("|> inc"), line(":}")]);
     assert_eq!((out.as_str(), err.as_str()), ("5\n8\n9\n", ""));

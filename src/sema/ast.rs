@@ -990,7 +990,7 @@ fn w_expr(o: &mut Out, e: &Pipe, need: u8) {
         o.s.push('(');
     }
     match (e, op) {
-        (Pipe::Lit(l), _) => o.s.push_str(l.written()),
+        (Pipe::Lit(l), _) => o.s.push_str(&crate::parse::lexer::shown_literal(l.written())),
         (_, Some((name, assoc, p, args))) => match (args, assoc) {
             ([x], _) => {
                 o.s.push_str(&name);
@@ -1084,7 +1084,7 @@ fn w_arg(o: &mut Out, e: &Pipe) {
         return;
     }
     if let Pipe::Lit(l) = e {
-        return o.s.push_str(l.written());
+        return o.s.push_str(&crate::parse::lexer::shown_literal(l.written()));
     }
     match op_of(e) {
         Some((m, n, crate::types::Operator::Prefix, [x])) => {

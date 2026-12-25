@@ -19,7 +19,7 @@ pub(crate) enum Tok<'s> {
     Lifetime(&'s str),
     /// Names joined by `::`, a Rust path, which only a registered source writes.
     Path(&'s str),
-    /// A string literal as written, its quotes included (`string_text` reads its escapes).
+    /// A string literal as written, its quotes included (`string_text` gives its text).
     Str(&'s str),
     /// A run of symbol characters that is none of the reserved ones: an operator's name, with
     /// its module where written `M.SYM`.
@@ -361,7 +361,7 @@ pub(crate) fn lex_into<'s>(s: &'s str, out: &mut Vec<Token<'s>>) -> Result<(), C
                 continue;
             }
             b'"' => {
-                let len = string_len(&s[i..]).map_err(|e| fault(i, e))?;
+                let len = string_len(&s[i..]).map_err(|(at, e)| fault(i + at, e))?;
                 (Tok::Str(&s[i..i + len]), len)
             }
             b'\'' if cs.get(i + 1).is_some_and(|c| name_start(*c as char)) => {
@@ -485,23 +485,89 @@ fn name_len(s: &str) -> Result<usize, String> {
     Ok(len)
 }
 
-/// The bytes the string literal at the start of `s`, a `"`, takes: `escaped` gives the
-/// escapes, and it ends on its line.
-fn string_len(s: &str) -> Result<usize, String> {
-    let mut cs = s.char_indices().skip(1);
-    let unclosed = || Err(format!("unclosed string: {}", s.lines().next().unwrap_or(s).trim_end()));
-    loop {
-        match cs.next() {
-            None | Some((_, '\n')) => return unclosed(),
-            Some((k, '"')) => return Ok(k + 1),
-            Some((_, '\\')) => match cs.next() {
-                None | Some((_, '\r' | '\n')) => return unclosed(),
-                Some((_, c)) if escaped(c).is_some() => {}
-                Some((_, c)) => return Err(format!("unknown escape \\{c} in a string: only \\\", \\\\, \\n and \\t are read")),
-            },
-            Some(_) => {}
+/// The number of quotes a text that may span lines starts and ends with, as written at the start of `b`;
+/// 0 where `b` starts with a string of one line.
+fn raw_quotes(b: &[u8]) -> usize {
+    let n = b.iter().take_while(|c| **c == b'"').count();
+    if n >= 3 { n } else { 0 }
+}
+
+/// The bytes the string literal at the start of `b`, a `"`, takes; where it is unclosed, the bytes up to
+/// the end of its line, or of `b` for one that may span lines.
+pub(crate) fn literal_len(b: &[u8]) -> Result<usize, usize> {
+    let n = raw_quotes(b);
+    if n == 0 {
+        let mut i = 1;
+        while i < b.len() && b[i] != b'\n' {
+            match b[i] {
+                b'"' => return Ok(i + 1),
+                b'\\' if b.get(i + 1).is_some_and(|c| *c != b'\n') => i += 2,
+                _ => i += 1,
+            }
+        }
+        return Err(i.min(b.len()));
+    }
+    let mut i = n;
+    while i < b.len() {
+        match b[i..].iter().take_while(|c| **c == b'"').count() {
+            0 => i += 1,
+            // Quotes past the closing ones are the last of the text.
+            m if m >= n => return Ok(i + m),
+            m => i += m,
         }
     }
+    Err(b.len())
+}
+
+/// The bytes the string literal at the start of `s` takes; an error with its place in `s`.
+fn string_len(s: &str) -> Result<usize, (usize, String)> {
+    let len = literal_len(s.as_bytes()).map_err(|_| (0, format!("unclosed string: {}", s.lines().next().unwrap_or(s).trim_end())))?;
+    if raw_quotes(s.as_bytes()) > 0 {
+        return raw_text(&s[..len]).map(|_| len);
+    }
+    let mut cs = s[..len].chars();
+    while let Some(c) = cs.next() {
+        if c == '\\'
+            && let Some(c) = cs.next()
+            && escaped(c).is_none()
+        {
+            return Err((0, format!("unknown escape \\{c} in a string: only \\\", \\\\, \\n and \\t are read")));
+        }
+    }
+    Ok(len)
+}
+
+/// The text of the literal `written` in three quotes or more: no escapes, each line end `\n`. The rest of
+/// the first line is left out where it is blank; so is a last line that is blank before the closing
+/// quotes, and then its white space is taken from the start of each line. An error with its place
+/// where a line does not start with it.
+fn raw_text(written: &str) -> Result<std::borrow::Cow<'_, str>, (usize, String)> {
+    let n = raw_quotes(written.as_bytes());
+    let inner = &written[n..written.len() - n];
+    if !inner.contains('\n') {
+        return Ok(inner.into());
+    }
+    let blank = |l: &str| l.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\r'));
+    let mut lines: Vec<&str> = inner.split('\n').collect();
+    let indent = lines.pop_if(|l| blank(l)).unwrap_or("");
+    let mut text = String::with_capacity(inner.len());
+    let from = usize::from(lines.first().is_some_and(|l| blank(l)));
+    for (k, l) in lines.iter().enumerate().skip(from) {
+        if k > from {
+            text.push('\n');
+        }
+        let line = l.strip_suffix('\r').unwrap_or(l);
+        match line.strip_prefix(indent) {
+            _ if k == 0 => text.push_str(line),
+            Some(l) => text.push_str(l),
+            None if blank(line) => {}
+            None => {
+                let at = l.as_ptr() as usize - written.as_ptr() as usize;
+                return Err((at, format!("this line of a text does not start with the white space before its closing {}", &written[..n])));
+            }
+        }
+    }
+    Ok(text.into())
 }
 
 /// The character `\` and `c` write in a string literal, if any.
@@ -514,8 +580,11 @@ fn escaped(c: char) -> Option<char> {
     }
 }
 
-/// The text of the string literal `written` (`Tok::Str`), its escapes read.
+/// The text of the string literal `written` (`Tok::Str`).
 pub(crate) fn string_text(written: &str) -> std::borrow::Cow<'_, str> {
+    if raw_quotes(written.as_bytes()) > 0 {
+        return raw_text(written).expect("checked by the lexer");
+    }
     let inner = &written[1..written.len() - 1];
     match inner.contains('\\') {
         false => std::borrow::Cow::Borrowed(inner),
@@ -527,6 +596,14 @@ pub(crate) fn string_text(written: &str) -> std::borrow::Cow<'_, str> {
             }
             std::borrow::Cow::Owned(text)
         }
+    }
+}
+
+/// The literal `written` as messages write it: one that spans lines in one line.
+pub(crate) fn shown_literal(written: &str) -> std::borrow::Cow<'_, str> {
+    match written.contains('\n') {
+        true => quoted(&string_text(written)).into(),
+        false => written.into(),
     }
 }
 
@@ -547,21 +624,15 @@ pub fn quoted(s: &str) -> String {
     out
 }
 
-/// `s` up to a `#` that starts a comment, outside string literals.
-pub fn code_part(s: &str) -> &str {
-    match s.bytes().position(|c| c == b'#' || c == b'"') {
-        None => return s,
-        Some(i) if s.as_bytes()[i] == b'#' => return &s[..i],
-        Some(_) => {}
-    }
-    let (mut in_str, mut esc) = (false, false);
-    for (i, c) in s.bytes().enumerate() {
-        match c {
-            _ if esc => esc = false,
-            b'\\' if in_str => esc = true,
-            b'"' => in_str = !in_str,
-            b'#' if !in_str => return &s[..i],
-            _ => {}
+/// The line `s` up to a `#` that starts a comment, outside string literals.
+pub(crate) fn code_part(s: &str) -> &str {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'#' => return &s[..i],
+            b'"' => i += literal_len(&b[i..]).unwrap_or_else(|to| to),
+            _ => i += 1,
         }
     }
     s
@@ -597,15 +668,32 @@ pub(crate) fn newlines(b: &[u8]) -> usize {
     n + rest.iter().filter(|c| **c == b'\n').count()
 }
 
-/// `text.lines().map(code_depth)` in one pass over the bytes: each line's code and the
-/// parentheses and brackets it opens less those it closes.
-pub(crate) fn line_codes(text: &str) -> Vec<(&str, i32)> {
+/// A line of a source text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Line<'s> {
+    /// The line without its comment and line end.
+    pub(crate) code: &'s str,
+    /// The parentheses and brackets it opens less those it closes, outside string literals.
+    pub(crate) depth: i32,
+    /// The parentheses alone.
+    pub(crate) parens: i32,
+    /// Whether it ends inside a string literal, which the next line continues.
+    pub(crate) inside: bool,
+}
+
+/// The lines of `text`, as `str::lines` divides it.
+pub(crate) fn line_codes(text: &str) -> Vec<Line<'_>> {
     let b = text.as_bytes();
     let mut out = Vec::with_capacity(b.len() / 32 + 1);
     let mut i = 0;
+    // Where the last string literal ends, past the text where it is unclosed.
+    let mut within = 0;
     while i < b.len() {
         let start = i;
-        let (mut d, mut code_end, mut string) = (0, None, false);
+        let (mut brackets, mut parens, mut code_end) = (0, 0, None);
+        if within > i {
+            i = within.min(line_end(b, i));
+        }
         while i < b.len() && b[i] != b'\n' {
             match b[i] {
                 b'#' => {
@@ -613,80 +701,53 @@ pub(crate) fn line_codes(text: &str) -> Vec<(&str, i32)> {
                     i = line_end(b, i);
                     break;
                 }
-                b'(' | b'[' | b'{' => d += 1,
-                b')' | b']' | b'}' => d -= 1,
-                b'"' => string = true,
+                b'(' => parens += 1,
+                b')' => parens -= 1,
+                b'[' | b'{' => brackets += 1,
+                b']' | b'}' => brackets -= 1,
+                b'"' => {
+                    within = match literal_len(&b[i..]) {
+                        Err(_) if raw_quotes(&b[i..]) > 0 => usize::MAX,
+                        Ok(n) | Err(n) => i + n,
+                    };
+                    i = within.min(line_end(b, i));
+                    continue;
+                }
                 _ => {}
             }
             i += 1;
         }
-        let mut line = &text[start..i];
-        if i < b.len()
-            && let Some(l) = line.strip_suffix('\r')
+        let mut code = &text[start..code_end.unwrap_or(i)];
+        if code_end.is_none()
+            && i < b.len()
+            && let Some(l) = code.strip_suffix('\r')
         {
-            line = l;
+            code = l;
         }
-        out.push(match (string, code_end) {
-            (true, _) => code_depth(line),
-            (false, Some(e)) => (&text[start..e], d),
-            (false, None) => (line, d),
-        });
+        out.push(Line { code, depth: brackets + parens, parens, inside: within > i });
         i += 1;
     }
     out
 }
 
-/// `code_part(s)` and its `depth_of`, read in one pass where `s` has no string literal before a comment.
-pub fn code_depth(s: &str) -> (&str, i32) {
-    let mut d = 0;
-    for (i, c) in s.bytes().enumerate() {
-        match c {
-            b'(' | b'[' | b'{' => d += 1,
-            b')' | b']' | b'}' => d -= 1,
-            b'#' => return (&s[..i], d),
-            b'"' => {
-                let code = code_part(s);
-                return (code, depth_of(code));
-            }
-            _ => {}
+/// The code of the lines of `item`, each trimmed, joined by a space; a string literal that spans lines is
+/// kept as it is.
+pub(crate) fn one_line(item: &str) -> String {
+    let mut out = String::with_capacity(item.len());
+    let mut inside = false;
+    for l in line_codes(item) {
+        let code = if inside { l.code } else { l.code.trim_start() };
+        let code = if l.inside { code } else { code.trim_end() };
+        if !inside && !out.is_empty() && !code.is_empty() {
+            out.push(' ');
         }
-    }
-    (s, d)
-}
-
-/// The parentheses alone opened less those closed in `s`, outside string literals.
-pub(crate) fn paren_depth(s: &str) -> i32 {
-    let (mut d, mut in_str, mut esc) = (0, false, false);
-    for c in s.bytes() {
-        match c {
-            _ if esc => esc = false,
-            b'\\' if in_str => esc = true,
-            b'"' => in_str = !in_str,
-            b'(' if !in_str => d += 1,
-            b')' if !in_str => d -= 1,
-            _ => {}
+        out.push_str(code);
+        if l.inside {
+            out.push('\n');
         }
+        inside = l.inside;
     }
-    d
-}
-
-/// The parentheses and brackets opened less those closed in `s`, outside string literals.
-pub fn depth_of(s: &str) -> i32 {
-    if !s.as_bytes().contains(&b'"') {
-        return s.bytes().fold(0, |d, c| d + matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32);
-    }
-    let (mut d, mut in_str, mut esc) = (0, false, false);
-    for c in s.bytes() {
-        match c {
-            _ if esc => esc = false,
-            b'\\' if in_str => esc = true,
-            b'"' => in_str = !in_str,
-            b'(' | b'[' | b'{' if !in_str => d += 1,
-            b')' | b']' | b'}' if !in_str => d -= 1,
-            _ => {}
-        }
-    }
-    d
+    out
 }
 
 pub(crate) const NO_EXTERN: &str = "extern declarations are only read from the sources the language and the host register";
@@ -707,7 +768,8 @@ pub(crate) fn show_tok(t: Option<&Tok>) -> String {
             Tok::OpenDelim(c) | Tok::CloseDelim(c) => char::from(*c).to_string(),
             Tok::Pipe => "|>".into(),
             Tok::Num(n) => n.written.to_string(),
-            Tok::Name(n) | Tok::Lifetime(n) | Tok::Path(n) | Tok::Sym(n, _) | Tok::Str(n) => n.to_string(),
+            Tok::Name(n) | Tok::Lifetime(n) | Tok::Path(n) | Tok::Sym(n, _) => n.to_string(),
+            Tok::Str(n) => shown_literal(n).into_owned(),
             Tok::Field(n) => format!(".{n}"),
             Tok::Assign => "=".into(),
             Tok::At => "@".into(),

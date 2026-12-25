@@ -41,17 +41,29 @@ var TenonIcons = {
 
 // What a block wrote as `session` of the package gives it ({setup, items}).
 var TenonSession = {
-  // The code of a line without its comment.
-  code: function (line) {
-    var inString = false, escaped = false;
-    for (var i = 0; i < line.length; i++) {
-      var c = line[i];
-      if (escaped) escaped = false;
-      else if (c === "\\" && inString) escaped = true;
-      else if (c === "\"") inString = !inString;
-      else if (c === "#" && !inString) return line.slice(0, i).replace(/\s+$/, "");
-    }
-    return line.replace(/\s+$/, "");
+  // The lines of an item with code, without their comments; those inside a """ text as they are.
+  code: function (lines) {
+    var close = 0; // the quotes that end the text the line starts in
+    return lines.map(function (line) {
+      var i = 0, within = close > 0;
+      while (i < line.length) {
+        var quotes = /^"*/.exec(line.slice(i))[0].length;
+        if (close) {
+          if (quotes >= close) close = 0;
+          i += quotes || 1;
+        } else if (quotes >= 3) {
+          close = quotes;
+          i += quotes;
+        } else if (quotes) {
+          i += /^"(?:[^"\\]|\\.)*"?/.exec(line.slice(i))[0].length;
+        } else if (line[i] === "#") {
+          line = line.slice(0, i);
+        } else {
+          i++;
+        }
+      }
+      return { text: close ? line : line.replace(/\s+$/, ""), within: within };
+    }).filter(function (l) { return l.within || l.text; }).map(function (l) { return l.text; });
   },
   // What the session wrote for the block `text`, as parts {text, echo}: what the setup wrote,
   // then each item that wrote something, as typed after the prompt (echo), and what it wrote.
@@ -60,7 +72,7 @@ var TenonSession = {
     var parts = [{ text: run.setup }];
     run.items.forEach(function (i) {
       if (!i.text) return;
-      var item = lines.slice(i.lines[0], i.lines[1]).map(TenonSession.code).filter(function (l) { return l.trim(); });
+      var item = TenonSession.code(lines.slice(i.lines[0], i.lines[1]));
       parts.push({ text: item.map(function (l, n) { return (n ? "  .. " : "> ") + l; }).join("\n") + "\n", echo: true });
       parts.push({ text: i.text });
     });
