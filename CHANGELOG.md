@@ -1,8 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+A few programs and most hosts with a Python module of their own, written for 0.2.0, need changes: the sections on what breaks list them.
 
 ### Changes that break programs
+
+| In 0.2.0, with `(def @junction (map step l) (list.map step l))` | Now |
+|---|---|
+| `[1, 2] \|> (p "a")`, for `(def (p a x) (print a x))`, writes `a 1` and `a 2` | writes `a [1, 2]`; for a line each write `[1, 2] \|> (list.map (id \|> (p "a")))` |
+| the same for `(def (p a:text x:num) (print a x))` | an error, since `p` takes no list; write it with `list.map` as above |
+
+| In 0.2.0, without a junction definition | Now |
+|---|---|
+| `3 \|> inc` is an error | `(inc 3)`; an error as before after `(import @qualified std.flow)` |
 
 - A step without a result, such as `print`, `assert` or a `def` whose body gives no value, takes the value before it as if it was written there: `v |> (p a)` is `(p a v)`, through at most one `@convert` and no `@junction`. So `3 |> (p a)` needs no junction definition, and a list goes in whole where it went element by element through a junction such as `map`: write `xs |> (list.map (id |> p))`.
 - Every program opens the new module `std.flow`, whose `@junction` hands a step the value as it is: `3 |> inc` is `(inc 3)` with no definition. A file that relied on the error writes `(import @qualified std.flow)`. A host library that has every program open a module with such a junction of its own leaves it out.

@@ -330,7 +330,7 @@ checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "tenon-lang"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libm",
  "rustc-hash",
@@ -342,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "tenon-py"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pyo3",
  "tenon-lang",
@@ -351,7 +351,7 @@ dependencies = [
 
 [[package]]
 name = "tenon-random-tests"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "tenon-lang",
@@ -361,7 +361,7 @@ dependencies = [
 
 [[package]]
 name = "tenon-rust"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rustc-hash",
  "serde_json",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "tenon-rust-toy"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "tenon-lang",
  "tenon-rust",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "tenon-std"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libm",
  "tenon-lang",
@@ -388,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "tenon-web"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "tenon-lang",
  "tenon-std",

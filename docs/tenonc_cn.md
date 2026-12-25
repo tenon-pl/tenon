@@ -534,7 +534,7 @@ tenonc build FILE.tn [-o DIR] [--debug]
 **`DIR/Cargo.toml`**
 
 - 包名是程序文件名去掉 `.tn`，只有 ASCII 字母、数字、`-`、`_`，以字母或 `_` 开头；`edition = "2024"`。
-- 依赖 `tenon-lang`、`tenon-std` 和各库的 `(crate ...)`。前两个是 path 依赖，指向构建这个 `tenonc` 的源码树；从 crates.io 安装的 `tenonc` 不在这样的源码树里构建，就从 crates.io 取和自己完全相同的版本（`version = "=0.2.0"`），因为生成的代码调用的是写出它的那个版本的接口。`(crate ...)` 写成：
+- 依赖 `tenon-lang`、`tenon-std` 和各库的 `(crate ...)`。前两个是 path 依赖，指向构建这个 `tenonc` 的源码树；从 crates.io 安装的 `tenonc` 不在这样的源码树里构建，就从 crates.io 取和自己完全相同的版本（`version = "=0.3.0"`），因为生成的代码调用的是写出它的那个版本的接口。`(crate ...)` 写成：
 
   | `(crate ...)` 里 | `Cargo.toml` 里 |
   |---|---|
