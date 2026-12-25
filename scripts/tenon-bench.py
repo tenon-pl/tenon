@@ -65,7 +65,8 @@ def compiled(tenonc, name, path):
     )
     open(os.path.join(crate, "Cargo.toml"), "w", encoding="utf-8").write(manifest)
     gen, _ = run([tenonc, "--main", "-o", os.path.join(crate, "src", "main.rs"), path])
-    env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(CRATES, "target"))
+    # A build-dir of the user's cargo config may be one for each workspace: every crate here would build tenon-lang again.
+    env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(CRATES, "target"), CARGO_BUILD_BUILD_DIR=os.path.join(CRATES, "target"))
     run(["cargo", "build", "--release", "--quiet", "-p", "tenon-std"], cwd=crate, env=env)
     build, _ = run(["cargo", "build", "--release", "--quiet"], cwd=crate, env=env)
     exe = os.path.join(CRATES, "target", "release", name + (".exe" if os.name == "nt" else ""))

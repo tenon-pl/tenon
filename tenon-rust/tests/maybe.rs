@@ -115,7 +115,9 @@ fn both_paths(name: &str, program: &str, writes: &str) {
     std::fs::write(dir.join("src/main.rs"), main).unwrap();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let target = root.join("target/tenon-rust-maybe/target");
-    let built = std::process::Command::new(&cargo).args(["build", "--quiet"]).current_dir(&dir).env("CARGO_TARGET_DIR", &target).output().unwrap();
+    // A build-dir of the user's cargo config may be one for each workspace: every crate here would build tenon-lang again.
+    let shared = [("CARGO_TARGET_DIR", &target), ("CARGO_BUILD_BUILD_DIR", &target)];
+    let built = std::process::Command::new(&cargo).args(["build", "--quiet"]).current_dir(&dir).envs(shared).output().unwrap();
     assert!(built.status.success(), "the generated crate does not build:\n{}", String::from_utf8_lossy(&built.stderr));
     let exe = target.join("debug").join(format!("tenon-rust-maybe-{name}{}", std::env::consts::EXE_SUFFIX));
     let ran = std::process::Command::new(&exe).output().unwrap();

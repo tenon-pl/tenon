@@ -38,7 +38,8 @@ def tenonc_python(source, name, dir):
     name names, built in debug in target/tenon-rust-build/DIR."""
     subprocess.run(["cargo", "build", "-q", "-p", "tenon-rust", "--bin", "tenonc"], cwd=ROOT, check=True)
     tenonc = ROOT / "target" / "debug" / ("tenonc.exe" if os.name == "nt" else "tenonc")
-    env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "target"))
+    # A build-dir of the user's cargo config may be one for each workspace: every crate here would build tenon-lang again.
+    env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "target"), CARGO_BUILD_BUILD_DIR=str(BUILD / "target"))
     return subprocess.run(
         [str(tenonc), "python", source, "--name", name, "--debug", "-o", str(BUILD / dir)],
         cwd=PLAIN, env=env, capture_output=True, text=True, timeout=1200,

@@ -124,7 +124,9 @@ fn tenonc_in(from: &std::path::Path, command: &str, file: &str, args: &[&str], d
     let root = root();
     let dir = root.join("../target/tenon-rust-build").join(dir);
     let target = root.join("../target/tenon-rust-build/target");
-    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg(command).arg(file).args(args).args(["--debug", "-o"]).arg(&dir).current_dir(from).env("CARGO_TARGET_DIR", &target));
+    // A build-dir of the user's cargo config may be one for each workspace: every crate here would build tenon-lang again.
+    let shared = [("CARGO_TARGET_DIR", &target), ("CARGO_BUILD_BUILD_DIR", &target)];
+    let out = output(Command::new(env!("CARGO_BIN_EXE_tenonc")).arg(command).arg(file).args(args).args(["--debug", "-o"]).arg(&dir).current_dir(from).envs(shared));
     assert!(out.status.success(), "tenonc {command} failed:\n{}", String::from_utf8_lossy(&out.stderr));
     let exe = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     assert!(exe.ends_with(format!("debug/{name}{}", std::env::consts::EXE_SUFFIX)), "{}", exe.display());
@@ -474,7 +476,8 @@ fn tenonc_errors(command: &str, file: &str, dir: &str) -> Vec<String> {
             // each other's build as fresh.
             .args(if command == "build" { vec![] } else { vec!["--name", dir] })
             .current_dir(path.parent().unwrap())
-            .env("CARGO_TARGET_DIR", root.join("../target/tenon-rust-build/target")),
+            .env("CARGO_TARGET_DIR", root.join("../target/tenon-rust-build/target"))
+            .env("CARGO_BUILD_BUILD_DIR", root.join("../target/tenon-rust-build/target")),
     );
     assert!(!out.status.success(), "tenonc {command} {file} fails");
     let err = String::from_utf8_lossy(&out.stderr);

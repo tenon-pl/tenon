@@ -79,6 +79,11 @@ def alike(message):
     return re.sub(r"\b[a-z]{0,6}\d+\w*|\d+", "#", message)[:160]
 
 
+def shared(target):
+    """The environment with which cargo keeps all it builds in `target`, whatever build-dir the user's config names."""
+    return {"CARGO_TARGET_DIR": str(target), "CARGO_BUILD_BUILD_DIR": str(target)}
+
+
 def build_tenonc():
     """Builds `tenonc` and gives its path."""
     target = WORK / "tool"
@@ -260,7 +265,7 @@ class Runner:
         """Runs the command with its own cargo: the executable, or none."""
         target = self.targets.get()
         try:
-            code, out, err = run([self.tenonc, *self.command(c, which, twin)], BUILD_LIMIT, cwd=c.directory(twin), env=dict(self.env, CARGO_TARGET_DIR=str(target), CARGO_BUILD_JOBS="4"))
+            code, out, err = run([self.tenonc, *self.command(c, which, twin)], BUILD_LIMIT, cwd=c.directory(twin), env=dict(self.env, **shared(target), CARGO_BUILD_JOBS="4"))
             if not self.judge(c, which, code, err, None):
                 return None
             exe = c.directory(twin) / f"{which}-alone{EXE}"
@@ -291,7 +296,7 @@ class Runner:
             shutil.copy(file, bins / f"{name}.rs")
         target = self.targets.get()
         try:
-            code, out, err = run(["cargo", "build", "--bins", "--keep-going", "--message-format=json", f"-j{self.workers}"], BUILD_LIMIT, cwd=PLACE / "bins", env=dict(self.env, CARGO_TARGET_DIR=str(target)))
+            code, out, err = run(["cargo", "build", "--bins", "--keep-going", "--message-format=json", f"-j{self.workers}"], BUILD_LIMIT, cwd=PLACE / "bins", env=dict(self.env, **shared(target)))
             if FULL.search(out) or FULL.search(err):
                 raise SystemExit(f"the disk is full:\n{err[-1000:]}")
             if code == TIMEOUT:
