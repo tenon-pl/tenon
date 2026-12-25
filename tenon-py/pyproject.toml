@@ -6,7 +6,7 @@ build-backend = "maturin"
 name = "tenon-lang"
 # The version of the crate.
 dynamic = ["version"]
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 description = "The Tenon language with its std, run in Python"
 # A source distribution has the files of the root crate beside these, so no name is the same.
 readme = "PYPI.md"

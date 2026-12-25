@@ -4,6 +4,7 @@ Python module of its own built in debug under target/tenon-rust-build, imported 
 import importlib.util
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -61,6 +62,15 @@ def module_of(source, name, dir):
 @pytest.fixture(scope="module")
 def plain():
     return module_of("plain.tn", "plain_py", "py-plain")
+
+
+def test_maturin_writes_the_stub_of_the_module(plain, tmp_path):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "target"), CARGO_BUILD_BUILD_DIR=str(BUILD / "target"))
+    cmd = [sys.executable, "-m", "maturin", "generate-stubs", "-q", "-m", str(BUILD / "py-plain" / "Cargo.toml"), "--no-default-features", "-F", "stubs", "-o", str(tmp_path)]
+    subprocess.run(cmd, env=env, check=True, timeout=1200)
+    stub = (tmp_path / "plain_py" / "__init__.pyi").read_text(encoding="utf-8")
+    assert '__all__ = ["Error", "Foreign", "Function", "Program", "Session", "Tagged", "check", "run", "use_sys"]' in stub
+    assert "class Error(Exception):" in stub and "Incomplete" not in stub
 
 
 def test_programs_run_on_the_library(plain, monkeypatch):

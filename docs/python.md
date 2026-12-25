@@ -10,7 +10,7 @@ See also: [Interactive sessions](repl.md); [How a host registers](host.md) for t
 <a id="build"></a>
 ## 1. Building and installing
 
-Each Python module is built with maturin into one extension module that works with Python 3.8 and every later version.
+Each Python module is built with maturin into one extension module that works with Python 3.9 and every later version.
 
 - Each module has one `pyproject.toml`; module `tenon` has `tenon-py/pyproject.toml`, where its package is named `tenon-lang` (the name `tenon` on PyPI is another project's): `pip install tenon-lang`, then `import tenon`.
 - PyPI has a wheel for Linux with glibc 2.17 or later (x86-64, arm64), macOS (arm64, x86-64) and Windows (x86-64). Elsewhere pip builds the source distribution, which needs Rust 1.95 or later. The workflow `.github/workflows/wheels.yml` builds and tests all of these for a tag `v*`, and uploads them to PyPI.
@@ -30,7 +30,7 @@ Each Python module is built with maturin into one extension module that works wi
 **The crate**
 
 - `tenon-py` is the directory `tenon-py/`, a workspace member; `tenon-lang` itself does not depend on pyo3.
-- pyo3 uses `abi3-py38`: one built module works with Python 3.8 and every later version.
+- The default feature `abi3` turns on pyo3's `abi3-py39`: one built module works with Python 3.9 and every later version.
 - pyo3's feature `extension-module` is turned on only when building the extension module: the crate's feature `extension-module`, written in `[tool.maturin] features` of `pyproject.toml`. So `cargo build --workspace` and `cargo test --workspace` build and link as usual.
 
 **Two modules in one process**
@@ -45,7 +45,7 @@ Each Python module is built with maturin into one extension module that works wi
 - `python -I scripts/py-tests.py`:
   - creates a virtualenv in `target/py-venv` (`--system-site-packages`; pytest and maturin are installed into it when missing);
   - installs module `tenon` into it with maturin;
-  - checks that `tenon-py/tenon.pyi` is the stub of the module as built (section 6);
+  - checks that `tenon-py/tenon.pyi` is the stub of the module (section 6);
   - runs the tests. Extra arguments go to pytest.
 
 </details>
@@ -203,7 +203,7 @@ A host builds its own extension module, which installs the host's libraries and 
 
 **The crate**
 
-- A crate with `crate-type = ["cdylib"]` that depends on `tenon-py` (`default-features = false`), `tenon-lang`, `tenon-std` and the host's libraries.
+- A crate with `crate-type = ["cdylib"]` that depends on `tenon-py` (`default-features = false`), `tenon-lang`, `tenon-std`, the host's libraries and `pyo3` 0.30, with `abi3-py39` where one module is to serve every Python from 3.9 (section 6 shows its features).
 - Its `#[pymodule]` is a Rust module (pyo3's declarative form, which the type stub needs): it exports the names of section 2 from `tenon_py` with `#[pymodule_export] use` (`use_sys` where its programs may import `std.sys`), calls `tenon_py::init(libs)` in its `#[pymodule_init]`, and defines the host's own functions.
 - `libs` gives all the libraries to install, in order (`install`, [How a host registers](host.md#install) section 5). When programs use std, `tenon_std::library()` goes first.
 - The host's own functions report errors with `tenon_py::Error::new_err(msg)`, which is the module's `Error` in Python.
@@ -220,9 +220,8 @@ mod toy_module {
     use tenon_py::{Error, Foreign, Function, Program, Session, Tagged, check, run};
 
     #[pymodule_init]
-    fn init(_m: &Bound<'_, PyModule>) -> PyResult<()> {
+    fn init() {
         tenon_py::init(|| vec![tenon_std::library(), toy::library()]);
-        Ok(())
     }
 
     /// How often the memo was hit.
@@ -262,15 +261,27 @@ mod toy_module {
 
 A module's type stub `NAME.pyi`, beside its `pyproject.toml`, gives editors and type checkers its names, types and documentation; maturin puts it into the wheel with `py.typed`.
 
-| Command | Does |
-|---|---|
-| `python -I tenon-py/stubs.py MANIFEST NAME OUT` | writes the stub of the module `NAME` whose crate is `MANIFEST` to `OUT` |
-| the same with `--check` | fails where `OUT` is not that stub |
+`maturin generate-stubs` writes it from the Rust code, by pyo3's `experimental-inspect`:
 
-- The Python that runs it has the module as built (`maturin develop`) and a maturin with the command `generate-stubs`; `scripts/py-tests.py` upgrades an older one in its virtualenv.
-- It runs `maturin generate-stubs` with pyo3's feature `experimental-inspect`, so it builds the crate once more. That needs the declarative `#[pymodule]` of section 5; a module made by a function has no stub.
+| Command | What it does |
+|---|---|
+| `UPDATE_GOLDEN=1 python -I scripts/py-tests.py` | writes `tenon-py/tenon.pyi`; without `UPDATE_GOLDEN=1`, fails where that file is not the stub of the module |
+| `maturin generate-stubs -m MANIFEST --no-default-features -F stubs -o DIR` | writes the stub of a host's module `NAME` to `DIR/NAME/__init__.pyi`; copy it to `NAME.pyi` |
+
+A host's crate has these features for it, as has the crate `tenonc python` writes:
+
+```toml
+[dependencies]
+pyo3 = "0.30"
+
+[features]
+default = ["abi3"]
+abi3 = ["pyo3/abi3-py39"]
+stubs = ["tenon-py/stubs"]
+```
+
+- The feature `stubs` of `tenon-py` writes `Error` as a class pyo3 puts into the stub. That does not build with the `abi3` of a Python before 3.12, so the stub is made without `abi3`; the module built for it is not to be run.
+- It needs the declarative `#[pymodule]` of section 5; a module made by a function has no stub. Its `#[pymodule_init]` takes no module: pyo3 marks a module whose `init` takes one incomplete (`def __getattr__(name: str) -> Incomplete`).
+- An exception the host itself makes with `create_exception!` is not in the stub.
 - maturin's `strip` takes away the symbols pyo3 reads (on Linux), so `generate-stubs` finds no module; strip with Cargo's `strip` in the release profile instead, as this repository does for `tenon-py`.
-- pyo3 writes no exception; `stubs.py` adds each exception class of the module the stub lacks (`class Error(Exception)`), with its `__doc__`.
-- pyo3 marks a module with a `#[pymodule_init]` incomplete (`def __getattr__(name: str) -> Incomplete`). `stubs.py` drops the mark once every public name of the module is in the stub, and fails otherwise.
-- A type pyo3 cannot tell is written in the signature: `#[pyo3(signature = (output: "collections.abc.Callable[[str], object] | None" = None))]`; `stubs.py` imports each module such an annotation names.
-- A host outside this repository finds `stubs.py` in the crate `tenon-py` it depends on (its `manifest_path` in `cargo metadata`).
+- `scripts/py-tests.py` installs one version of maturin into its virtualenv, since another may write the stub otherwise.

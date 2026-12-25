@@ -20,12 +20,13 @@
 ### Changes that break Rust and Python hosts and libraries
 
 - `testing::LangFiles` has a field `naive`: where it is false, `lang_files` does not run each program a second time with its code made `naively`.
+- The Python module needs Python 3.9 or later, and `tenon-py` pyo3 0.30, which a host's Python module takes too. Its `abi3` is a default feature: a host that depends on `tenon-py` with `default-features = false` turns on pyo3's `abi3-py39` itself.
 - `tenon_py::module` and `tenon_py::module_with_sys` are gone. A host's Python module is a declarative `#[pymodule]` (a Rust `mod`) that exports `Error`, `Program`, `Session`, `Foreign`, `Function`, `Tagged`, `run`, `check` (and `use_sys`) from `tenon_py` with `#[pymodule_export] use`, and calls `tenon_py::init(libs)` in its `#[pymodule_init]` (`docs/python.md` section 5). `tenonc python` writes its crate so. The libraries are installed by the first program or session, also in a module without `use_sys`; a failure to install them is an `Error` there, not an `ImportError` at import.
 
 ### New for the commands, hosts and libraries
 
 - Every class, method, property and function of the Python module `tenon` has its documentation for `help()`, and the module has a `__doc__`, as have the modules `tenonc python` builds.
-- The wheel of `tenon` has the type stub `tenon.pyi` and `py.typed`. `tenon-py/stubs.py` writes or checks the stub of a module built with `tenon-py` (`docs/python.md` section 6).
+- The wheel of `tenon` has the type stub `tenon.pyi` and `py.typed`. `maturin generate-stubs` writes the stub of a module built with `tenon-py`, with its feature `stubs` (`docs/python.md` section 6).
 
 ### Fixed
 

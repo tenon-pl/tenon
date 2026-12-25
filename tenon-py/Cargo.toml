@@ -2,7 +2,7 @@
 name = "tenon-py"
 description = "Python bindings of the Tenon language (pyo3), for the module tenon and hosts' own modules"
 readme = "PYPI.md"
-include = ["/src", "/pyproject.toml", "/PYPI.md", "/licenses", "/tenon.pyi", "/stubs.py"]
+include = ["/src", "/pyproject.toml", "/PYPI.md", "/licenses", "/tenon.pyi"]
 keywords = ["language", "python", "pyo3", "bindings"]
 categories = ["compilers", "development-tools::ffi"]
 version.workspace = true
@@ -21,10 +21,14 @@ doctest = false
 [dependencies]
 tenon-lang = { path = "..", version = "0.2.0", default-features = false }
 tenon-std = { path = "../tenon-std", version = "0.2.0", default-features = false }
-pyo3 = { version = "0.29", features = ["abi3-py38"] }
+pyo3 = "0.30"
 
 [features]
-default = ["module"]
+default = ["module", "abi3"]
 # The module `tenon` (std only); a host's or tenonc's module turns it off, or its PyInit_tenon is exported too.
 module = []
+# One module for Python 3.9 and later.
+abi3 = ["pyo3/abi3-py39"]
 extension-module = ["pyo3/extension-module"]
+# For `maturin generate-stubs`, without `abi3`: the module it builds is not to be run.
+stubs = ["pyo3/experimental-inspect"]

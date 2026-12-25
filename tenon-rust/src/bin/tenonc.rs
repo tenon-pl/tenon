@@ -167,7 +167,7 @@ fn python_crate(files: &[String], name: &str, out: Option<&str>, release: bool) 
     let (items, libs) = registered(files, false)?;
     let sources: Vec<_> = files.iter().map(|f| Path::new(f).file_name().map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned())).collect();
     let lib = format!(
-        "#![allow({})]\n\n{items}fn libraries() -> Vec<tenon_lang::Library> {{\n    vec![{libs}]\n}}\n\n/// Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with std and the libraries of {}.\n///\n/// run(source) reads, checks and runs a program and gives its value; check(source) gives its\n/// warnings; Program reads and checks once to run many times; Session is an interactive session.\n/// Errors are {name}.Error. Programs import the module std.sys after use_sys().\n#[pyo3::pymodule]\n#[pyo3(name = \"{name}\")]\nmod py_module {{\n    #[pymodule_export]\n    use tenon_py::{{Error, Foreign, Function, Program, Session, Tagged, check, run, use_sys}};\n\n    #[pymodule_init]\n    fn init(_m: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {{\n        tenon_py::init(super::libraries);\n        Ok(())\n    }}\n}}\n",
+        "#![allow({})]\n\n{items}fn libraries() -> Vec<tenon_lang::Library> {{\n    vec![{libs}]\n}}\n\n/// Checks and runs Tenon programs (https://github.com/tenon-pl/tenon), with std and the libraries of {}.\n///\n/// run(source) reads, checks and runs a program and gives its value; check(source) gives its\n/// warnings; Program reads and checks once to run many times; Session is an interactive session.\n/// Errors are {name}.Error. Programs import the module std.sys after use_sys().\n#[pyo3::pymodule]\n#[pyo3(name = \"{name}\")]\nmod py_module {{\n    #[pymodule_export]\n    use tenon_py::{{Error, Foreign, Function, Program, Session, Tagged, check, run, use_sys}};\n\n    #[pymodule_init]\n    fn init() {{\n        tenon_py::init(super::libraries);\n    }}\n}}\n",
         tenon_rust::ALLOW,
         sources.join(", ")
     );
@@ -221,7 +221,7 @@ fn cargo_build(name: &str, out: Option<&str>, kind: &Kind, release: bool) -> Res
             write(&dir.join("src").join("lib.rs"), lib)?;
             write(&dir.join("build.rs"), "fn main() {\n    pyo3_build_config::add_extension_module_link_args();\n}\n")?;
             let project = format!(
-                "[build-system]\nrequires = [\"maturin>=1.8,<2\"]\nbuild-backend = \"maturin\"\n\n[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.8\"\n\n[tool.maturin]\nmodule-name = \"{name}\"\n"
+                "[build-system]\nrequires = [\"maturin>=1.8,<2\"]\nbuild-backend = \"maturin\"\n\n[project]\nname = \"{name}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.9\"\n\n[tool.maturin]\nmodule-name = \"{name}\"\n"
             );
             write(&dir.join("pyproject.toml"), &project)?;
         }
@@ -303,8 +303,8 @@ fn manifest(name: &str, crates: &[tenon_lang::Crate], kind: &Kind) -> Result<Str
     }
     let mut lib = String::new();
     if python {
-        deps += "pyo3 = { version = \"0.29\", features = [\"abi3-py38\"] }\n";
-        lib = format!("[lib]\nname = \"{name}\"\ncrate-type = [\"cdylib\"]\n\n[build-dependencies]\npyo3-build-config = \"0.29\"\n\n");
+        deps += "pyo3 = \"0.30\"\n\n[features]\ndefault = [\"abi3\"]\nabi3 = [\"pyo3/abi3-py39\"]\nstubs = [\"tenon-py/stubs\"]\n";
+        lib = format!("[lib]\nname = \"{name}\"\ncrate-type = [\"cdylib\"]\n\n[build-dependencies]\npyo3-build-config = \"0.30\"\n\n");
     }
     Ok(format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{lib}[dependencies]\n{deps}\n[profile.release]\nlto = \"thin\"\n\n[workspace]\n"))
 }

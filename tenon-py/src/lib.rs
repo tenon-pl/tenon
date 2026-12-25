@@ -14,12 +14,46 @@ use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use tenon_lang::{Compiled, Library, Obj, Options, Ty, Value};
 
+#[cfg(not(feature = "stubs"))]
 pyo3::create_exception!(
     tenon,
     Error,
     PyException,
     "An error of reading, checking or running a program; its text is the line `tenon` writes for it."
 );
+
+// pyo3 leaves `create_exception!` out of the stub, and before Python 3.12 abi3 has no class extending an exception.
+#[cfg(feature = "stubs")]
+#[pyclass(module = "tenon", extends = PyException, subclass)]
+/// An error of reading, checking or running a program; its text is the line `tenon` writes for it.
+pub struct Error;
+
+#[cfg(feature = "stubs")]
+impl Error {
+    pub fn new_err(msg: impl Into<String>) -> PyErr {
+        PyException::new_err(msg.into())
+    }
+}
+
+/// What takes the text a program writes.
+pub struct Output(Py<PyAny>);
+
+impl<'a, 'py> FromPyObject<'a, 'py> for Output {
+    type Error = PyErr;
+
+    #[cfg(feature = "stubs")]
+    const INPUT_TYPE: pyo3::inspect::PyStaticExpr = {
+        use pyo3::inspect::PyStaticExpr as E;
+        E::Subscript {
+            value: &pyo3::type_hint_identifier!("collections.abc", "Callable"),
+            slice: &E::Tuple { elts: &[E::List { elts: &[pyo3::type_hint_identifier!("builtins", "str")] }, pyo3::type_hint_identifier!("builtins", "object")] },
+        }
+    };
+
+    fn extract(o: Borrowed<'a, 'py, PyAny>) -> PyResult<Output> {
+        Ok(Output(o.to_owned().unbind()))
+    }
+}
 
 static LIBS: OnceLock<fn() -> Vec<Library>> = OnceLock::new();
 static INSTALLED: OnceLock<Result<(), tenon_lang::Error>> = OnceLock::new();
@@ -71,9 +105,8 @@ mod tenon_module {
     use super::{Error, Foreign, Function, Program, Session, Tagged, check, run, use_sys};
 
     #[pymodule_init]
-    fn init(_m: &pyo3::Bound<'_, pyo3::types::PyModule>) -> pyo3::PyResult<()> {
+    fn init() {
         super::init(|| vec![tenon_std::library()]);
-        Ok(())
     }
 }
 
@@ -136,12 +169,12 @@ fn compile(source: String) -> Result<(Compiled, Vec<String>), tenon_lang::Error>
 
 /// The output channel: the callable `output` or `sys.stderr` as it is at each write. The first error
 /// the writing raises is kept in `failed`, since the run cannot stop for it.
-fn channel(output: Option<Py<PyAny>>, failed: &Rc<RefCell<Option<PyErr>>>) -> Rc<dyn Fn(&str)> {
+fn channel(output: Option<Output>, failed: &Rc<RefCell<Option<PyErr>>>) -> Rc<dyn Fn(&str)> {
     let failed = failed.clone();
     Rc::new(move |text: &str| {
         Python::attach(|py| {
             let r = match &output {
-                Some(f) => f.call1(py, (text,)).map(drop),
+                Some(Output(f)) => f.call1(py, (text,)).map(drop),
                 None => py.import("sys").and_then(|s| s.getattr("stderr")).and_then(|e| e.call_method1("write", (text,))).map(drop),
             };
             if let Err(e) = r {
@@ -175,7 +208,7 @@ impl Checked {
         Ok(Checked { compiled, warnings })
     }
 
-    fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+    fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Output>) -> PyResult<Py<PyAny>> {
         let failed = Rc::default();
         let ran = after(tenon_lang::execute(&self.compiled, &options(max_depth, channel(output, &failed))).map_err(error), &failed)?;
         let ty = self.compiled.value_type();
@@ -208,8 +241,8 @@ impl Program {
     /// output: called with each text the program writes (each line `print` writes, with its
     /// newline); when None, the text goes to `sys.stderr`.
     /// Raises Error where the run fails (`assert`, recursion depth, a library function).
-    #[pyo3(signature = (max_depth = None, output: "collections.abc.Callable[[str], object] | None" = None))]
-    fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+    #[pyo3(signature = (max_depth = None, output = None))]
+    fn run(&self, py: Python<'_>, max_depth: Option<u32>, output: Option<Output>) -> PyResult<Py<PyAny>> {
         self.get()?.run(py, max_depth, output)
     }
 
@@ -245,8 +278,8 @@ pub fn use_sys(args: Option<Vec<String>>) -> PyResult<()> {
 /// output: called with each text the program writes; when None, the text goes to `sys.stderr`.
 /// Raises Error where reading, checking or running fails. Warnings are dropped.
 #[pyfunction]
-#[pyo3(signature = (source, max_depth = None, output: "collections.abc.Callable[[str], object] | None" = None))]
-pub fn run(py: Python<'_>, source: String, max_depth: Option<u32>, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+#[pyo3(signature = (source, max_depth = None, output = None))]
+pub fn run(py: Python<'_>, source: String, max_depth: Option<u32>, output: Option<Output>) -> PyResult<Py<PyAny>> {
     Checked::new(source)?.run(py, max_depth, output)
 }
 
@@ -277,7 +310,7 @@ impl Session {
     }
 
     /// The value of the items `read` reads, their output going to `output`.
-    fn feed_with(&self, py: Python<'_>, output: Option<Py<PyAny>>, read: impl FnOnce(&mut tenon_lang::Session) -> Result<tenon_lang::Reply, tenon_lang::Error>) -> PyResult<Py<PyAny>> {
+    fn feed_with(&self, py: Python<'_>, output: Option<Output>, read: impl FnOnce(&mut tenon_lang::Session) -> Result<tenon_lang::Reply, tenon_lang::Error>) -> PyResult<Py<PyAny>> {
         let fed = self.0.get("Session")?;
         let mut fed = fed.try_borrow_mut().map_err(|_| PyRuntimeError::new_err(RUNNING))?;
         let failed = Rc::default();
@@ -327,15 +360,15 @@ impl Session {
     ///
     /// output: called with each text the item writes; when None, the text goes to `sys.stderr`.
     /// Raises Error, and the session goes back to before this item, where it fails.
-    #[pyo3(signature = (text, output: "collections.abc.Callable[[str], object] | None" = None))]
-    fn feed(&self, py: Python<'_>, text: String, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+    #[pyo3(signature = (text, output = None))]
+    fn feed(&self, py: Python<'_>, text: String, output: Option<Output>) -> PyResult<Py<PyAny>> {
         self.feed_with(py, output, |s| s.feed(text))
     }
 
     /// Reads the module `module` as `(import MODULE)`, again where it was read before (`:load`);
     /// `output` as for `feed`.
-    #[pyo3(signature = (module, output: "collections.abc.Callable[[str], object] | None" = None))]
-    fn load(&self, py: Python<'_>, module: &str, output: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
+    #[pyo3(signature = (module, output = None))]
+    fn load(&self, py: Python<'_>, module: &str, output: Option<Output>) -> PyResult<Py<PyAny>> {
         self.feed_with(py, output, |s| s.load(module))
     }
 

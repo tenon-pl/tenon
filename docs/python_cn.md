@@ -10,7 +10,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 <a id="build"></a>
 ## 1. 编译和安装
 
-每个 Python 模块用 maturin 编成一个扩展模块，用于 Python 3.8 及以后的各版本。
+每个 Python 模块用 maturin 编成一个扩展模块，用于 Python 3.9 及以后的各版本。
 
 - 每个模块一个 `pyproject.toml`；模块 `tenon` 的是 `tenon-py/pyproject.toml`，包名是 `tenon-lang`（PyPI 上的 `tenon` 是别的项目）：`pip install tenon-lang`，然后 `import tenon`。
 - PyPI 上有这些平台的 wheel：glibc 2.17 及以后的 Linux（x86-64、arm64）、macOS（arm64、x86-64）、Windows（x86-64）。别的平台上 pip 从源码包编译，要有 Rust 1.95 及以后的版本。打 tag `v*` 时，工作流 `.github/workflows/wheels.yml` 构建、测试这些文件并上传到 PyPI。
@@ -30,7 +30,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 **crate**
 
 - `tenon-py` 在目录 `tenon-py/`，工作区成员；`tenon-lang` 本身不依赖 pyo3。
-- pyo3 用 `abi3-py38`：一个编好的模块用于 Python 3.8 及以后的各版本。
+- 默认的 feature `abi3` 打开 pyo3 的 `abi3-py39`：一个编好的模块用于 Python 3.9 及以后的各版本。
 - pyo3 的 feature `extension-module` 只在编扩展模块时打开：crate 的 feature `extension-module`，`pyproject.toml` 的 `[tool.maturin] features` 写它。所以 `cargo build --workspace`、`cargo test --workspace` 照常编、照常链接。
 
 **一个进程里的两个模块**
@@ -45,7 +45,7 @@ crate `tenon-py` 把语言做成 Python 模块。
 - `python -I scripts/py-tests.py`：
   - 在 `target/py-venv` 建一个 virtualenv（`--system-site-packages`，没有 pytest、maturin 时装进它里面）；
   - 用 maturin 把模块 `tenon` 装进去；
-  - 核对 `tenon-py/tenon.pyi` 是编出的模块的存根（第 6 节）；
+  - 核对 `tenon-py/tenon.pyi` 是模块的存根（第 6 节）；
   - 跑测试。多写的参数交给 pytest。
 
 </details>
@@ -203,7 +203,7 @@ tenon.run('(assert 0 "no")')           # 抛出 tenon.Error；str(e) 是 '<sourc
 
 **crate**
 
-- 一个 `crate-type = ["cdylib"]` 的 crate，依赖 `tenon-py`（`default-features = false`）、`tenon-lang`、`tenon-std` 和宿主的库。
+- 一个 `crate-type = ["cdylib"]` 的 crate，依赖 `tenon-py`（`default-features = false`）、`tenon-lang`、`tenon-std`、宿主的库和 `pyo3` 0.30；要一个模块用于 Python 3.9 以后的各版本，就打开它的 `abi3-py39`（第 6 节写出这些 feature）。
 - 它的 `#[pymodule]` 是一个 Rust 模块（pyo3 的声明式写法，类型存根要它）：用 `#[pymodule_export] use` 从 `tenon_py` 导出第 2 节的名字（程序可能导入 `std.sys` 时包括 `use_sys`），在 `#[pymodule_init]` 里调 `tenon_py::init(libs)`，再定义宿主自己的函数。
 - `libs` 给出要装的全部库，按次序（`install`，《[宿主怎样登记](host_cn.md#install)》 第 5 节）。程序用 std 时 `tenon_std::library()` 放在第一个。
 - 宿主自己的函数报错用 `tenon_py::Error::new_err(msg)`，Python 里是模块的 `Error`。
@@ -220,9 +220,8 @@ mod toy_module {
     use tenon_py::{Error, Foreign, Function, Program, Session, Tagged, check, run};
 
     #[pymodule_init]
-    fn init(_m: &Bound<'_, PyModule>) -> PyResult<()> {
+    fn init() {
         tenon_py::init(|| vec![tenon_std::library(), toy::library()]);
-        Ok(())
     }
 
     /// How often the memo was hit.
@@ -262,15 +261,27 @@ mod toy_module {
 
 模块的类型存根 `NAME.pyi` 放在它的 `pyproject.toml` 旁边，给编辑器和类型检查器它的名字、类型和说明；maturin 把它和 `py.typed` 一起放进 wheel。
 
+它由 `maturin generate-stubs` 从 Rust 代码写出，用的是 pyo3 的 `experimental-inspect`：
+
 | 命令 | 做什么 |
 |---|---|
-| `python -I tenon-py/stubs.py MANIFEST NAME OUT` | 把 crate 为 `MANIFEST` 的模块 `NAME` 的存根写到 `OUT` |
-| 同上加 `--check` | `OUT` 不是那个存根时失败 |
+| `UPDATE_GOLDEN=1 python -I scripts/py-tests.py` | 写出 `tenon-py/tenon.pyi`；不写 `UPDATE_GOLDEN=1` 时，这个文件不是模块的存根就失败 |
+| `maturin generate-stubs -m MANIFEST --no-default-features -F stubs -o DIR` | 把宿主的模块 `NAME` 的存根写到 `DIR/NAME/__init__.pyi`；再复制成 `NAME.pyi` |
 
-- 运行它的 Python 里要有编出的模块（`maturin develop`）和带命令 `generate-stubs` 的 maturin；`scripts/py-tests.py` 在它的 virtualenv 里升级旧的 maturin。
-- 它用 pyo3 的 feature `experimental-inspect` 跑 `maturin generate-stubs`，所以 crate 要再编一次。这要第 5 节的声明式 `#[pymodule]`；由函数做出的模块没有存根。
+宿主的 crate 为此写这些 feature，`tenonc python` 写出的 crate 也有：
+
+```toml
+[dependencies]
+pyo3 = "0.30"
+
+[features]
+default = ["abi3"]
+abi3 = ["pyo3/abi3-py39"]
+stubs = ["tenon-py/stubs"]
+```
+
+- `tenon-py` 的 feature `stubs` 把 `Error` 写成 pyo3 会放进存根的类。Python 3.12 以前的 `abi3` 编不了它，所以生成存根时不开 `abi3`；为此编出的模块不拿来运行。
+- 要第 5 节的声明式 `#[pymodule]`；由函数做出的模块没有存根。它的 `#[pymodule_init]` 不带模块参数：带了，pyo3 就把模块标为不完整（`def __getattr__(name: str) -> Incomplete`）。
+- 宿主自己用 `create_exception!` 做的异常不在存根里。
 - maturin 的 `strip` 去掉 pyo3 要读的符号（Linux 上），`generate-stubs` 就找不到模块；改用 Cargo release profile 的 `strip`，这个仓库对 `tenon-py` 就这样做。
-- pyo3 不写异常；`stubs.py` 把存根里缺的模块的每个异常类加上（`class Error(Exception)`），带它的 `__doc__`。
-- pyo3 把有 `#[pymodule_init]` 的模块标为不完整（`def __getattr__(name: str) -> Incomplete`）。模块的每个公开名字都在存根里时 `stubs.py` 去掉这个标记，否则失败。
-- pyo3 看不出的类型写在签名里：`#[pyo3(signature = (output: "collections.abc.Callable[[str], object] | None" = None))]`；这样的注解提到的模块，`stubs.py` 都导入。
-- 这个仓库之外的宿主在它依赖的 crate `tenon-py` 里找 `stubs.py`（`cargo metadata` 里它的 `manifest_path`）。
+- `scripts/py-tests.py` 在它的 virtualenv 里装固定的一个 maturin 版本，因为别的版本写出的存根可能不同。

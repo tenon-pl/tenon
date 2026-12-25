@@ -1,6 +1,6 @@
 # tenon-lang
 
-[Tenon](https://github.com/tenon-pl/tenon), a general-purpose functional language, with its std, run in Python: programs are read, checked and run in the process, and their values are Python values. No dependencies; Python 3.8 or later.
+[Tenon](https://github.com/tenon-pl/tenon), a general-purpose functional language, with its std, run in Python: programs are read, checked and run in the process, and their values are Python values. No dependencies; Python 3.9 or later.
 
 ```text
 pip install tenon-lang
